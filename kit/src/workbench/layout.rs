@@ -1457,8 +1457,13 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         let layout = egui::Layout::left_to_right(egui::Align::Center);
         let add = ui
             .scope_builder(egui::UiBuilder::new().max_rect(row).layout(layout), |ui| {
-                ui.add_space(4.0);
-                ui.add(theme::icon_button(egui_phosphor::regular::PLUS))
+                // the + stands where the title of a next tab would start
+                ui.add_space(2.0);
+                ui.spacing_mut().button_padding.x = 4.0;
+                // as high as the capitals of the titles, 9 points, so that it rounds to
+                // the pixels as they do: at its full size it lies a pixel lower at scale 1
+                let plus = egui::RichText::new(egui_phosphor::regular::PLUS).size(11.7);
+                ui.add(theme::hover_frame(egui::Button::new(plus)))
                     .on_hover_text("Add a tab")
             })
             .inner;
