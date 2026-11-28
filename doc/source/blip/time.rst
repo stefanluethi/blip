@@ -99,9 +99,18 @@ The timeline shows all collected data; its **thumb** shows the range.
 * Scrolling the mouse wheel over the timeline zooms the timeline itself, to set
   the range more precisely, and scrolling sideways (or with :kbd:`Shift`)
   moves it. Zoomed in at the end of the data, it moves on with the newest
-  data. The button at the end of its ruler shows all data again. Showing all
-  data, the timeline rescales in steps as data arrives, and not at all while
-  it is pressed.
+  data. Where the range goes on beyond the zoomed timeline, the thumb ends in
+  a point on that side; a range wholly outside is a small thumb at the edge,
+  pointing outward. The button at the end of its ruler shows all data again.
+  Showing all data, the timeline rescales in steps as data arrives, and not
+  at all while it is pressed.
+
+  .. figure:: /screenshots/panel-time-zoomed.png
+     :target: ../_images/panel-time-zoomed.png
+     :class: screenshot
+     :alt: The bottom panel with the timeline zoomed in on the newest 12 seconds: the thumb of the 20 second range fills the track and ends in a point at the left.
+
+     Zoomed in, the range goes on beyond the left edge of the timeline.
 * The **ruler** above it shows the times. Hovering it shows the time at the
   pointer, with the date in the pill; the first label of a new day has the
   date too. Pressing or dragging on it sets the time cursor, and the range

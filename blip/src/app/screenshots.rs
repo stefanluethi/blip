@@ -724,6 +724,29 @@ fn screenshots_panels() {
     harness.run_steps(4);
     save_both(&mut harness, "panel-time");
 
+    // the timeline zoomed in on the newest 12 s, so that the live window of 20 s goes
+    // on beyond its left edge
+    let latest = harness
+        .state()
+        .time
+        .latest()
+        .expect("the recording has data");
+    harness.state_mut().time.pan_zoom(latest - 20.0, latest);
+    harness.hover_at(egui::pos2(1188.0, 62.0));
+    harness.run();
+    let ctx = harness.ctx.clone();
+    let input = harness.input_mut();
+    input.events.push(egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Point,
+        delta: egui::vec2(0.0, 180.0),
+        phase: egui::TouchPhase::Move,
+        modifiers: egui::Modifiers::NONE,
+    });
+    time::take_wheel(&ctx, input);
+    harness.run();
+    harness.input_mut().events.push(egui::Event::PointerGone);
+    save_both(&mut harness, "panel-time-zoomed");
+
     // the bottom panel while connected, not recording and without data: Record is
     // inverted, as what arrives is dropped
     let mut state = State::default();

@@ -50,6 +50,9 @@ oscilloscope, not like a web app.
   it follows the end of the window.
 - Keep it calm: the user found per-pixel bins and confetti-coloured log ticks in the
   timeline too noisy.
+- A thumb cut by the zoomed timeline ends in a point on that side (corners 4 pt in, tip
+  at the track edge), in its own fill and border; a window wholly outside is the 6 pt
+  thumb pointing outward. No glyph, no new colour.
 
 ## Type
 

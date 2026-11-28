@@ -96,6 +96,26 @@ Tests of the requirements in :doc:`/requirements/system/time`.
    data", and the hints for not connected and for recording). The date in the
    hover pill is checked by hand.
 
+.. test:: The thumb points to where the range goes on beyond the timeline
+   :id: TEST_BLIP_TIMELINE_BEYOND
+   :status: implemented
+   :component: blip-kit
+   :verifies: REQ_VIS_TIMELINE_BEYOND
+
+   ``kit/src/widgets/time/timeline`` unit test
+   ``the_thumb_points_to_where_the_window_goes_on_beyond_the_zoomed_timeline``
+   -- the logic that decides which sides of the thumb are pointed, on a
+   timeline zoomed to 10 to 30 s: a range cut at the left, at the right and at
+   both edges of the shown part marks those sides; a range wholly outside to
+   the left or to the right marks the outer side only; a range inside the
+   shown part, a range that ends a microsecond after the timeline (a live
+   range, but for rounding), and a cut range while the timeline shows all
+   data mark no side. ``blip/src/app/screenshots.rs`` ``screenshots_panels``
+   -- the screenshot ``panel-time-zoomed`` of the timeline zoomed in on the
+   newest 12 s of a live 20 s range, pointed at the left, in the light and the
+   dark theme, checked by eye; grabbing and dragging the thumb is covered by
+   the existing tests of the timeline.
+
 .. test:: Record asks for attention while data is dropped
    :id: TEST_BLIP_RECORD_HINT
    :status: implemented

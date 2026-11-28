@@ -143,7 +143,7 @@ satisfies. How each is built is described on the internals page of its part.
    :id: ARCH_KIT_WIDGETS
    :status: implemented
    :component: blip-kit
-   :satisfies: REQ_LIB_FEATURES, REQ_LIB_PLATFORMS, REQ_LIB_WIDGETS, REQ_LIB_WIDGETS_OWN, REQ_LIB_TABLE_COLUMNS, REQ_LIB_ACTIONS, REQ_LIB_EXAMPLE, REQ_LIB_TIME_API
+   :satisfies: REQ_LIB_FEATURES, REQ_LIB_PLATFORMS, REQ_LIB_WIDGETS, REQ_LIB_WIDGETS_OWN, REQ_LIB_TABLE_COLUMNS, REQ_LIB_ACTIONS, REQ_LIB_EXAMPLE, REQ_LIB_TIME_API, REQ_VIS_TIMELINE_BEYOND
 
    Feature ``widgets`` of ``blip-kit``, on by default and needing egui: the
    theme, the time range controls, the timeline, all views and the action

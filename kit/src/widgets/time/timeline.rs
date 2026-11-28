@@ -240,13 +240,20 @@ pub(super) fn show(time: &mut TimeRange, ui: &mut egui::Ui, store: &dyn Store) {
         } else {
             egui::Stroke::new(1.0, tokens.accent)
         };
-        painter.rect(
-            thumb,
-            theme::CONTROL_RADIUS,
-            ui.visuals().selection.bg_fill.gamma_multiply(0.35),
-            stroke,
-            egui::StrokeKind::Inside,
-        );
+        let fill = ui.visuals().selection.bg_fill.gamma_multiply(0.35);
+        match beyond(range, &scale, time.overview.is_some()) {
+            (false, false) => {
+                let inside = egui::StrokeKind::Inside;
+                painter.rect(thumb, theme::CONTROL_RADIUS, fill, stroke, inside);
+            }
+            sides => {
+                let points = thumb_outline(thumb, track_rect, sides);
+                let stroke = egui::epaint::PathStroke::from(stroke).inside();
+                painter.add(egui::epaint::PathShape::convex_polygon(
+                    points, fill, stroke,
+                ));
+            }
+        }
     }
     if let Some(logs) = hovered_logs {
         track
@@ -403,6 +410,59 @@ fn thumb_rect((start, end): (f64, f64), rect: egui::Rect, scale: &Scale) -> egui
         ((MIN_THUMB_WIDTH - thumb.width()) / 2.0).max(0.0),
         0.0,
     ))
+}
+
+/// The sides `(left, right)` on which the window `[start, end]` seconds goes on beyond
+/// the timeline at `scale`, if `zoomed`: a window wholly outside is beyond one side
+/// only. Less than half a point does not count, as a live window ends with the
+/// timeline but for rounding.
+fn beyond((start, end): (f64, f64), scale: &Scale, zoomed: bool) -> (bool, bool) {
+    let slack = scale.resolution() / 2.0;
+    (
+        zoomed && start < scale.start - slack,
+        zoomed && end > scale.end() + slack,
+    )
+}
+
+/// The outline of `thumb` on `track`, clockwise, ending in a point with its tip at the
+/// edge of the track on the sides `(left, right)` the window goes on beyond, rounded
+/// on the other side.
+fn thumb_outline(
+    thumb: egui::Rect,
+    track: egui::Rect,
+    (left, right): (bool, bool),
+) -> Vec<egui::Pos2> {
+    use egui::epaint::tessellator::path::add_circle_quadrant;
+    use egui::pos2;
+    // the least wide thumb of a window outside reaches past the edge of the track
+    let shift = if left {
+        track.left() - thumb.left()
+    } else {
+        track.right() - thumb.right()
+    };
+    let egui::Rect { min, max } = thumb.translate(egui::vec2(shift, 0.0));
+    let middle = (min.y + max.y) / 2.0;
+    let inset = EDGE_GRAB_DISTANCE;
+    // a narrow body keeps a straight edge between the point and the rounding
+    let radius = f32::from(theme::CONTROL_RADIUS).min((max.x - min.x - inset) / 2.0);
+    let mut points = vec![];
+    if right {
+        let x = max.x - inset;
+        points.extend([pos2(x, min.y), pos2(max.x, middle), pos2(x, max.y)]);
+    } else {
+        let x = max.x - radius;
+        add_circle_quadrant(&mut points, pos2(x, min.y + radius), radius, 3.0);
+        add_circle_quadrant(&mut points, pos2(x, max.y - radius), radius, 0.0);
+    }
+    if left {
+        let x = min.x + inset;
+        points.extend([pos2(x, max.y), pos2(min.x, middle), pos2(x, min.y)]);
+    } else {
+        let x = min.x + radius;
+        add_circle_quadrant(&mut points, pos2(x, max.y - radius), radius, 1.0);
+        add_circle_quadrant(&mut points, pos2(x, min.y + radius), radius, 2.0);
+    }
+    points
 }
 
 /// What pressing at `pos` grabs of the track with the thumb at `thumb`: its edges are

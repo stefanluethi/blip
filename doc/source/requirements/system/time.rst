@@ -84,6 +84,23 @@ The time cursor, recording and playback.
    connected, "Press Record to collect data" while connected, "Waiting for
    data" while recording.
 
+.. req:: Window beyond the zoomed timeline
+   :id: REQ_VIS_TIMELINE_BEYOND
+   :status: implemented
+   :component: blip-kit
+   :satisfies: STK_LIVE_OBSERVE
+   :rationale: Zoomed in, the timeline shows a part of the data, and a thumb
+      cut at its edge looks as if the shown range ends there.
+
+   Where the shown time range goes on beyond the part of the data the timeline
+   shows, the thumb shall end in a point on that side, on the left, the right
+   or both. A range wholly outside the shown part shall be the small thumb at
+   that edge, pointing outward. Without such a side, also while the timeline
+   shows all data, the thumb shall have no point. The point shall be drawn in
+   the fill and border of the thumb, in the light and the dark theme, with no
+   hover text and no action, and grabbing the thumb and its edges shall work
+   as before.
+
 .. req:: Record asks for attention
    :id: REQ_VIS_RECORD_HINT
    :status: implemented

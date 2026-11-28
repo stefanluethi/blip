@@ -30,6 +30,8 @@ blip
      and imported from JSON files.
    * One time range for all views: live, paused or playing, with a time cursor
      and a timeline of all data.
+   * Zoomed in, the thumb of the timeline ends in a point on each side where
+     the shown range goes on beyond the timeline.
    * Records with fields, arrays of one and two dimensions, units, display
      formats, and stats of the traces below plots.
    * Recording, saved compressed to ``.blip`` files and opened again.

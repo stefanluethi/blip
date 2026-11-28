@@ -429,3 +429,31 @@ fn clamp_within_lets_the_lower_bound_win() {
     assert_eq!(clamp_within(5.0, 10.0, 0.0), 10.0);
     assert_eq!(clamp_within(f64::NAN, 0.0, 10.0), 10.0);
 }
+
+#[test]
+fn the_thumb_points_to_where_the_window_goes_on_beyond_the_zoomed_timeline() {
+    // the timeline shows 10 to 30 seconds on 100 points
+    let scale = Scale {
+        x: egui::Rangef::new(0.0, 100.0),
+        start: 10.0,
+        duration: 20.0,
+    };
+    let rows = [
+        ("cut left", (1.0, 20.0), true, (true, false)),
+        ("cut right", (20.0, 40.0), true, (false, true)),
+        ("cut both", (5.0, 35.0), true, (true, true)),
+        ("outside left", (1.0, 5.0), true, (true, false)),
+        ("outside right", (35.0, 40.0), true, (false, true)),
+        ("inside", (12.0, 28.0), true, (false, false)),
+        (
+            "live at the end",
+            (25.0, 30.0 + 1.0e-6),
+            true,
+            (false, false),
+        ),
+        ("all data shown", (1.0, 20.0), false, (false, false)),
+    ];
+    for (name, range, zoomed, sides) in rows {
+        assert_eq!(beyond(range, &scale, zoomed), sides, "{name}");
+    }
+}
