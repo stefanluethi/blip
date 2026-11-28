@@ -86,7 +86,7 @@ fn the_empty_part_of_a_tab_row_takes_the_dragged_one_as_last_tab() {
     let row = rect(300.0, 0.0, 100.0, 28.0);
     let shown = Shown {
         cards: vec![],
-        tab_buttons: vec![(n.states, rect(200.0, 0.0, 100.0, 28.0))],
+        tab_buttons: vec![(n.states_tab, rect(200.0, 0.0, 100.0, 28.0))],
         tab_rows: vec![(n.tabs3, row)],
     };
     let target = n
@@ -104,7 +104,7 @@ fn the_empty_part_of_a_tab_row_takes_the_dragged_one_as_last_tab() {
         .layout
         .drop_target(n.xy, &shown, egui::pos2(260.0, 14.0))
         .unwrap();
-    assert_eq!((tab.tile_id, tab.drop), (n.states, Drop::After));
+    assert_eq!((tab.tile_id, tab.drop), (n.states_tab, Drop::After));
     assert!(
         n.layout
             .drop_target(n.tabs3, &shown, egui::pos2(350.0, 14.0))

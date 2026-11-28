@@ -1,5 +1,5 @@
 //! Moving views and groups by drag and drop in the center pane: a view is dragged by
-//! its title bar, a view or group shown as a tab by its tab button. It is dropped at the
+//! its title bar, a tab, which is a group, by its tab button. It is dropped at the
 //! side of a view nearest to the pointer, on the middle of a view to stack them as tabs,
 //! on a tab button, on the empty part of a tab row to be its last tab, or into an empty
 //! group.

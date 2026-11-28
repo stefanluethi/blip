@@ -452,18 +452,23 @@ Layout and views
 
 The ``Layout`` wraps an ``egui_tiles::Tree<View>``: containers are the groups
 (tabs, vertical, horizontal; group names are kept beside the tree), panes are
-the views. blip draws the tree with its own ``Behavior`` (cards, tab bars,
-titles) and does its own drag and drop with the dragged ``TileId`` as payload;
-``drag.rs`` finds where the pointer is and what a drop does there. Groups nest
-to any depth.
+the views. A tab is always a container: a pane is never a direct child of a
+tabs group. ``tab_of`` puts a view in a new vertical group named after it, and
+``move_into`` is the one place a tile enters a container, through ``tab_of``
+when the container shows tabs. blip draws the tree with its own ``Behavior`` (cards,
+tab bars, titles) and does its own drag and drop with the dragged ``TileId`` as
+payload; ``drag.rs`` finds where the pointer is and what a drop does there. Groups
+nest to any depth.
 
 * A drop is a **side** of a view (where the group stacks along that side, the
   dragged tile moves next to the view; otherwise both form a new group, or a
   group of just the two turns), the **middle** of a view (the view inset by a
-  quarter, at least 40 by 40 px: a new group of tabs of both, or a vertical
-  or horizontal group of just the two turned into tabs), or a **tab row**
-  (a tab button or the empty part of the row, at every level including the
-  top: the tile becomes a tab there).
+  quarter, at least 40 by 40 px: both views are wrapped with ``tab_of`` and
+  form a new group of tabs, always named "Group n", or a vertical or
+  horizontal group of just the two turned into tabs; no special case for a
+  view alone in a tab, it nests again), or a **tab row** (a tab button or the
+  empty part of the row, at every level including the top: a group goes in as
+  it is, a view gets a tab through ``move_into``).
 * Adding a view at a side from the menu of a view goes through the same drop.
   The menu of a view and of a nested tab group has **Add right** and **Add
   below** with the view types and then **Empty group**, a group of tabs with
@@ -473,11 +478,15 @@ to any depth.
   or one menu button.
 * A group of tabs below the top level is drawn as a **tabbed card**: the tabs
   sit in the title row of one card, also for an empty tab. The tabs at the top
-  lie on the canvas.
-* ``remove_if_empty`` prunes after a move or a delete: a vertical or horizontal
-  group, and a group of tabs below the top, left without children is removed,
-  and its parent if that is left empty too. A tab that is emptied by a move is
-  removed; one emptied by a delete stays (``keep_tab``). The top level stays.
+  lie on the canvas. Every card draws its frame and title bar, also a view
+  alone in a nested tab.
+* ``remove_if_empty`` prunes after a move or a delete, with the group a tile
+  just left: it removes that group if it is left without children, and its
+  parent if that is left empty too, tabs included. The top level and the last
+  top tab stay. A tab or group added empty (**+**, **Empty group**) is never
+  pruned until a view has been in it. Undo brings a removed tab back with its
+  view.
+* ``Arrange › Tabs`` wraps each view of the group with ``tab_of``.
 
 A ``View`` has a name, a ``ViewKind`` with the state of its type (a variant for
 each built-in type, and ``Custom`` for a type an application registered), the number

@@ -35,8 +35,7 @@ Tests of the requirements in :doc:`/requirements/system/layout`.
    ``kit/src/workbench/layout/tests.rs`` --
    ``double_clicking_a_tab_renames_it_and_a_click_only_selects_it``,
    ``the_cross_on_a_hovered_tab_deletes_it``,
-   ``a_tab_tells_how_to_rename_and_move_it`` and
-   ``a_view_shown_as_a_tab_has_the_menu_of_a_view``.
+   ``a_tab_tells_how_to_rename_and_move_it``.
 
 .. test:: Properties of groups and views
    :id: TEST_BLIP_LAYOUT_PROPS
@@ -47,7 +46,11 @@ Tests of the requirements in :doc:`/requirements/system/layout`.
    ``kit/src/workbench/layout/properties/tests.rs`` --
    ``groups_are_arranged_by_a_choice_of_three`` checks the choice of Horizontal
    and Tabs; ``a_blank_name_shows_the_name_kept_and_comes_back_on_leaving_the_field``;
-   ``a_long_name_is_cut_off_before_the_kind``.
+   ``a_long_name_is_cut_off_before_the_kind``;
+   ``arranging_views_as_tabs_puts_each_in_a_tab_named_after_it`` checks that Tabs
+   clicked in Arrange of a Vertical group of three views gives three tabs named
+   after their views, each holding just its view, in the same order, and that
+   Vertical and then Tabs again keeps those three tabs as they are.
 
 .. test:: Tabs of nested groups
    :id: TEST_BLIP_TABS_NESTED
@@ -64,10 +67,12 @@ Tests of the requirements in :doc:`/requirements/system/layout`.
    nested tab opens it and keeps the selection, a second selects it and a double
    click renames it, at depth 3 and 4; ``the_cross_on_a_hovered_nested_tab_deletes_it``
    (with Undo); ``a_nested_tab_tells_how_to_rename_and_move_it``;
-   ``a_view_shown_as_a_nested_tab_has_the_menu_of_a_view``;
    ``the_plus_of_a_nested_tab_bar_opens_a_tab_that_shows_the_view_types`` that
    after a click on the **+** of a nested tab bar the Heatmap icon of the view
-   types lies in the card of the new tab and a click on it adds a view.
+   types lies in the card of the new tab and a click on it adds a view. The tests
+   above run on ``nested()``, whose tabs are all groups:
+   ``no_action_leaves_a_view_as_a_tab`` (the row "the fixture") checks that no tab
+   of it, at any depth, is a view.
 
 .. test:: Groups at every level
    :id: TEST_BLIP_NEST
@@ -94,7 +99,13 @@ Tests of the requirements in :doc:`/requirements/system/layout`.
    other than the first and an empty tab, is saved to JSON and loaded again, and
    the names, order, kinds and open tabs are the same and saving it again gives
    the same JSON; a presets file with nested groups from before this change loads
-   with its kinds, names, shares, open tab and empty group.
+   with its kinds, names, shares, open tab and empty group;
+   ``a_layout_with_views_as_tabs_loads_with_each_in_a_tab_named_after_it`` checks
+   that a saved layout with a view as a top tab and two views as the tabs of a
+   group at depth 2 loads with each of them in a tab named after it that holds
+   just it, the open tab at both levels still open; that saving it writes no view
+   as a tab; and that loading and saving that again gives the same JSON. The
+   version of the presets file is not touched by the change and not checked.
 
 .. test:: Drops at the side and the middle of a view
    :id: TEST_BLIP_DROP_VIEW
@@ -104,18 +115,27 @@ Tests of the requirements in :doc:`/requirements/system/layout`.
 
    ``kit/src/workbench/layout/tests.rs`` unit tests of the layout tree on
    ``nested()`` and ``default_layout()``, the tree part: dropping at a side of a
-   view at depth 3 and 4 goes next to it along its group, makes a new group across
-   it, or turns a group of just the two; dropping at the middle of a view makes a
-   group shown as tabs of the view and the dragged one in its place, the dragged
-   one last and open, and turns a group of just the two into tabs; a group is not
-   dropped into itself at any depth. The pointer part:
+   view at depth 3 to 5 goes next to it along its group, makes a new group across
+   it, or turns a group of just the two, also for a view in a tab, where it goes
+   next to it in the tab or forms a group in it
+   (``side_drops_at_depth_3_and_4_go_next_to_the_view_or_group_with_it``);
+   ``a_middle_drop_makes_a_tab_group_in_the_place_of_the_view`` checks at depth
+   2, 3 and 4, and on a view alone in a nested tab, that the middle drop puts a
+   group shown as tabs, "Group n", in the place of the view, of two tabs named
+   after the view and the dragged one that hold one each, the dragged one last,
+   open and selected;
+   ``a_middle_drop_on_the_only_other_child_turns_the_group_into_tabs`` that a
+   group of just the two turns into those two tabs, and a group of tabs dropped
+   stays a tab as it is; a group is not dropped into itself at any depth. The
+   pointer part:
    ``kit/src/workbench/layout/drag/tests.rs`` --
    ``the_middle_of_a_view_is_inset_by_a_quarter_and_at_least_40_px``,
    ``a_card_takes_the_middle_as_a_whole_and_the_rest_by_side`` and
    ``the_marker_is_the_half_at_a_side_and_the_whole_view_in_the_middle`` check the
    middle zone, the drop it gives and the marked area; ``kit/src/workbench/layout/tests.rs``
    -- ``dragging_a_view_to_the_middle_of_another_stacks_them_as_tabs`` drags with
-   ``egui_kittest`` to the middle of a view and checks the group of tabs.
+   ``egui_kittest`` to the middle of a view and checks the group of two tabs of
+   one view each.
 
 .. test:: Drops on a tab row
    :id: TEST_BLIP_DROP_TABS
@@ -124,15 +144,22 @@ Tests of the requirements in :doc:`/requirements/system/layout`.
    :verifies: REQ_LAY_DROP_TABS, REQ_LAY_NEST_ROW
 
    ``kit/src/workbench/layout/tests.rs`` unit tests of the layout tree on
-   ``nested()``, the tree part: dropping before or after a tab adds the dragged
-   view or group there as a tab at depth 1 to 3; dropping into a group shown as
-   tabs, as on the empty part of its row, adds it as the last tab, opened and
-   selected; dropping onto an empty tab puts the dragged one into it. The pointer
+   ``nested()``, the tree part: ``dropping_on_a_tab_row_adds_a_tab_at_every_depth``
+   checks that dropping before or after a tab (the left and the right half of
+   its header) adds a dragged view as a new tab named after it that holds just
+   it, and a dragged group as it is, at that place and nothing else changed in
+   that row, for the tabs at depth 1 (the top level), 3 and 4; and that dropping
+   into a group shown as tabs, as on the empty part of its row, adds a dragged
+   view in a new last tab named after it, at depth 0 and 3 (at depth 3 also that
+   the tab is open and the view selected), and a dragged group as the last tab;
+   ``dropping_onto_an_empty_tab_puts_it_in`` that dropping onto an empty tab puts
+   the dragged one into it. The pointer
    part: ``kit/src/workbench/layout/drag/tests.rs`` --
    ``the_empty_part_of_a_tab_row_takes_the_dragged_one_as_last_tab`` checks the target
    of the empty part of a row, its marked area and line, and that a tab button comes
    first; ``kit/src/workbench/layout/tests.rs`` with ``egui_kittest`` --
-   ``dropping_on_the_empty_part_of_a_nested_tab_row_adds_the_last_tab``,
+   ``dropping_on_the_empty_part_of_a_nested_tab_row_adds_the_last_tab`` (a
+   dragged view goes in a new last tab named after it, opened),
    ``hovering_a_nested_tab_while_dragging_opens_it_and_an_empty_tab_takes_the_drop``
    and ``the_empty_part_of_a_nested_tab_row_drags_nothing_and_has_no_menu`` (nothing
    moves and a right click shows no Rename or Delete).
@@ -174,9 +201,10 @@ Tests of the requirements in :doc:`/requirements/system/layout`.
    ``an_empty_nested_tab_shows_the_view_types_and_takes_a_view`` (an empty tab at
    depth 3 and a new one at depth 2: the icons lie inside the rect of the tab
    and inside the card of its group, below the tab row, and a click adds a
-   view); ``an_empty_nested_tab_stays_until_filled_or_deleted`` on the tree (the
-   tab stays when its last view is deleted, is renamed, deleted, and comes back
-   empty by Undo).
+   view); ``an_empty_nested_tab_stays_until_filled_or_deleted`` on the tree: a tab
+   added empty by the **+** or by Empty group stays empty through a delete and a
+   move elsewhere, is renamed and deleted, and comes back empty by Undo; a view
+   added to it and deleted again removes the tab (:need:`TEST_BLIP_PRUNE`).
 
 .. test:: Empty groups are removed
    :id: TEST_BLIP_PRUNE
@@ -186,10 +214,20 @@ Tests of the requirements in :doc:`/requirements/system/layout`.
 
    ``kit/src/workbench/layout/tests.rs`` unit tests on ``nested()``: a Vertical or
    Horizontal group left empty by a delete or a move is removed with the groups
-   above it that it leaves empty, and Undo of the delete brings them back; a tab
-   left empty by a delete stays and by a move is removed; a group shown as tabs
-   below the top level whose last tab is deleted or moved is removed and Undo of
-   the delete brings it back; the top level stays.
+   above it that it leaves empty, the tab among them, and Undo of the delete
+   brings them back
+   (``a_group_left_empty_by_a_delete_is_removed_with_the_groups_above_it_it_empties``,
+   ``a_group_left_empty_by_a_move_is_removed``);
+   ``a_tab_left_empty_by_a_delete_or_a_move_is_removed``: a tab left empty by a
+   delete is removed, Undo brings it back with its view, selected, and the tab
+   open, and one left empty by a move is removed while the empty tab beside it,
+   which the move did not empty, stays (a tab added empty:
+   :need:`TEST_BLIP_EMPTY_GROUP`); ``deleting_the_last_view_of_a_tab_keeps_the_tab``
+   on ``default_layout()``: the last tab at the top level stays, empty, after its
+   last view is deleted (a move cannot leave the top level without a tab: the
+   view moves into another tab); ``a_nested_tab_group_without_tabs_is_removed``: a
+   group shown as tabs below the top level whose last tab is deleted or moved is
+   removed and Undo of the delete brings it back; the top level stays.
 
 .. test:: Nested tab groups are tabbed cards
    :id: TEST_BLIP_NEST_SHOT
@@ -198,11 +236,11 @@ Tests of the requirements in :doc:`/requirements/system/layout`.
    :verifies: REQ_LAY_CARD
 
    ``blip/src/app/screenshots.rs::screenshots_layouts`` renders
-   ``layout-nested-tabs``, a plot beside a tab group of two views, from the demo
-   recording in the light and the dark theme, for the layout guide and to check
-   by eye (design review) that the tabs sit in the title row of one card joined
-   to the open view, the **+** follows the last tab, the legend is in the corner
-   of the plot and the top tabs lie on the canvas; it asserts nothing.
+   ``layout-nested-tabs``, a plot beside a tab group of two tabs of a view each,
+   from the demo recording in the light and the dark theme, for the layout guide
+   and to check by eye (design review) that the tabs sit in the title row of one
+   card around the open tab, the view in it shows its title bar, the **+**
+   follows the last tab and the top tabs lie on the canvas; it asserts nothing.
    ``kit/src/workbench/layout/tests.rs``
    ``nested_tabs_lie_in_the_title_row_of_one_card`` with ``egui_kittest``: the tab
    labels of the groups at depth 2 and 3 lie in the top ``TAB_BAR_HEIGHT`` of the
@@ -219,3 +257,26 @@ Tests of the requirements in :doc:`/requirements/system/layout`.
    ``the_remaining_open_tab_of_a_card_is_marked_open_in_the_frame_the_open_tab_leaves``:
    the first frame after the open tab of a group is dragged out shows the
    underline of the tab that opens in its place.
+   ``a_view_alone_in_a_nested_tab_shows_its_title_bar`` with ``egui_kittest``: the
+   title of a view that is the only one of a tab at depth 3 and at depth 4 lies
+   in the top ``TITLE_BAR_HEIGHT`` of its card. The layouts of
+   ``blip/src/app/screenshots.rs`` hold no view as a tab; ``screenshots_layouts``
+   and ``screenshots_panels`` render them.
+
+.. test:: A tab is always a group
+   :id: TEST_BLIP_TAB_GROUP
+   :status: implemented
+   :component: blip-kit
+   :verifies: REQ_LAY_TAB_GROUP
+
+   ``kit/src/workbench/layout/tests.rs`` -- ``no_action_leaves_a_view_as_a_tab``
+   on ``nested()``, a row per action: after each of a drop at a side, at the
+   middle (of a view in a group, alone in a nested tab, and the only other view
+   of its group), before and after a tab header (nested and at the top level),
+   on a tab row (nested and at the top level), the **+**, Add right and Add below
+   with a view type and with Empty group (beside a view and a nested tab), a view
+   type added to an empty tab and to an empty group shown as tabs, a view added
+   from the menu bar into a selected group shown as tabs, Arrange Tabs, a delete
+   of a view and of a tab, Undo of each delete, a load of the layout through
+   JSON and a load of a saved layout with views as tabs, it walks every group
+   shown as tabs and checks that none of its tabs is a view.

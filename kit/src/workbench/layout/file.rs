@@ -171,9 +171,17 @@ fn load_group(
         .into_iter()
         .map(|node| match node {
             Node::View(view) => {
+                let name = view.name.clone();
                 let tile_id = tiles.insert_pane(view);
                 views.push(tile_id);
-                tile_id
+                if group.kind != GroupKind::Tabs {
+                    return tile_id;
+                }
+                // a tab is a group: a view saved as a tab, before that was so, gets a tab
+                // of its own named after it
+                let tab = tiles.insert_vertical_tile(vec![tile_id]);
+                group_names.insert(tab, name);
+                tab
             }
             Node::Group(group) => load_group(tiles, group_names, group, views),
         })

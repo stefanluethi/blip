@@ -1,8 +1,8 @@
 use super::*;
 use crate::store::MemoryStore;
 use crate::store::numbers::DisplayFormat;
-use crate::widgets::view::ViewKind;
 use crate::widgets::view::plot::Interpolation;
+use crate::widgets::view::{ViewKind, ViewType};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
@@ -254,6 +254,38 @@ fn groups_are_arranged_by_a_choice_of_three() {
         GroupKind::of(layout.container(tab).unwrap()),
         GroupKind::Tabs
     );
+}
+
+#[test]
+fn arranging_views_as_tabs_puts_each_in_a_tab_named_after_it() {
+    use crate::workbench::layout::tests::assert_tab_of;
+
+    let mut harness = harness(|tab, _| tab);
+    let layout = harness.state_mut();
+    let tab = layout.selected.unwrap();
+    layout.add_view_into(tab, ViewType::Table);
+    let views = layout.container(tab).unwrap().children_vec();
+    layout.select(tab);
+    harness.run();
+    harness.get_by_label("Tabs").click();
+    harness.run();
+    let layout = harness.state();
+    let tabs = layout.container(tab).unwrap().children_vec();
+    assert_eq!(tabs.len(), 3);
+    for (&tab, &view) in tabs.iter().zip(&views) {
+        assert_tab_of(layout, tab, view);
+    }
+
+    // tabs that are groups stay as they are
+    harness.get_by_label("Vertical").click();
+    harness.run();
+    harness.get_by_label("Tabs").click();
+    harness.run();
+    let layout = harness.state();
+    assert_eq!(layout.container(tab).unwrap().children_vec(), tabs);
+    for (&tab, &view) in tabs.iter().zip(&views) {
+        assert_tab_of(layout, tab, view);
+    }
 }
 
 #[test]

@@ -1,6 +1,6 @@
 //! The layout of the views in the center pane: a tree of groups with the views as
 //! leaves. The top level groups are tabs, the groups below show their children as tabs,
-//! stacked vertically or side by side.
+//! stacked vertically or side by side. A tab is always a group, never a view.
 
 mod drag;
 mod file;
@@ -25,9 +25,9 @@ pub enum Drop {
     Before,
     After,
     /// On a group, such as the empty part of a tab row: into the group as its last child
-    /// (a tab, if the group shows tabs). On a view, the middle of it: a new group of tabs
-    /// with the view and the dragged one in the place of the view, the dragged one after
-    /// it and open.
+    /// (a tab, if the group shows tabs, and a view in a new tab named after it). On a
+    /// view, the middle of it: a new group of tabs in the place of the view, of a tab
+    /// with the view and one with the dragged one, after it and open.
     Into,
     /// At a side of the view dropped on in the center pane: next to it in its group if
     /// the group stacks its children across that side, otherwise into a new group with
@@ -303,10 +303,41 @@ impl Layout {
     /// id.
     fn add_view_into(&mut self, group: TileId, view_type: ViewType) -> TileId {
         let view = self.new_view(view_type);
-        self.tree
-            .move_tile_to_container(view, group, usize::MAX, true);
+        self.move_into(view, group, usize::MAX);
         self.select(view);
         view
+    }
+
+    /// Moves `tile_id` into `group` at `index`. Into a group of tabs, a view goes in a
+    /// new tab of its own, see [`Self::tab_of`].
+    fn move_into(&mut self, tile_id: TileId, group: TileId, index: usize) {
+        let shows_tabs = self
+            .container(group)
+            .is_some_and(|group| group.kind() == ContainerKind::Tabs);
+        let tile_id = if shows_tabs {
+            self.tab_of(tile_id)
+        } else {
+            tile_id
+        };
+        self.tree
+            .move_tile_to_container(tile_id, group, index, true);
+    }
+
+    /// Puts the view `tile_id` in a new tab named after it, in its place, and returns the
+    /// tab. A group is returned as it is: it is a tab itself.
+    fn tab_of(&mut self, tile_id: TileId) -> TileId {
+        let Some(view) = self.view(tile_id) else {
+            return tile_id;
+        };
+        let name = view.name.clone();
+        let parent = self.parent(tile_id);
+        let tab = self.tree.tiles.insert_vertical_tile(vec![tile_id]);
+        self.group_names.insert(tab, name);
+        if let Some(container) = parent.and_then(|parent| self.container_mut(parent)) {
+            // `tile_id` is a child of `parent`, so it is always replaced
+            let _ = container.replace_child(tile_id, tab);
+        }
+        tab
     }
 
     /// Adds a new view of `view_type` and selects it: after the selected view in its
@@ -407,10 +438,20 @@ impl Layout {
         inner
     }
 
+    /// Arranges the group `tile_id` as `kind`. Shown as tabs, each of its views goes in a
+    /// tab of its own, see [`Self::tab_of`].
     fn set_group_kind(&mut self, tile_id: TileId, kind: GroupKind) {
         self.forget_undo();
         if let Some(container) = self.container_mut(tile_id) {
             container.set_kind(kind.container_kind());
+        }
+        if kind == GroupKind::Tabs {
+            for child in self
+                .container(tile_id)
+                .map_or(vec![], Container::children_vec)
+            {
+                self.tab_of(child);
+            }
         }
     }
 
@@ -530,13 +571,12 @@ impl Layout {
         self.deleted.take()
     }
 
-    /// Removes a view or a group with everything in it, and the groups it leaves empty. A
-    /// tab left empty stays, at any depth, to add views to it again.
+    /// Removes a view or a group with everything in it, and the groups it leaves empty.
     fn remove(&mut self, tile_id: TileId) {
         let parent = self.parent(tile_id);
         self.remove_tile(tile_id);
         if let Some(parent) = parent {
-            self.remove_if_empty(parent, true);
+            self.remove_if_empty(parent);
         }
     }
 
@@ -571,24 +611,19 @@ impl Layout {
     }
 
     /// Removes `group` if a move or removal left it without children, and its parent if
-    /// that is left empty too, up the tree. Not the top level, and not, if `keep_tab`, a
-    /// tab that is not a group of tabs, at any depth. A group of tabs below the top
-    /// level that is left without tabs is removed either way.
-    fn remove_if_empty(&mut self, group: TileId, keep_tab: bool) {
+    /// that is left empty too, up the tree. Not the top level, nor its last tab. Only
+    /// the group a tile left is passed, so a tab added empty stays until it is filled.
+    fn remove_if_empty(&mut self, group: TileId) {
         let parent = self.parent(group);
-        let is_tab = parent
-            .and_then(|parent| self.container(parent))
-            .is_some_and(|parent| parent.kind() == ContainerKind::Tabs)
-            && self
-                .container(group)
-                .is_some_and(|group| group.kind() != ContainerKind::Tabs);
+        let last_top_tab = parent == Some(self.root())
+            && (self.container(self.root())).is_some_and(|root| root.num_children() == 1);
         if group != self.root()
-            && !(keep_tab && is_tab)
+            && !last_top_tab
             && self.container(group).is_some_and(Container::is_empty)
         {
             self.remove_tile(group);
             if let Some(parent) = parent {
-                self.remove_if_empty(parent, keep_tab);
+                self.remove_if_empty(parent);
             }
         }
     }
@@ -617,10 +652,7 @@ impl Layout {
         self.forget_undo();
         let old_parent = self.parent(dragged);
         match (drop, parent) {
-            (Drop::Into, _) if into_group => {
-                self.tree
-                    .move_tile_to_container(dragged, target, usize::MAX, true);
-            }
+            (Drop::Into, _) if into_group => self.move_into(dragged, target, usize::MAX),
             (_, None) => {}
             (Drop::Before | Drop::After, Some(_)) => {
                 self.move_next_to(dragged, target, drop == Drop::After);
@@ -639,7 +671,7 @@ impl Layout {
             }
         }
         if let Some(old_parent) = old_parent {
-            self.remove_if_empty(old_parent, false);
+            self.remove_if_empty(old_parent);
         }
         self.select(dragged);
     }
@@ -665,12 +697,13 @@ impl Layout {
     }
 
     /// Puts `target`, a view, and `dragged` into a group of tabs in the place of `target`,
-    /// `dragged` after it. If they are the only children of a vertical or horizontal
-    /// group, that group turns into the tabs instead.
+    /// each in a tab, `dragged` after it. If they are the only children of a vertical or
+    /// horizontal group, that group turns into the tabs instead.
     fn stack_with(&mut self, dragged: TileId, target: TileId) {
         if self.are_only_children(dragged, target)
             && let Some(parent) = self.parent(target)
         {
+            let (dragged, target) = (self.tab_of(dragged), self.tab_of(target));
             self.set_group_kind(parent, GroupKind::Tabs);
             self.move_next_to(dragged, target, true);
         } else {
@@ -687,12 +720,11 @@ impl Layout {
             .container(parent)
             .and_then(|container| container.children().position(|&id| id == target))
             .map_or(usize::MAX, |index| index + usize::from(after));
-        self.tree
-            .move_tile_to_container(dragged, parent, index, true);
+        self.move_into(dragged, parent, index);
     }
 
-    /// Puts `target` and `dragged` into a new group of `kind` in place of `target`,
-    /// `dragged` before or after it.
+    /// Puts `target`, a view, and `dragged` into a new group of `kind` in place of
+    /// `target`, `dragged` before or after it.
     fn group_with(&mut self, dragged: TileId, target: TileId, kind: GroupKind, after: bool) {
         let Some(parent) = self.parent(target) else {
             return;
@@ -702,25 +734,19 @@ impl Layout {
         {
             container.remove_child(dragged);
         }
-        let name = self.unique_name(if parent == self.root() {
-            "Tab"
-        } else {
-            "Group"
-        });
+        let name = self.unique_name("Group");
         let children = if after {
             vec![target, dragged]
         } else {
             vec![dragged, target]
         };
-        let group = self
-            .tree
-            .tiles
-            .insert_container(Container::new(kind.container_kind(), children));
+        let group = self.tree.tiles.insert_vertical_tile(children);
         self.group_names.insert(group, name);
         if let Some(container) = self.container_mut(parent) {
             // `target` is a child of `parent`, so it is always replaced
             let _ = container.replace_child(target, group);
         }
+        self.set_group_kind(group, kind);
     }
 
     /// The plot views of the layout in its order, with the y ranges they show.
@@ -819,10 +845,6 @@ impl Layout {
                 _ => None,
             })
             .collect();
-        let panes_in_tabs = tab_groups
-            .iter()
-            .flat_map(|(_, tabs)| tabs.children.iter().copied())
-            .collect();
         // the tabs of the groups of tabs below the top level, which are cards
         let below_top: Vec<_> = tab_groups
             .iter()
@@ -833,16 +855,12 @@ impl Layout {
             .iter()
             .flat_map(|tabs| tabs.children.iter().copied())
             .collect();
-        // the open tabs of those groups that are a view or an empty group, which share
-        // one card with their tab row
+        // the open tabs of those groups that are empty, which share one card with their
+        // tab row
         let joined_cards = below_top
             .iter()
             .filter_map(|tabs| tabs.next_active(&self.tree.tiles))
-            .filter(|&active| match self.tree.tiles.get(active) {
-                Some(Tile::Pane(_)) => true,
-                Some(Tile::Container(container)) => container.is_empty(),
-                None => false,
-            })
+            .filter(|&active| self.container(active).is_some_and(Container::is_empty))
             .collect();
         // egui_tiles takes a group out of the tree while showing its tabs, so which tabs
         // are open is looked up before
@@ -861,7 +879,8 @@ impl Layout {
             time: &mut *context.time,
             invoker: &mut *context.invoker,
             formats: context.formats,
-            titled: context.titled,
+            // every view shows its title bar
+            titled: true,
             plots: &plots,
         };
         let mut behavior = Behavior {
@@ -871,7 +890,6 @@ impl Layout {
             center_x: ui.clip_rect().x_range(),
             group_names: &self.group_names,
             selected: &mut self.selected,
-            panes_in_tabs,
             tabs_in_cards,
             joined_cards,
             open_tabs,
@@ -1003,12 +1021,10 @@ struct Behavior<'a, 'b> {
     center_x: egui::Rangef,
     group_names: &'a HashMap<TileId, String>,
     selected: &'a mut Option<TileId>,
-    /// Views shown as a tab, they get no title bar.
-    panes_in_tabs: HashSet<TileId>,
     /// The tabs of the groups of tabs below the top level, shown as cards.
     tabs_in_cards: HashSet<TileId>,
-    /// The open tabs of those groups that are a view or an empty group, whose body lies in
-    /// the same card as the tab row.
+    /// The open tabs of those groups that are empty, whose body lies in the same card as
+    /// the tab row.
     joined_cards: HashSet<TileId>,
     /// The tabs shown in their group.
     open_tabs: HashSet<TileId>,
@@ -1031,7 +1047,7 @@ struct Behavior<'a, 'b> {
 /// Height of a tab bar, the line under it at its bottom.
 const TAB_BAR_HEIGHT: f32 = 28.0;
 
-/// Height of the title bar of a view not shown as a tab, which moves it by drag and drop.
+/// Height of the title bar of a view, which moves it by drag and drop.
 const TITLE_BAR_HEIGHT: f32 = 28.0;
 
 /// Size of the menu button at the right end of the title bar of a view.
@@ -1079,145 +1095,123 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         if ui.input(|i| i.pointer.primary_pressed()) && ui.rect_contains_pointer(ui.max_rect()) {
             *self.selected = Some(tile_id);
         }
-        // a view in a tabbed card lies in the card of its group, which is painted with
-        // the tab row; the gap under the row, which every tab bar leaves, belongs to the
-        // card, so that the view is joined to the row
-        let in_card = self.tabs_in_cards.contains(&tile_id);
         let tokens = ui.tokens();
-        let mut card = ui.max_rect();
-        if in_card {
-            card.min.y -= theme::GAP;
-        }
+        let card = ui.max_rect();
         self.cards.push((tile_id, card));
-        if !in_card {
-            ui.painter().rect(
-                card,
-                theme::CARD_RADIUS,
-                tokens.card,
-                egui::Stroke::new(1.0, tokens.border),
-                egui::StrokeKind::Inside,
-            );
-        }
+        ui.painter().rect(
+            card,
+            theme::CARD_RADIUS,
+            tokens.card,
+            egui::Stroke::new(1.0, tokens.border),
+            egui::StrokeKind::Inside,
+        );
 
-        let titled = !self.panes_in_tabs.contains(&tile_id);
-        if titled {
-            // the title bar moves the view by drag and drop, it is registered before the
-            // title so that clicks on the title still rename the view
-            let bar = card.with_max_y(card.top() + TITLE_BAR_HEIGHT);
-            // the title bar of the selected view is raised, so that the selection does not
-            // take the blue of the accent and the first trace
-            if *self.selected == Some(tile_id) {
-                let radius = egui::CornerRadius {
-                    nw: theme::CARD_RADIUS,
-                    ne: theme::CARD_RADIUS,
-                    sw: 0,
-                    se: 0,
-                };
-                ui.painter().rect_filled(bar, radius, tokens.hover);
-            }
-            let bar = ui
-                .interact(
-                    bar,
-                    ui.id().with("title_bar"),
-                    egui::Sense::click_and_drag(),
-                )
-                .on_hover_cursor(egui::CursorIcon::Grab);
-            bar.dnd_set_drag_payload(tile_id);
-            // the icon, the title and the menu button in a row, centred on the bar; the
-            // button's frame reaches into the margin, so that its dots line up with the
-            // content below
-            let inset = ((MENU_BUTTON_SIZE - MENU_DOTS_WIDTH) / 2.0) as i8;
-            let title = egui::Frame::NONE
-                .inner_margin(egui::Margin {
-                    left: 10,
-                    right: 10 - inset,
-                    top: ((TITLE_BAR_HEIGHT - MENU_BUTTON_SIZE) / 2.0) as i8,
-                    bottom: 0,
-                })
-                .show(ui, |ui| {
-                    let row = egui::vec2(ui.available_width(), MENU_BUTTON_SIZE);
-                    let right_to_left = egui::Layout::right_to_left(egui::Align::Center);
-                    ui.allocate_ui_with_layout(row, right_to_left, |ui| {
-                        // little padding, so that the dots are centred in the button
-                        ui.spacing_mut().button_padding = egui::vec2(4.0, 2.0);
-                        let icon =
-                            egui::RichText::new(egui_phosphor::regular::DOTS_THREE).size(16.0);
-                        let button =
-                            egui::Button::new(icon).min_size(egui::Vec2::splat(MENU_BUTTON_SIZE));
-                        let button = theme::hover_frame(button).button(ui);
-                        egui::containers::menu::MenuButton::from_button(button)
-                            .ui(ui, |ui| tile_menu(ui, tile_id, true, &mut self.actions))
-                            .0
-                            .on_hover_text("Add a view next to this one, rename or delete it");
-                        let left_to_right = egui::Layout::left_to_right(egui::Align::Center);
-                        let rest = egui::vec2(ui.available_width(), MENU_BUTTON_SIZE);
-                        ui.allocate_ui_with_layout(rest, left_to_right, |ui| {
-                            ui.label(
-                                egui::RichText::new(view.view_type().icon())
-                                    .color(ui.visuals().weak_text_color()),
-                            );
-                            let field_size = egui::vec2(ui.available_width(), 0.0);
-                            if self.rename_ui(ui, tile_id, field_size) {
-                                return None;
-                            }
-                            let title = egui::Label::new(egui::RichText::new(&view.name).strong())
-                                .truncate()
-                                .sense(egui::Sense::click_and_drag());
-                            let title = ui
-                                .add(title)
-                                .on_hover_cursor(egui::CursorIcon::Text)
-                                .on_hover_text(
-                                    "Click to rename, drag to move, right-click for more",
-                                );
-                            title.dnd_set_drag_payload(tile_id);
-                            if title.clicked() {
-                                *self.renaming = Some(Renaming {
-                                    tile_id,
-                                    name: view.name.clone(),
-                                });
-                            }
-                            // what the view adds, like a legend, cut off at the menu button,
-                            // unless a long title leaves no room for it
-                            let rest = ui
-                                .available_rect_before_wrap()
-                                .shrink2(egui::vec2(4.0, 0.0));
-                            if rest.width() >= MIN_TITLE_EXTRA_WIDTH {
-                                ui.scope_builder(egui::UiBuilder::new().max_rect(rest), |ui| {
-                                    ui.set_clip_rect(rest.intersect(ui.clip_rect()));
-                                    ui.spacing_mut().item_spacing.x = 4.0;
-                                    self.context.titled = true;
-                                    view.title_ui(ui, self.context);
-                                });
-                            }
-                            Some(title)
-                        })
-                        .inner
+        // the title bar moves the view by drag and drop, it is registered before the
+        // title so that clicks on the title still rename the view
+        let bar = card.with_max_y(card.top() + TITLE_BAR_HEIGHT);
+        // the title bar of the selected view is raised, so that the selection does not
+        // take the blue of the accent and the first trace
+        if *self.selected == Some(tile_id) {
+            let radius = egui::CornerRadius {
+                nw: theme::CARD_RADIUS,
+                ne: theme::CARD_RADIUS,
+                sw: 0,
+                se: 0,
+            };
+            ui.painter().rect_filled(bar, radius, tokens.hover);
+        }
+        let bar = ui
+            .interact(
+                bar,
+                ui.id().with("title_bar"),
+                egui::Sense::click_and_drag(),
+            )
+            .on_hover_cursor(egui::CursorIcon::Grab);
+        bar.dnd_set_drag_payload(tile_id);
+        // the icon, the title and the menu button in a row, centred on the bar; the
+        // button's frame reaches into the margin, so that its dots line up with the
+        // content below
+        let inset = ((MENU_BUTTON_SIZE - MENU_DOTS_WIDTH) / 2.0) as i8;
+        let title = egui::Frame::NONE
+            .inner_margin(egui::Margin {
+                left: 10,
+                right: 10 - inset,
+                top: ((TITLE_BAR_HEIGHT - MENU_BUTTON_SIZE) / 2.0) as i8,
+                bottom: 0,
+            })
+            .show(ui, |ui| {
+                let row = egui::vec2(ui.available_width(), MENU_BUTTON_SIZE);
+                let right_to_left = egui::Layout::right_to_left(egui::Align::Center);
+                ui.allocate_ui_with_layout(row, right_to_left, |ui| {
+                    // little padding, so that the dots are centred in the button
+                    ui.spacing_mut().button_padding = egui::vec2(4.0, 2.0);
+                    let icon = egui::RichText::new(egui_phosphor::regular::DOTS_THREE).size(16.0);
+                    let button =
+                        egui::Button::new(icon).min_size(egui::Vec2::splat(MENU_BUTTON_SIZE));
+                    let button = theme::hover_frame(button).button(ui);
+                    egui::containers::menu::MenuButton::from_button(button)
+                        .ui(ui, |ui| tile_menu(ui, tile_id, true, &mut self.actions))
+                        .0
+                        .on_hover_text("Add a view next to this one, rename or delete it");
+                    let left_to_right = egui::Layout::left_to_right(egui::Align::Center);
+                    let rest = egui::vec2(ui.available_width(), MENU_BUTTON_SIZE);
+                    ui.allocate_ui_with_layout(rest, left_to_right, |ui| {
+                        ui.label(
+                            egui::RichText::new(view.view_type().icon())
+                                .color(ui.visuals().weak_text_color()),
+                        );
+                        let field_size = egui::vec2(ui.available_width(), 0.0);
+                        if self.rename_ui(ui, tile_id, field_size) {
+                            return None;
+                        }
+                        let title = egui::Label::new(egui::RichText::new(&view.name).strong())
+                            .truncate()
+                            .sense(egui::Sense::click_and_drag());
+                        let title = ui
+                            .add(title)
+                            .on_hover_cursor(egui::CursorIcon::Text)
+                            .on_hover_text("Click to rename, drag to move, right-click for more");
+                        title.dnd_set_drag_payload(tile_id);
+                        if title.clicked() {
+                            *self.renaming = Some(Renaming {
+                                tile_id,
+                                name: view.name.clone(),
+                            });
+                        }
+                        // what the view adds, like a legend, cut off at the menu button,
+                        // unless a long title leaves no room for it
+                        let rest = ui
+                            .available_rect_before_wrap()
+                            .shrink2(egui::vec2(4.0, 0.0));
+                        if rest.width() >= MIN_TITLE_EXTRA_WIDTH {
+                            ui.scope_builder(egui::UiBuilder::new().max_rect(rest), |ui| {
+                                ui.set_clip_rect(rest.intersect(ui.clip_rect()));
+                                ui.spacing_mut().item_spacing.x = 4.0;
+                                view.title_ui(ui, self.context);
+                            });
+                        }
+                        Some(title)
                     })
                     .inner
                 })
-                .inner;
-            // the title lies on the bar and takes its right clicks there
-            let bar = match title {
-                Some(title) => bar.union(title),
-                None => bar,
-            };
-            bar.context_menu(|ui| tile_menu(ui, tile_id, true, &mut self.actions));
-        }
-
-        let top = match (titled, in_card) {
-            (true, _) => 4,
-            (false, false) => 10,
-            (false, true) => 10 - theme::GAP as i8,
+                .inner
+            })
+            .inner;
+        // the title lies on the bar and takes its right clicks there
+        let bar = match title {
+            Some(title) => bar.union(title),
+            None => bar,
         };
+        bar.context_menu(|ui| tile_menu(ui, tile_id, true, &mut self.actions));
+
         egui::Frame::NONE
             .inner_margin(egui::Margin {
                 left: 10,
                 right: 10,
-                top,
+                top: 4,
                 bottom: 10,
             })
             .show(ui, |ui| {
-                self.context.titled = titled;
                 ui.push_id(tile_id, |ui| view.view(ui, self.context));
             });
 
@@ -1230,17 +1224,14 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
 
     fn tab_title_for_tile(
         &mut self,
-        tiles: &egui_tiles::Tiles<View>,
+        _tiles: &egui_tiles::Tiles<View>,
         tile_id: TileId,
     ) -> egui::WidgetText {
-        match tiles.get(tile_id) {
-            Some(Tile::Pane(view)) => self.tab_title_for_pane(view),
-            _ => self
-                .group_names
-                .get(&tile_id)
-                .map_or("", String::as_str)
-                .into(),
-        }
+        // every tab is a group
+        self.group_names
+            .get(&tile_id)
+            .map_or("", String::as_str)
+            .into()
     }
 
     fn tab_ui(
@@ -1306,15 +1297,10 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
                     .max_rect(close)
                     .layout(layout),
             );
-            let what = if matches!(tiles.get(tile_id), Some(Tile::Pane(_))) {
-                "Delete this view"
-            } else {
-                "Delete this tab and its views"
-            };
             ui.spacing_mut().button_padding = egui::vec2(2.0, 2.0);
             let button = ui
                 .add(theme::icon_button(egui_phosphor::regular::X))
-                .on_hover_text(what);
+                .on_hover_text("Delete this tab and its views");
             if button.clicked() {
                 self.actions.push(Action::Delete(tile_id));
             }
@@ -1348,8 +1334,7 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         } else if response.clicked() && self.open_tabs.contains(&tile_id) {
             *self.selected = Some(tile_id);
         }
-        let can_add = matches!(tiles.get(tile_id), Some(Tile::Pane(_)))
-            || self.tabs_in_cards.contains(&tile_id);
+        let can_add = self.tabs_in_cards.contains(&tile_id);
         let response =
             response.on_hover_text("Double-click to rename, drag to move, right-click for more");
         response.context_menu(|ui| tile_menu(ui, tile_id, can_add, &mut self.actions));

@@ -81,9 +81,11 @@ oscilloscope, not like a web app.
   group with one empty tab), and arranged by dragging. There is no layout panel.
 - Top tabs lie on the canvas; nested tabs form a tabbed card, their tabs in the card's
   title row, also when a tab is empty. Every tab bar has a + after its tabs, which adds an
-  empty tab. A drop on a tab row adds a tab, on the middle of a view makes a tab group of
-  both, on a side places the dragged view there. The picker shrinks where there is little
-  room: buttons, then icons, then a menu button.
+  empty tab. A tab is always a group and every card shows its title bar. A drop on a tab
+  row gives a dragged view a tab named after it, on the middle of a view makes a tab group
+  with a tab for each, on a side places the dragged view there. A tab emptied by a move or
+  a delete goes; one from + stays until a view was in it. The picker shrinks where there
+  is little room: buttons, then icons, then a menu button.
 - Plot legends sit in the view's title row (dot, name, value at the cursor, the shared
   unit once at the end). Stats are chips below the plot, coloured by their trace. A legend
   never hides traces: a corner legend is a picture, not a control. The title legend keeps
