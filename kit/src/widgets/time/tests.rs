@@ -278,6 +278,63 @@ fn zooming_while_paused_stays_paused_also_at_the_newest_data() {
 }
 
 #[test]
+fn the_live_window_runs_on_without_data_while_recording_and_connected() {
+    let repaint_delay = |time: &TimeRange| {
+        let ctx = egui::Context::default();
+        // the first two frames of a context ask for the next one by themselves
+        for _ in 0..2 {
+            let _ = ctx.run_ui(egui::RawInput::default(), |_| {});
+        }
+        let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            time.repaint_while_playing(ui);
+        });
+        output.viewport_output[&egui::ViewportId::ROOT].repaint_delay
+    };
+    let end = |time: &TimeRange| time.range().map(|(_, end)| end);
+    let within_a_frame = std::time::Duration::from_secs_f64(1.0 / 30.0);
+    let recording_live = || TimeRange {
+        recording: true,
+        connected: true,
+        ..time_range(100.0, 150.0, 20.0)
+    };
+    // what changes the state of recording live, and the end after 0.5 s without data
+    let cases = [
+        ("live", (|_| {}) as fn(&mut TimeRange), 150.5),
+        ("paused", |time| time.toggle_play_as(true), 150.0),
+        ("scrolled back", |time| time.pan_zoom(120.0, 140.0), 140.0),
+        ("not recording", |time| time.recording = false, 150.0),
+        ("not connected", |time| time.connected = false, 150.0),
+    ];
+    for (case, change, expected) in cases {
+        let mut time = recording_live();
+        change(&mut time);
+        time.run_on(1.0);
+        time.run_on(1.5);
+        assert_eq!(end(&time), Some(expected), "{case}");
+        let runs = expected > 150.0;
+        assert_eq!(repaint_delay(&time) <= within_a_frame, runs, "{case}");
+    }
+
+    let mut time = recording_live();
+    time.run_on(1.0);
+    time.run_on(2.0);
+    // new data puts the end at its timestamp, from where it runs on again
+    time.span = Some((100.0, 150.25));
+    time.run_on(2.5);
+    assert_eq!(end(&time), Some(150.25));
+    time.run_on(3.0);
+    assert_eq!(end(&time), Some(150.75));
+    // pausing stops where it ran to
+    time.toggle_play_as(true);
+    assert_eq!(end(&time), Some(150.75));
+    // in the gap it is 0 behind, and playing on is live again
+    assert_eq!(time.behind(), Some(0.0));
+    time.toggle_play_as(true);
+    time.play_on(3.0);
+    assert!(time.is_live());
+}
+
+#[test]
 fn the_buttons_pause_and_go_live() {
     fn time<'a>(harness: &'a egui_kittest::Harness<'_, (TimeRange, bool)>) -> &'a TimeRange {
         &harness.state().0

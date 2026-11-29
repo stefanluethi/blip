@@ -25,8 +25,9 @@ const CURSOR_GRAB_DISTANCE: f32 = 5.0;
 const CURSOR_HANDLE_SIZE: egui::Vec2 = egui::vec2(10.0, 6.0);
 
 /// A window of `window` seconds shown by all views. It either follows the newest data
-/// (live), or ends at a time that stays while paused and moves on at the pace of the
-/// timestamps while playing. Its times are seconds since [`Self::origin`].
+/// (live), running on past it at the pace of the clock while recording with a
+/// connection open, or ends at a time that stays while paused and moves on at the pace
+/// of the timestamps while playing. Its times are seconds since [`Self::origin`].
 #[derive(serde::Deserialize, serde::Serialize, Clone)]
 #[serde(default)]
 pub struct TimeRange {
@@ -55,12 +56,19 @@ pub struct TimeRange {
     /// What the timeline shows when zoomed in, `None` to show all data.
     #[serde(skip)]
     overview: Option<timeline::Overview>,
-    /// Whether a connection is open, for the hint of the empty timeline.
+    /// Whether a connection is open, for the hint of the empty timeline and to run on.
     #[serde(skip)]
     connected: bool,
     /// Whether the received samples are recorded, as the controls were last shown.
     #[serde(skip)]
     recording: bool,
+    /// While the live window runs on: the time of the newest data in seconds, and when
+    /// it was first seen in seconds as egui counts them, see [`Self::runs_on`].
+    #[serde(skip)]
+    run_from: Option<(f64, f64)>,
+    /// How far the live window has run on past the newest data in seconds.
+    #[serde(skip)]
+    ahead: f64,
 }
 
 impl Default for TimeRange {
@@ -77,6 +85,8 @@ impl Default for TimeRange {
             overview: None,
             connected: false,
             recording: false,
+            run_from: None,
+            ahead: 0.0,
         }
     }
 }
@@ -87,6 +97,7 @@ impl TimeRange {
     pub fn update(&mut self, store: &dyn Store, now: f64) {
         self.update_span(store);
         self.play_on(now);
+        self.run_on(now);
     }
 
     fn update_span(&mut self, store: &dyn Store) {
@@ -122,6 +133,27 @@ impl TimeRange {
             self.end = Some(end + step);
             self.cursor = self.cursor.map(|cursor| cursor + step);
         }
+    }
+
+    /// Runs the end of the live window on past the newest data by the time `now` passed
+    /// since it arrived, while [`Self::runs_on`], so that a quiet target shows as a gap.
+    fn run_on(&mut self, now: f64) {
+        let latest = self.latest().filter(|_| self.runs_on());
+        match (latest, self.run_from) {
+            (Some(latest), Some((from, since))) if latest == from => {
+                self.ahead = (now - since).max(0.0);
+            }
+            _ => {
+                self.run_from = latest.map(|latest| (latest, now));
+                self.ahead = 0.0;
+            }
+        }
+    }
+
+    /// Whether the live window runs on without new data: while recording, following the
+    /// newest data, with a connection open and some data to run on from.
+    fn runs_on(&self) -> bool {
+        self.recording && self.connected && self.playing && self.is_live() && self.span.is_some()
     }
 
     /// The time of the cursor in seconds, shown by all views and the time of the values
@@ -185,8 +217,9 @@ impl TimeRange {
         self.cursor = None;
     }
 
-    /// Tells the timeline whether a connection is open, so that its hint without data
-    /// says what to do: record, or connect or open a recording.
+    /// Tells the time range whether a connection is open: the hint of the timeline
+    /// without data then says what to do, record, or connect or open a recording, and
+    /// while recording the live window runs on when no data arrives.
     pub fn set_connected(&mut self, connected: bool) {
         self.connected = connected;
     }
@@ -201,7 +234,7 @@ impl TimeRange {
     /// Stops the window where it is, also while live.
     fn pause(&mut self) {
         if self.is_live() {
-            self.end = self.latest();
+            self.end = self.range().map(|(_, end)| end);
         }
         self.playing = false;
     }
@@ -288,7 +321,7 @@ impl TimeRange {
     /// The shown window `[start, end]` in seconds, or `None` if there is no data yet.
     pub fn range(&self) -> Option<(f64, f64)> {
         let (_, latest) = self.span?;
-        let end = self.end.unwrap_or(latest);
+        let end = self.end.unwrap_or(latest + self.ahead);
         Some((end - self.window, end))
     }
 
@@ -375,10 +408,13 @@ impl TimeRange {
         self.repaint_while_playing(ui);
     }
 
-    /// Asks for the next frame while the window plays on, which moves it.
+    /// Asks for the next frame while the window plays on, which moves it, and for one
+    /// 30 times a second while the live window runs on, as no data asks for it.
     fn repaint_while_playing(&self, ui: &egui::Ui) {
         if self.playing && !self.is_live() {
             ui.ctx().request_repaint();
+        } else if self.runs_on() {
+            ui.ctx().request_repaint_after_secs(1.0 / 30.0);
         }
     }
 

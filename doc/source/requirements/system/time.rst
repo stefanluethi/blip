@@ -43,6 +43,27 @@ The time cursor, recording and playback.
    cursor. While recording and not live the time panel shall say how far the
    shown range is behind the newest data, such as "Paused, 12 s behind".
 
+.. req:: Live range runs on without data
+   :id: REQ_VIS_LIVE_RUNS
+   :status: implemented
+   :component: blip
+   :satisfies: STK_LIVE_OBSERVE
+   :rationale: When the target goes quiet the plots shall not freeze as if
+      the connection were lost: the empty gap shows how long nothing came.
+
+   While blip is recording, the shown time range follows live (Live on, not
+   paused, not scrolled back) and at least one connection is open, the end of
+   the shown range shall run on from the timestamp of the newest data at the
+   pace of the wall clock, also when no data arrives, so that the plots keep
+   scrolling and an empty gap grows at their right. When new data arrives, the
+   end shall be the timestamp of the newest data again. In that state blip
+   shall repaint at least 30 times a second. While paused, scrolled back, not
+   recording or with no connection open, the end shall stay at the newest data
+   and blip shall repaint only on input and when data arrives. Pausing while
+   the end has run on past the newest data shall stop at the end that is shown,
+   0 behind until data catches up, and Play or Live from there shall follow the
+   newest data again.
+
 .. req:: Play and pause
    :id: REQ_VIS_PLAY
    :status: implemented

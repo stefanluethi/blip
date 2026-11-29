@@ -62,12 +62,17 @@ dropping a recording and when you quit, see :doc:`/blip/files`.
 Live, pause and play
 --------------------
 
-* **Live** (:kbd:`L`) follows the newest data, playing, while recording. In an
-  opened recording, and whenever the time cursor is set, it is also available:
+* **Live** (:kbd:`L`) follows the newest data, playing, while recording. While
+  a connection is open, the range runs on from the newest data at the pace of
+  the clock also when nothing arrives, so a quiet target shows as an empty gap
+  growing at the right of the plots; new data puts the end back at its
+  timestamp. In an opened recording, and whenever the time cursor is set, it is also available:
   it shows the end of the data (*Follow the end of the recording*) and
   releases the cursor.
 * **Pause** stops the range where it is, while recording goes on, to inspect
-  the data.
+  the data. If the range has run on past the newest data, it stops at the end
+  shown and the bar says 0 behind until data catches up; Play or Live from
+  there follows the newest data again.
 * **Play** (:kbd:`Space` toggles play and pause) moves the range on from
   there at the pace of the timestamps, along with the time cursor, and
   returns to live mode once it reaches the newest data. It shows unless

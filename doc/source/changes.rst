@@ -30,6 +30,9 @@ blip
      and imported from JSON files.
    * One time range for all views: live, paused or playing, with a time cursor
      and a timeline of all data.
+   * Live while recording with a connection open, the range runs on at the pace
+     of the clock also when no data arrives, so the plots keep scrolling and a
+     quiet target shows as a growing gap.
    * Zoomed in, the thumb of the timeline ends in a point on each side where
      the shown range goes on beyond the timeline.
    * Records with fields, arrays of one and two dimensions, units, display

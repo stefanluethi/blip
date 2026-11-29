@@ -100,7 +100,9 @@ There are three ways to show its controls:
 
 ``recording`` is whether the application keeps the samples: going live only
 follows new data while it does. ``TimeRange::set_connected(bool)`` tells whether
-a source is open, for the hint of the empty timeline. ``toggle_play()`` does
+a source is open, for the hint of the empty timeline; while recording with a
+source open, the live window then runs on past the newest data at the pace of
+the clock when nothing arrives, and asks for a frame 30 times a second. ``toggle_play()`` does
 what the play and pause button does and ``release_cursor()`` puts the cursor
 back at the end of the window, e.g. for keys of the application. ``TimeRange``
 is ``Clone``.

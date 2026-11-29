@@ -198,7 +198,11 @@ The frame
 
 eframe calls ``App::logic`` and then ``App::ui`` for each frame. blip repaints
 when there is input, and the sockets wake it up when a message arrives, so it
-draws as often as data arrives, not more.
+draws as often as data arrives, not more. Two states draw on without data: a
+range playing back asks for every frame, and a live range while recording with
+a connection open asks for a frame within 1/30 s, as its end runs on from the
+newest data by the time of the frame (``TimeRange::update``) until new data
+arrives.
 
 .. figure:: /diagrams/blip-frame.drawio.svg
    :target: ../_images/blip-frame.drawio.svg
@@ -225,7 +229,7 @@ draws as often as data arrives, not more.
   each connection. The errors of connections come out with the notices of the
   session, which ``logic`` turns into toasts.
 * ``ui`` first updates the time range from the store (the span of the data;
-  playing moves the window on), then draws the panels and the views, which
+  playing moves the window on, live it runs on past the newest data), then draws the panels and the views, which
   read the store and may change the time range and queue invocations.
   ``Session::send_invocations`` then sends the requests to their sources.
 * ``raw_input_hook`` takes mouse wheel events before egui smooths them, so the

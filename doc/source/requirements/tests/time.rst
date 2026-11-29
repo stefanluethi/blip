@@ -56,6 +56,38 @@ Tests of the requirements in :doc:`/requirements/system/time`.
    tells how far the range is behind while it does not follow;
    ``the_buttons_pause_and_go_live``.
 
+.. test:: The live range runs on without data
+   :id: TEST_BLIP_LIVE_RUNS
+   :status: implemented
+   :component: blip
+   :verifies: REQ_VIS_LIVE_RUNS
+
+   ``kit/src/widgets/time`` unit test
+   ``the_live_window_runs_on_without_data_while_recording_and_connected`` --
+   recording, live and connected, 0.5 s of frame time without new data move
+   the end 0.5 s past the newest data and a repaint within 1/30 s is asked
+   for; paused, scrolled back, not recording or not connected the end stays
+   where it was (at the newest data, or where scrolled back) and no repaint is
+   asked for; after new data the end is its timestamp and runs on from there;
+   pausing stops the range where it ran to, which is 0 behind, and playing on
+   from there is live again.
+
+.. test:: The running live range costs no speed
+   :id: TEST_BLIP_LIVE_RUNS_SPEED
+   :status: implemented
+   :component: blip-kit
+   :verifies: REQ_VIS_LIVE_RUNS
+
+   By hand with ``kit/tests/baseline.rs`` (ignored, run on its own, not part of
+   ``check.sh`` or the workflows), run on 2026-11-27 with
+   ``cargo test --release -p blip-kit --test baseline -- --ignored --nocapture --test-threads=1``,
+   three runs each, alternating, before and after the change on one machine
+   under load (load average 2.5 to 9). Plot frame time without the change
+   0.75 / 0.82 / 3.38 ms, with it 0.81 / 0.83 / 0.92 ms (medians 0.82 and
+   0.83); ingest 1.05 / 1.32 / 1.63 million samples/s without, 1.39 / 1.60 /
+   1.61 with. The plot test does not reach the new code. Everything is within
+   10 %.
+
 .. test:: Play is offered only where something can move
    :id: TEST_BLIP_PLAY
    :status: implemented
