@@ -1,12 +1,14 @@
 Layout and properties
 =====================
 
-The views are arranged in **tabs** in the center. A tab is a group: it holds
-views and groups, stacked vertically or side by side, or shown as tabs again,
-to any depth. A view is never a tab itself; it always sits in a tab. The tabs at the
-top lie on the canvas; a group of tabs further in is a card with its tabs in the title
-row. blip starts with an empty layout that shows the view types (see
-:doc:`/blip/views/index`); click one to add a view of that type in a new tab. The layout belongs to the
+The views are arranged in the center as a tree of groups: a group holds views
+and groups, stacked vertically or side by side, or shown as tabs, to any
+depth. A tab is a group; a view is never a tab itself. Every group of tabs is a
+card with its tabs in the title row, the outermost too. There is no group of
+tabs you did not make: the layout is nothing, a view, a group of views or a
+group of tabs, like any place in it. blip starts with an empty layout that
+shows the view types (see :doc:`/blip/views/index`); click one to add a view of
+that type. The first view fills the center with no tab row. The layout belongs to the
 active preset, see :doc:`/blip/presets`. **View › Clear layout** returns to
 the empty layout and keeps the connections; **Presets › New preset** starts
 another preset with an empty layout.
@@ -19,8 +21,7 @@ Adding views and tabs
    :class: screenshot
    :alt: A tab with a group of tabs inside, drawn as a card with its tabs in the title row; the open tab shows its view with a title bar.
 
-Every tab bar, at the top and in a group of tabs, has a **+** after its tabs;
-click it to add an empty tab. Hover a tab for how to rename and move it. An
+Every tab bar has a **+** after its tabs; click it to add an empty tab. Hover a tab for how to rename and move it. An
 empty tab shows the view types (see :doc:`/blip/views/index`); click one to add
 a view of that type. In a small empty tab the view types shrink to icon buttons,
 and in a smaller one to a menu button.
@@ -29,10 +30,12 @@ To add a view next to another, click **⋯** at the right of the title of that
 view, or right-click the title, and choose **Add right** or **Add below** and the view type. The new view goes
 there as if it was dragged to that side, see below. After the view types the
 menu has **Empty group**, which adds a group of tabs with one empty tab. The
-menu of a group of tabs inside another has the same entries.
+menu of a tab has the same entries, at every level, also for the outermost
+group of tabs.
 
-**View › Add view** adds a view after the selected view, or into the open tab
-if the selected view is in another tab.
+**View › Add view** adds a view into the selected group or tab, to the right of
+the selected view, or, with nothing selected, to the right of the whole layout.
+It never makes a tab on its own.
 
 Selecting
 ---------
@@ -45,8 +48,8 @@ settings of its group.
 Arranging
 ---------
 
-Drag a view by its title, or a tab by its tab, onto another view or a tab
-row. A highlight shows where it goes:
+Drag a view by its title, or a tab by its tab, onto another view, a tab row or
+the edge of a group of tabs. A highlight shows where it goes:
 
 * On a **side** of a view, the dragged one goes to that side. Where the side is
   along the direction of the group of that view (above or below in a vertical
@@ -63,12 +66,21 @@ row. A highlight shows where it goes:
   selected.
   Dropping onto an empty tab moves into it. Hovering a tab while dragging
   opens it.
+* On the **edge** of a group of tabs, the padding between its card and its
+  content, on all four sides (the top one below the tab row), the whole group
+  is split and the dragged one goes beside it, whole. This holds at every
+  level, for the outermost group too, and for the group the dragged view comes
+  from. The padding lies outside the content, so it never covers a view. The
+  highlight covers the half of the group the dragged one takes. A dragged tab
+  dropped anywhere but on a tab row lands as a group, without a tab. A tab
+  that holds a single view lands as that bare view, without its name.
 
-Moving the last view out of a vertical or horizontal group, or of a group of
-tabs inside another, removes the group. A tab left empty by moving its view
+Moving the last view out of a vertical or horizontal group or of a group of
+tabs, at any level, removes the group. A group left with one child is replaced
+by that child. A tab left empty by moving its view
 out or by deleting it goes as well, and Undo brings it back with the view. A
-tab made by **+** or **Empty group** stays until a view has been in it. The
-last tab at the top stays.
+tab made by **+** or **Empty group** stays until a view has been in it. Moving
+the last view out of the layout leaves the empty layout.
 
 Renaming and deleting
 ---------------------
@@ -80,8 +92,8 @@ Click the title of a view, or double-click a tab, to rename it, press
 The same menu, from **⋯** or a right click on the title of a view, or a right
 click on a tab, has **Rename** and **Delete**. A tab has a **✕** on hover that deletes it, and :kbd:`Delete`
 deletes the selected view. Deleting a tab deletes the views in it. Deleting the
-last view of a tab removes the tab, except the last tab at the top, which stays
-to add other views to it.
+last view of a tab removes the tab, and deleting the last view of the layout
+leaves the empty layout.
 
 Deleting a view, tab or group, and **View › Clear layout**, can be undone: a
 notice, *Deleted <name>*, has an **Undo** button, and **View › Undo delete**

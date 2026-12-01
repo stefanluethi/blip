@@ -95,15 +95,23 @@ oscilloscope, not like a web app.
   the views; only the Logs view keeps its own search, filter and autoscroll.
 - Bottom: the one time range of all views, with the timeline. Top: the menu bar with
   the connections chip.
-- Views are added from an empty tab's picker, View › Add view or the ⋯ menu of a view or
-  of a nested tab group (Add right / Add below: the view types, then Empty group, a tab
-  group with one empty tab), and arranged by dragging. There is no layout panel.
-- Top tabs lie on the canvas; nested tabs form a tabbed card, their tabs in the card's
-  title row, also when a tab is empty. Every tab bar has a + after its tabs, which adds an
-  empty tab. A tab is always a group and every card shows its title bar. A drop on a tab
-  row gives a dragged view a tab named after it, on the middle of a view makes a tab group
-  with a tab for each, on a side places the dragged view there. A tab emptied by a move or
-  a delete goes; one from + stays until a view was in it. The picker shrinks where there
+- Views are added from the picker of the empty layout or of an empty tab, View › Add view
+  or the ⋯ menu of a view or of a tab (Add right / Add below: the view types, then Empty
+  group, a tab group with one empty tab), and arranged by dragging. There is no layout panel.
+- There is no root tab group: the layout is nothing (the picker), a view, a split or a tab
+  group, and the first view sits bare on the canvas. Every tab group, the outermost too,
+  is a tabbed card, its tabs in the card's title row, also when a tab is empty. Every tab
+  bar has a + after its tabs, which adds an empty tab. A tab is always a group and every
+  card shows its title bar. A drop on a tab row gives a dragged view a tab named after it,
+  on the middle of a view makes a tab group with a tab for each, on a side places the
+  dragged view there. Every tab group keeps a padding (`DROP_BAND`, 12) between its card
+  and its content on all four sides, the top one below the tab row; the cards of the
+  views and of nested tab groups in it lie inside it, so a group nested at the edge of
+  another has its card a padding inside the outer one. The padding is the edge band: a
+  drop on it splits the whole group and puts the dragged item beside it, also for the
+  group it came from. The bands of nested groups lie side by side and no band lies over a
+  view. A split left with one child is replaced by it. A tab emptied by a move or a
+  delete goes; one from + stays until a view was in it. The picker shrinks where there
   is little room: buttons, then icons, then a menu button.
 - Plot legends sit in the view's title row (dot, name, value at the cursor, the shared
   unit once at the end). Stats are chips below the plot, coloured by their trace. A legend

@@ -18,7 +18,10 @@ fn harness_with(
     selected: impl FnOnce(TileId, &[TileId]) -> TileId,
 ) -> Harness<'static, Layout> {
     let mut layout = Layout::with_plot_and_logs();
-    let tab = layout.container(layout.root()).unwrap().children_vec()[0];
+    let tab = layout
+        .container(super::super::tests::root(&layout))
+        .unwrap()
+        .children_vec()[0];
     let views = layout.container(tab).unwrap().children_vec();
     layout.select(selected(tab, &views));
     harness_of(layout, model)

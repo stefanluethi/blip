@@ -14,10 +14,21 @@ fn kind(layout: &Layout, tile_id: TileId) -> GroupKind {
     GroupKind::of(layout.container(tile_id).unwrap())
 }
 
+/// The view or group that holds the whole of `layout`.
+pub(super) fn root(layout: &Layout) -> TileId {
+    layout.tree.root().expect("the layout is not empty")
+}
+
+/// Adds a tab at the end of the group of tabs that holds the whole of `layout`.
+fn add_tab(layout: &mut Layout) -> TileId {
+    let root = root(layout);
+    layout.add_tab_to(root)
+}
+
 /// A layout with a tab holding a plot and a log view, and their ids.
 fn default_layout() -> (Layout, TileId, TileId, TileId) {
     let layout = Layout::with_plot_and_logs();
-    let tab = children(&layout, layout.root())[0];
+    let tab = children(&layout, root(&layout))[0];
     let views = children(&layout, tab);
     (layout, tab, views[0], views[1])
 }
@@ -127,7 +138,7 @@ fn assert_two_tabs(layout: &Layout, group: TileId, first: TileId, second: TileId
 }
 
 /// The saved form of `nested()`, see there.
-fn nested_saved() -> Group {
+fn nested_saved() -> Option<file::Node> {
     use GroupKind::{Horizontal, Tabs, Vertical};
     let tab = group_node(
         "Tab 1",
@@ -168,10 +179,7 @@ fn nested_saved() -> Group {
             ),
         ],
     );
-    Group {
-        active: Some(0),
-        ..Group::tabs(vec![tab])
-    }
+    Some(group_node("", GroupKind::Tabs, Some(0), vec![tab]))
 }
 
 /// A layout with groups at every depth, to test the tree operations on:
@@ -215,16 +223,15 @@ pub(super) fn nested() -> Nested {
 #[test]
 fn the_default_layout_is_empty() {
     let layout = Layout::default();
-    assert!(children(&layout, layout.root()).is_empty());
+    assert!(layout.tree.is_empty());
+    assert!(layout.to_saved().is_none());
     assert_eq!(layout.selected, None);
 }
 
 #[test]
 fn a_view_added_at_a_side_across_the_group_is_grouped_with_the_view() {
     let (mut layout, tab, plot, logs) = default_layout();
-    let table = layout
-        .add_view_beside(plot, Side::Right, ViewType::Table)
-        .unwrap();
+    let table = layout.add_view_beside(plot, Side::Right, ViewType::Table);
     let group = children(&layout, tab)[0];
     assert_eq!(children(&layout, tab), [group, logs]);
     assert_eq!(kind(&layout, group), GroupKind::Horizontal);
@@ -236,9 +243,7 @@ fn a_view_added_at_a_side_across_the_group_is_grouped_with_the_view() {
 #[test]
 fn a_view_added_at_a_side_along_the_group_goes_next_to_the_view() {
     let (mut layout, tab, plot, logs) = default_layout();
-    let states = layout
-        .add_view_beside(plot, Side::Bottom, ViewType::States)
-        .unwrap();
+    let states = layout.add_view_beside(plot, Side::Bottom, ViewType::States);
     assert_eq!(children(&layout, tab), [plot, states, logs]);
     assert_eq!(layout.name(states), "States 1");
 }
@@ -265,7 +270,7 @@ fn dropping_at_a_side_along_the_group_reorders() {
 fn dropping_at_a_side_across_a_group_of_just_the_two_turns_the_group() {
     let (mut layout, tab, plot, logs) = default_layout();
     layout.drop_tile(logs, plot, Drop::Side(Side::Left));
-    assert_eq!(children(&layout, layout.root()), [tab]);
+    assert_eq!(children(&layout, root(&layout)), [tab]);
     assert_eq!(kind(&layout, tab), GroupKind::Horizontal);
     assert_eq!(children(&layout, tab), [logs, plot]);
 }
@@ -295,26 +300,34 @@ fn dropping_at_a_side_across_the_group_groups_in_that_direction() {
 #[test]
 fn moving_the_last_view_out_of_a_group_removes_the_group() {
     let (mut layout, tab, plot, logs) = default_layout();
-    let new_tab = layout.add_tab();
+    let new_tab = add_tab(&mut layout);
     layout.drop_tile(plot, new_tab, Drop::Into);
     layout.drop_tile(logs, new_tab, Drop::Into);
-    assert_eq!(children(&layout, layout.root()), [new_tab]);
+    assert_eq!(children(&layout, root(&layout)), [new_tab]);
     assert!(layout.tree.tiles.get(tab).is_none());
 }
 
 #[test]
-fn deleting_the_last_view_of_a_tab_keeps_the_tab() {
+fn deleting_the_last_view_of_the_layout_leaves_the_empty_layout() {
+    // in the last tab of the outermost group of tabs
     let (mut layout, tab, plot, logs) = default_layout();
-    let table = layout
-        .add_view_beside(plot, Side::Right, ViewType::Table)
-        .unwrap();
-    let group = children(&layout, tab)[0];
-    layout.remove(table);
-    layout.remove(plot);
-    assert!(layout.tree.tiles.get(group).is_none());
-    layout.remove(logs);
-    assert_eq!(children(&layout, layout.root()), [tab]);
-    assert!(children(&layout, tab).is_empty());
+    let tabs = root(&layout);
+    layout.delete(plot);
+    layout.delete(logs);
+    assert!(layout.tree.is_empty());
+    layout.undo_delete();
+    assert_eq!(root(&layout), tabs);
+    assert_eq!(children(&layout, tabs), [tab]);
+    assert_eq!(children(&layout, tab), [logs]);
+
+    // a view that is the whole layout
+    let mut layout = Layout::default();
+    layout.add_view(ViewType::Plot);
+    let plot = root(&layout);
+    layout.delete(plot);
+    assert!(layout.tree.is_empty());
+    layout.undo_delete();
+    assert_eq!(root(&layout), plot);
 }
 
 #[test]
@@ -322,15 +335,15 @@ fn a_group_cannot_be_dropped_into_itself() {
     let (mut layout, tab, plot, logs) = default_layout();
     layout.drop_tile(tab, plot, Drop::Side(Side::Left));
     layout.drop_tile(tab, tab, Drop::Into);
-    assert_eq!(children(&layout, layout.root()), [tab]);
+    assert_eq!(children(&layout, root(&layout)), [tab]);
     assert_eq!(children(&layout, tab), [plot, logs]);
 }
 
 #[test]
 fn double_clicking_a_tab_renames_it_and_a_click_only_selects_it() {
     let mut layout = Layout::with_plot_and_logs();
-    let main = children(&layout, layout.root())[0];
-    layout.add_tab();
+    let main = children(&layout, root(&layout))[0];
+    add_tab(&mut layout);
     let renaming = Rc::new(RefCell::new(None));
     let renamed = renaming.clone();
     let selection = Rc::new(RefCell::new(None));
@@ -454,7 +467,7 @@ fn dragging_a_view_by_its_title_to_the_side_of_another_moves_it_there() {
 #[test]
 fn dragging_a_tab_onto_another_tab_reorders_the_tabs() {
     let (mut layout, tab, _, _) = default_layout();
-    let second = layout.add_tab();
+    let second = add_tab(&mut layout);
     let layout = Rc::new(RefCell::new(layout));
     let mut harness = center_harness(layout.clone());
     harness.run();
@@ -471,7 +484,7 @@ fn dragging_a_tab_onto_another_tab_reorders_the_tabs() {
     harness.run();
 
     let layout = layout.borrow();
-    assert_eq!(children(&layout, layout.root()), [second, tab]);
+    assert_eq!(children(&layout, root(&layout)), [second, tab]);
 }
 
 #[test]
@@ -484,7 +497,7 @@ fn the_plus_after_the_tabs_adds_a_tab_and_opens_it() {
     harness.run();
 
     let layout = layout.borrow();
-    let tabs = children(&layout, layout.root());
+    let tabs = children(&layout, root(&layout));
     assert_eq!(tabs.len(), 2);
     assert_eq!(tabs[0], tab);
     assert_eq!(layout.name(tabs[1]), "Tab 2");
@@ -494,7 +507,7 @@ fn the_plus_after_the_tabs_adds_a_tab_and_opens_it() {
 #[test]
 fn a_view_type_clicked_in_an_empty_tab_is_added_to_it() {
     let (mut layout, _, _, _) = default_layout();
-    let tab = layout.add_tab();
+    let tab = add_tab(&mut layout);
     let layout = Rc::new(RefCell::new(layout));
     let mut harness = center_harness(layout.clone());
     harness.run();
@@ -512,19 +525,28 @@ fn a_view_type_clicked_in_an_empty_tab_is_added_to_it() {
 }
 
 #[test]
-fn a_view_type_clicked_without_tabs_is_added_in_a_new_tab() {
-    let (mut layout, tab, _, _) = default_layout();
-    layout.remove_tile(tab);
-    let layout = Rc::new(RefCell::new(layout));
+fn a_view_type_clicked_in_the_empty_layout_is_the_whole_layout() {
+    let layout = Rc::new(RefCell::new(Layout::default()));
     let mut harness = center_harness(layout.clone());
     harness.run();
+    assert!(
+        harness
+            .query_by_label(egui_phosphor::regular::PLUS)
+            .is_none()
+    );
     harness.get_by_label("Plot").click();
     harness.run();
 
-    let layout = layout.borrow();
-    let tabs = children(&layout, layout.root());
-    assert_eq!(tabs.len(), 1);
-    assert_eq!(children(&layout, tabs[0]).len(), 1);
+    let view = root(&layout.borrow());
+    assert_eq!(layout.borrow().name(view), "Plot 1");
+    let card = rect_of(&layout, view);
+    let bar = card.with_max_y(card.top() + TITLE_BAR_HEIGHT);
+    assert!(bar.contains_rect(harness.get_by_label("Plot 1").rect()));
+    assert!(
+        harness
+            .query_by_label(egui_phosphor::regular::PLUS)
+            .is_none()
+    );
 }
 
 #[test]
@@ -572,21 +594,9 @@ fn the_menu_of_a_title_deletes_the_view() {
 }
 
 #[test]
-fn a_view_is_not_added_beside_the_top_level() {
-    let (mut layout, _, _, _) = default_layout();
-    let tiles = layout.tree.tiles.len();
-    let root = layout.root();
-    assert_eq!(
-        layout.add_view_beside(root, Side::Right, ViewType::Plot),
-        None
-    );
-    assert_eq!(layout.tree.tiles.len(), tiles);
-}
-
-#[test]
 fn the_menu_of_a_tab_deletes_the_tab_with_its_views() {
     let (mut layout, tab, plot, _) = default_layout();
-    let second = layout.add_tab();
+    let second = add_tab(&mut layout);
     layout.add_view_into(second, ViewType::Table);
     let layout = Rc::new(RefCell::new(layout));
     let mut harness = center_harness(layout.clone());
@@ -597,7 +607,7 @@ fn the_menu_of_a_tab_deletes_the_tab_with_its_views() {
     harness.run();
 
     let layout = layout.borrow();
-    assert_eq!(children(&layout, layout.root()), [second]);
+    assert_eq!(children(&layout, root(&layout)), [second]);
     assert!(layout.tree.tiles.get(tab).is_none());
     assert!(layout.view(plot).is_none());
 }
@@ -623,7 +633,7 @@ fn the_menu_of_a_tab_renames_it() {
 #[test]
 fn switching_tabs_keeps_the_selected_view_and_the_open_tab_is_selected_by_a_click() {
     let (mut layout, tab, plot, _) = default_layout();
-    let second = layout.add_tab();
+    let second = add_tab(&mut layout);
     layout.add_view_into(second, ViewType::Table);
     layout.select(plot);
     let layout = Rc::new(RefCell::new(layout));
@@ -641,34 +651,84 @@ fn switching_tabs_keeps_the_selected_view_and_the_open_tab_is_selected_by_a_clic
     assert_eq!(layout.borrow().selected, Some(tab));
 }
 
+/// The number of groups shown as tabs in `layout`.
+fn tab_groups(layout: &Layout) -> usize {
+    (layout.tree.tiles.iter())
+        .filter(|(_, tile)| matches!(tile, Tile::Container(Container::Tabs(_))))
+        .count()
+}
+
+/// A layout of the saved `node` with nothing selected.
+fn layout_of(node: file::Node) -> Layout {
+    Layout::from_saved(Some(node))
+}
+
 #[test]
-fn a_view_from_the_menu_bar_goes_after_the_selected_view() {
-    let (mut layout, tab, plot, logs) = default_layout();
-    layout.select(plot);
+fn a_view_from_the_menu_bar_goes_by_the_selection_and_makes_no_tabs() {
+    // into the empty layout: the view is the layout
+    let mut layout = Layout::default();
     layout.add_view(ViewType::Table);
-    let table = children(&layout, tab)[1];
-    assert_eq!(children(&layout, tab), [plot, table, logs]);
+    let table = root(&layout);
+    assert_eq!(layout.name(table), "Table 1");
     assert_eq!(layout.selected, Some(table));
-}
 
-#[test]
-fn a_view_from_the_menu_bar_goes_into_the_open_tab_if_the_selection_is_hidden() {
-    let (mut layout, _, plot, _) = default_layout();
-    layout.select(plot);
-    let second = layout.add_tab();
-    layout.selected = Some(plot);
-    layout.add_view(ViewType::States);
-    assert_eq!(children(&layout, second).len(), 1);
-}
-
-#[test]
-fn a_view_from_the_menu_bar_without_tabs_goes_into_a_new_tab() {
+    let added = |layout: &mut Layout, selected: Option<TileId>| {
+        let tabs = tab_groups(layout);
+        layout.selected = selected;
+        layout.add_view(ViewType::Table);
+        assert_eq!(tab_groups(layout), tabs);
+        // the new view is selected
+        let table = layout.selected.unwrap();
+        assert_eq!(layout.view(table).unwrap().view_type(), ViewType::Table);
+        table
+    };
+    // into a selected tab, and into a selected group of tabs in a tab of its own
+    let (mut layout, tab, plot, logs) = default_layout();
+    let table = added(&mut layout, Some(tab));
+    assert_eq!(children(&layout, tab), [plot, logs, table]);
     let (mut layout, tab, _, _) = default_layout();
-    layout.remove_tile(tab);
-    layout.add_view(ViewType::Plot);
-    let tabs = children(&layout, layout.root());
-    assert_eq!(tabs.len(), 1);
-    assert_eq!(children(&layout, tabs[0]).len(), 1);
+    let tabs = root(&layout);
+    let table = added(&mut layout, Some(tabs));
+    let new = children(&layout, tabs)[1];
+    assert_eq!(children(&layout, tabs), [tab, new]);
+    assert_tab_of(&layout, new, table);
+
+    // at the right of a selected view, across its group or along it
+    let (mut layout, tab, plot, logs) = default_layout();
+    let table = added(&mut layout, Some(plot));
+    let group = children(&layout, tab)[0];
+    assert_eq!(children(&layout, tab), [group, logs]);
+    assert_eq!(kind(&layout, group), GroupKind::Horizontal);
+    assert_eq!(children(&layout, group), [plot, table]);
+    let mut n = nested();
+    let new = added(&mut n.layout, Some(n.table));
+    assert_eq!(children(&n.layout, n.row), [n.table, new, n.tabs3]);
+
+    // with nothing selected, at the right of the whole layout
+    let views = || {
+        vec![
+            view_node(ViewType::Plot, "Plot 1"),
+            view_node(ViewType::Logs, "Logs 1"),
+        ]
+    };
+    let wholes = [
+        view_node(ViewType::Plot, "Plot 1"),
+        group_node("Rows", GroupKind::Vertical, None, views()),
+        group_node(
+            "Pages",
+            GroupKind::Tabs,
+            Some(0),
+            vec![tab_node(ViewType::Plot, "Plot 1")],
+        ),
+    ];
+    for whole in wholes {
+        let mut layout = layout_of(whole);
+        let before = root(&layout);
+        let table = added(&mut layout, None);
+        let after = root(&layout);
+        assert_eq!(kind(&layout, after), GroupKind::Horizontal);
+        assert_eq!(children(&layout, after), [before, table]);
+    }
 }
 
 #[test]
@@ -711,7 +771,7 @@ fn clicking_a_title_renames_the_view_without_moving_it() {
 fn removing_a_group_removes_its_views() {
     let (mut layout, tab, plot, _) = default_layout();
     layout.remove(tab);
-    assert!(children(&layout, layout.root()).is_empty());
+    assert!(layout.tree.is_empty());
     assert!(layout.view(plot).is_none());
 }
 
@@ -849,7 +909,7 @@ fn links_between_views_survive_saving_and_loading() {
     assert!(json.contains(r#""link":1"#), "{json}");
 
     let mut loaded = Layout::from_saved(serde_json::from_str(&json).unwrap());
-    let tab = children(&loaded, loaded.root())[0];
+    let tab = children(&loaded, root(&loaded))[0];
     let [_, plot, shown] = children(&loaded, tab)[..] else {
         panic!("three views");
     };
@@ -884,14 +944,14 @@ fn a_deleted_view_comes_back_by_undo_with_its_links() {
 #[test]
 fn a_deleted_tab_comes_back_by_undo_and_opens() {
     let (mut layout, tab, plot, logs) = default_layout();
-    let second = layout.add_tab();
+    let second = add_tab(&mut layout);
     layout.add_view_into(second, ViewType::Table);
     layout.delete(tab);
     assert_eq!(layout.take_deleted().as_deref(), Some("Tab 1"));
-    assert_eq!(children(&layout, layout.root()), [second]);
+    assert_eq!(children(&layout, root(&layout)), [second]);
 
     layout.undo_delete();
-    assert_eq!(children(&layout, layout.root()), [tab, second]);
+    assert_eq!(children(&layout, root(&layout)), [tab, second]);
     assert_eq!(children(&layout, tab), [plot, logs]);
     assert_eq!(layout.selected, Some(tab));
     assert!(layout.tree.active_tiles().contains(&plot));
@@ -912,7 +972,7 @@ fn changing_the_layout_after_a_delete_forgets_the_undo() {
     let changes: [fn(&mut Layout, TileId); 4] = [
         |layout, _| layout.add_view(ViewType::Table),
         |layout, _| {
-            layout.add_tab();
+            add_tab(layout);
         },
         |layout, tab| layout.set_group_kind(tab, GroupKind::Horizontal),
         |layout, tab| layout.set_name(tab, "Main".to_owned()),
@@ -932,12 +992,12 @@ fn clearing_the_layout_can_be_undone() {
     let (mut layout, tab, plot, logs) = default_layout();
     layout.select(logs);
     layout.clear();
-    assert!(children(&layout, layout.root()).is_empty());
+    assert!(layout.tree.is_empty());
     assert_eq!(layout.selected, None);
     assert_eq!(layout.take_deleted().as_deref(), Some("all views"));
 
     layout.undo_delete();
-    assert_eq!(children(&layout, layout.root()), [tab]);
+    assert_eq!(children(&layout, root(&layout)), [tab]);
     assert_eq!(children(&layout, tab), [plot, logs]);
     assert_eq!(layout.selected, Some(logs));
 }
@@ -950,7 +1010,7 @@ fn clearing_an_empty_layout_keeps_the_undo_of_the_last_delete() {
     layout.clear();
     assert_eq!(layout.take_deleted(), None);
     layout.undo_delete();
-    assert_eq!(children(&layout, layout.root()), [tab]);
+    assert_eq!(children(&layout, root(&layout)), [tab]);
 }
 
 #[test]
@@ -966,7 +1026,7 @@ fn deleting_without_a_selection_does_nothing() {
 #[test]
 fn renaming_the_selected_view_opens_its_tab() {
     let (mut layout, _, plot, _) = default_layout();
-    let second = layout.add_tab();
+    let second = add_tab(&mut layout);
     layout.add_view_into(second, ViewType::Table);
     layout.selected = Some(plot);
     layout.rename_selected();
@@ -980,7 +1040,7 @@ fn renaming_the_selected_view_opens_its_tab() {
 #[test]
 fn the_cross_on_a_hovered_tab_deletes_it() {
     let (mut layout, tab, _, _) = default_layout();
-    let second = layout.add_tab();
+    let second = add_tab(&mut layout);
     let layout = Rc::new(RefCell::new(layout));
     let mut harness = center_harness(layout.clone());
     harness.run();
@@ -992,10 +1052,10 @@ fn the_cross_on_a_hovered_tab_deletes_it() {
     harness.run();
 
     let mut layout = layout.borrow_mut();
-    assert_eq!(children(&layout, layout.root()), [second]);
+    assert_eq!(children(&layout, root(&layout)), [second]);
     assert_eq!(layout.take_deleted().as_deref(), Some("Tab 1"));
     layout.undo_delete();
-    assert_eq!(children(&layout, layout.root()), [tab, second]);
+    assert_eq!(children(&layout, root(&layout)), [tab, second]);
 }
 
 #[test]
@@ -1184,14 +1244,28 @@ fn nested_groups_survive_saving_and_loading() {
     assert_eq!(through_json(layout).1, json);
 }
 
+/// The layout of the saved group of tabs `json`, as presets of version 2 hold it.
+fn old_layout(json: &str) -> Layout {
+    layout_of(file::Node::Group(serde_json::from_str(json).unwrap()))
+}
+
+/// The saved form of `layout`, a group.
+fn saved_group(layout: &Layout) -> Group {
+    match layout.to_saved() {
+        Some(file::Node::Group(group)) => group,
+        _ => panic!("the layout is no group"),
+    }
+}
+
 #[test]
 fn a_presets_file_with_nested_groups_from_before_loads_as_it_did() {
-    let layout = Layout::from_saved(serde_json::from_str(BEFORE_NESTING).unwrap());
+    let layout = old_layout(BEFORE_NESTING);
     let main = named(&layout, "Main");
     assert_eq!(kind(&layout, main), GroupKind::Vertical);
     assert_eq!(names(&layout, main), ["Speed", "Details"]);
-    assert_eq!(layout.to_saved().children.len(), 1);
-    let file::Node::Group(saved_main) = &layout.to_saved().children[0] else {
+    let saved = saved_group(&layout);
+    assert_eq!(saved.children.len(), 1);
+    let file::Node::Group(saved_main) = &saved.children[0] else {
         panic!("Main is no group");
     };
     assert_eq!(saved_main.shares, [1.0, 2.0]);
@@ -1220,8 +1294,8 @@ fn has_view_tabs(group: &Group) -> bool {
 fn a_layout_with_views_as_tabs_loads_with_each_in_a_tab_named_after_it() {
     let saved: Group = serde_json::from_str(VIEW_TABS).unwrap();
     assert!(has_view_tabs(&saved));
-    let layout = Layout::from_saved(saved);
-    let root = layout.root();
+    let layout = old_layout(VIEW_TABS);
+    let root = root(&layout);
     let details = named(&layout, "Details");
     let [speed, main] = children(&layout, root)[..] else {
         panic!("two top tabs");
@@ -1239,7 +1313,7 @@ fn a_layout_with_views_as_tabs_loads_with_each_in_a_tab_named_after_it() {
     assert_eq!(active(&layout, details), Some(state));
 
     // saved in that form, which loads the same
-    assert!(!has_view_tabs(&layout.to_saved()));
+    assert!(!has_view_tabs(&saved_group(&layout)));
     let (loaded, json) = through_json(&layout);
     assert_eq!(through_json(&loaded).1, json);
 }
@@ -1247,7 +1321,7 @@ fn a_layout_with_views_as_tabs_loads_with_each_in_a_tab_named_after_it() {
 #[test]
 fn no_action_leaves_a_view_as_a_tab() {
     type Action = fn(&mut Nested);
-    let actions: [(&str, Action); 19] = [
+    let actions: [(&str, Action); 20] = [
         ("the fixture", |_| {}),
         ("a side drop", |n| {
             n.layout.drop_tile(n.xy, n.table, Drop::Side(Side::Bottom));
@@ -1268,7 +1342,7 @@ fn no_action_leaves_a_view_as_a_tab() {
         }),
         ("a drop on a tab row", |n| {
             n.layout.drop_tile(n.xy, n.tabs3, Drop::Into);
-            let root = n.layout.root();
+            let root = root(&n.layout);
             n.layout.drop_tile(n.table, root, Drop::Into);
         }),
         ("the +", |n| {
@@ -1312,8 +1386,15 @@ fn no_action_leaves_a_view_as_a_tab() {
         }),
         ("a load", |n| n.layout = through_json(&n.layout).0),
         ("a load of views as tabs", |n| {
-            n.layout = Layout::from_saved(serde_json::from_str(VIEW_TABS).unwrap());
+            n.layout = old_layout(VIEW_TABS);
         }),
+        (
+            "a view from the menu bar into the outermost group of tabs",
+            |n| {
+                n.layout.select(root(&n.layout));
+                n.layout.add_view(ViewType::Table);
+            },
+        ),
     ];
     for (case, action) in actions {
         let mut n = nested();
@@ -1327,9 +1408,7 @@ fn a_group_left_empty_by_a_delete_is_removed_with_the_groups_above_it_it_empties
     // (a) a group in a tab
     let mut n = nested();
     let layout = &mut n.layout;
-    let t = layout
-        .add_view_beside(n.logs, Side::Right, ViewType::Table)
-        .unwrap();
+    let t = layout.add_view_beside(n.logs, Side::Right, ViewType::Table);
     let g = children(layout, n.page)[0];
     assert_eq!(children(layout, n.page), [g]);
     assert_eq!(kind(layout, g), GroupKind::Horizontal);
@@ -1339,16 +1418,14 @@ fn a_group_left_empty_by_a_delete_is_removed_with_the_groups_above_it_it_empties
     assert!(layout.tree.tiles.get(g).is_none());
     // the tab it leaves empty too
     assert_eq!(children(layout, n.tabs2), [n.plot_tab]);
+    // the group of one was replaced by the view, which the undo brings back
     layout.undo_delete();
-    assert_eq!(children(layout, n.page), [g]);
-    assert_eq!(children(layout, g), [t]);
+    assert_eq!(children(layout, n.page), [t]);
 
     // (b) groups up to a group that is no tab
     let mut n = nested();
     let layout = &mut n.layout;
-    let p = layout
-        .add_view_beside(n.table, Side::Bottom, ViewType::Plot)
-        .unwrap();
+    let p = layout.add_view_beside(n.table, Side::Bottom, ViewType::Plot);
     let v = children(layout, n.row)[0];
     assert_eq!(children(layout, n.row), [v, n.tabs3]);
     assert_eq!(children(layout, v), [n.table, p]);
@@ -1359,17 +1436,14 @@ fn a_group_left_empty_by_a_delete_is_removed_with_the_groups_above_it_it_empties
     assert!(layout.tree.tiles.get(n.row).is_none());
     assert_eq!(children(layout, n.tab), [n.xy, n.tabs2]);
     layout.undo_delete();
-    assert_eq!(children(layout, n.row), [v]);
-    assert_eq!(children(layout, v), [p]);
+    assert_eq!(children(layout, n.tab), [n.xy, n.tabs2, p]);
 }
 
 #[test]
 fn a_group_left_empty_by_a_move_is_removed() {
     let mut n = nested();
     let layout = &mut n.layout;
-    let t = layout
-        .add_view_beside(n.logs, Side::Right, ViewType::Table)
-        .unwrap();
+    let t = layout.add_view_beside(n.logs, Side::Right, ViewType::Table);
     let g = children(layout, n.page)[0];
     layout.drop_tile(n.logs, n.xy, Drop::Side(Side::Bottom));
     layout.drop_tile(t, n.xy, Drop::Side(Side::Bottom));
@@ -1405,7 +1479,7 @@ fn a_nested_tab_group_without_tabs_is_removed() {
     layout.delete(n.states);
     layout.delete(n.empty);
     assert!(layout.tree.tiles.get(n.tabs3).is_none());
-    assert_eq!(children(layout, n.row), [n.table]);
+    assert_eq!(children(layout, n.tab), [n.xy, n.tabs2, n.table]);
     assert_eq!(layout.take_deleted().as_deref(), Some("Tab 3"));
     layout.undo_delete();
     assert_eq!(children(layout, n.tabs3), [n.empty]);
@@ -1417,10 +1491,21 @@ fn a_nested_tab_group_without_tabs_is_removed() {
     layout.drop_tile(n.page, n.xy, Drop::Side(Side::Bottom));
     assert!(layout.tree.tiles.get(n.tabs2).is_none());
 
-    // the top level stays
+    // the outermost group too, which leaves the empty layout, and the undo brings it
+    // back
     let mut n = nested();
+    let tabs = root(&n.layout);
     n.layout.delete(n.tab);
-    assert!(children(&n.layout, n.layout.root()).is_empty());
+    assert!(n.layout.tree.is_empty());
+    n.layout.undo_delete();
+    assert_eq!(children(&n.layout, tabs), [n.tab]);
+
+    // a move of its last tab out of it, to its edge, leaves the tab as the layout
+    let mut n = nested();
+    n.layout.drop_tile(n.tab, tabs, Drop::Side(Side::Right));
+    assert!(n.layout.tree.tiles.get(tabs).is_none());
+    assert_eq!(root(&n.layout), n.tab);
+    assert_eq!(children(&n.layout, n.tab), [n.xy, n.tabs2, n.row]);
 }
 
 #[test]
@@ -1460,8 +1545,10 @@ fn a_middle_drop_makes_a_tab_group_in_the_place_of_the_view() {
     // again
     for case in 0..4 {
         let mut n = nested();
+        // not the table onto the XY: the row it leaves would be replaced by its other
+        // child
         let cases = [
-            (n.table, n.xy),
+            (n.states, n.xy),
             (n.xy, n.table),
             (n.xy, n.logs),
             (n.xy, n.plot),
@@ -1486,7 +1573,7 @@ fn a_middle_drop_on_the_only_other_child_turns_the_group_into_tabs() {
     let (mut layout, tab, plot, logs) = default_layout();
     layout.drop_tile(logs, plot, Drop::Into);
     assert_two_tabs(&layout, tab, plot, logs);
-    assert_eq!(children(&layout, layout.root()), [tab]);
+    assert_eq!(children(&layout, root(&layout)), [tab]);
 
     let mut n = nested();
     n.layout.drop_tile(n.tabs3, n.table, Drop::Into);
@@ -1547,13 +1634,13 @@ fn dropping_on_a_tab_row_adds_a_tab_at_every_depth() {
     assert_tab_of(layout, new, n.xy);
     assert_eq!(active(layout, n.tabs3), Some(new));
     assert_eq!(layout.selected, Some(n.xy));
-    let root = layout.root();
+    layout.drop_tile(n.row, n.tabs2, Drop::Into);
+    assert_eq!(children(layout, n.tabs2), [n.plot_tab, n.page, n.row]);
+    let root = root(layout);
     layout.drop_tile(n.table, root, Drop::Into);
     let new = children(layout, root)[1];
     assert_eq!(children(layout, root), [n.tab, new]);
     assert_tab_of(layout, new, n.table);
-    layout.drop_tile(n.row, n.tabs2, Drop::Into);
-    assert_eq!(children(layout, n.tabs2), [n.plot_tab, n.page, n.row]);
 }
 
 #[test]
@@ -1667,7 +1754,7 @@ fn the_plus_of_a_nested_tab_bar_adds_a_tab_and_opens_it() {
     top.click();
     harness.run();
     let layout = layout.borrow();
-    let root = children(&layout, layout.root());
+    let root = children(&layout, root(&layout));
     assert_eq!(root.len(), 2);
     assert_eq!(layout.name(root[1]), "Tab 5");
 }
@@ -1742,11 +1829,11 @@ fn empty_group_from_the_menu_adds_a_tab_group_with_one_empty_tab() {
         g
     };
     let mut n = nested();
-    let new = n.layout.add_empty_group_beside(n.xy, Side::Bottom).unwrap();
+    let new = n.layout.add_empty_group_beside(n.xy, Side::Bottom);
     let g = check(&n, new, "Group 4");
     assert_eq!(children(&n.layout, n.tab), [n.xy, g, n.tabs2, n.row]);
     let mut n = nested();
-    let new = n.layout.add_empty_group_beside(n.xy, Side::Right).unwrap();
+    let new = n.layout.add_empty_group_beside(n.xy, Side::Right);
     let g = check(&n, new, "Group 4");
     let h = n.layout.parent(g).unwrap();
     assert_eq!(children(&n.layout, n.tab), [h, n.tabs2, n.row]);
@@ -1755,47 +1842,41 @@ fn empty_group_from_the_menu_adds_a_tab_group_with_one_empty_tab() {
     assert_eq!(children(&n.layout, h), [n.xy, g]);
 
     let mut n = nested();
-    let new = n
-        .layout
-        .add_empty_group_beside(n.table, Side::Right)
-        .unwrap();
+    let new = n.layout.add_empty_group_beside(n.table, Side::Right);
     let g = check(&n, new, "Group 4");
     assert_eq!(children(&n.layout, n.row), [n.table, g, n.tabs3]);
 
     let mut n = nested();
-    let new = n
-        .layout
-        .add_empty_group_beside(n.states, Side::Bottom)
-        .unwrap();
+    let new = n.layout.add_empty_group_beside(n.states, Side::Bottom);
     let g = check(&n, new, "Group 4");
     let v = children(&n.layout, n.tabs3)[0];
     assert_eq!(children(&n.layout, n.tabs3), [v, n.empty]);
     assert_eq!(kind(&n.layout, v), GroupKind::Vertical);
     assert_eq!(children(&n.layout, v), [n.states, g]);
 
-    let mut n = nested();
-    let tiles = n.layout.tree.tiles.len();
-    let root = n.layout.root();
-    assert_eq!(n.layout.add_empty_group_beside(root, Side::Right), None);
-    assert_eq!(n.layout.tree.tiles.len(), tiles);
+    // beside a view that is the whole layout
+    let mut layout = layout_of(view_node(ViewType::Plot, "Plot 1"));
+    let plot = root(&layout);
+    let new = layout.add_empty_group_beside(plot, Side::Right);
+    let g = layout.parent(new).unwrap();
+    let h = root(&layout);
+    assert_eq!(children(&layout, h), [plot, g]);
+    assert_eq!(kind(&layout, h), GroupKind::Horizontal);
+    assert_eq!(kind(&layout, g), GroupKind::Tabs);
 }
 
 #[test]
-fn add_right_and_below_on_a_nested_tab_go_at_the_side_of_its_whole_group() {
+fn add_right_and_below_on_a_tab_go_at_the_side_of_its_whole_group() {
     let mut n = nested();
     let l = &mut n.layout;
-    let t = l
-        .add_view_beside(n.page, Side::Right, ViewType::Table)
-        .unwrap();
+    let t = l.add_view_beside(n.page, Side::Right, ViewType::Table);
     assert_eq!(kind(l, n.page), GroupKind::Horizontal);
     assert_eq!(children(l, n.page), [n.logs, t]);
     assert_eq!(l.name(n.page), "Tab 2");
     assert_eq!(children(l, n.tabs2), [n.plot_tab, n.page]);
-    let p = l
-        .add_view_beside(n.page, Side::Right, ViewType::Plot)
-        .unwrap();
+    let p = l.add_view_beside(n.page, Side::Right, ViewType::Plot);
     assert_eq!(children(l, n.page), [n.logs, t, p]);
-    let g = l.add_empty_group_beside(n.page, Side::Bottom).unwrap();
+    let g = l.add_empty_group_beside(n.page, Side::Bottom);
     let g = l.parent(g).unwrap();
     assert_eq!(kind(l, n.page), GroupKind::Vertical);
     let inner = children(l, n.page)[0];
@@ -1807,8 +1888,7 @@ fn add_right_and_below_on_a_nested_tab_go_at_the_side_of_its_whole_group() {
     let mut n = nested();
     let p = n
         .layout
-        .add_view_beside(n.empty, Side::Right, ViewType::Plot)
-        .unwrap();
+        .add_view_beside(n.empty, Side::Right, ViewType::Plot);
     assert_eq!(kind(&n.layout, n.empty), GroupKind::Horizontal);
     assert_eq!(children(&n.layout, n.empty), [p]);
 
@@ -1816,8 +1896,7 @@ fn add_right_and_below_on_a_nested_tab_go_at_the_side_of_its_whole_group() {
     n.layout.set_group_kind(n.page, GroupKind::Tabs);
     let t = n
         .layout
-        .add_view_beside(n.page, Side::Right, ViewType::Table)
-        .unwrap();
+        .add_view_beside(n.page, Side::Right, ViewType::Table);
     assert_eq!(kind(&n.layout, n.page), GroupKind::Horizontal);
     let inner = children(&n.layout, n.page)[0];
     assert_eq!(children(&n.layout, n.page), [inner, t]);
@@ -1826,10 +1905,21 @@ fn add_right_and_below_on_a_nested_tab_go_at_the_side_of_its_whole_group() {
     assert_eq!(children(&n.layout, inner), [logs_tab]);
     assert_tab_of(&n.layout, logs_tab, n.logs);
     assert_eq!(active(&n.layout, inner), Some(logs_tab));
+
+    // a tab of the outermost group in the same way
+    let mut n = nested();
+    let t = n
+        .layout
+        .add_view_beside(n.tab, Side::Right, ViewType::Table);
+    let inner = children(&n.layout, n.tab)[0];
+    assert_eq!(children(&n.layout, n.tab), [inner, t]);
+    assert_eq!(kind(&n.layout, n.tab), GroupKind::Horizontal);
+    assert_eq!(children(&n.layout, inner), [n.xy, n.tabs2, n.row]);
+    assert_eq!(children(&n.layout, root(&n.layout)), [n.tab]);
 }
 
 #[test]
-fn the_menus_list_the_view_types_then_empty_group_and_top_tabs_have_none() {
+fn the_menus_list_the_view_types_then_empty_group_at_every_level() {
     let (layout, n, mut harness) = nested_harness(default_builder());
     harness.get_by_label("XY 1").click_secondary();
     harness.run();
@@ -1864,11 +1954,13 @@ fn the_menus_list_the_view_types_then_empty_group_and_top_tabs_have_none() {
         assert_eq!(kind(&layout, g), GroupKind::Tabs);
     }
 
+    // a tab of the outermost group
     harness.get_by_label("Tab 1").click_secondary();
     harness.run();
-    assert!(harness.query_by_label_contains("Add right").is_none());
-    assert!(harness.query_by_label_contains("Add below").is_none());
-    harness.get_by_label_contains("Rename");
+    harness.get_by_label_contains("Add right");
+    harness.get_by_label_contains("Add below").hover();
+    harness.run();
+    harness.get_by_label_contains("Empty group");
 }
 
 /// Drags the tile with the title `from` to `to` and drops it there.
@@ -1934,9 +2026,22 @@ fn hovering_a_nested_tab_while_dragging_opens_it_and_an_empty_tab_takes_the_drop
 }
 
 #[test]
-fn the_empty_part_of_a_nested_tab_row_drags_nothing_and_has_no_menu() {
+fn the_empty_part_of_a_tab_row_drags_nothing_and_has_no_menu() {
+    for outermost in [false, true] {
+        empty_row_drags_nothing_and_has_no_menu(outermost);
+    }
+}
+
+/// See [`the_empty_part_of_a_tab_row_drags_nothing_and_has_no_menu`], on the row of
+/// the outermost group or of a nested one.
+fn empty_row_drags_nothing_and_has_no_menu(outermost: bool) {
     let (layout, n, mut harness) = nested_harness(default_builder());
-    let from = empty_row_of(&layout, n.tabs2);
+    let group = if outermost {
+        root(&layout.borrow())
+    } else {
+        n.tabs2
+    };
+    let from = empty_row_of(&layout, group);
     harness.drag_at(from);
     harness.run();
     harness.hover_at(from + egui::vec2(-30.0, 40.0));
@@ -1968,7 +2073,7 @@ fn the_empty_part_of_a_nested_tab_row_drags_nothing_and_has_no_menu() {
 /// The tab of a new layout, empty, shown in a harness of `size`.
 fn empty_tab_harness(size: egui::Vec2) -> (Rc<RefCell<Layout>>, TileId, Harness<'static>) {
     let (mut layout, _, _, _) = default_layout();
-    let tab = layout.add_tab();
+    let tab = add_tab(&mut layout);
     let layout = Rc::new(RefCell::new(layout));
     // in a larger screen, so that the menu of the smallest picker fits on it
     let builder = Harness::builder().with_size(size + egui::vec2(0.0, 300.0));
@@ -2071,7 +2176,7 @@ fn an_empty_nested_tab_stays_until_filled_or_deleted() {
     // added by the + and by Empty group
     let adds: [fn(&mut Nested) -> TileId; 2] = [
         |n| n.layout.add_tab_to(n.tabs2),
-        |n| n.layout.add_empty_group_beside(n.xy, Side::Bottom).unwrap(),
+        |n| n.layout.add_empty_group_beside(n.xy, Side::Bottom),
     ];
     for add in adds {
         let mut n = nested();
@@ -2111,6 +2216,7 @@ fn nested_tabs_lie_in_the_title_row_of_one_card() {
     let tabs = [
         (n.tabs3, "States 1 tab", n.states),
         (n.tabs2, "Plot 1 tab", n.plot),
+        (root(&layout.borrow()), "Tab 1", n.tab),
     ];
     for (group, label, view) in tabs {
         let r = rect_of(&layout, group);
@@ -2122,13 +2228,10 @@ fn nested_tabs_lie_in_the_title_row_of_one_card() {
         assert!(b.top() >= r.top() - 0.5, "{label}: {b:?} in {r:?}");
         assert!(b.bottom() <= r.top() + TAB_BAR_HEIGHT + 0.5);
         let body = rect_of(&layout, view);
-        assert!((body.top() - (r.top() + TAB_BAR_HEIGHT + theme::GAP)).abs() < 0.5);
+        assert!((body.top() - (r.top() + TAB_BAR_HEIGHT + theme::DROP_BAND)).abs() < 0.5);
         assert!((body.left() - r.left()).abs() < 0.5);
         assert!((body.right() - r.right()).abs() < 0.5);
     }
-    let top = harness.get_by_label("Tab 1").rect();
-    let xy = harness.get_by_label("XY 1").rect();
-    assert!(xy.top() >= top.bottom() + theme::GAP);
 }
 
 #[test]
@@ -2145,11 +2248,8 @@ fn a_view_alone_in_a_nested_tab_shows_its_title_bar() {
 /// A harness of a layout of one top tab holding `top`, and the layout.
 fn top_tab_harness(top: Vec<file::Node>) -> (Rc<RefCell<Layout>>, Harness<'static>) {
     let tab = group_node("Tab 1", GroupKind::Horizontal, None, top);
-    let saved = Group {
-        active: Some(0),
-        ..Group::tabs(vec![tab])
-    };
-    let layout = Rc::new(RefCell::new(Layout::from_saved(saved)));
+    let saved = group_node("", GroupKind::Tabs, Some(0), vec![tab]);
+    let layout = Rc::new(RefCell::new(layout_of(saved)));
     let mut harness = center_harness_with(layout.clone(), default_builder());
     harness.run();
     (layout, harness)
@@ -2176,37 +2276,17 @@ fn a_tabbed_card_starts_as_high_as_the_card_of_a_view_beside_it() {
     );
     let (plain, tabbed) = (rect_of(&layout, plain), rect_of(&layout, tabbed));
     assert!((plain.top() - tabbed.top()).abs() < 0.5);
-    // a gap under the top tabs, which the tab row of the card starts after
+    // the padding under the top tabs, which the tab row of the card starts after
     let top = harness.get_by_label("Tab 1").rect();
-    assert!(tabbed.top() >= top.bottom() + theme::GAP);
+    assert!(tabbed.top() >= top.bottom() + theme::DROP_BAND);
     let row = harness.get_by_label("Plot 1 tab").rect();
     assert!(row.top() >= tabbed.top() && row.bottom() <= tabbed.top() + TAB_BAR_HEIGHT);
 }
 
-#[test]
-fn a_top_tab_of_only_a_tab_group_leaves_the_gap_above_its_card() {
-    let tabs = tabs_node(
-        "Group 1",
-        0,
-        vec![
-            tab_node(ViewType::Plot, "Plot 1"),
-            tab_node(ViewType::Logs, "Logs 1"),
-        ],
-    );
-    let saved = Group {
-        active: Some(0),
-        ..Group::tabs(vec![tabs])
-    };
-    let layout = Rc::new(RefCell::new(Layout::from_saved(saved)));
-    let mut harness = center_harness_with(layout.clone(), default_builder());
-    harness.run();
-    let root = rect_of(&layout, layout.borrow().root());
-    let card = rect_of(&layout, named(&layout.borrow(), "Group 1"));
-    assert!((card.top() - (root.top() + TAB_BAR_HEIGHT + theme::GAP)).abs() < 0.5);
-}
-
-#[test]
-fn a_tab_group_in_the_open_tab_of_a_tabbed_card_lies_a_gap_inside_its_card() {
+/// A harness of the group of tabs "Inner", holding "Plot 1" and "Logs 1", as the open
+/// tab of "Outer", in the open tab of the outermost group: each fills the open tab of the
+/// one around it.
+fn nested_tab_groups_harness() -> (Rc<RefCell<Layout>>, Harness<'static>) {
     let inner = tabs_node(
         "Inner",
         0,
@@ -2220,13 +2300,20 @@ fn a_tab_group_in_the_open_tab_of_a_tabbed_card_lies_a_gap_inside_its_card() {
         0,
         vec![inner, tab_node(ViewType::Table, "Table 1")],
     );
-    let (layout, harness) = top_tab_harness(vec![outer]);
+    top_tab_harness(vec![outer])
+}
+
+#[test]
+fn a_tab_group_in_the_open_tab_of_a_tabbed_card_lies_inside_its_padding() {
+    let (layout, harness) = nested_tab_groups_harness();
     let outer = rect_of(&layout, named(&layout.borrow(), "Outer"));
     let inner = rect_of(&layout, named(&layout.borrow(), "Inner"));
     assert!(outer.contains_rect(inner));
-    assert!(inner.top() >= outer.top() + TAB_BAR_HEIGHT + theme::GAP - 0.5);
+    assert!(inner.top() >= outer.top() + TAB_BAR_HEIGHT + theme::DROP_BAND - 0.5);
+    // laid out over the side padding of the outer card, the tabs keep to its own card
     let row = harness.get_by_label("Plot 1 tab").rect();
     assert!(inner.contains_rect(row));
+    assert!(row.left() >= inner.left() + theme::DROP_BAND - 0.5);
 }
 
 #[test]
@@ -2251,4 +2338,355 @@ fn the_remaining_open_tab_of_a_card_is_marked_open_in_the_frame_the_open_tab_lea
         })
         .count();
     assert_eq!(underlines, 1);
+}
+
+#[test]
+fn groups_of_tabs_are_made_only_by_the_user() {
+    // a row of a plot and a column of two views, without groups of tabs
+    let bare = || {
+        let column = group_node(
+            "Column",
+            GroupKind::Vertical,
+            None,
+            vec![
+                view_node(ViewType::Logs, "Logs 1"),
+                view_node(ViewType::Table, "Table 1"),
+            ],
+        );
+        let row = vec![view_node(ViewType::Plot, "Plot 1"), column];
+        layout_of(group_node("Row", GroupKind::Horizontal, None, row))
+    };
+    // what is done, and how many groups of tabs it makes
+    type Action = fn(&mut Layout);
+    let actions: [(&str, Action, usize); 8] = [
+        ("a delete", |l| l.delete(named(l, "Logs 1")), 0),
+        ("a delete of it all", |l| l.delete(root(l)), 0),
+        (
+            "a move",
+            |l| {
+                l.drop_tile(
+                    named(l, "Table 1"),
+                    named(l, "Plot 1"),
+                    Drop::Side(Side::Top),
+                );
+            },
+            0,
+        ),
+        (
+            "Clear layout and an add",
+            |l| {
+                l.clear();
+                l.add_view(ViewType::Plot);
+            },
+            0,
+        ),
+        (
+            "adds",
+            |l| {
+                l.add_view(ViewType::Plot);
+                l.selected = None;
+                l.add_view(ViewType::Plot);
+                l.add_view_beside(named(l, "Column"), Side::Bottom, ViewType::Xy);
+            },
+            0,
+        ),
+        (
+            "a middle drop",
+            |l| {
+                l.drop_tile(named(l, "Table 1"), named(l, "Plot 1"), Drop::Into);
+            },
+            1,
+        ),
+        (
+            "Arrange Tabs",
+            |l| l.set_group_kind(named(l, "Column"), GroupKind::Tabs),
+            1,
+        ),
+        (
+            "Empty group",
+            |l| {
+                l.add_empty_group_beside(named(l, "Plot 1"), Side::Right);
+            },
+            1,
+        ),
+    ];
+    for (case, action, made) in actions {
+        let mut layout = bare();
+        action(&mut layout);
+        assert_eq!(tab_groups(&layout), made, "{case}");
+    }
+}
+
+#[test]
+fn a_split_left_with_one_child_is_replaced_by_it() {
+    // at depth 3, by a delete, its undo and a move out
+    let mut n = nested();
+    n.layout.select(n.table);
+    n.layout.delete(n.tabs3);
+    assert!(n.layout.tree.tiles.get(n.row).is_none());
+    assert_eq!(children(&n.layout, n.tab), [n.xy, n.tabs2, n.table]);
+    assert_eq!(n.layout.selected, Some(n.table));
+    n.layout.undo_delete();
+    assert_eq!(children(&n.layout, n.row), [n.table, n.tabs3]);
+    n.layout.drop_tile(n.table, n.xy, Drop::Side(Side::Bottom));
+    assert!(n.layout.tree.tiles.get(n.row).is_none());
+    assert_eq!(
+        children(&n.layout, n.tab),
+        [n.xy, n.table, n.tabs2, n.tabs3]
+    );
+    // a tab of one view and a group of tabs of one tab stay
+    n.layout.delete(n.empty);
+    assert_eq!(children(&n.layout, n.tabs3), [n.states_tab]);
+    assert_eq!(children(&n.layout, n.states_tab), [n.states]);
+
+    // at the outermost place, by a delete, its undo and a move out
+    let pages = group_node(
+        "Pages",
+        GroupKind::Tabs,
+        Some(0),
+        vec![tab_node(ViewType::Logs, "Logs 1")],
+    );
+    let row = vec![view_node(ViewType::Plot, "Plot 1"), pages];
+    let mut layout = layout_of(group_node("Row", GroupKind::Horizontal, None, row));
+    let (row, plot, pages) = (
+        root(&layout),
+        named(&layout, "Plot 1"),
+        named(&layout, "Pages"),
+    );
+    layout.delete(plot);
+    assert_eq!(root(&layout), pages);
+    layout.undo_delete();
+    assert_eq!(children(&layout, row), [plot, pages]);
+    layout.drop_tile(plot, named(&layout, "Logs 1 tab"), Drop::Into);
+    assert_eq!(root(&layout), pages);
+    assert_eq!(layout.selected, Some(plot));
+
+    // and on load, at the outermost place and nested
+    let column = |child| group_node("Column", GroupKind::Vertical, None, vec![child]);
+    let layout = layout_of(column(view_node(ViewType::Plot, "Plot 1")));
+    assert_eq!(layout.name(root(&layout)), "Plot 1");
+    let tab = group_node(
+        "Tab 1",
+        GroupKind::Vertical,
+        None,
+        vec![column(view_node(ViewType::Logs, "Logs 1"))],
+    );
+    let layout = layout_of(group_node("Pages", GroupKind::Tabs, Some(0), vec![tab]));
+    assert_eq!(names(&layout, named(&layout, "Tab 1")), ["Logs 1"]);
+
+    // a tab of one view dropped outside a tab row lands as that view, and the layout
+    // saves and loads as it is
+    let saved = |layout: &Layout| serde_json::to_string(&layout.to_saved()).unwrap();
+    let mut n = nested();
+    let outermost = root(&n.layout);
+    n.layout
+        .drop_tile(n.page, outermost, Drop::Side(Side::Right));
+    assert!(n.layout.tree.tiles.get(n.page).is_none());
+    assert!(!n.layout.group_names.contains_key(&n.page));
+    assert_eq!(children(&n.layout, root(&n.layout)), [outermost, n.logs]);
+    assert_eq!(n.layout.selected, Some(n.logs));
+    let json = saved(&n.layout);
+    let loaded = Layout::from_saved(serde_json::from_str(&json).unwrap());
+    assert_eq!(saved(&loaded), json);
+
+    // Arrange as a split on a group of tabs of one tab leaves no split of one
+    let pages = vec![tab_node(ViewType::Logs, "Logs 1")];
+    let mut layout = layout_of(group_node("Pages", GroupKind::Tabs, Some(0), pages));
+    layout.set_group_kind(root(&layout), GroupKind::Horizontal);
+    assert_eq!(root(&layout), named(&layout, "Logs 1"));
+    let json = saved(&layout);
+    assert_eq!(
+        saved(&Layout::from_saved(serde_json::from_str(&json).unwrap())),
+        json
+    );
+}
+
+#[test]
+fn drops_on_a_view_that_is_the_whole_layout_group_it_with_the_dropped_one() {
+    for (drop, group_kind) in [
+        (Drop::Side(Side::Left), GroupKind::Horizontal),
+        (Drop::Side(Side::Bottom), GroupKind::Vertical),
+        (Drop::Into, GroupKind::Tabs),
+    ] {
+        let mut layout = layout_of(view_node(ViewType::Plot, "Plot 1"));
+        let plot = root(&layout);
+        let logs = layout.new_view(ViewType::Logs);
+        layout.drop_tile(logs, plot, drop);
+        let group = root(&layout);
+        assert_eq!(kind(&layout, group), group_kind);
+        match drop {
+            Drop::Into => assert_two_tabs(&layout, group, plot, logs),
+            Drop::Side(Side::Left) => assert_eq!(children(&layout, group), [logs, plot]),
+            _ => assert_eq!(children(&layout, group), [plot, logs]),
+        }
+    }
+
+    // a tab of one view dragged by its tab lands at the side of a view as that view
+    let mut n = nested();
+    n.layout.drop_tile(n.page, n.table, Drop::Side(Side::Top));
+    let column = n.layout.parent(n.logs).unwrap();
+    assert_eq!(kind(&n.layout, column), GroupKind::Vertical);
+    assert_eq!(children(&n.layout, column), [n.logs, n.table]);
+}
+
+#[test]
+fn a_drop_at_the_edge_of_a_group_of_tabs_puts_it_beside_the_group() {
+    // views and tabs, from elsewhere and from the group itself, at each side of the
+    // outermost group and of groups at depth 2 and 3
+    for side in [Side::Left, Side::Right, Side::Top, Side::Bottom] {
+        for case in 0..6 {
+            let mut n = nested();
+            let outermost = root(&n.layout);
+            let (dragged, target) = [
+                (n.xy, outermost),
+                (n.page, outermost),
+                (n.xy, n.tabs2),
+                (n.plot, n.tabs2),
+                (n.page, n.tabs3),
+                (n.states, n.tabs3),
+            ][case];
+            n.layout.drop_tile(dragged, target, Drop::Side(side));
+            // a tab of one view lands as that view
+            let dragged = if dragged == n.page { n.logs } else { dragged };
+            let layout = &n.layout;
+            let parent = layout.parent(target).unwrap();
+            assert_eq!(layout.parent(dragged), Some(parent), "{case} {side:?}");
+            assert_eq!(kind(layout, parent), side.kind(), "{case} {side:?}");
+            let at = |id| children(layout, parent).iter().position(|&c| c == id);
+            let next = |id| at(id).map(|index| index + 1);
+            if side.is_after() {
+                assert_eq!(at(dragged), next(target), "{case} {side:?}");
+            } else {
+                assert_eq!(next(dragged), at(target), "{case} {side:?}");
+            }
+        }
+    }
+
+    // the tab the view left goes if it was its last view, the group if it was its
+    // last tab, nested and at the outermost place
+    let mut n = nested();
+    n.layout.drop_tile(n.plot, n.tabs2, Drop::Side(Side::Top));
+    assert!(n.layout.tree.tiles.get(n.plot_tab).is_none());
+    assert_eq!(children(&n.layout, n.tabs2), [n.page]);
+    n.layout.delete(n.empty);
+    n.layout
+        .drop_tile(n.states, n.tabs3, Drop::Side(Side::Right));
+    assert!(n.layout.tree.tiles.get(n.tabs3).is_none());
+    assert_eq!(children(&n.layout, n.row), [n.table, n.states]);
+    let pages = vec![tab_node(ViewType::Logs, "Logs 1")];
+    let mut layout = layout_of(group_node("Pages", GroupKind::Tabs, Some(0), pages));
+    let (pages, logs) = (root(&layout), named(&layout, "Logs 1"));
+    layout.drop_tile(logs, pages, Drop::Side(Side::Left));
+    assert_eq!(root(&layout), logs);
+    assert!(layout.tree.tiles.get(pages).is_none());
+}
+
+#[test]
+fn dragging_to_the_edge_of_a_group_of_tabs_puts_the_view_beside_it() {
+    // to the top band of another group, nested
+    let (layout, n, mut harness) = nested_harness(default_builder());
+    let group = rect_of(&layout, n.tabs3);
+    let to = egui::pos2(group.center().x, group.top() + TAB_BAR_HEIGHT + 4.0);
+    drag_to(&mut harness, "XY 1", to);
+    {
+        let layout = layout.borrow();
+        let column = layout.parent(n.tabs3).unwrap();
+        assert_eq!(kind(&layout, column), GroupKind::Vertical);
+        assert_eq!(children(&layout, column), [n.xy, n.tabs3]);
+    }
+
+    // by the bands of three groups nested in each other, each in the padding of the one
+    // around it, on the right and at the top: what is dragged, beside which it lands, at
+    // which side; on the right one band further in for each group further in, then the view
+    let depths = ["", "Outer", "Inner", "Plot 1"];
+    let rows = [
+        ("Plot 1", "", Side::Right),
+        ("Plot 1", "Outer", Side::Right),
+        ("Plot 1", "Inner", Side::Right),
+        ("Logs 1 tab", "Inner", Side::Right),
+        ("Logs 1 tab", "Plot 1", Side::Right),
+        ("Plot 1", "", Side::Top),
+        ("Plot 1", "Outer", Side::Top),
+        ("Plot 1", "Inner", Side::Top),
+    ];
+    for (dragged, beside, side) in rows {
+        let (layout, mut harness) = nested_tab_groups_harness();
+        // the outermost group has no name
+        let id = |name: &str| match name {
+            "" => root(&layout.borrow()),
+            name => named(&layout.borrow(), name),
+        };
+        let outermost = rect_of(&layout, id(""));
+        let to = if side == Side::Top {
+            let top = rect_of(&layout, id(beside)).top();
+            egui::pos2(outermost.center().x, top + TAB_BAR_HEIGHT + 4.0)
+        } else {
+            let depth = depths.iter().position(|&name| name == beside).unwrap() as f32;
+            let x = outermost.right() - depth * theme::DROP_BAND - 4.0;
+            egui::pos2(x, outermost.center().y)
+        };
+        let beside = id(beside);
+        drag_to(&mut harness, dragged, to);
+        let layout = layout.borrow();
+        // a tab of one view lands as that view
+        let landed = named(&layout, dragged.trim_end_matches(" tab"));
+        let parent = layout.parent(beside).unwrap();
+        let case = format!("{dragged} at {to:?}");
+        assert_eq!(layout.parent(landed), Some(parent), "{case}");
+        assert_eq!(kind(&layout, parent), side.kind(), "{case}");
+        let at = |id| children(&layout, parent).iter().position(|&c| c == id);
+        let next = |id| at(id).map(|index| index + 1);
+        if side.is_after() {
+            assert_eq!(at(landed), next(beside), "{case}");
+        } else {
+            assert_eq!(next(landed), at(beside), "{case}");
+        }
+    }
+}
+
+#[test]
+fn dragging_a_view_or_a_tab_onto_a_tab_row_adds_it_as_a_tab_there() {
+    // what is dragged, where to, into which group and at which place there
+    type Place = fn(&Harness<'_>, &Rc<RefCell<Layout>>, Nested2) -> (egui::Pos2, TileId, usize);
+    fn left(harness: &Harness<'_>, tab: &str) -> egui::Pos2 {
+        harness.get_by_label(tab).rect().left_center() + egui::vec2(4.0, 0.0)
+    }
+    fn right(harness: &Harness<'_>, tab: &str) -> egui::Pos2 {
+        harness.get_by_label(tab).rect().right_center() - egui::vec2(4.0, 0.0)
+    }
+    let drops: [(&str, Place); 4] = [
+        ("Table 1", |h, l, _| {
+            (right(h, "Tab 1"), root(&l.borrow()), 1)
+        }),
+        ("Tab 3", |_, l, _| {
+            let outermost = root(&l.borrow());
+            (empty_row_of(l, outermost), outermost, 1)
+        }),
+        ("XY 1", |h, _, n| (left(h, "Plot 1 tab"), n.tabs2, 0)),
+        ("Tab 2", |h, _, n| (right(h, "States 1 tab"), n.tabs3, 1)),
+    ];
+    for (dragged, place) in drops {
+        let (layout, n, mut harness) = nested_harness(default_builder());
+        let dragged = named(&layout.borrow(), dragged);
+        let (to, group, index) = place(&harness, &layout, n);
+        let title = harness
+            .get_by_label(layout.borrow().name(dragged))
+            .rect()
+            .center();
+        harness.drag_at(title);
+        harness.run();
+        harness.hover_at(title + egui::vec2(-20.0, 20.0));
+        harness.run();
+        harness.hover_at(to);
+        harness.run();
+        harness.drop_at(to);
+        harness.run();
+        let layout = layout.borrow();
+        let placed = children(&layout, group)[index];
+        if layout.view(dragged).is_some() {
+            assert_tab_of(&layout, placed, dragged);
+        } else {
+            assert_eq!(placed, dragged);
+        }
+    }
 }

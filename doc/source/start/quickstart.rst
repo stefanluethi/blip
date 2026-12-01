@@ -74,8 +74,7 @@ the center and the time range at the bottom.
 4. Plot something
 -----------------
 
-#. The empty center shows the view types; click **Plot** to add a plot in a
-   new tab. It is selected, so the tree on the left now chooses what it shows.
+#. The empty center shows the view types; click **Plot** to add a plot. It is selected, so the tree on the left now chooses what it shows.
 #. Check ``sysinfo`` › ``cpu``: one line per CPU core. Checking a branch also
    adds what arrives below it later.
 #. Expand ``imu`` and check ``.acc``: the three elements of the acceleration

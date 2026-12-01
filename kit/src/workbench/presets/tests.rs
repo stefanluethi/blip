@@ -51,7 +51,7 @@ fn the_demo_presets_are_read() {
     assert!(is_presets(bytes));
     let presets = read("demo-presets.json", bytes).unwrap();
     assert_eq!(presets[0].name, "Demo");
-    assert!(!presets[0].layout.children.is_empty());
+    assert!(presets[0].layout.is_some());
 }
 
 #[test]
@@ -159,7 +159,7 @@ fn the_active_preset_is_not_replaced_while_recording() {
 fn a_generated_preset_needs_only_a_name() {
     let presets = read("a.json", br#"{"version": 1, "presets": [{"name": "A"}]}"#).unwrap();
     assert!(presets[0].connections.is_empty());
-    assert!(presets[0].layout.children.is_empty());
+    assert!(presets[0].layout.is_none());
 }
 
 #[test]
@@ -260,17 +260,19 @@ fn exports_hold_the_chosen_presets() {
 }
 
 #[test]
-fn presets_are_written_as_version_2_and_version_1_is_read() {
+fn presets_are_written_as_version_3_and_versions_1_and_2_are_read() {
     let bytes = write(&[preset("A")]);
     let mut json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
-    assert_eq!(json["version"], 2);
+    assert_eq!(json["version"], 3);
     let current = read("a.json", &bytes).unwrap();
-    json["version"] = 1.into();
-    let older = read("a.json", json.to_string().as_bytes()).unwrap();
-    assert_eq!(write(&older), write(&current));
+    for version in [1, 2] {
+        json["version"] = version.into();
+        let older = read("a.json", json.to_string().as_bytes()).unwrap();
+        assert_eq!(write(&older), write(&current));
+    }
     // a file of a newer blip is refused, naming the file
     assert_eq!(
-        refused(br#"{"version": 3, "presets": []}"#),
+        refused(br#"{"version": 4, "presets": []}"#),
         "a.json holds presets of a newer version of blip"
     );
     // the Fit to of a plot and a Labels format are written and read back
@@ -286,6 +288,73 @@ fn presets_are_written_as_version_2_and_version_1_is_read() {
         write(&read("a.json", json.as_bytes()).unwrap()),
         json.as_bytes()
     );
+}
+
+#[test]
+fn a_layout_is_kept_in_a_preset_as_it_is() {
+    let view = r#"{"View": {"name": "P", "kind": {"Plot": {"traces": ["m"]}}}}"#;
+    let group = |kind: &str, extra: &str, children: [&str; 2]| {
+        let [a, b] = children;
+        format!(r#"{{"Group": {{"name": "G", "kind": "{kind}", {extra} "children": [{a}, {b}]}}}}"#)
+    };
+    let tab = |name: &str| {
+        format!(
+            r#"{{"Group": {{"name": "{name}", "kind": "Vertical", "shares": [1.0], "children": [{view}]}}}}"#
+        )
+    };
+    let split = r#""shares": [1.0, 2.0],"#;
+    let layouts = [
+        None,
+        Some(view.to_owned()),
+        Some(group("Vertical", split, [view, view])),
+        Some(group("Horizontal", split, [view, view])),
+        Some(group("Tabs", r#""active": 1,"#, [&tab("A"), &tab("B")])),
+    ];
+    for json in layouts {
+        let saved: Option<Node> = json
+            .as_deref()
+            .map(|json| serde_json::from_str(json).unwrap());
+        let mut presets = Presets::default();
+        presets.store(Layout::from_saved(saved.clone()).to_saved(), vec![]);
+        let mut storage = Memory::default();
+        presets.save(&mut storage);
+        let kept = Presets::load(&storage).active().layout.clone();
+        let loaded = Layout::from_saved(kept).to_saved();
+        assert_eq!(
+            serde_json::to_value(&loaded).unwrap(),
+            serde_json::to_value(&saved).unwrap(),
+            "{json:?}"
+        );
+    }
+}
+
+#[test]
+fn layouts_of_versions_1_and_2_load_as_a_group_of_tabs_or_as_nothing() {
+    let file = |version: u32, layout: &str| {
+        format!(r#"{{"version": {version}, "presets": [{{"name": "A", "layout": {layout}}}]}}"#)
+    };
+    let tab = |name: &str, children: &str| {
+        format!(
+            r#"{{"Group": {{"name": "{name}", "kind": "Vertical", "children": [{children}]}}}}"#
+        )
+    };
+    let tabs = |children: &str| {
+        format!(r#"{{"name": "", "kind": "Tabs", "active": 1, "children": [{children}]}}"#)
+    };
+    let view = r#"{"View": {"name": "P", "kind": {"Logs": {}}}}"#;
+    let with_view = tabs(&format!("{}, {}", tab("One", ""), tab("Two", view)));
+    let empty_tabs = tabs(&format!("{}, {}", tab("One", ""), tab("Two", "")));
+    for version in [1, 2] {
+        let layout = |json: &str| {
+            let presets = read("a.json", file(version, json).as_bytes()).unwrap();
+            serde_json::to_value(&presets[0].layout).unwrap()
+        };
+        let group: Group = serde_json::from_str(&with_view).unwrap();
+        let unchanged = serde_json::to_value(Some(Node::Group(group))).unwrap();
+        assert_eq!(layout(&with_view), unchanged);
+        assert_eq!(layout(&empty_tabs), serde_json::Value::Null);
+        assert_eq!(layout(&tabs("")), serde_json::Value::Null);
+    }
 }
 
 /// The presets, whether recording, and whether the dialog asked to delete the active

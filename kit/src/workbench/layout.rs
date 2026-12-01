@@ -1,13 +1,13 @@
-//! The layout of the views in the center pane: a tree of groups with the views as
-//! leaves. The top level groups are tabs, the groups below show their children as tabs,
-//! stacked vertically or side by side. A tab is always a group, never a view.
+//! The layout of the views in the center pane: nothing, a view, or a tree of groups
+//! with the views as leaves. A group shows its children as tabs, stacked vertically or
+//! side by side. A tab is always a group, never a view.
 
 mod drag;
 mod file;
 mod picker;
 mod properties;
 
-pub use file::{Group, GroupKind};
+pub use file::{Group, GroupKind, Node};
 
 use crate::store::Store;
 use crate::widgets::theme::{self, TokensExt};
@@ -29,13 +29,13 @@ pub enum Drop {
     /// view, the middle of it: a new group of tabs in the place of the view, of a tab
     /// with the view and one with the dragged one, after it and open.
     Into,
-    /// At a side of the view dropped on in the center pane: next to it in its group if
-    /// the group stacks its children across that side, otherwise into a new group with
-    /// the view, stacked across that side.
+    /// At a side of the view or group dropped on in the center pane: next to it in its
+    /// group if the group stacks its children across that side, otherwise into a new
+    /// group with it, stacked across that side.
     Side(Side),
 }
 
-/// A side of a view in the center pane.
+/// A side of a view or group in the center pane.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Side {
     Left,
@@ -123,29 +123,39 @@ pub struct Layout {
     deletes: u64,
 }
 
-/// An empty layout without tabs, which shows the view types to add the first view.
+/// An empty layout, which shows the view types to add the first view.
 impl Default for Layout {
     fn default() -> Self {
-        Self::from_saved(Group::tabs(vec![]))
+        Self::from_saved(None)
     }
 }
 
 impl Layout {
-    /// A layout with one tab holding a plot and a log view, for tests.
+    /// A layout of a group of tabs with one tab "Tab 1" holding a plot and a log view,
+    /// the tab selected, for tests.
     #[cfg(any(test, feature = "test-util"))]
     pub fn with_plot_and_logs() -> Self {
-        let mut layout = Self::default();
-        let main = layout.add_tab();
-        layout.add_view_into(main, ViewType::Plot);
-        layout.add_view_into(main, ViewType::Logs);
-        layout.selected = Some(main);
+        let group = |name: &str, kind, children| {
+            Node::Group(Group {
+                name: name.to_owned(),
+                kind,
+                children,
+                shares: vec![],
+                active: None,
+            })
+        };
+        let views = [ViewType::Plot, ViewType::Logs]
+            .map(|view_type| Node::View(View::new(view_type, format!("{} 1", view_type.name()))));
+        let tab = group("Tab 1", GroupKind::Vertical, views.into());
+        let mut layout = Self::from_saved(Some(group("Tabs", GroupKind::Tabs, vec![tab])));
+        layout.select_named("Tab 1");
         layout
     }
 
     /// Restores a saved layout, see [`Self::to_saved`].
-    pub fn from_saved(saved: Group) -> Self {
-        let (tree, group_names) = saved.load();
-        Self {
+    pub fn from_saved(saved: Option<Node>) -> Self {
+        let (tree, group_names) = file::load(saved);
+        let mut layout = Self {
             tree,
             group_names,
             selected: None,
@@ -154,17 +164,18 @@ impl Layout {
             undo: None,
             deleted: None,
             deletes: 0,
+        };
+        let groups: Vec<TileId> = layout.tree.tiles.tile_ids().collect();
+        for group in groups {
+            layout.collapse(group);
         }
+        layout
     }
 
-    /// The saved form of the layout: the group of the tabs at the top level.
-    pub fn to_saved(&self) -> Group {
-        Group::save(&self.tree, self.root(), &self.group_names)
-    }
-
-    /// The tab group at the top level.
-    fn root(&self) -> TileId {
-        self.tree.root().expect("the layout always has a root")
+    /// The saved form of the layout: nothing if it is empty, else the view or the group
+    /// that holds it all, to keep it, e.g. in a preset.
+    pub fn to_saved(&self) -> Option<Node> {
+        file::save(&self.tree, &self.group_names)
     }
 
     fn container(&self, tile_id: TileId) -> Option<&Container> {
@@ -274,11 +285,6 @@ impl Layout {
         super::unused_name(base, true, |name| names.contains(name))
     }
 
-    /// Adds a new tab at the end of the top level, returns its id.
-    fn add_tab(&mut self) -> TileId {
-        self.add_tab_to(self.root())
-    }
-
     /// Adds a new empty tab at the end of the group of tabs `group`, selects and opens it,
     /// returns its id.
     fn add_tab_to(&mut self, group: TileId) -> TileId {
@@ -330,64 +336,58 @@ impl Layout {
             return tile_id;
         };
         let name = view.name.clone();
-        let parent = self.parent(tile_id);
-        let tab = self.tree.tiles.insert_vertical_tile(vec![tile_id]);
+        let tab = self.tree.tiles.insert_vertical_tile(vec![]);
         self.group_names.insert(tab, name);
-        if let Some(container) = parent.and_then(|parent| self.container_mut(parent)) {
-            // `tile_id` is a child of `parent`, so it is always replaced
-            let _ = container.replace_child(tile_id, tab);
-        }
+        self.replace(tile_id, tab);
+        self.tree.move_tile_to_container(tile_id, tab, 0, true);
         tab
     }
 
-    /// Adds a new view of `view_type` and selects it: after the selected view in its
-    /// group, or into the selected group, if they are shown, else into the open tab, or
-    /// into a new tab if there is none.
+    /// Puts `new` in the place of `old`, in its group or as the whole layout. `new` does
+    /// not hold `old` yet, so that the group of `old` is found.
+    fn replace(&mut self, old: TileId, new: TileId) {
+        if self.tree.root == Some(old) {
+            self.tree.root = Some(new);
+        } else if let Some(parent) = self.parent(old)
+            && let Some(container) = self.container_mut(parent)
+        {
+            // `old` is a child of `parent`, so it is always replaced
+            let _ = container.replace_child(old, new);
+        }
+    }
+
+    /// Adds a new view of `view_type` and selects it: as the whole layout if it is empty,
+    /// into the selected group, at the right of the selected view, or at the right of
+    /// the whole layout if nothing is selected.
     pub fn add_view(&mut self, view_type: ViewType) {
-        let shown = self.tree.active_tiles();
-        let open_tab = match self.container(self.root()) {
-            Some(Container::Tabs(tabs)) => tabs.active,
-            _ => None,
+        let Some(root) = self.tree.root else {
+            let view = self.new_view(view_type);
+            self.tree.root = Some(view);
+            self.select(view);
+            return;
         };
-        let anchor = (self.selected)
-            .filter(|selected| shown.contains(selected))
-            .or(open_tab.filter(|tab| self.tree.tiles.get(*tab).is_some()));
-        match anchor {
+        match self.selected {
             Some(group) if self.container(group).is_some() => {
                 self.add_view_into(group, view_type);
             }
-            Some(view) => {
-                let new = self.new_view(view_type);
-                self.move_next_to(new, view, true);
-                self.select(new);
-            }
-            None => {
-                let tab = self.add_tab();
-                self.add_view_into(tab, view_type);
+            selected => {
+                let view = self.new_view(view_type);
+                self.drop_tile(view, selected.unwrap_or(root), Drop::Side(Side::Right));
             }
         }
     }
 
     /// Adds a new view of `view_type` at `side` of `target` and selects it, as if it was
-    /// dropped there. Returns its id, or `None` if `target` is not in a group.
-    fn add_view_beside(
-        &mut self,
-        target: TileId,
-        side: Side,
-        view_type: ViewType,
-    ) -> Option<TileId> {
-        // a new view can always be dropped next to a view in a group
-        self.parent(target)?;
+    /// dropped there. Returns its id.
+    fn add_view_beside(&mut self, target: TileId, side: Side, view_type: ViewType) -> TileId {
         let view = self.new_view(view_type);
         self.place_beside(view, target, side);
-        Some(view)
+        view
     }
 
     /// Adds a new group of tabs with one empty tab at `side` of `target` and selects and
-    /// opens the tab, as if it was dropped there. Returns the tab, or `None`, adding
-    /// nothing, if `target` is not in a group.
-    fn add_empty_group_beside(&mut self, target: TileId, side: Side) -> Option<TileId> {
-        self.parent(target)?;
+    /// opens the tab, as if it was dropped there. Returns the tab.
+    fn add_empty_group_beside(&mut self, target: TileId, side: Side) -> TileId {
         self.forget_undo();
         let group_name = self.unique_name("Group");
         let group = self.tree.tiles.insert_tab_tile(vec![]);
@@ -395,7 +395,7 @@ impl Layout {
         let tab = self.add_tab_to(group);
         self.place_beside(group, target, side);
         self.select(tab);
-        Some(tab)
+        tab
     }
 
     /// Puts the new tile `new` at `side` of `target` and selects it. At the side of a
@@ -453,6 +453,8 @@ impl Layout {
                 self.tab_of(child);
             }
         }
+        // a tab group of one tab arranged as a split is a split of one
+        self.collapse(tile_id);
     }
 
     /// Keeps the layout as it is to undo a delete, selecting `selected` after the undo.
@@ -475,7 +477,7 @@ impl Layout {
     /// Deletes a view or a group with everything in it, so that it can be undone, see
     /// [`Self::undo_delete`].
     fn delete(&mut self, tile_id: TileId) {
-        if tile_id == self.root() || self.tree.tiles.get(tile_id).is_none() {
+        if self.tree.tiles.get(tile_id).is_none() {
             return;
         }
         self.keep_undo(Some(tile_id));
@@ -508,7 +510,7 @@ impl Layout {
     /// Deletes all views and tabs, leaving the empty layout that offers the view types
     /// to start again. It can be undone with [`Self::undo_delete`].
     pub fn clear(&mut self) {
-        if self.container(self.root()).is_none_or(Container::is_empty) {
+        if self.tree.is_empty() {
             return;
         }
         let old = std::mem::take(self);
@@ -576,17 +578,17 @@ impl Layout {
         let parent = self.parent(tile_id);
         self.remove_tile(tile_id);
         if let Some(parent) = parent {
-            self.remove_if_empty(parent);
+            self.prune(parent);
         }
     }
 
     /// Removes a view or a group with everything in it, but not the groups it leaves
-    /// empty.
+    /// empty. Removing the whole layout leaves the empty layout.
     fn remove_tile(&mut self, tile_id: TileId) {
-        if tile_id == self.root() {
-            return;
-        }
         self.tree.remove_recursively(tile_id);
+        if self.tree.root == Some(tile_id) {
+            self.tree.root = None;
+        }
         self.group_names
             .retain(|&id, _| self.tree.tiles.get(id).is_some());
         // links to the removed views are dropped
@@ -611,21 +613,48 @@ impl Layout {
     }
 
     /// Removes `group` if a move or removal left it without children, and its parent if
-    /// that is left empty too, up the tree. Not the top level, nor its last tab. Only
-    /// the group a tile left is passed, so a tab added empty stays until it is filled.
-    fn remove_if_empty(&mut self, group: TileId) {
-        let parent = self.parent(group);
-        let last_top_tab = parent == Some(self.root())
-            && (self.container(self.root())).is_some_and(|root| root.num_children() == 1);
-        if group != self.root()
-            && !last_top_tab
-            && self.container(group).is_some_and(Container::is_empty)
-        {
-            self.remove_tile(group);
-            if let Some(parent) = parent {
-                self.remove_if_empty(parent);
+    /// that is left empty too, up the tree, and replaces a split left with one child by
+    /// it, see [`Self::collapse`]. Only the group a tile left is passed, so a tab added
+    /// empty stays until it is filled.
+    fn prune(&mut self, group: TileId) {
+        match self.container(group).map(Container::num_children) {
+            Some(0) => {
+                let parent = self.parent(group);
+                self.remove_tile(group);
+                if let Some(parent) = parent {
+                    self.prune(parent);
+                }
             }
+            Some(1) => {
+                self.collapse(group);
+            }
+            _ => {}
         }
+    }
+
+    /// Replaces `group` by its child if it is a vertical or horizontal group of one child
+    /// and not a tab, which stays as a tab is a group, and so on down. Returns what stands in
+    /// its place.
+    fn collapse(&mut self, group: TileId) -> TileId {
+        let is_tab = (self.parent(group).and_then(|parent| self.container(parent)))
+            .is_some_and(|parent| parent.kind() == ContainerKind::Tabs);
+        let Some(Container::Linear(linear)) = self.container(group) else {
+            return group;
+        };
+        let [child] = linear.children[..] else {
+            return group;
+        };
+        if is_tab {
+            return group;
+        }
+        self.replace(group, child);
+        self.tree.tiles.remove(group);
+        self.group_names.remove(&group);
+        if self.selected == Some(group) {
+            self.selected = Some(child);
+        }
+        // a tab of one view, now outside a tab row, is a split of one too
+        self.collapse(child)
     }
 
     /// Whether `ancestor` is `tile_id` or contains it.
@@ -643,22 +672,17 @@ impl Layout {
         if !self.can_drop(dragged, target) {
             return;
         }
-        let into_group = drop == Drop::Into && self.container(target).is_some();
-        // only the drops next to or onto a view need the group of the target
-        let parent = self.parent(target);
-        if parent.is_none() && !into_group {
-            return;
-        }
         self.forget_undo();
         let old_parent = self.parent(dragged);
-        match (drop, parent) {
-            (Drop::Into, _) if into_group => self.move_into(dragged, target, usize::MAX),
-            (_, None) => {}
-            (Drop::Before | Drop::After, Some(_)) => {
+        match (drop, self.parent(target)) {
+            (Drop::Into, _) if self.container(target).is_some() => {
+                self.move_into(dragged, target, usize::MAX);
+            }
+            (Drop::Into, _) => self.stack_with(dragged, target),
+            (Drop::Before | Drop::After, _) => {
                 self.move_next_to(dragged, target, drop == Drop::After);
             }
-            (Drop::Into, Some(_)) => self.stack_with(dragged, target),
-            (Drop::Side(side), Some(_)) if self.reorders(target, side) => {
+            (Drop::Side(side), _) if self.reorders(target, side) => {
                 self.move_next_to(dragged, target, side.is_after());
             }
             (Drop::Side(side), Some(parent)) if self.are_only_children(dragged, target) => {
@@ -666,14 +690,16 @@ impl Layout {
                 self.set_group_kind(parent, side.kind());
                 self.move_next_to(dragged, target, side.is_after());
             }
-            (Drop::Side(side), Some(_)) => {
+            (Drop::Side(side), _) => {
                 self.group_with(dragged, target, side.kind(), side.is_after());
             }
         }
         if let Some(old_parent) = old_parent {
-            self.remove_if_empty(old_parent);
+            self.prune(old_parent);
         }
-        self.select(dragged);
+        // a tab of one view dropped outside a tab row lands as that view
+        let landed = self.collapse(dragged);
+        self.select(landed);
     }
 
     /// Whether dropping at `side` of `target` moves the dropped view next to `target` in
@@ -723,28 +749,26 @@ impl Layout {
         self.move_into(dragged, parent, index);
     }
 
-    /// Puts `target`, a view, and `dragged` into a new group of `kind` in place of
-    /// `target`, `dragged` before or after it.
+    /// Puts `target` and `dragged` into a new group of `kind` in place of `target`,
+    /// `dragged` before or after it.
     fn group_with(&mut self, dragged: TileId, target: TileId, kind: GroupKind, after: bool) {
-        let Some(parent) = self.parent(target) else {
-            return;
-        };
         if let Some(old_parent) = self.parent(dragged)
             && let Some(container) = self.container_mut(old_parent)
         {
             container.remove_child(dragged);
         }
         let name = self.unique_name("Group");
-        let children = if after {
-            vec![target, dragged]
-        } else {
-            vec![dragged, target]
-        };
-        let group = self.tree.tiles.insert_vertical_tile(children);
+        let group = self.tree.tiles.insert_vertical_tile(vec![]);
         self.group_names.insert(group, name);
-        if let Some(container) = self.container_mut(parent) {
-            // `target` is a child of `parent`, so it is always replaced
-            let _ = container.replace_child(target, group);
+        self.replace(target, group);
+        let children = if after {
+            [target, dragged]
+        } else {
+            [dragged, target]
+        };
+        for child in children {
+            self.tree
+                .move_tile_to_container(child, group, usize::MAX, true);
         }
         self.set_group_kind(group, kind);
     }
@@ -752,7 +776,7 @@ impl Layout {
     /// The plot views of the layout in its order, with the y ranges they show.
     pub fn plots(&self, store: &dyn Store) -> Plots {
         let mut plots = vec![];
-        let mut below = vec![self.root()];
+        let mut below: Vec<TileId> = self.tree.root().into_iter().collect();
         while let Some(tile_id) = below.pop() {
             match self.tree.tiles.get(tile_id) {
                 Some(Tile::Pane(View {
@@ -828,10 +852,10 @@ impl Layout {
     /// Shows the views in the center pane.
     pub fn ui(&mut self, ui: &mut egui::Ui, context: &mut ViewContext<'_>) {
         self.take_linked_traces();
-        if self.container(self.root()).is_none_or(Container::is_empty) {
-            if let Some(view_type) = view_picker(ui, ui.max_rect(), self.root()) {
-                let tab = self.add_tab();
-                self.add_view_into(tab, view_type);
+        if self.tree.is_empty() {
+            // no tile holds the empty layout, the picker takes an id of its own
+            if let Some(view_type) = view_picker(ui, ui.max_rect(), TileId::from_u64(0)) {
+                self.add_view(view_type);
             }
             return;
         }
@@ -845,21 +869,10 @@ impl Layout {
                 _ => None,
             })
             .collect();
-        // the tabs of the groups of tabs below the top level, which are cards
-        let below_top: Vec<_> = tab_groups
+        // the open tabs that are empty, which share one card with their tab row
+        let joined_cards = tab_groups
             .iter()
-            .filter(|(id, _)| *id != self.root())
-            .map(|(_, tabs)| *tabs)
-            .collect();
-        let tabs_in_cards = below_top
-            .iter()
-            .flat_map(|tabs| tabs.children.iter().copied())
-            .collect();
-        // the open tabs of those groups that are empty, which share one card with their
-        // tab row
-        let joined_cards = below_top
-            .iter()
-            .filter_map(|tabs| tabs.next_active(&self.tree.tiles))
+            .filter_map(|(_, tabs)| tabs.next_active(&self.tree.tiles))
             .filter(|&active| self.container(active).is_some_and(Container::is_empty))
             .collect();
         // egui_tiles takes a group out of the tree while showing its tabs, so which tabs
@@ -885,12 +898,8 @@ impl Layout {
         };
         let mut behavior = Behavior {
             context,
-            root: self.root(),
-            // the center pane is clipped to its edges, without the gap around the views
-            center_x: ui.clip_rect().x_range(),
             group_names: &self.group_names,
             selected: &mut self.selected,
-            tabs_in_cards,
             joined_cards,
             open_tabs,
             renaming: &mut self.renaming,
@@ -899,6 +908,7 @@ impl Layout {
             cards: Vec::new(),
             tab_buttons: Vec::new(),
             tab_rows: Vec::new(),
+            tab_groups: Vec::new(),
             actions: Vec::new(),
         };
         self.tree.ui(&mut behavior, ui);
@@ -906,6 +916,7 @@ impl Layout {
             cards: std::mem::take(&mut behavior.cards),
             tab_buttons: std::mem::take(&mut behavior.tab_buttons),
             tab_rows: std::mem::take(&mut behavior.tab_rows),
+            tab_groups: std::mem::take(&mut behavior.tab_groups),
         };
         let rename_ended = behavior.rename_ended;
         let mut actions = std::mem::take(&mut behavior.actions);
@@ -913,7 +924,7 @@ impl Layout {
             // the views that follow a plot shown before it show its range in the next frame
             ui.ctx().request_repaint();
         }
-        actions.extend(self.empty_groups_ui(ui));
+        actions.extend(self.empty_groups_ui(ui, &shown));
         if let Some(keep) = rename_ended {
             self.end_rename(keep);
         }
@@ -926,14 +937,14 @@ impl Layout {
     }
 
     /// Shows the types of views to add in the empty groups shown, like a new tab.
-    fn empty_groups_ui(&self, ui: &mut egui::Ui) -> Vec<Action> {
+    fn empty_groups_ui(&self, ui: &mut egui::Ui, shown: &drag::Shown) -> Vec<Action> {
         let mut actions = vec![];
         for tile_id in self.tree.active_tiles() {
-            if tile_id == self.root() || !self.container(tile_id).is_some_and(Container::is_empty) {
+            if !self.container(tile_id).is_some_and(Container::is_empty) {
                 continue;
             }
             if let Some(rect) = self.tree.tiles.rect(tile_id)
-                && let Some(view_type) = view_picker(ui, rect, tile_id)
+                && let Some(view_type) = view_picker(ui, padded(&shown.tab_groups, rect), tile_id)
             {
                 actions.push(Action::AddViewInto(tile_id, view_type));
             }
@@ -972,32 +983,30 @@ fn tile_of(view: ViewId) -> TileId {
 }
 
 /// The menu of a view or group, opened by a right click on its title or tab: views and
-/// empty groups can be added at its sides if `can_add`, and it can be renamed or deleted.
-fn tile_menu(ui: &mut egui::Ui, tile_id: TileId, can_add: bool, actions: &mut Vec<Action>) {
-    if can_add {
-        let sides = [
-            (egui_phosphor::regular::COLUMNS, "Add right", Side::Right),
-            (egui_phosphor::regular::ROWS, "Add below", Side::Bottom),
-        ];
-        for (icon, text, side) in sides {
-            ui.menu_button(format!("{icon} {text}"), |ui| {
-                for view_type in ViewType::all() {
-                    if ui
-                        .button(format!("{} {}", view_type.icon(), view_type.name()))
-                        .clicked()
-                    {
-                        actions.push(Action::AddView(tile_id, side, view_type));
-                    }
+/// empty groups can be added at its sides, and it can be renamed or deleted.
+fn tile_menu(ui: &mut egui::Ui, tile_id: TileId, actions: &mut Vec<Action>) {
+    let sides = [
+        (egui_phosphor::regular::COLUMNS, "Add right", Side::Right),
+        (egui_phosphor::regular::ROWS, "Add below", Side::Bottom),
+    ];
+    for (icon, text, side) in sides {
+        ui.menu_button(format!("{icon} {text}"), |ui| {
+            for view_type in ViewType::all() {
+                if ui
+                    .button(format!("{} {}", view_type.icon(), view_type.name()))
+                    .clicked()
+                {
+                    actions.push(Action::AddView(tile_id, side, view_type));
                 }
-                ui.separator();
-                let group = format!("{} Empty group", GroupKind::Tabs.icon());
-                if ui.button(group).clicked() {
-                    actions.push(Action::AddEmptyGroup(tile_id, side));
-                }
-            });
-        }
-        ui.separator();
+            }
+            ui.separator();
+            let group = format!("{} Empty group", GroupKind::Tabs.icon());
+            if ui.button(group).clicked() {
+                actions.push(Action::AddEmptyGroup(tile_id, side));
+            }
+        });
     }
+    ui.separator();
     if ui
         .button(format!("{} Rename", egui_phosphor::regular::PENCIL_SIMPLE))
         .clicked()
@@ -1015,16 +1024,9 @@ fn tile_menu(ui: &mut egui::Ui, tile_id: TileId, can_add: bool, actions: &mut Ve
 /// Shows the views of the layout in the center pane.
 struct Behavior<'a, 'b> {
     context: &'a mut ViewContext<'b>,
-    /// The tab group at the top level.
-    root: TileId,
-    /// The center pane from edge to edge, which the line under the top tab bar spans.
-    center_x: egui::Rangef,
     group_names: &'a HashMap<TileId, String>,
     selected: &'a mut Option<TileId>,
-    /// The tabs of the groups of tabs below the top level, shown as cards.
-    tabs_in_cards: HashSet<TileId>,
-    /// The open tabs of those groups that are empty, whose body lies in the same card as
-    /// the tab row.
+    /// The open tabs that are empty, whose body lies in the same card as the tab row.
     joined_cards: HashSet<TileId>,
     /// The tabs shown in their group.
     open_tabs: HashSet<TileId>,
@@ -1040,6 +1042,9 @@ struct Behavior<'a, 'b> {
     tab_buttons: Vec<(TileId, egui::Rect)>,
     /// The empty parts of the tab rows, after the last tab, to drop on.
     tab_rows: Vec<(TileId, egui::Rect)>,
+    /// The cards of the groups shown as tabs, outer ones first, to keep their padding
+    /// and to drop on it.
+    tab_groups: Vec<(TileId, egui::Rect)>,
     /// The changes chosen in the menus of the views and tabs.
     actions: Vec<Action>,
 }
@@ -1091,12 +1096,13 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         tile_id: TileId,
         view: &mut View,
     ) -> egui_tiles::UiResponse {
+        let card = padded(&self.tab_groups, ui.max_rect());
+        let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(card));
         // select the view on any click into it, also on clicks handled by its contents
-        if ui.input(|i| i.pointer.primary_pressed()) && ui.rect_contains_pointer(ui.max_rect()) {
+        if ui.input(|i| i.pointer.primary_pressed()) && ui.rect_contains_pointer(card) {
             *self.selected = Some(tile_id);
         }
         let tokens = ui.tokens();
-        let card = ui.max_rect();
         self.cards.push((tile_id, card));
         ui.painter().rect(
             card,
@@ -1151,7 +1157,7 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
                         egui::Button::new(icon).min_size(egui::Vec2::splat(MENU_BUTTON_SIZE));
                     let button = theme::hover_frame(button).button(ui);
                     egui::containers::menu::MenuButton::from_button(button)
-                        .ui(ui, |ui| tile_menu(ui, tile_id, true, &mut self.actions))
+                        .ui(ui, |ui| tile_menu(ui, tile_id, &mut self.actions))
                         .0
                         .on_hover_text("Add a view next to this one, rename or delete it");
                     let left_to_right = egui::Layout::left_to_right(egui::Align::Center);
@@ -1203,7 +1209,7 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
             Some(title) => bar.union(title),
             None => bar,
         };
-        bar.context_menu(|ui| tile_menu(ui, tile_id, true, &mut self.actions));
+        bar.context_menu(|ui| tile_menu(ui, tile_id, &mut self.actions));
 
         egui::Frame::NONE
             .inner_margin(egui::Margin {
@@ -1249,7 +1255,7 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         let margin = self.tab_title_spacing(ui.visuals());
         let width = margin + galley.size().x + TAB_CLOSE_GAP + TAB_CLOSE_SIZE + TAB_CLOSE_GAP;
         let (_, rect) = ui.allocate_space(egui::vec2(width, ui.available_height()));
-        // the row is at the top of the bar, the gap below it belongs to what is below
+        // the row is at the top of the bar, the padding below it belongs to what is below
         let rect = rect.with_max_y(rect.top() + TAB_BAR_HEIGHT);
         let response = ui.interact(rect, id, egui::Sense::click());
         response.widget_info(|| {
@@ -1262,8 +1268,8 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         });
         if ui.is_rect_visible(rect) {
             let color = self.tab_text_color(ui.visuals(), tiles, tile_id, state);
-            if state.active && self.tabs_in_cards.contains(&tile_id) {
-                // the open tab of a card is raised, as a selected title bar
+            if state.active {
+                // the open tab is raised, as a selected title bar
                 let radius = egui::CornerRadius {
                     nw: theme::CARD_RADIUS,
                     ne: theme::CARD_RADIUS,
@@ -1333,10 +1339,9 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         } else if response.clicked() && self.open_tabs.contains(&tile_id) {
             *self.selected = Some(tile_id);
         }
-        let can_add = self.tabs_in_cards.contains(&tile_id);
         let response =
             response.on_hover_text("Double-click to rename, drag to move, right-click for more");
-        response.context_menu(|ui| tile_menu(ui, tile_id, can_add, &mut self.actions));
+        response.context_menu(|ui| tile_menu(ui, tile_id, &mut self.actions));
 
         if self
             .renaming
@@ -1363,17 +1368,18 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         tile_id: TileId,
         rect: egui::Rect,
     ) {
+        let card = card_around(&self.tab_groups, rect);
+        let shown = padded(&self.tab_groups, rect);
         if self.dragged == Some(tile_id) {
             let veil = style.visuals.tokens().canvas.gamma_multiply(0.6);
-            painter.rect_filled(rect, theme::CARD_RADIUS, veil);
+            painter.rect_filled(shown, theme::CARD_RADIUS, veil);
         }
         if *self.selected == Some(tile_id) {
             let stroke = egui::Stroke::new(1.0, style.visuals.tokens().text_faint);
-            let mut rect = rect;
-            if self.joined_cards.contains(&tile_id) {
-                // the frame spans the whole card, tab row included
-                rect.min.y -= TAB_BAR_HEIGHT + theme::GAP;
-            }
+            // the frame of an empty open tab spans the whole card, tab row included
+            let rect = card
+                .filter(|_| self.joined_cards.contains(&tile_id))
+                .unwrap_or(shown);
             painter.rect_stroke(rect, theme::CARD_RADIUS, stroke, egui::StrokeKind::Inside);
         }
     }
@@ -1396,9 +1402,23 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
     }
 
     fn tab_bar_height(&self, _style: &egui::Style) -> f32 {
-        // the row, then a gap: the views below the top tabs lie a gap under them, and a
-        // tabbed card starts at its row, as high as the card of a view beside it
-        TAB_BAR_HEIGHT + theme::GAP
+        // the row, then the padding: a tabbed card starts at its row, as high as the card
+        // of a view beside it
+        TAB_BAR_HEIGHT + theme::DROP_BAND
+    }
+
+    fn tab_bar_left_ui(
+        &mut self,
+        tiles: &egui_tiles::Tiles<View>,
+        ui: &mut egui::Ui,
+        tile_id: TileId,
+        _tabs: &egui_tiles::Tabs,
+    ) {
+        // the tabs start at the left edge of the card, see `top_bar_right_ui`
+        let card = self.tab_groups.iter().find(|&&(id, _)| id == tile_id);
+        if let (Some(group), Some(&(_, card))) = (tiles.rect(tile_id), card) {
+            ui.add_space(card.left() - group.left());
+        }
     }
 
     fn top_bar_right_ui(
@@ -1409,29 +1429,21 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         tabs: &egui_tiles::Tabs,
         _scroll_offset: &mut f32,
     ) {
-        let bar = ui.max_rect();
-        if tile_id != self.root {
-            // a tabbed card: the row and the body of the open tab, if it is a view or
-            // empty, in one card, else the row alone
-            let row = bar.with_max_y(bar.top() + TAB_BAR_HEIGHT);
-            // a group in the open tab lies in the same card, a gap under the row
-            let body = tabs.next_active(tiles).and_then(|_| tiles.rect(tile_id));
-            let joined = tabs
-                .next_active(tiles)
-                .is_some_and(|open| self.joined_cards.contains(&open));
-            paint_tabbed_card(ui.painter(), row, body, joined);
+        // a tabbed card: the row and the body of the open tab, if it is a view or empty,
+        // in one card, else the row alone; it keeps the padding of the groups around it
+        let Some(group) = tiles.rect(tile_id) else {
             return;
-        }
-        // the line under the tabs, painted before them so that the underline of the open
-        // tab lies on it, under the top tabs from edge to edge of the center pane
-        let line = egui::Rect::from_x_y_ranges(
-            self.center_x,
-            bar.top() + TAB_BAR_HEIGHT - 1.0..=bar.top() + TAB_BAR_HEIGHT,
-        );
-        // egui_tiles clips the tab bar to the tiles, which leaves out the gap around them
-        let mut painter = ui.painter().clone();
-        painter.set_clip_rect(line);
-        painter.rect_filled(line, 0.0, ui.tokens().border);
+        };
+        let card = padded(&self.tab_groups, group);
+        self.tab_groups.push((tile_id, card));
+        ui.add_space(group.right() - card.right());
+        let row = card.with_max_y(card.top() + TAB_BAR_HEIGHT);
+        // what the open tab holds lies in the same card, inside its padding
+        let body = tabs.next_active(tiles).map(|_| card);
+        let joined = tabs
+            .next_active(tiles)
+            .is_some_and(|open| self.joined_cards.contains(&open));
+        paint_tabbed_card(ui.painter(), row, body, joined);
     }
 
     fn tab_bar_trailing_ui(
@@ -1471,8 +1483,9 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         }
     }
 
-    fn tab_bar_color(&self, visuals: &egui::Visuals) -> egui::Color32 {
-        visuals.tokens().canvas
+    fn tab_bar_color(&self, _visuals: &egui::Visuals) -> egui::Color32 {
+        // the bar of a nested group reaches into the padding of the card around it
+        egui::Color32::TRANSPARENT
     }
 
     fn tab_bg_color(
@@ -1521,9 +1534,40 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
     }
 }
 
-/// The card of a tabbed card: `row` alone, or with `body`, the rect of the whole group,
+/// What lies inside the padding of `card`, the card of a group shown as tabs, below its
+/// tab row. egui_tiles lays out the open tab below the top padding but over the others,
+/// so the views and groups in it keep to this rect when they are painted, see [`padded`].
+fn tab_content(card: egui::Rect) -> egui::Rect {
+    let pad = theme::DROP_BAND;
+    egui::Rect::from_min_max(
+        card.min + egui::vec2(pad, TAB_BAR_HEIGHT + pad),
+        card.max - egui::vec2(pad, pad),
+    )
+}
+
+/// The card of the innermost of `tab_groups`, the cards of the groups shown as tabs so far,
+/// outer ones first, that the tile laid out at `rect` lies in. The groups around a tile
+/// are those it starts below the tab row and padding of; a group inside it starts lower.
+fn card_around(tab_groups: &[(TileId, egui::Rect)], rect: egui::Rect) -> Option<egui::Rect> {
+    tab_groups
+        .iter()
+        .rev()
+        .map(|&(_, card)| card)
+        .find(|&card| {
+            let content = tab_content(card);
+            content.intersects(rect) && rect.top() >= content.top()
+        })
+}
+
+/// Where the tile laid out at `rect` is painted: inside the padding of the group shown as
+/// tabs it lies in, if any, see [`card_around`].
+fn padded(tab_groups: &[(TileId, egui::Rect)], rect: egui::Rect) -> egui::Rect {
+    card_around(tab_groups, rect).map_or(rect, |card| rect.intersect(tab_content(card)))
+}
+
+/// The card of a tabbed card: `row` alone, or with `body`, the card of the whole group,
 /// below it, then with a line under the row if the body is `joined` to it, else the open
-/// tab holds a group, which lies a gap under the row. Painted before the tabs.
+/// tab holds a group, which lies inside the padding. Painted before the tabs.
 fn paint_tabbed_card(
     painter: &egui::Painter,
     row: egui::Rect,

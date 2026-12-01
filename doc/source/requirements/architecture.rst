@@ -8,7 +8,7 @@ satisfies. How each is built is described on the internals page of its part.
    :id: ARCH_BLIP
    :status: implemented
    :component: blip
-   :satisfies: REQ_VIS_PLOT, REQ_VIS_LOG, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PICK, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_STATES, REQ_VIS_TABLE, REQ_VIS_XY, REQ_VIS_HEATMAP, REQ_VIS_HIST, REQ_VIS_HIST_BINS, REQ_VIS_HIST_COUNTS, REQ_VIS_HIST_MARKERS, REQ_VIS_HIST_ORIENT, REQ_VIS_HIST_LINK, REQ_VIS_HIST_HOVER, REQ_VIS_HIST_EMPTY, REQ_VIS_HIST_SAVED, REQ_VIS_DIST_SHOW, REQ_VIS_DIST_BOX, REQ_VIS_DIST_WHISKERS, REQ_VIS_DIST_STATS, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_DIST_BOX_EMPTY, REQ_VIS_DIST_PROPS, REQ_VIS_CURSOR, REQ_VIS_TOOLTIP, REQ_CONN_WS, REQ_PLAT_WEB, REQ_PLAT_NATIVE, REQ_PERSIST_STATE, REQ_PRESETS, REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_VIEW, REQ_CTRL_SAFE, REQ_PROTO_TIME, REQ_PROTO_LOG_NOW, REQ_PROTO_LEVELS, REQ_PROTO_NAMES, REQ_PROTO_METADATA, REQ_PROTO_SAMPLES_APPLY, REQ_CONN_HELLO, REQ_CONN_HELLO_SHOW, REQ_CONN_NEWER, REQ_CONN_TIMELINE, REQ_FILE_VERSION, REQ_META_LABELS, REQ_META_PROPS, REQ_META_TOOLTIP, REQ_META_HOVER, REQ_META_FIT_PLOT, REQ_META_FIT_XY, REQ_META_HEATMAP, REQ_META_SAVED, REQ_LIB_CRATES, REQ_LIB_REFERENCE, REQ_LIB_NO_CHANGE, REQ_LIB_COMPAT, REQ_LIB_PLATFORMS, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_CONN_SOURCES, REQ_LIB_CONN_NO_CHANGE, REQ_VIS_LOG_FOLLOW, REQ_VIS_LOG_CURSOR, REQ_VIS_LOG_ROWS, REQ_VIS_EMPTY, REQ_VIS_RANGE, REQ_VIS_PLOT_AXES, REQ_VIS_LEGEND, REQ_VIS_XY_PROPS, REQ_VIS_HEATMAP_PROPS, REQ_SEL_MARKS, REQ_SEL_FILTER, REQ_SEL_KEYS, REQ_LAY_UNDO, REQ_LAY_TABS, REQ_LAY_TAB_GROUP, REQ_LAY_PROPS, REQ_LAY_NEST, REQ_LAY_NEST_SAVED, REQ_LAY_DROP_SIDE, REQ_LAY_DROP_CENTER, REQ_LAY_DROP_TABS, REQ_LAY_ADD_MENU, REQ_LAY_EMPTY, REQ_LAY_PICKER_SMALL, REQ_LAY_PRUNE, REQ_LAY_CARD, REQ_LAY_NEST_ROW, REQ_VIS_LIVE, REQ_VIS_LIVE_RUNS, REQ_VIS_PLAY, REQ_VIS_WINDOW, REQ_VIS_TIMELINE, REQ_VIS_RECORD_HINT, REQ_APP_SHORTCUTS, REQ_APP_NOTICES, REQ_APP_LABELS, REQ_CONN_STATUS, REQ_CONN_EDIT, REQ_PRESETS_DIALOGS, REQ_FILE_UNSAVED, REQ_FILE_OPEN, REQ_FILE_SAVED, REQ_CTRL_TYPED, REQ_CTRL_PENDING
+   :satisfies: REQ_VIS_PLOT, REQ_VIS_LOG, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PICK, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_STATES, REQ_VIS_TABLE, REQ_VIS_XY, REQ_VIS_HEATMAP, REQ_VIS_HIST, REQ_VIS_HIST_BINS, REQ_VIS_HIST_COUNTS, REQ_VIS_HIST_MARKERS, REQ_VIS_HIST_ORIENT, REQ_VIS_HIST_LINK, REQ_VIS_HIST_HOVER, REQ_VIS_HIST_EMPTY, REQ_VIS_HIST_SAVED, REQ_VIS_DIST_SHOW, REQ_VIS_DIST_BOX, REQ_VIS_DIST_WHISKERS, REQ_VIS_DIST_STATS, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_DIST_BOX_EMPTY, REQ_VIS_DIST_PROPS, REQ_VIS_CURSOR, REQ_VIS_TOOLTIP, REQ_CONN_WS, REQ_PLAT_WEB, REQ_PLAT_NATIVE, REQ_PERSIST_STATE, REQ_PRESETS, REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_VIEW, REQ_CTRL_SAFE, REQ_PROTO_TIME, REQ_PROTO_LOG_NOW, REQ_PROTO_LEVELS, REQ_PROTO_NAMES, REQ_PROTO_METADATA, REQ_PROTO_SAMPLES_APPLY, REQ_CONN_HELLO, REQ_CONN_HELLO_SHOW, REQ_CONN_NEWER, REQ_CONN_TIMELINE, REQ_FILE_VERSION, REQ_FILE_PRESETS_V3, REQ_META_LABELS, REQ_META_PROPS, REQ_META_TOOLTIP, REQ_META_HOVER, REQ_META_FIT_PLOT, REQ_META_FIT_XY, REQ_META_HEATMAP, REQ_META_SAVED, REQ_LIB_CRATES, REQ_LIB_REFERENCE, REQ_LIB_NO_CHANGE, REQ_LIB_COMPAT, REQ_LIB_PLATFORMS, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_CONN_SOURCES, REQ_LIB_CONN_NO_CHANGE, REQ_VIS_LOG_FOLLOW, REQ_VIS_LOG_CURSOR, REQ_VIS_LOG_ROWS, REQ_VIS_EMPTY, REQ_VIS_RANGE, REQ_VIS_PLOT_AXES, REQ_VIS_LEGEND, REQ_VIS_XY_PROPS, REQ_VIS_HEATMAP_PROPS, REQ_SEL_MARKS, REQ_SEL_FILTER, REQ_SEL_KEYS, REQ_LAY_UNDO, REQ_LAY_TABS, REQ_LAY_TAB_GROUP, REQ_LAY_PROPS, REQ_LAY_NEST, REQ_LAY_NEST_SAVED, REQ_LAY_BARE, REQ_LAY_BARE_SAVED, REQ_LAY_DROP_SIDE, REQ_LAY_DROP_CENTER, REQ_LAY_DROP_TABS, REQ_LAY_DROP_EDGE, REQ_LAY_COLLAPSE, REQ_LAY_ADD_VIEW, REQ_LAY_ADD_MENU, REQ_LAY_EMPTY, REQ_LAY_PICKER_SMALL, REQ_LAY_PRUNE, REQ_LAY_CARD, REQ_LAY_NEST_ROW, REQ_VIS_LIVE, REQ_VIS_LIVE_RUNS, REQ_VIS_PLAY, REQ_VIS_WINDOW, REQ_VIS_TIMELINE, REQ_VIS_RECORD_HINT, REQ_APP_SHORTCUTS, REQ_APP_NOTICES, REQ_APP_LABELS, REQ_CONN_STATUS, REQ_CONN_EDIT, REQ_PRESETS_DIALOGS, REQ_FILE_UNSAVED, REQ_FILE_OPEN, REQ_FILE_SAVED, REQ_CTRL_TYPED, REQ_CTRL_PENDING
 
    egui/eframe application compiled to WebAssembly (served by Trunk) or to a
    native binary: ``main.rs`` and the ``App`` in ``blip/src``, built on the
@@ -23,7 +23,10 @@ satisfies. How each is built is described on the internals page of its part.
      reload.
    * ``workbench/presets.rs`` -- the presets, each a layout with its connections,
      their menu and dialogs and their versioned saved form, kept and in
-     files.
+     files. The file is of version 3, where the layout of a preset is nothing or
+     one node, as every child of a group is saved; ``read`` migrates the
+     versions 1 and 2, whose layout is a group, and turns a group of tabs that
+     holds no view into nothing.
    * ``workbench/connections.rs`` -- the WebSocket connections and their panel,
      with the reasons of refused edits, the confirmation of a delete and the
      ``Status`` of all of them. It adds a ``WebSocket`` source per open address
@@ -42,11 +45,18 @@ satisfies. How each is built is described on the internals page of its part.
      (Live, Play, the field of the window length) and the timeline.
    * ``workbench/layout`` -- the layout of the views as a tree of groups, shown
      with ``egui_tiles``, with the undo of a delete, the properties panel and
-     its saved form. Groups of any kind nest to any depth: the tabs of a group
-     below the top level are drawn as a tabbed card, every tab bar has a **+**,
-     and a view or group is dropped at a side or the middle of a view or on a
-     tab row (``drag.rs``); the view types of an empty tab shrink to fit
-     (``picker.rs``). A group left empty is removed.
+     its saved form. The tree holds nothing, a view or a group at its root, like
+     any child: no group of tabs is added, kept or added again around the
+     content, and an empty layout shows the view types. Groups of any kind nest
+     to any depth: the tabs of every group shown as tabs are drawn as a tabbed
+     card, the outermost too, every tab bar has a **+**, and a view or group is
+     dropped at a side or the middle of a view, at the edge band of a group
+     shown as tabs (a ``Drop::Side`` with the group as target, also for the
+     group the view comes from) or on a tab row (``drag.rs``); the view types of
+     an empty tab shrink to fit (``picker.rs``). A group left empty is removed,
+     a split left with one child is replaced by it, and View › Add view puts a
+     view where the selection says. ``Layout::from_saved`` and ``to_saved`` take
+     and give an ``Option<Node>``, in ``file.rs``.
    * ``workbench/toasts.rs`` -- the notices, of three levels, with a button of
      their own where an action is offered, such as Undo.
    * ``widgets/view`` -- views: time-series ``plot``, ``states`` over time,
@@ -155,11 +165,14 @@ satisfies. How each is built is described on the internals page of its part.
    :id: ARCH_KIT_WORKBENCH
    :status: implemented
    :component: blip-kit
-   :satisfies: REQ_LIB_FEATURES, REQ_LIB_PLATFORMS, REQ_LIB_REGISTRY, REQ_LIB_NOTICES, REQ_LIB_LAYOUT_UNDO, REQ_LIB_CONN_STATUS
+   :satisfies: REQ_LIB_FEATURES, REQ_LIB_PLATFORMS, REQ_LIB_REGISTRY, REQ_LIB_NOTICES, REQ_LIB_LAYOUT_UNDO, REQ_LIB_CONN_STATUS, REQ_LIB_LAYOUT_SAVED
 
    Feature ``workbench`` of ``blip-kit``, needing ``widgets``: the
    user-configurable layout with the properties of its views, the presets, the
-   list of connections, the toasts and the file dialogs. The shipped ``blip`` application is built on it.
+   list of connections, the toasts and the file dialogs. The shipped ``blip`` application is built on it. The saved
+   form of the layout is an ``Option<Node>`` (``Node`` is re-exported with
+   ``Group`` and ``GroupKind`` by ``workbench::layout``): ``Layout::to_saved``
+   gives it and ``Layout::from_saved`` takes it, and ``None`` is the empty layout.
 
 .. arch:: blip-kit WebSocket source
    :id: ARCH_KIT_WEBSOCKET

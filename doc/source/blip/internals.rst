@@ -165,7 +165,7 @@ Structure
      - The ``Layout``: an ``egui_tiles`` tree of views, the menus to add and
        delete them in the center, the properties panel (``properties.rs``), dragging in
        the center (``drag.rs``), the view picker (``picker.rs``) and the saved form
-       (``file.rs``). Deleting a
+       (``file.rs``, an ``Option<Node>``). Deleting a
        view, tab or group, and ``Layout::clear``, keep the layout before in a
        single undo step, see below.
    * - ``workbench/files.rs``, ``workbench/opening.rs``
@@ -456,13 +456,16 @@ Layout and views
 
 The ``Layout`` wraps an ``egui_tiles::Tree<View>``: containers are the groups
 (tabs, vertical, horizontal; group names are kept beside the tree), panes are
-the views. A tab is always a container: a pane is never a direct child of a
-tabs group. ``tab_of`` puts a view in a new vertical group named after it, and
-``move_into`` is the one place a tile enters a container, through ``tab_of``
-when the container shows tabs. blip draws the tree with its own ``Behavior`` (cards,
-tab bars, titles) and does its own drag and drop with the dragged ``TileId`` as
-payload; ``drag.rs`` finds where the pointer is and what a drop does there. Groups
-nest to any depth.
+the views. The root of the tree is an ``Option``: nothing, a view or a group, like
+any child. No code adds, keeps or re-adds a group of tabs at the root; one
+exists where the user made it. A tab is always a container: a pane is never a
+direct child of a tabs group. ``tab_of`` puts a view in a new vertical group
+named after it, and ``move_into`` is the one place a tile enters a container,
+through ``tab_of`` when the container shows tabs. ``replace(old, new)`` swaps a
+tile for another wherever it sits, the root too. blip draws the tree with its
+own ``Behavior`` (cards, tab bars, titles) and does its own drag and drop with
+the dragged ``TileId`` as payload; ``drag.rs`` finds where the pointer is and
+what a drop does there. Groups nest to any depth.
 
 * A drop is a **side** of a view (where the group stacks along that side, the
   dragged tile moves next to the view; otherwise both form a new group, or a
@@ -470,26 +473,42 @@ nest to any depth.
   quarter, at least 40 by 40 px: both views are wrapped with ``tab_of`` and
   form a new group of tabs, always named "Group n", or a vertical or
   horizontal group of just the two turned into tabs; no special case for a
-  view alone in a tab, it nests again), or a **tab row** (a tab button or the
-  empty part of the row, at every level including the top: a group goes in as
-  it is, a view gets a tab through ``move_into``).
+  view alone in a tab, it nests again), the **edge band** of a group of tabs,
+  or a **tab row** (a tab button or the empty part of the row, at every level:
+  a group goes in as it is, a view gets a tab through ``move_into``).
+* Every group of tabs keeps a padding of ``theme::DROP_BAND`` (12 px) between
+  its card and its content on all four sides, the top one below the tab row
+  (``tab_bar_height`` includes it). That padding is the edge band, so bands
+  never lie over a view or over each other: a group nested in another has its
+  card a padding inside the outer one. ``drag::edge_band`` gives the side
+  under the pointer. The target is a ``Drop::Side`` with the group of tabs, so
+  the whole group is split; the group the dragged view comes from is a target
+  too. The order in ``drop_target`` is tab button, tab row, edge band, card.
+  The preview is the half of the group that the dropped item takes, the tab
+  row included for the top band.
+* A tab that holds a single view, dropped outside a tab row, lands as that
+  bare view with its name dropped. A split of one child is collapsed after
+  every action, Arrange included.
 * Adding a view at a side from the menu of a view goes through the same drop.
-  The menu of a view and of a nested tab group has **Add right** and **Add
-  below** with the view types and then **Empty group**, a group of tabs with
-  one empty tab. Every tab bar has a **+** that adds an empty tab.
-* ``picker.rs`` draws the view types of an empty tab. ``view_picker`` picks a
-  form from the room the tab has: buttons with a name, a row of icon buttons,
-  or one menu button.
-* A group of tabs below the top level is drawn as a **tabbed card**: the tabs
-  sit in the title row of one card, also for an empty tab. The tabs at the top
-  lie on the canvas. Every card draws its frame and title bar, also a view
-  alone in a nested tab.
-* ``remove_if_empty`` prunes after a move or a delete, with the group a tile
-  just left: it removes that group if it is left without children, and its
-  parent if that is left empty too, tabs included. The top level and the last
-  top tab stay. A tab or group added empty (**+**, **Empty group**) is never
-  pruned until a view has been in it. Undo brings a removed tab back with its
-  view.
+  The menu of a view and of every tab has **Add right** and **Add below** with
+  the view types and then **Empty group**, a group of tabs with one empty tab.
+  Every tab bar has a **+** that adds an empty tab. **View › Add view** goes
+  by the selection: into a selected group or tab, to the right of a selected
+  view, else to the right of the root; the first view of an empty layout
+  becomes the root.
+* ``picker.rs`` draws the view types of an empty tab, and of the empty layout.
+  ``view_picker`` picks a form from the room it has: buttons with a name, a row
+  of icon buttons, or one menu button.
+* Every group of tabs is drawn as a **tabbed card**: the tabs sit in the title
+  row of one card, also for an empty tab, the outermost group too. Every card
+  draws its frame and title bar, also a view alone in a tab.
+* ``prune`` runs after a move or a delete, with the group a tile just left: it
+  removes that group if it is left without children, then its parent if that
+  is left empty too, tabs included, up to the root, which can become nothing.
+  A tab or group added empty (**+**, **Empty group**) is never pruned until a
+  view has been in it. ``collapse`` replaces a split of one child by the
+  child; a group that shows as a tab stays. ``Layout::from_saved`` collapses
+  the groups it loads too. Undo brings a removed tab back with its view.
 * ``Arrange › Tabs`` wraps each view of the group with ``tab_of``.
 
 A ``View`` has a name, a ``ViewKind`` with the state of its type (a variant for
@@ -635,17 +654,17 @@ when a range changed during the frame.
 ``View::relink`` maps the links of a view to other ids and drops those it maps
 to none. Deleting views drops the links to them. In the saved form a link is
 the number of the view in the saved order, e.g. ``"link": 0`` for the first
-view of the layout: ``Group::save`` numbers the views as it saves them and
-``Group::load`` turns the numbers back into the tiles it inserts. A new kind
+view of the layout: ``file::save`` numbers the views as it saves them and
+``file::load`` turns the numbers back into the tiles it inserts. A new kind
 of link is mapped in ``View::relink`` too.
 
 Presets
 ~~~~~~~
 
 The ``Layout`` and the ``Connections`` shown are those of the active preset.
-``Layout::to_saved`` gives the saved form of the layout, the ``Group`` of the
-tabs at the top level with the groups and views below (``layout/file.rs``),
-and ``Connections::saved`` the names and addresses. ``App::store_preset``
+``Layout::to_saved`` gives the saved form of the layout, an ``Option<Node>``: nothing, a view
+or a group, with the groups and views below, as every child is saved
+(``layout/file.rs``), and ``Connections::saved`` the names and addresses. ``App::store_preset``
 writes both into the active ``Preset`` before the presets are kept, exported
 or switched; ``App::show_preset`` loads the active one and keeps the open
 connections it has too, by name and address.
@@ -657,7 +676,9 @@ version and the presets, as JSON, described for users in
 :doc:`/reference/files`. ``presets::read`` reads the version first and
 brings older versions up to date, one version after another, before reading
 the presets; version 1 needs no migration, as version 2 only adds values and a
-field with a default. A file of a newer version is refused, and so are layout files of
+field with a default. Version 3 saves the layout of a preset as an ``Option<Node>``
+where versions 1 and 2 saved a group: the migration reads the group and turns a
+root group of tabs that holds no view into nothing. A file of a newer version is refused, and so are layout files of
 the versions before presets and presets without a name or with the same name.
 The connections read are kept apart as editing keeps them
 (``Connection::sanitized``). Format changes must add a migration there, not

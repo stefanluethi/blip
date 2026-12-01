@@ -42,6 +42,18 @@ blip does (:need:`REQ_LIB_REFERENCE`).
    can be undone and which delete it is, and to read the name of what was
    deleted to tell the user (:need:`REQ_LAY_UNDO`).
 
+.. req:: The layout is kept and loaded whatever it holds
+   :id: REQ_LIB_LAYOUT_SAVED
+   :status: implemented
+   :component: blip-kit
+   :satisfies: STK_OWN_UI
+
+   An application shall be able to take the layout in a form it can keep, and
+   to make a layout from such a form, whether the layout is empty, a view
+   alone or a group, with no group of tabs added around it. The form of the
+   empty layout shall make the empty layout. A preset the application stores
+   shall hold that form (:need:`REQ_LAY_BARE_SAVED`).
+
 .. req:: The state of the connections
    :id: REQ_LIB_CONN_STATUS
    :status: implemented

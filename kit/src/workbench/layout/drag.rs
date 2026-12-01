@@ -1,10 +1,10 @@
 //! Moving views and groups by drag and drop in the center pane: a view is dragged by
 //! its title bar, a tab, which is a group, by its tab button. It is dropped at the
 //! side of a view nearest to the pointer, on the middle of a view to stack them as tabs,
-//! on a tab button, on the empty part of a tab row to be its last tab, or into an empty
-//! group.
+//! on a tab button, on the empty part of a tab row to be its last tab, at the edge of a
+//! group shown as tabs to go beside the whole group, or into an empty group.
 
-use super::{Drop, Layout, Side};
+use super::{Drop, Layout, Side, TAB_BAR_HEIGHT};
 use crate::widgets::theme::{self, TokensExt};
 use egui_tiles::{Container, TileId};
 
@@ -16,13 +16,16 @@ pub(super) struct Shown {
     pub tab_buttons: Vec<(TileId, egui::Rect)>,
     /// The empty parts of the tab rows after the last tab.
     pub tab_rows: Vec<(TileId, egui::Rect)>,
+    /// The cards of the groups shown as tabs, outer ones first.
+    pub tab_groups: Vec<(TileId, egui::Rect)>,
 }
 
 /// Where the dragged view or group would be dropped in the center pane.
 struct Target {
     tile_id: TileId,
     drop: Drop,
-    /// The card, tab button, empty part of a tab row or group dropped on.
+    /// The card, tab button, empty part of a tab row or group dropped on, all of a
+    /// group shown as tabs dropped at its edge.
     rect: egui::Rect,
     /// Whether `rect` is the empty part of a tab row, where the dropped one becomes the
     /// last tab.
@@ -80,6 +83,26 @@ pub(super) fn tab_drag_button(tab: &egui::Response, tile_id: TileId) -> egui::Re
     let response = ui.interact(tab.rect, id, egui::Sense::click_and_drag());
     response.dnd_set_drag_payload(tile_id);
     tab.union(response)
+}
+
+/// The side of the group shown as tabs with the card `group` at whose edge `pos` lies: in
+/// its padding along its left, right or bottom edge, or for the top directly below its tab
+/// row. Nothing else lies there, the views and groups in it keep inside the padding.
+fn edge_band(group: egui::Rect, pos: egui::Pos2) -> Option<Side> {
+    let below_row = group.with_min_y(group.top() + TAB_BAR_HEIGHT);
+    if !below_row.contains(pos) {
+        return None;
+    }
+    [
+        (pos.x - below_row.left(), Side::Left),
+        (below_row.right() - pos.x, Side::Right),
+        (pos.y - below_row.top(), Side::Top),
+        (below_row.bottom() - pos.y, Side::Bottom),
+    ]
+    .into_iter()
+    .filter(|&(distance, _)| distance < theme::DROP_BAND)
+    .min_by(|(a, _), (b, _)| a.total_cmp(b))
+    .map(|(_, side)| side)
 }
 
 /// The side of `rect` nearest to `pos`, relative to the size of `rect`.
@@ -144,6 +167,12 @@ impl Layout {
                 })
             })
         };
+        let edge = || {
+            shown.tab_groups.iter().find_map(|&(tile_id, rect)| {
+                let side = edge_band(rect, pos)?;
+                Some(Target::new(tile_id, Drop::Side(side), rect))
+            })
+        };
         let card = || {
             shown.cards.iter().find_map(|&(tile_id, rect)| {
                 rect.contains(pos)
@@ -154,19 +183,19 @@ impl Layout {
         let empty_group = || {
             self.tree.tiles.iter().find_map(|(&tile_id, _)| {
                 let empty = self.container(tile_id).is_some_and(Container::is_empty);
-                let rect = self.tree.tiles.rect(tile_id)?;
-                (empty && tile_id != self.root() && rect.contains(pos))
-                    .then(|| Target::new(tile_id, Drop::Into, rect))
+                let rect = super::padded(&shown.tab_groups, self.tree.tiles.rect(tile_id)?);
+                (empty && rect.contains(pos)).then(|| Target::new(tile_id, Drop::Into, rect))
             })
         };
         tab.or_else(tab_row)
+            .or_else(edge)
             .or_else(card)
             .or_else(empty_group)
             .filter(|target| self.can_drop(dragged, target.tile_id))
     }
 }
 
-/// The area `target` marks: the half of the view at the side it is dropped at, the whole
+/// The area `target` marks: the half of the view or group at the side it is dropped at, the whole
 /// of a view dropped on its middle, of an empty group or of the empty part of a tab row.
 /// None for a drop on a tab button, which is marked by a line.
 fn marked_area(target: &Target) -> Option<egui::Rect> {

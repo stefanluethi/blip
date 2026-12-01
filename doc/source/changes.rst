@@ -19,13 +19,17 @@ blip
      median, mean, quartiles, whiskers and outliers, or both, upright or
      sideways; a distribution linked to a plot shows the plot's traces over
      its y range.
-   * Groups on every level of the layout: a tab is always a group and a view
-     always sits in one. A view dropped on a tab row gets a tab named after
+   * Groups on every level of the layout: a tab is always a group. The layout
+     has no tab group of its own at the top: it is nothing (the view types), a
+     view, a group or a group of tabs, and the first view sits bare on the
+     canvas. A view dropped on a tab row gets a tab named after
      it, a view or tab dropped on the middle of a view makes a tab group, on a
-     side goes there. A tab left empty by a move or a delete is removed, and
-     Undo brings it back. Tab groups below the top are tabbed cards, every tab bar has a
-     **+**, the menu has **Empty group**, and the view types shrink to icons
-     or a menu in small empty tabs. Empty groups are removed.
+     side goes there, and on the padding of a tab group (12 px, all four sides) splits the whole
+     group. A tab of one view dropped outside a tab row lands as the bare view. A tab left empty by a move or a delete is removed, and
+     Undo brings it back; so is an empty group, and a group left with one child
+     is replaced by it. Every tab group is a tabbed card, every tab bar has a
+     **+**, the menu of every tab has **Add right**, **Add below** and **Empty group**, and the view types shrink to icons
+     or a menu in small empty tabs. **View › Add view** goes by the selection.
    * Presets: layouts with their connections, to switch between, exported to
      and imported from JSON files.
    * One time range for all views: live, paused or playing, with a time cursor
@@ -255,6 +259,14 @@ Upgrading
    given. Old recordings still load, their component is dropped. A log view
    that showed only the old path ``log`` shows nothing until you check the
    ``log`` folder again; saved component filters of layouts are dropped.
+
+   Presets files are of version 3: the ``layout`` of a preset is one node,
+   ``{"Group": ...}`` or ``{"View": ...}``, or left out for an empty layout, not
+   a group of tabs at the top level. blip opens files of versions 1 and 2 and
+   writes version 3, which an older blip refuses. A generated file of version 3
+   needs no group of tabs around its views. In ``blip-kit``,
+   ``Preset.layout``, ``Layout::from_saved`` and ``to_saved`` take and give an
+   ``Option<Node>``, and ``Group::tabs``, ``save`` and ``load`` are private.
 
    Presets replace the layout files of the development versions: blip no
    longer opens layout files, and the layout and connections it kept are

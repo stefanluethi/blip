@@ -39,6 +39,10 @@ pub const COLUMN_GAP: f32 = 12.0;
 pub const BAR_HEIGHT: f32 = 28.0;
 /// The width of dialogs and toasts.
 pub const DIALOG_WIDTH: f32 = 320.0;
+/// The padding of a group of tabs between the edge of its card and its content, below the
+/// tab row at the top. A view or tab dragged onto it goes beside the whole group.
+#[cfg(feature = "workbench")]
+pub(crate) const DROP_BAND: f32 = 12.0;
 
 /// The colours of a theme.
 pub struct Tokens {

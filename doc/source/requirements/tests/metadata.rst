@@ -134,9 +134,10 @@ Tests of the requirements in :doc:`/requirements/system/metadata`.
    checks that the choice of Default for a labelled trace is saved as
    ``"Default"`` and the default Labels as nothing, and
    ``kit/src/workbench/presets`` unit test
-   ``presets_are_written_as_version_2_and_version_1_is_read`` that presets are
-   written as version 2, a version 1 file still reads and a version 3 file is
-   refused, and that a preset with a Plot of Fit to Values and a Labels format
+   ``presets_are_written_as_version_3_and_versions_1_and_2_are_read``
+   that presets are written as version 3, files of version 1 and 2 still read and a
+   version 4 file is refused (:need:`TEST_BLIP_PRESETS_V3`), and that a preset with
+   a Plot of Fit to Values and a Labels format
    is written and read back unchanged. ``kit/src/widgets/view`` unit test
    ``fit_to_and_formats_survive_json`` checks that the Fit to choices of a Plot
    and an XY and the formats survive JSON, and that a view saved before loads

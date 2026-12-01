@@ -198,3 +198,25 @@ Tests of the requirements in :doc:`/requirements/system/files`.
    ``blip/src/app/tests.rs::a_reopened_recording_is_saved_as_it_was_opened`` --
    a file of version 2 opened in the app is saved again as the bytes opened, from
    the recorder of the session.
+
+.. test:: Presets files of version 3
+   :id: TEST_BLIP_PRESETS_V3
+   :status: implemented
+   :component: blip, blip-kit
+   :verifies: REQ_FILE_PRESETS_V3
+
+   ``kit/src/workbench/presets/tests.rs`` --
+   ``presets_are_written_as_version_3_and_versions_1_and_2_are_read``: a preset is
+   written as version 3, and the same file marked version 1 or 2 reads as the
+   same presets; a file of version 4 is refused as one of a newer version of blip.
+   ``a_layout_is_kept_in_a_preset_as_it_is`` (:need:`TEST_BLIP_BARE_SAVED`): a
+   layout that is empty, one view, a Vertical and a Horizontal group and a group
+   of tabs is kept and read back unchanged.
+   ``layouts_of_versions_1_and_2_load_as_a_group_of_tabs_or_as_nothing``: in a
+   file of version 1 and of version 2, an outermost group of tabs of an empty tab
+   and a tab with a view, the second open, loads as that group unchanged, with its
+   tabs, names and open tab; one of two empty tabs, and one with no tab, load as
+   the empty layout. ``the_demo_presets_are_read``: the demo presets, of version
+   1, load with a layout. ``kept_presets_that_cannot_be_read_are_not_lost``: kept
+   presets of a newer version start the default preset and stay as they are after
+   a save.

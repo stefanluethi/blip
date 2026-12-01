@@ -26,6 +26,22 @@ Recordings and presets as files.
    dialog shall mark the presets it replaces, and its button shall read "Import
    and replace" while it replaces one.
 
+.. req:: Presets file version 3
+   :id: REQ_FILE_PRESETS_V3
+   :status: implemented
+   :component: blip, blip-kit
+   :satisfies: STK_REVIEW
+   :rationale: The layout of a preset is no longer always a group of tabs, so a file with such a layout must not be taken for one an older blip can read.
+
+   blip shall write presets files of version 3, in which the layout of a preset
+   is nothing, or the view or the group that holds the whole layout
+   (:need:`REQ_LAY_BARE_SAVED`). blip shall read presets files of the versions 1
+   and 2, whose layout is a group shown as tabs: a layout whose outermost group
+   holds a view shall load unchanged, with that group as an ordinary group, and
+   one whose outermost group holds no view at all, only empty tabs or nothing,
+   shall load as the empty layout. A file of a newer version than 3 shall be
+   refused as one of a newer version of blip, as before.
+
 .. req:: Recording file version 3
    :id: REQ_FILE_VERSION
    :status: implemented

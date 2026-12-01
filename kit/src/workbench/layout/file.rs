@@ -5,6 +5,8 @@ use crate::widgets::view::{View, ViewId};
 use egui_tiles::{Container, ContainerKind, Tile, TileId, Tiles, Tree};
 use std::collections::HashMap;
 
+/// A place in the saved form of a layout, see [`super::Layout::to_saved`]: a group, or a
+/// view with its settings.
 #[derive(serde::Deserialize, serde::Serialize, Clone)]
 // a layout has a few dozen nodes at most, and most of them are views
 #[allow(clippy::large_enum_variant)]
@@ -13,6 +15,7 @@ pub enum Node {
     View(View),
 }
 
+/// A saved group, with its children in their order.
 #[derive(serde::Deserialize, serde::Serialize, Clone)]
 pub struct Group {
     pub name: String,
@@ -62,59 +65,48 @@ impl GroupKind {
     }
 }
 
-impl Group {
-    /// Saves the tiles below `root`, with the group names from `group_names`, as the
-    /// group of the tabs at the top level. A view refers to another by the number of
-    /// that view in the saved order.
-    pub fn save(tree: &Tree<View>, root: TileId, group_names: &HashMap<TileId, String>) -> Self {
-        let mut views = vec![];
-        let mut group = match save_node(&tree.tiles, root, group_names, &mut views) {
-            Some(Node::Group(group)) => group,
-            _ => Group::tabs(vec![]),
-        };
-        let numbers: HashMap<ViewId, ViewId> = (views.iter().enumerate())
-            .map(|(number, tile_id)| (ViewId(tile_id.0), ViewId(number as u64)))
-            .collect();
-        group.relink(&|id| numbers.get(&id).copied());
-        group
-    }
+/// Saves the tiles of `tree`, with the group names from `group_names`: nothing for the
+/// empty layout. A view refers to another by the number of that view in the saved order.
+pub(super) fn save(tree: &Tree<View>, group_names: &HashMap<TileId, String>) -> Option<Node> {
+    let mut views = vec![];
+    let mut node = save_node(&tree.tiles, tree.root?, group_names, &mut views)?;
+    let numbers: HashMap<ViewId, ViewId> = (views.iter().enumerate())
+        .map(|(number, tile_id)| (ViewId(tile_id.0), ViewId(number as u64)))
+        .collect();
+    node.relink(&|id| numbers.get(&id).copied());
+    Some(node)
+}
 
-    /// Restores the tiles of the group of the tabs at the top level, returns the tree
-    /// and the group names.
-    pub fn load(self) -> (Tree<View>, HashMap<TileId, String>) {
-        let mut tiles = Tiles::default();
-        let mut group_names = HashMap::new();
-        let mut views = vec![];
-        let root = load_group(&mut tiles, &mut group_names, self, &mut views);
-        // the numbers of the views in the saved order become their tiles
-        for &tile_id in &views {
-            if let Some(Tile::Pane(view)) = tiles.get_mut(tile_id) {
-                view.relink(|ViewId(number)| {
-                    let tile_id = views.get(usize::try_from(number).ok()?)?;
-                    Some(ViewId(tile_id.0))
-                });
-            }
+/// Restores the tiles of a saved layout, returns the tree and the group names.
+pub(super) fn load(saved: Option<Node>) -> (Tree<View>, HashMap<TileId, String>) {
+    let mut group_names = HashMap::new();
+    let Some(saved) = saved else {
+        return (Tree::empty("layout"), group_names);
+    };
+    let mut tiles = Tiles::default();
+    let mut views = vec![];
+    let root = load_node(&mut tiles, &mut group_names, saved, &mut views);
+    // the numbers of the views in the saved order become their tiles
+    for &tile_id in &views {
+        if let Some(Tile::Pane(view)) = tiles.get_mut(tile_id) {
+            view.relink(|ViewId(number)| {
+                let tile_id = views.get(usize::try_from(number).ok()?)?;
+                Some(ViewId(tile_id.0))
+            });
         }
-        (Tree::new("layout", root, tiles), group_names)
     }
+    (Tree::new("layout", root, tiles), group_names)
+}
 
-    /// Changes the views the views of the group refer to by `map`, see [`View::relink`].
+impl Node {
+    /// Changes the views the views of the node refer to by `map`, see [`View::relink`].
     fn relink(&mut self, map: &impl Fn(ViewId) -> Option<ViewId>) {
-        for child in &mut self.children {
-            match child {
-                Node::View(view) => view.relink(map),
-                Node::Group(group) => group.relink(map),
-            }
-        }
-    }
-
-    pub fn tabs(children: Vec<Node>) -> Self {
-        Self {
-            name: String::new(),
-            kind: GroupKind::Tabs,
-            children,
-            shares: vec![],
-            active: None,
+        match self {
+            Node::View(view) => view.relink(map),
+            Node::Group(group) => group
+                .children
+                .iter_mut()
+                .for_each(|child| child.relink(map)),
         }
     }
 }
@@ -158,32 +150,38 @@ fn save_node(
     }
 }
 
-/// Inserts the tiles of `group` into `tiles`, the views in it added to `views` in their
+/// Inserts the tiles of `node` into `tiles`, the views in it added to `views` in their
 /// order.
-fn load_group(
+fn load_node(
     tiles: &mut Tiles<View>,
     group_names: &mut HashMap<TileId, String>,
-    group: Group,
+    node: Node,
     views: &mut Vec<TileId>,
 ) -> TileId {
+    let group = match node {
+        Node::View(view) => {
+            let tile_id = tiles.insert_pane(view);
+            views.push(tile_id);
+            return tile_id;
+        }
+        Node::Group(group) => group,
+    };
     let children: Vec<TileId> = group
         .children
         .into_iter()
-        .map(|node| match node {
-            Node::View(view) => {
-                let name = view.name.clone();
-                let tile_id = tiles.insert_pane(view);
-                views.push(tile_id);
-                if group.kind != GroupKind::Tabs {
-                    return tile_id;
-                }
+        .map(|node| {
+            let tile_id = load_node(tiles, group_names, node, views);
+            match tiles.get_pane(&tile_id) {
                 // a tab is a group: a view saved as a tab, before that was so, gets a tab
                 // of its own named after it
-                let tab = tiles.insert_vertical_tile(vec![tile_id]);
-                group_names.insert(tab, name);
-                tab
+                Some(view) if group.kind == GroupKind::Tabs => {
+                    let name = view.name.clone();
+                    let tab = tiles.insert_vertical_tile(vec![tile_id]);
+                    group_names.insert(tab, name);
+                    tab
+                }
+                _ => tile_id,
             }
-            Node::Group(group) => load_group(tiles, group_names, group, views),
         })
         .collect();
 
@@ -213,32 +211,29 @@ mod tests {
 
     #[test]
     fn layout_survives_save_and_load() {
-        let file = Group {
-            active: Some(0),
-            ..Group::tabs(vec![Node::Group(Group {
-                name: "Main".to_owned(),
-                kind: GroupKind::Vertical,
-                children: vec![
-                    Node::View(View::new(ViewType::Plot, "Plot 1".to_owned())),
-                    Node::Group(Group {
-                        name: "Side by side".to_owned(),
-                        kind: GroupKind::Horizontal,
-                        children: vec![
-                            Node::View(View::new(ViewType::Plot, "Plot 2".to_owned())),
-                            Node::View(View::new(ViewType::Logs, "Logs".to_owned())),
-                        ],
-                        shares: vec![2.0, 1.0],
-                        active: None,
-                    }),
-                ],
-                shares: vec![1.0, 1.0],
-                active: None,
-            })])
-        };
+        let file = Node::Group(Group {
+            name: "Main".to_owned(),
+            kind: GroupKind::Vertical,
+            children: vec![
+                Node::View(View::new(ViewType::Plot, "Plot 1".to_owned())),
+                Node::Group(Group {
+                    name: "Side by side".to_owned(),
+                    kind: GroupKind::Horizontal,
+                    children: vec![
+                        Node::View(View::new(ViewType::Plot, "Plot 2".to_owned())),
+                        Node::View(View::new(ViewType::Logs, "Logs".to_owned())),
+                    ],
+                    shares: vec![2.0, 1.0],
+                    active: None,
+                }),
+            ],
+            shares: vec![1.0, 1.0],
+            active: None,
+        });
         let bytes = serde_cbor_2::to_vec(&file).unwrap();
 
-        let (tree, group_names) = serde_cbor_2::from_slice::<Group>(&bytes).unwrap().load();
-        let saved = Group::save(&tree, tree.root().unwrap(), &group_names);
+        let (tree, group_names) = load(Some(serde_cbor_2::from_slice(&bytes).unwrap()));
+        let saved = save(&tree, &group_names);
         assert_eq!(serde_cbor_2::to_vec(&saved).unwrap(), bytes);
     }
 
@@ -279,10 +274,13 @@ mod tests {
                 distribution.markers = distribution::Markers::MeanSigma;
             }
         }
-        let file = Group::tabs(vec![Node::Group(Group {
+        let file = Node::Group(Group {
+            name: "Views".to_owned(),
+            kind: GroupKind::Tabs,
             shares: vec![1.5; views.len()],
-            ..Group::tabs(views)
-        })]);
+            children: views,
+            active: None,
+        });
         let cbor = serde_cbor_2::to_vec(&file).unwrap();
 
         let json = serde_json::to_vec_pretty(&file).unwrap();
@@ -294,7 +292,7 @@ mod tests {
         ] {
             assert!(text.contains(setting), "{setting}");
         }
-        let file: Group = serde_json::from_slice(&json).unwrap();
+        let file: Node = serde_json::from_slice(&json).unwrap();
         assert_eq!(serde_cbor_2::to_vec(&file).unwrap(), cbor);
     }
 }

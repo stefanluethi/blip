@@ -1,4 +1,4 @@
-use super::super::tests::nested;
+use super::super::tests::{nested, root};
 use super::*;
 
 #[test]
@@ -64,6 +64,7 @@ fn the_marker_is_the_half_at_a_side_and_the_whole_view_in_the_middle() {
         cards: vec![(n.table, card)],
         tab_buttons: vec![],
         tab_rows: vec![],
+        tab_groups: vec![],
     };
     let side = n
         .layout
@@ -88,6 +89,7 @@ fn the_empty_part_of_a_tab_row_takes_the_dragged_one_as_last_tab() {
         cards: vec![],
         tab_buttons: vec![(n.states_tab, rect(200.0, 0.0, 100.0, 28.0))],
         tab_rows: vec![(n.tabs3, row)],
+        tab_groups: vec![],
     };
     let target = n
         .layout
@@ -110,4 +112,59 @@ fn the_empty_part_of_a_tab_row_takes_the_dragged_one_as_last_tab() {
             .drop_target(n.tabs3, &shown, egui::pos2(350.0, 14.0))
             .is_none()
     );
+}
+
+#[test]
+fn the_padding_of_a_group_of_tabs_takes_the_drop_beside_the_whole_group() {
+    let n = nested();
+    let outer = root(&n.layout);
+    // the group nested at the right and bottom of the outer one, below its padding, and
+    // the view in it inside its own padding of 12
+    let shown = Shown {
+        cards: vec![(n.states, rect(212.0, 80.0, 164.0, 196.0))],
+        tab_buttons: vec![(n.states_tab, rect(200.0, 40.0, 100.0, 28.0))],
+        tab_rows: vec![(n.tabs3, rect(300.0, 40.0, 88.0, 28.0))],
+        tab_groups: vec![
+            (outer, rect(0.0, 0.0, 400.0, 300.0)),
+            (n.tabs3, rect(200.0, 40.0, 188.0, 248.0)),
+        ],
+    };
+    let target = |dragged, x, y| n.layout.drop_target(dragged, &shown, egui::pos2(x, y));
+    let at = |x, y| {
+        let target = target(n.xy, x, y).unwrap();
+        (target.tile_id, target.drop)
+    };
+    // the bands of both on the sides they share and at the top
+    for (x, y, group, side) in [
+        (5.0, 150.0, outer, Side::Left),
+        (394.0, 150.0, outer, Side::Right),
+        (300.0, 34.0, outer, Side::Top),
+        (300.0, 294.0, outer, Side::Bottom),
+        (205.0, 150.0, n.tabs3, Side::Left),
+        (382.0, 150.0, n.tabs3, Side::Right),
+        (300.0, 74.0, n.tabs3, Side::Top),
+        (300.0, 282.0, n.tabs3, Side::Bottom),
+    ] {
+        assert_eq!(at(x, y), (group, Drop::Side(side)), "{x} {y}");
+    }
+    // the half of the group they mark, for the top with the tab row
+    let mark = |x, y| marked_area(&target(n.xy, x, y).unwrap());
+    assert_eq!(mark(300.0, 34.0), Some(rect(0.0, 0.0, 400.0, 150.0)));
+    assert_eq!(mark(382.0, 150.0), Some(rect(294.0, 40.0, 94.0, 248.0)));
+    // next to the bands the view, above them the tab row
+    assert_eq!(at(214.0, 150.0), (n.states, Drop::Side(Side::Left)));
+    assert_eq!(at(374.0, 150.0), (n.states, Drop::Side(Side::Right)));
+    assert_eq!(at(220.0, 54.0), (n.states_tab, Drop::Before));
+    assert_eq!(at(350.0, 54.0), (n.tabs3, Drop::Into));
+    // a view and a tab to the band of their own group, a group not to that of a group in it
+    for dragged in [n.states, n.states_tab] {
+        let band = target(dragged, 382.0, 150.0).unwrap();
+        assert_eq!(
+            (band.tile_id, band.drop),
+            (n.tabs3, Drop::Side(Side::Right))
+        );
+    }
+    assert!(target(n.row, 382.0, 150.0).is_none());
+    let band = target(n.row, 394.0, 150.0).unwrap();
+    assert_eq!((band.tile_id, band.drop), (outer, Drop::Side(Side::Right)));
 }

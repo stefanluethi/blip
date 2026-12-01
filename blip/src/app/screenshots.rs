@@ -649,9 +649,9 @@ fn screenshots_layouts() {
     layout_shot("layout-nested-tabs", egui::vec2(1000.0, 380.0), NESTED_TABS);
 }
 
-/// The saved form of a layout of two top tabs, the first holding the plot "Acceleration"
-/// beside the tab group "Motor" of two tabs that hold a view each.
-const NESTED_TABS: &str = r#"{"name": "", "kind": "Tabs", "active": 0, "children": [
+/// The saved form of a layout of a group of two tabs, the first holding the plot
+/// "Acceleration" beside the tab group "Motor" of two tabs that hold a view each.
+const NESTED_TABS: &str = r#"{"Group": {"name": "Pages", "kind": "Tabs", "active": 0, "children": [
   {"Group": {"name": "Overview", "kind": "Horizontal", "shares": [1.0, 1.2], "children": [
     {"View": {"name": "Acceleration", "kind": {"Plot": {"traces": ["imu.acc[0]", "imu.acc[1]", "imu.acc[2]"]}}}},
     {"Group": {"name": "Motor", "kind": "Tabs", "active": 0, "children": [
@@ -664,17 +664,16 @@ const NESTED_TABS: &str = r#"{"name": "", "kind": "Tabs", "active": 0, "children
     ]}}
   ]}},
   {"Group": {"name": "Sensors", "kind": "Vertical", "children": []}}
-]}"#;
+]}}"#;
 
 /// The saved form of a layout of the plot "Motor speed" and the sideways distribution
 /// "Speed spread" linked to it, showing `show`.
 fn linked_distribution(show: &str) -> String {
     format!(
-        r#"{{"name": "", "kind": "Tabs", "active": 0, "children": [{{"Group": {{
-        "name": "Motor", "kind": "Horizontal", "shares": [1.8, 1.0], "children": [
+        r#"{{"Group": {{"name": "Motor", "kind": "Horizontal", "shares": [1.8, 1.0], "children": [
             {{"View": {{"name": "Motor speed", "kind": {{"Plot": {{"traces": ["motor.speed_rpm"]}}}}}}}},
             {{"View": {{"name": "Speed spread", "kind": {{"Distribution": {{"show": "{show}", "orientation": "Sideways", "link": 0}}}}}}}}
-        ]}}}}]}}"#
+        ]}}}}"#
     )
 }
 
@@ -799,7 +798,7 @@ fn screenshots_panels() {
     // the properties of a plot of traces the target describes
     let mut layout = layout::Layout::from_saved(
         serde_json::from_str(
-            r#"{"name": "", "kind": "Tabs", "active": 0, "children": [{"Group": {"name": "Tab 1", "kind": "Vertical", "children": [{"View": {"name": "Motor", "kind": {"Plot": {"traces": ["motor.speed_rpm", "motor/mode"]}}}}]}}]}"#,
+            r#"{"View": {"name": "Motor", "kind": {"Plot": {"traces": ["motor.speed_rpm", "motor/mode"]}}}}"#,
         )
         .expect("a layout"),
     );
@@ -829,7 +828,7 @@ fn screenshots_panels() {
     // the properties of a records table, with the facts a target declares under a column
     let mut layout = layout::Layout::from_saved(
         serde_json::from_str(
-            r#"{"name": "", "kind": "Tabs", "active": 0, "children": [{"Group": {"name": "Tab 1", "kind": "Vertical", "children": [{"View": {"name": "Motor", "kind": {"Table": {"layout": "Records", "traces": ["motor"]}}}}]}}]}"#,
+            r#"{"View": {"name": "Motor", "kind": {"Table": {"layout": "Records", "traces": ["motor"]}}}}"#,
         )
         .expect("a layout"),
     );

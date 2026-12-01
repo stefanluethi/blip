@@ -196,11 +196,10 @@ fn a_linked_histogram_shows_the_traces_of_the_plot_greyed() {
     use egui_kittest::kittest::{NodeT, Queryable};
 
     let saved = serde_json::from_str(
-        r#"{"name": "", "kind": "Tabs", "active": 0, "children": [{"Group": {
-            "name": "Motor", "kind": "Horizontal", "children": [
-                {"View": {"name": "Speed", "kind": {"Plot": {"traces": ["motor/rpm"]}}}},
-                {"View": {"name": "Spread", "kind": {"Distribution": {"link": 0}}}}
-            ]}}]}"#,
+        r#"{"Group": {"name": "Motor", "kind": "Horizontal", "children": [
+            {"View": {"name": "Speed", "kind": {"Plot": {"traces": ["motor/rpm"]}}}},
+            {"View": {"name": "Spread", "kind": {"Distribution": {"link": 0}}}}
+        ]}}"#,
     )
     .unwrap();
     let mut app = App {
@@ -509,8 +508,8 @@ fn addresses(app: &App) -> Vec<String> {
         .collect()
 }
 
-fn tabs(app: &App) -> usize {
-    app.layout.to_saved().children.len()
+fn has_views(app: &App) -> bool {
+    app.layout.to_saved().is_some()
 }
 
 #[test]
@@ -526,20 +525,45 @@ fn switching_presets_keeps_the_layout_and_connections_of_each() {
         &mut app.state.session,
     );
     app.apply_preset(presets::Action::New, &ctx);
-    assert_eq!(tabs(&app), 0);
+    assert!(!has_views(&app));
     assert_eq!(addresses(&app), ["ws://127.0.0.1:3000/ws/outpost"]);
 
     app.apply_preset(presets::Action::Switch(0), &ctx);
-    assert_eq!(tabs(&app), 1);
+    assert!(has_views(&app));
     assert_eq!(addresses(&app), ["ws://bench:3000/ws/outpost"]);
 
     // a copy has the same, deleting it shows the one after it, else before
     app.apply_preset(presets::Action::Duplicate, &ctx);
     assert_eq!(app.presets.active().name, "Default copy");
-    assert_eq!(tabs(&app), 1);
+    assert!(has_views(&app));
     app.apply_preset(presets::Action::Delete, &ctx);
     assert_eq!(app.presets.active().name, "Preset 1");
-    assert_eq!(tabs(&app), 0);
+    assert!(!has_views(&app));
+}
+
+#[test]
+fn add_view_in_the_view_menu_lists_the_view_types_and_adds_the_one_chosen() {
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(900.0, 500.0))
+        .build_ui_state(|ui, app: &mut App| app.menu_ui(ui), App::default());
+    harness.run();
+    harness.get_by_label("View").click();
+    harness.run();
+    harness.get_by_label_contains("Add view").hover();
+    harness.run();
+    for view_type in view::ViewType::all() {
+        harness.get_by_label(&format!("{} {}", view_type.icon(), view_type.name()));
+    }
+    let xy = view::ViewType::Xy;
+    harness
+        .get_by_label(&format!("{} {}", xy.icon(), xy.name()))
+        .click();
+    harness.run();
+    let selected = harness.state_mut().layout.selected_view_mut();
+    assert_eq!(selected.map(|view| view.view_type()), Some(xy));
 }
 
 #[test]
@@ -584,7 +608,7 @@ fn a_presets_file_is_imported_as_chosen_in_its_dialog() {
     harness.run();
     let app = harness.state();
     assert!(!app.presets.has_dialog());
-    assert_eq!(tabs(app), 1);
+    assert!(has_views(app));
     assert_eq!(app.presets.active().name, "Default");
     assert_eq!(app.presets.names(), ["Default", "Preset 1"]);
 }

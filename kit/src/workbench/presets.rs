@@ -8,12 +8,14 @@
 //! changes, [`read`] migrates older versions.
 
 use super::connections::Connection;
-use super::layout::Group;
+use super::layout::{Group, Node};
 use crate::widgets::theme::{self, TokensExt};
 
 /// Version of the format of the presets, written by `write`. Version 2 adds the
 /// number format Labels and the Fit to of plots and XY views; version 1 reads as it is.
-pub const VERSION: u32 = 2;
+/// Version 3 saves the layout as what it holds, see [`Preset::layout`]; versions 1 and 2
+/// are migrated.
+pub const VERSION: u32 = 3;
 
 /// Storage key of the presets, in the format of the files.
 const PRESETS_KEY: &str = "presets";
@@ -43,13 +45,10 @@ pub struct Preset {
     /// The connections, connected to none.
     #[serde(default)]
     pub connections: Vec<Connection>,
-    /// The layout of the views: the group of the tabs at the top level.
-    #[serde(default = "empty_layout")]
-    pub layout: Group,
-}
-
-fn empty_layout() -> Group {
-    Group::tabs(vec![])
+    /// The layout of the views, see [`super::layout::Layout::to_saved`]: nothing if it
+    /// is empty.
+    #[serde(default)]
+    pub layout: Option<Node>,
 }
 
 impl Preset {
@@ -58,8 +57,44 @@ impl Preset {
         Self {
             name,
             connections: Connection::defaults(),
-            layout: empty_layout(),
+            layout: None,
         }
+    }
+}
+
+/// A preset of the versions 1 and 2, whose layout is a group shown as tabs.
+#[derive(serde::Deserialize)]
+struct PresetV2 {
+    name: String,
+    #[serde(default)]
+    connections: Vec<Connection>,
+    #[serde(default)]
+    layout: Option<Group>,
+}
+
+/// The presets of a file of the versions 1 and 2.
+#[derive(serde::Deserialize)]
+struct PresetsFileV2 {
+    presets: Vec<PresetV2>,
+}
+
+impl From<PresetV2> for Preset {
+    /// The group of tabs is kept as an ordinary group, unless it holds no view at all,
+    /// which was the empty layout.
+    fn from(preset: PresetV2) -> Self {
+        Self {
+            name: preset.name,
+            connections: preset.connections,
+            layout: preset.layout.map(Node::Group).filter(holds_view),
+        }
+    }
+}
+
+/// Whether `node` is a view or holds one at any depth.
+fn holds_view(node: &Node) -> bool {
+    match node {
+        Node::View(_) => true,
+        Node::Group(group) => group.children.iter().any(holds_view),
     }
 }
 
@@ -106,8 +141,8 @@ pub fn is_presets(bytes: &[u8]) -> bool {
 /// of the format. They must have names, which differ; their connections are kept
 /// apart as editing keeps them.
 pub fn read(name: &str, bytes: &[u8]) -> Result<Vec<Preset>, String> {
-    let Versioned { version, root } =
-        Versioned::of(bytes).map_err(|error| format!("{name} is no blip presets file: {error}"))?;
+    let not_presets = |error| format!("{name} is no blip presets file: {error}");
+    let Versioned { version, root } = Versioned::of(bytes).map_err(not_presets)?;
     if root.is_some() {
         return Err(format!(
             "{name} is a layout file of an earlier version of blip, which presets replace"
@@ -116,10 +151,14 @@ pub fn read(name: &str, bytes: &[u8]) -> Result<Vec<Preset>, String> {
     if version > VERSION {
         return Err(format!("{name} holds presets of a newer version of blip"));
     }
-    // older versions are migrated here, when there are any; version 1 needs no migration
-    let file: PresetsFile = serde_json::from_slice(bytes)
-        .map_err(|error| format!("{name} is no blip presets file: {error}"))?;
-    let mut presets = file.presets;
+    // version 1 reads as version 2
+    let mut presets = if version < 3 {
+        let file: PresetsFileV2 = serde_json::from_slice(bytes).map_err(not_presets)?;
+        file.presets.into_iter().map(Preset::from).collect()
+    } else {
+        let file: PresetsFile = serde_json::from_slice(bytes).map_err(not_presets)?;
+        file.presets
+    };
     if presets.is_empty() {
         return Err(format!("{name} holds no presets"));
     }
@@ -322,7 +361,7 @@ impl Presets {
     }
 
     /// Stores the shown `layout` and `connections` in the active preset.
-    pub fn store(&mut self, layout: Group, connections: Vec<Connection>) {
+    pub fn store(&mut self, layout: Option<Node>, connections: Vec<Connection>) {
         let preset = &mut self.list[self.active];
         preset.layout = layout;
         preset.connections = connections;

@@ -71,9 +71,9 @@ Selection
    See :doc:`traces`.
 
 Layout
-   The views arranged as a tree of groups: the groups at the top level are
-   tabs, the groups below show their children as tabs, stacked vertically or
-   side by side, to any depth. See :doc:`layout`.
+   The views arranged as a tree of groups, which show their children as
+   tabs, stacked vertically or side by side, to any depth; the root is
+   nothing, a view or a group. See :doc:`layout`.
 
 Preset
    A named layout with the connections, to switch between, e.g. one per
