@@ -9,8 +9,8 @@ use crate::widgets::theme::{self, TokensExt};
 /// A value that is not there, e.g. of a trace not received yet.
 pub const MISSING: &str = "—";
 /// The room between the columns and between the rows.
-const COLUMN_SPACING: f32 = 12.0;
-const ROW_SPACING: f32 = 2.0;
+const COLUMN_SPACING: f32 = theme::COLUMN_GAP;
+const ROW_SPACING: f32 = theme::GAP_TIGHT;
 /// The height of the rule between two groups of rows.
 const RULE_HEIGHT: f32 = 7.0;
 /// The smallest width the footer wraps at.

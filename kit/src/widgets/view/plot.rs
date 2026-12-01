@@ -15,7 +15,7 @@ use crate::widgets::time::{TimeBase, seconds_since};
 use std::collections::BTreeSet;
 
 /// The room between a plot and its stats in points.
-const STATS_GAP: f32 = 6.0;
+const STATS_GAP: f32 = theme::GAP_MEDIUM;
 
 /// Points of a curve shown as markers are at least this many points apart on average.
 const MIN_MARKER_SPACING: f32 = 8.0;

@@ -9,13 +9,13 @@ use egui_tiles::TileId;
 const PICKER_BUTTON: egui::Vec2 = egui::vec2(96.0, 72.0);
 
 /// Height of the title "Add a view" above the buttons of the list form.
-const PICKER_TITLE_HEIGHT: f32 = 28.0;
+const PICKER_TITLE_HEIGHT: f32 = theme::BAR_HEIGHT;
 
 /// Size of an icon button of the icons form.
 const PICKER_ICON: f32 = theme::CONTROL_HEIGHT;
 
 /// Space between the icon buttons of the icons form.
-const PICKER_ICON_GAP: f32 = 4.0;
+const PICKER_ICON_GAP: f32 = theme::GAP_SMALL;
 
 /// Height of the title "Add a view" above the icon buttons.
 const PICKER_SMALL_TITLE: f32 = 20.0;

@@ -397,7 +397,7 @@ fn with_icons<R>(
     let color = ui.tokens().text_faint;
     let layout = egui::Layout::right_to_left(egui::Align::Center);
     ui.with_layout(layout, |ui| {
-        ui.add_space(4.0);
+        ui.add_space(theme::GAP_SMALL);
         let mut icons = icon.map(|icon| ui.label(RichText::new(icon).color(color)));
         if wildcard {
             let mark = ui.label(RichText::new(WILDCARD_MARK).color(color).small());

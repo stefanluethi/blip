@@ -78,7 +78,9 @@ cell of each row, and ``cell.invoke`` invokes an action of a source. See
 :doc:`widgets`.
 
 ``theme::install(ctx)``, called once when the application starts, sets the
-fonts and colours the widgets are drawn with.
+fonts, colours and spacing the widgets are drawn with. An application takes the
+gaps and paddings of its own panels from the same steps, ``theme::GAP`` and its
+siblings, so that they line up with the widgets.
 
 The frame
 ---------

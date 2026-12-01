@@ -262,7 +262,7 @@ pub(crate) fn measurements_ui(
     let mut stats: BTreeMap<&str, Option<Stats>> = BTreeMap::new();
     let samples = store.samples_version();
     ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = egui::vec2(6.0, 4.0);
+        ui.spacing_mut().item_spacing = egui::vec2(theme::GAP_MEDIUM, theme::GAP_SMALL);
         for measurement in measurements {
             let Some(&(path, name, index)) =
                 shown.iter().find(|(path, _, _)| *path == measurement.trace)
@@ -300,8 +300,8 @@ pub(crate) fn measurements_ui(
 }
 
 /// The room around the contents of a measurement and between them, in points.
-const CHIP_MARGIN: egui::Vec2 = egui::vec2(6.0, 2.0);
-const CHIP_SPACING: f32 = 6.0;
+const CHIP_MARGIN: egui::Vec2 = egui::vec2(theme::GAP_MEDIUM, theme::GAP_TIGHT);
+const CHIP_SPACING: f32 = theme::GAP_MEDIUM;
 const DOT_SIZE: f32 = super::LEGEND_DOT_SIZE;
 
 /// Shows a measurement as a dot in `color`, its `label` and its `value`, a dash without

@@ -752,7 +752,7 @@ const RULE_WIDTH: f32 = 2.0;
 /// The points from the rule's left edge to the names of the parameters beside it.
 const RULE_INDENT: f32 = 12.0;
 /// The points between the rows of one action.
-const ROW_GAP: f32 = 4.0;
+const ROW_GAP: f32 = theme::GAP_SMALL;
 /// The points added between actions to the gap between rows, so that the rows of an
 /// action read as one.
 const ACTION_GAP: f32 = 16.0 - 2.0 * ROW_GAP;
@@ -1416,16 +1416,16 @@ impl Viewable for Actions {
         egui::ScrollArea::both()
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                egui::Frame::NONE.inner_margin(8.0).show(ui, |ui| {
+                egui::Frame::NONE.inner_margin(theme::GAP).show(ui, |ui| {
                     if hint {
                         ui.weak(START_RECORDING);
-                        ui.add_space(4.0);
+                        ui.add_space(theme::GAP_SMALL);
                     }
                     // rows only as high as their content, the actions apart by a row of
                     // their own
                     egui::Grid::new(ui.id().with("actions"))
                         .num_columns(4)
-                        .spacing([12.0, ROW_GAP])
+                        .spacing([theme::COLUMN_GAP, ROW_GAP])
                         .min_row_height(0.0)
                         .show(ui, |ui| {
                             for (index, (row, name)) in rows.iter().zip(&names).enumerate() {

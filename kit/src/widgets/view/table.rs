@@ -19,8 +19,6 @@ use std::rc::Rc;
 /// tooltip.
 const MAX_SHOWN_ELEMENTS: usize = 8;
 const MAX_TOOLTIP_ELEMENTS: usize = 64;
-/// Indentation of a level of the tree in points.
-const INDENT: f32 = 14.0;
 
 named_enum! {
     /// How the traces of a table are listed.
@@ -213,7 +211,7 @@ fn value_label(ui: &mut egui::Ui, trace: Trace<'_>, value: &str) -> egui::Respon
 impl Table {
     /// Shows the name of `row`, with a button to collapse or expand it for a branch.
     fn name_ui(&mut self, ui: &mut egui::Ui, store: &dyn Store, row: &Row<'_>) {
-        ui.add_space(row.depth as f32 * INDENT);
+        ui.add_space(row.depth as f32 * ui.spacing().indent);
         if row.is_branch {
             let collapsed = self.collapsed.contains(&row.key);
             // the caret of the tree in the traces panel

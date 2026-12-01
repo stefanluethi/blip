@@ -93,7 +93,7 @@ fn title_row(ui: &mut egui::Ui, icon: &str, name: &str, kind: &str) {
     let chip = egui::Frame::NONE
         .fill(right.visuals().faint_bg_color)
         .corner_radius(theme::CONTROL_RADIUS)
-        .inner_margin(egui::Margin::symmetric(6, 1))
+        .inner_margin(egui::Margin::symmetric(theme::GAP_MEDIUM as i8, 1))
         .show(&mut right, |ui| {
             let color = ui.visuals().weak_text_color();
             ui.label(egui::RichText::new(kind).small().color(color));

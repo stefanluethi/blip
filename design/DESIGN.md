@@ -1,8 +1,8 @@
 # blip design
 
 The look and the UI rules of blip, for anyone who designs or reviews its UI. The colour,
-size and font values live in `kit/src/widgets/theme.rs`; this file says what they are for
-and which choices were made on purpose. Studies of past choices are in this folder
+size, spacing and font values live in `kit/src/widgets/theme.rs`; this file says what
+they are for and which choices were made on purpose. Studies of past choices are in this folder
 (`blip-ideas.html`, `blip-actions.html`).
 
 ## Subject
@@ -61,6 +61,22 @@ oscilloscope, not like a web app.
   values. Small 11, heading 20. The same faces as the documentation.
 - Sentence case. No all-caps labels. Panel and section titles too: "Traces, actions and
   logs", not "Traces & Actions".
+
+## Spacing
+
+- Gaps, margins and paddings come from the steps in `theme.rs`. No spacing literals in
+  views or panels; a view names a role of its own (`STATS_GAP`) as one of the steps.
+- The steps: `GAP_TIGHT` 2 (rows of a tooltip, small buttons), `GAP_SMALL` 4 (rows and
+  parts that belong together), `GAP_MEDIUM` 6 (groups in a row, the sides of the text in
+  fields, chips and menus), `GAP` 8 (cards, controls), `PADDING` 10 (the edge of a card or
+  a panel to its content), `COLUMN_GAP` 12 (columns of a grid of values).
+- Tab bars, title bars and the controls of the bottom bar are `BAR_HEIGHT` 28 high.
+  Dialogs and toasts are `DIALOG_WIDTH` 320 wide.
+- Trees indent by egui's `indent` (16), also the tree in a Table view. Grids of properties
+  and of actions have `GAP_SMALL` between their rows.
+- Text takes its size from the text styles (Body, Small, Monospace), not from a number.
+- Sizes that belong to one drawing (a thumb, a marker, a hatch) stay constants of their
+  file.
 
 ## Controls and layout
 

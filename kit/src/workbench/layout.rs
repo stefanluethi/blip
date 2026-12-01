@@ -1045,10 +1045,10 @@ struct Behavior<'a, 'b> {
 }
 
 /// Height of a tab bar, the line under it at its bottom.
-const TAB_BAR_HEIGHT: f32 = 28.0;
+const TAB_BAR_HEIGHT: f32 = theme::BAR_HEIGHT;
 
 /// Height of the title bar of a view, which moves it by drag and drop.
-const TITLE_BAR_HEIGHT: f32 = 28.0;
+const TITLE_BAR_HEIGHT: f32 = theme::BAR_HEIGHT;
 
 /// Size of the menu button at the right end of the title bar of a view.
 const MENU_BUTTON_SIZE: f32 = 22.0;
@@ -1060,7 +1060,7 @@ const MENU_DOTS_WIDTH: f32 = 12.0;
 const TAB_CLOSE_SIZE: f32 = 20.0;
 
 /// Space between the title of a tab and the button that deletes it, and after it.
-const TAB_CLOSE_GAP: f32 = 4.0;
+const TAB_CLOSE_GAP: f32 = theme::GAP_SMALL;
 
 /// The least width left in a title row for what the view adds to it, like a legend.
 const MIN_TITLE_EXTRA_WIDTH: f32 = 24.0;
@@ -1134,8 +1134,8 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         let inset = ((MENU_BUTTON_SIZE - MENU_DOTS_WIDTH) / 2.0) as i8;
         let title = egui::Frame::NONE
             .inner_margin(egui::Margin {
-                left: 10,
-                right: 10 - inset,
+                left: theme::PADDING as i8,
+                right: theme::PADDING as i8 - inset,
                 top: ((TITLE_BAR_HEIGHT - MENU_BUTTON_SIZE) / 2.0) as i8,
                 bottom: 0,
             })
@@ -1144,7 +1144,8 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
                 let right_to_left = egui::Layout::right_to_left(egui::Align::Center);
                 ui.allocate_ui_with_layout(row, right_to_left, |ui| {
                     // little padding, so that the dots are centred in the button
-                    ui.spacing_mut().button_padding = egui::vec2(4.0, 2.0);
+                    ui.spacing_mut().button_padding =
+                        egui::vec2(theme::GAP_SMALL, theme::GAP_TIGHT);
                     let icon = egui::RichText::new(egui_phosphor::regular::DOTS_THREE).size(16.0);
                     let button =
                         egui::Button::new(icon).min_size(egui::Vec2::splat(MENU_BUTTON_SIZE));
@@ -1182,11 +1183,11 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
                         // unless a long title leaves no room for it
                         let rest = ui
                             .available_rect_before_wrap()
-                            .shrink2(egui::vec2(4.0, 0.0));
+                            .shrink2(egui::vec2(theme::GAP_SMALL, 0.0));
                         if rest.width() >= MIN_TITLE_EXTRA_WIDTH {
                             ui.scope_builder(egui::UiBuilder::new().max_rect(rest), |ui| {
                                 ui.set_clip_rect(rest.intersect(ui.clip_rect()));
-                                ui.spacing_mut().item_spacing.x = 4.0;
+                                ui.spacing_mut().item_spacing.x = theme::GAP_SMALL;
                                 view.title_ui(ui, self.context);
                             });
                         }
@@ -1206,10 +1207,8 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
 
         egui::Frame::NONE
             .inner_margin(egui::Margin {
-                left: 10,
-                right: 10,
-                top: 4,
-                bottom: 10,
+                top: theme::GAP_SMALL as i8,
+                ..egui::Margin::same(theme::PADDING as i8)
             })
             .show(ui, |ui| {
                 ui.push_id(tile_id, |ui| view.view(ui, self.context));
@@ -1297,7 +1296,7 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
                     .max_rect(close)
                     .layout(layout),
             );
-            ui.spacing_mut().button_padding = egui::vec2(2.0, 2.0);
+            ui.spacing_mut().button_padding = egui::Vec2::splat(theme::GAP_TIGHT);
             let button = ui
                 .add(theme::icon_button(egui_phosphor::regular::X))
                 .on_hover_text("Delete this tab and its views");
@@ -1458,8 +1457,8 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         let add = ui
             .scope_builder(egui::UiBuilder::new().max_rect(row).layout(layout), |ui| {
                 // the + stands where the title of a next tab would start
-                ui.add_space(2.0);
-                ui.spacing_mut().button_padding.x = 4.0;
+                ui.add_space(theme::GAP_TIGHT);
+                ui.spacing_mut().button_padding.x = theme::GAP_SMALL;
                 // as high as the capitals of the titles, 9 points, so that it rounds to
                 // the pixels as they do: at its full size it lies a pixel lower at scale 1
                 let plus = egui::RichText::new(egui_phosphor::regular::PLUS).size(11.7);

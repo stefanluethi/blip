@@ -489,7 +489,7 @@ impl TimeRange {
         };
         let state = if self.playing { "Playing" } else { "Paused" };
         let text = format!("{state}, {} behind", format_duration(behind));
-        let font = egui::FontId::proportional(11.0);
+        let font = egui::TextStyle::Small.resolve(ui.style());
         let color = ui.visuals().weak_text_color();
         let painter = ui.painter();
         let galley = painter.layout_no_wrap(text, font, color);
@@ -582,7 +582,7 @@ impl TimeRange {
             egui::pos2(rect.right() - WINDOW_CARET_WIDTH, rect.top()),
             rect.right_bottom(),
         )
-        .shrink(2.0);
+        .shrink(theme::GAP_TIGHT);
         let builder =
             egui::UiBuilder::new()
                 .max_rect(caret)

@@ -11,9 +11,9 @@ const DURATION: f64 = 8.0;
 /// The most toasts shown at once, the oldest are dropped for new ones.
 const MAX_TOASTS: usize = 5;
 /// The width of the toasts, unless the space they are shown in is narrower.
-const WIDTH: f32 = 320.0;
+const WIDTH: f32 = theme::DIALOG_WIDTH;
 /// The space between the toasts and the corner they are shown in.
-const MARGIN: f32 = 8.0;
+const MARGIN: f32 = theme::GAP;
 
 /// How a toast looks and how long it stays.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

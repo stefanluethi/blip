@@ -9,7 +9,7 @@
 
 use super::connections::Connection;
 use super::layout::Group;
-use crate::widgets::theme::TokensExt;
+use crate::widgets::theme::{self, TokensExt};
 
 /// Version of the format of the presets, written by `write`. Version 2 adds the
 /// number format Labels and the Fit to of plots and XY views; version 1 reads as it is.
@@ -34,9 +34,6 @@ const NOT_KEPT: &str = "Changes to presets are not kept";
 /// Why, as the hint of [`NOT_KEPT`].
 const NOT_KEPT_HINT: &str = "The kept presets are of a newer version of blip, which this \
                              one leaves as they are";
-
-/// The width of the dialogs.
-const DIALOG_WIDTH: f32 = 320.0;
 
 /// A preset as it is kept and exported.
 #[derive(serde::Deserialize, serde::Serialize, Clone)]
@@ -482,7 +479,7 @@ impl Presets {
     pub fn dialog_ui(&mut self, ctx: &egui::Context, recording: bool) -> Option<Action> {
         let mut dialog = self.dialog.take()?;
         let modal = egui::Modal::new(egui::Id::new("presets dialog")).show(ctx, |ui| {
-            ui.set_width(DIALOG_WIDTH);
+            ui.set_width(theme::DIALOG_WIDTH);
             match &mut dialog {
                 Dialog::Rename { name, focused } => self.rename_ui(ui, name, focused),
                 Dialog::Delete { shown } => self.delete_ui(ui, recording, shown),
@@ -509,7 +506,7 @@ impl Presets {
     /// with its text selected unless it is `focused`, so Tab can move on.
     fn rename_ui(&mut self, ui: &mut egui::Ui, name: &mut String, focused: &mut bool) -> Outcome {
         ui.heading("Rename preset");
-        ui.add_space(4.0);
+        ui.add_space(theme::GAP_SMALL);
         let field = crate::widgets::theme::wide_field(name);
         let response = ui.add(field);
         if !*focused {
@@ -552,12 +549,12 @@ impl Presets {
     /// `shown`. Escape closes it, as it does any modal.
     fn delete_ui(&self, ui: &mut egui::Ui, recording: bool, shown: &mut bool) -> Outcome {
         ui.heading("Delete preset");
-        ui.add_space(4.0);
+        ui.add_space(theme::GAP_SMALL);
         ui.label(format!(
             "Delete {} with its layout and connections?",
             self.active().name
         ));
-        ui.add_space(4.0);
+        ui.add_space(theme::GAP_SMALL);
         let delete = egui::RichText::new("Delete").color(ui.tokens().error);
         let mut pressed = buttons_ui(ui, delete, !recording);
         // a focused button takes Enter itself
@@ -572,7 +569,7 @@ impl Presets {
 
     fn export_ui(&self, ui: &mut egui::Ui, chosen: &mut [bool]) -> Outcome {
         ui.heading("Export presets");
-        ui.add_space(4.0);
+        ui.add_space(theme::GAP_SMALL);
         ui.label("The presets to save to one file:");
         egui::ScrollArea::vertical()
             .max_height(240.0)
@@ -581,7 +578,7 @@ impl Presets {
                     ui.checkbox(chosen, preset.name.as_str());
                 }
             });
-        ui.add_space(4.0);
+        ui.add_space(theme::GAP_SMALL);
         let indices: Vec<usize> = (chosen.iter().enumerate())
             .filter_map(|(index, &chosen)| chosen.then_some(index))
             .collect();
@@ -598,7 +595,7 @@ impl Presets {
         recording: bool,
     ) -> Outcome {
         ui.heading("Import presets");
-        ui.add_space(4.0);
+        ui.add_space(theme::GAP_SMALL);
         ui.label(format!("The presets to import from {file}:"));
         // replacing the active preset changes the connections
         let locked =
@@ -623,7 +620,7 @@ impl Presets {
                     });
                 }
             });
-        ui.add_space(4.0);
+        ui.add_space(theme::GAP_SMALL);
         let taken: Vec<&Preset> = (presets.iter().zip(chosen.iter()))
             .filter(|&(preset, &chosen)| chosen && !locked(preset))
             .map(|(preset, _)| preset)

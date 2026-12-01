@@ -552,11 +552,11 @@ pub const PROPERTY_LABEL_WIDTH: f32 = 84.0;
 /// Shows a section of properties titled `title` that can be collapsed, below a line,
 /// with the label and the value of each property added by `add` in a row of a grid.
 pub(crate) fn properties_section(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
-    ui.add_space(6.0);
+    ui.add_space(theme::GAP_MEDIUM);
     let line = ui.visuals().widgets.noninteractive.bg_stroke;
     ui.painter()
         .hline(ui.max_rect().x_range(), ui.cursor().top(), line);
-    ui.add_space(4.0);
+    ui.add_space(theme::GAP_SMALL);
     egui::CollapsingHeader::new(theme::title(ui.visuals(), title))
         .icon(theme::paint_caret)
         .id_salt(("properties", title))
@@ -566,7 +566,7 @@ pub(crate) fn properties_section(ui: &mut egui::Ui, title: &str, add: impl FnOnc
                 .num_columns(2)
                 .min_col_width(PROPERTY_LABEL_WIDTH)
                 .min_row_height(ui.spacing().interact_size.y)
-                .spacing([8.0, 6.0])
+                .spacing([theme::GAP, theme::GAP_SMALL])
                 .show(ui, add);
         });
 }

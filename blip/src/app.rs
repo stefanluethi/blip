@@ -92,8 +92,8 @@ impl State {
     /// the user is asked first.
     fn bottom_ui(&mut self, ui: &mut egui::Ui, connected: bool) -> bool {
         // larger controls than elsewhere, as the bar is used all the time
-        ui.spacing_mut().interact_size.y = 28.0;
-        ui.spacing_mut().button_padding = egui::vec2(10.0, 4.0);
+        ui.spacing_mut().interact_size.y = theme::BAR_HEIGHT;
+        ui.spacing_mut().button_padding = egui::vec2(theme::PADDING, theme::GAP_SMALL);
         let recording = self.session.recording;
         let waiting = self.session.waiting_for_record();
         self.time.set_connected(connected);
@@ -373,7 +373,7 @@ impl App {
         egui::MenuBar::new().ui(ui, |ui| {
             logo_ui(ui);
             ui.label(egui::RichText::new("blip").size(15.0).strong());
-            ui.add_space(6.0);
+            ui.add_space(theme::GAP_MEDIUM);
             ui.menu_button("File", |ui| {
                 let ctx = ui.ctx().clone();
                 let shortcut = |text, shortcut| {
@@ -463,7 +463,7 @@ impl App {
                 theme_button(ui);
                 panel_button(ui, PanelSide::Right, &mut self.right_collapsed);
                 panel_button(ui, PanelSide::Left, &mut self.left_collapsed);
-                ui.add_space(4.0);
+                ui.add_space(theme::GAP_SMALL);
                 let open = self.connections.open_names();
                 let newer = self.connections.newer();
                 let status = self.connections.status();
@@ -631,11 +631,11 @@ impl App {
             _ => DISCARD_QUESTION,
         };
         let modal = egui::Modal::new(egui::Id::new("discard question")).show(ctx, |ui| {
-            ui.set_width(QUESTION_WIDTH);
+            ui.set_width(theme::DIALOG_WIDTH);
             ui.heading("Unsaved recording");
-            ui.add_space(4.0);
+            ui.add_space(theme::GAP_SMALL);
             ui.label(question);
-            ui.add_space(4.0);
+            ui.add_space(theme::GAP_SMALL);
             let mut answer = None;
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let discard = egui::RichText::new("Discard").color(ui.tokens().error);
@@ -953,19 +953,19 @@ impl eframe::App for App {
         self.shortcuts(ui.ctx());
         // before the traces panel shows what a linked distribution shows
         self.layout.take_linked_traces();
-        let top_frame =
-            egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::symmetric(10, 8));
+        // the top and the bottom panel share their frame
+        let bar_frame = egui::Frame::side_top_panel(ui.style()).inner_margin(
+            egui::Margin::symmetric(theme::PADDING as i8, theme::GAP as i8),
+        );
         egui::Panel::top("top panel")
-            .frame(top_frame)
+            .frame(bar_frame)
             .show(ui, |ui| self.menu_ui(ui));
 
         let now = ui.input(|input| input.time);
         self.state.time.update(&self.state.session.store, now);
 
-        let bottom_frame =
-            egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::symmetric(10, 8));
         egui::Panel::bottom("bottom panel")
-            .frame(bottom_frame)
+            .frame(bar_frame)
             .show(ui, |ui| {
                 let connected = self.connections.is_connected();
                 if self.state.bottom_ui(ui, connected) {
@@ -975,10 +975,14 @@ impl eframe::App for App {
 
         // the side panels leave the room at their sides to their sections, so that the
         // lines between the sections go from edge to edge
-        let side_frame =
-            egui::Frame::side_top_panel(ui.style()).inner_margin(egui::Margin::symmetric(0, 2));
-        let section_frame = egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 4));
-        let rest_frame = egui::Frame::NONE.inner_margin(egui::Margin::symmetric(8, 0));
+        let side_frame = egui::Frame::side_top_panel(ui.style())
+            .inner_margin(egui::Margin::symmetric(0, theme::GAP_TIGHT as i8));
+        let section_frame = egui::Frame::NONE.inner_margin(egui::Margin::symmetric(
+            theme::PADDING as i8,
+            theme::GAP_SMALL as i8,
+        ));
+        let rest_frame =
+            egui::Frame::NONE.inner_margin(egui::Margin::symmetric(theme::PADDING as i8, 0));
         let mut left_open = !self.left_collapsed;
         egui::Panel::left("left panel")
             .resizable(true)
@@ -996,7 +1000,7 @@ impl eframe::App for App {
             .default_size(264.0)
             .frame(side_frame)
             .show_collapsible(ui, &mut right_open, |ui| {
-                ui.add_space(4.0);
+                ui.add_space(theme::GAP_SMALL);
                 let context = view::PropertiesContext {
                     store: &self.state.session.store,
                     connected: &self.state.session.invoker.connected,
@@ -1014,7 +1018,7 @@ impl eframe::App for App {
                 egui::Frame::central_panel(ui.style())
                     .fill(ui.tokens().canvas)
                     .inner_margin(egui::Margin {
-                        top: 2,
+                        top: theme::GAP_TIGHT as i8,
                         ..egui::Margin::same(theme::GAP as i8)
                     }),
             )
@@ -1063,9 +1067,6 @@ impl eframe::App for App {
 /// The widest the Presets menu button with the name of the active preset gets, longer
 /// names are cut.
 const PRESET_WIDTH: f32 = 200.0;
-
-/// The width of the question whether to discard the unsaved recording.
-const QUESTION_WIDTH: f32 = 320.0;
 
 /// The name of the file at `path`, without the folders.
 fn file_name(path: &str) -> &str {
@@ -1235,7 +1236,10 @@ fn status_chip(
         .fill(fill)
         .stroke(egui::Stroke::new(1.0, stroke))
         .corner_radius(theme::CONTROL_RADIUS)
-        .inner_margin(egui::Margin::symmetric(8, 3));
+        .inner_margin(egui::Margin::symmetric(
+            theme::GAP as i8,
+            theme::FIELD_MARGIN.top,
+        ));
     let response = frame
         .show(ui, |ui| {
             // from the right, as it sits at the right end of the menu bar

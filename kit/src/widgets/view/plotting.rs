@@ -5,6 +5,7 @@ use super::plot::{LineStyle, ShowPoints};
 use crate::store::numbers::Number;
 use crate::store::sorted::index_at;
 use crate::store::traces::Trace;
+use crate::widgets::theme;
 use crate::widgets::time::TimeRange;
 
 /// Radius of the marks of the points.
@@ -28,7 +29,7 @@ pub(super) fn with_margin((low, high): (f64, f64)) -> (f64, f64) {
 /// at the pointer, as the views show the values there in a tooltip.
 pub(super) fn base_plot<'a>(id: egui::Id, visuals: &egui::Visuals) -> egui_plot::Plot<'a> {
     egui_plot::Plot::new(id)
-        .grid_color(crate::widgets::theme::grid_color(visuals))
+        .grid_color(theme::grid_color(visuals))
         .show_x(false)
         .show_y(false)
 }
@@ -202,7 +203,7 @@ pub(super) fn range_moved(expected: (f64, f64), shown: (f64, f64)) -> bool {
 }
 
 /// The room around a corner legend and inside it, in points.
-const LEGEND_MARGIN: egui::Vec2 = egui::vec2(8.0, 4.0);
+const LEGEND_MARGIN: egui::Vec2 = egui::vec2(theme::GAP, theme::GAP_SMALL);
 
 /// Draws a legend in `corner` of the plot `frame`: a row per entry of `entries`, the
 /// name of a trace and its index, with a dot in its colour, on a card patch. It does not react to the pointer, so
@@ -213,7 +214,7 @@ pub(super) fn corner_legend<'a>(
     corner: egui_plot::Corner,
     entries: impl IntoIterator<Item = (&'a str, usize)>,
 ) {
-    let tokens = crate::widgets::theme::tokens(ui.visuals());
+    let tokens = theme::tokens(ui.visuals());
     let font = egui::TextStyle::Body.resolve(ui.style());
     let weak = ui.visuals().weak_text_color();
     let rows: Vec<(std::sync::Arc<egui::Galley>, egui::Color32)> = entries
@@ -222,10 +223,7 @@ pub(super) fn corner_legend<'a>(
             let galley = ui
                 .painter()
                 .layout_no_wrap(name.to_owned(), font.clone(), weak);
-            (
-                galley,
-                crate::widgets::theme::trace_color(ui.visuals(), index),
-            )
+            (galley, theme::trace_color(ui.visuals(), index))
         })
         .collect();
     if rows.is_empty() {
@@ -252,7 +250,7 @@ pub(super) fn corner_legend<'a>(
     };
     let rect = egui::Rect::from_min_size(min, size);
     let painter = ui.painter().with_clip_rect(frame.intersect(ui.clip_rect()));
-    let radius = crate::widgets::theme::CONTROL_RADIUS;
+    let radius = theme::CONTROL_RADIUS;
     painter.rect(
         rect,
         radius,
@@ -294,10 +292,10 @@ impl TitleEntry<'_> {
 }
 
 /// The room before the first entry of a title legend, and before each entry, in points.
-const TITLE_LEGEND_INDENT: f32 = 8.0;
-const TITLE_ENTRY_INDENT: f32 = 6.0;
+const TITLE_LEGEND_INDENT: f32 = theme::GAP;
+const TITLE_ENTRY_INDENT: f32 = theme::GAP_MEDIUM;
 /// The room between the entries of a title legend and their unit, in points.
-const TITLE_UNIT_GAP: f32 = 4.0;
+const TITLE_UNIT_GAP: f32 = theme::GAP_SMALL;
 /// The least width of a name in a title legend, in points; names that would get less
 /// are left out for "…".
 const MIN_NAME_WIDTH: f32 = 16.0;

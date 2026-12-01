@@ -17,9 +17,28 @@ const POPUP_RADIUS: u8 = 4;
 pub const CONTROL_HEIGHT: f32 = 24.0;
 /// The margin of text fields, which makes them as high as the other controls with the
 /// body text: the text, these margins and the stroke.
-pub const FIELD_MARGIN: egui::Margin = egui::Margin::symmetric(6, 3);
-/// The gap between the cards of the views and around them.
+pub const FIELD_MARGIN: egui::Margin = egui::Margin::symmetric(GAP_MEDIUM as i8, 3);
+
+// The steps of the spacing. Views and panels take their gaps, margins and paddings
+// from these, not from numbers of their own.
+/// The smallest gap, e.g. between the rows of a tooltip or inside a small button.
+pub const GAP_TIGHT: f32 = 2.0;
+/// The gap between rows and parts that belong together.
+pub const GAP_SMALL: f32 = 4.0;
+/// The gap between groups in a row, and the room at the sides of the text of fields,
+/// chips and menus.
+pub const GAP_MEDIUM: f32 = 6.0;
+/// The gap between the cards of the views and around them, and between controls.
 pub const GAP: f32 = 8.0;
+/// The room between the edge of a card or a panel and its content.
+pub const PADDING: f32 = 10.0;
+/// The gap between the columns of a grid of values.
+pub const COLUMN_GAP: f32 = 12.0;
+/// The height of the tab bars, the title bars of the cards and the controls of the
+/// bottom bar.
+pub const BAR_HEIGHT: f32 = 28.0;
+/// The width of dialogs and toasts.
+pub const DIALOG_WIDTH: f32 = 320.0;
 
 /// The colours of a theme.
 pub struct Tokens {
@@ -187,7 +206,7 @@ fn put_hint(ui: &mut egui::Ui, area: egui::Rect, text: &str, patch: bool) {
         .size();
     let rect = egui::Rect::from_center_size(area.center(), size);
     if patch {
-        let patch = rect.expand2(egui::vec2(8.0, 4.0)).intersect(area);
+        let patch = rect.expand2(egui::vec2(GAP, GAP_SMALL)).intersect(area);
         ui.painter()
             .rect_filled(patch, CONTROL_RADIUS, ui.tokens().card);
     }
@@ -243,10 +262,10 @@ pub fn install(ctx: &egui::Context) {
         style.text_styles = text_styles.clone();
         let spacing = &mut style.spacing;
         spacing.interact_size.y = CONTROL_HEIGHT;
-        spacing.button_padding = egui::vec2(8.0, 2.0);
-        spacing.item_spacing = egui::vec2(8.0, 3.0);
-        spacing.indent = 16.0;
-        spacing.menu_margin = egui::Margin::same(6);
+        spacing.button_padding = egui::vec2(GAP, GAP_TIGHT);
+        spacing.item_spacing = egui::vec2(GAP, 3.0);
+        spacing.indent = 2.0 * GAP;
+        spacing.menu_margin = egui::Margin::same(GAP_MEDIUM as i8);
     });
 }
 
@@ -391,10 +410,13 @@ pub(crate) fn on_trace_color(visuals: &Visuals) -> Color32 {
 /// color, in sentence case as written.
 pub fn title(visuals: &Visuals, text: &str) -> egui::RichText {
     egui::RichText::new(text)
-        .size(11.0)
+        .small()
         .strong()
         .color(tokens(visuals).text_weak)
 }
+
+/// The size of the names in [`segmented`], between the body and the small text.
+const SEGMENT_TEXT: f32 = 12.0;
 
 /// Chooses one of `options` by their names, side by side in a sunken track with the
 /// chosen one raised. Like Rerun's selectable toggle, the buttons are made as high as
@@ -406,25 +428,24 @@ pub fn segmented<T: PartialEq + Copy>(
     options: &[(T, &str)],
 ) -> bool {
     let t = tokens(ui.visuals());
-    let margin = 2;
     let mut changed = false;
     egui::Frame::NONE
         .fill(t.canvas)
         .stroke(Stroke::new(1.0, t.border))
         .corner_radius(CONTROL_RADIUS)
-        .inner_margin(margin)
+        .inner_margin(GAP_TIGHT)
         .show(ui, |ui| {
             // the track keeps the height of the other controls
-            let height = ui.spacing().interact_size.y - 2.0 * (f32::from(margin) + 1.0);
+            let height = ui.spacing().interact_size.y - 2.0 * (GAP_TIGHT + 1.0);
             ui.spacing_mut().interact_size.y = height;
-            ui.spacing_mut().button_padding = egui::vec2(4.0, 0.0);
-            ui.spacing_mut().item_spacing.x = 2.0;
+            ui.spacing_mut().button_padding = egui::vec2(GAP_SMALL, 0.0);
+            ui.spacing_mut().item_spacing.x = GAP_TIGHT;
             let widths = segment_widths(ui, options);
             ui.horizontal(|ui| {
                 for (&(option, name), &width) in options.iter().zip(&widths) {
                     let chosen = *value == option;
                     let color = if chosen { t.text } else { t.text_weak };
-                    let text = egui::RichText::new(name).size(12.0).color(color);
+                    let text = egui::RichText::new(name).size(SEGMENT_TEXT).color(color);
                     let mut button = egui::Button::new(text).corner_radius(CONTROL_RADIUS - 1);
                     if chosen {
                         button = button
@@ -454,8 +475,8 @@ pub fn segmented<T: PartialEq + Copy>(
 /// see [`share_widths`].
 fn segment_widths<T>(ui: &egui::Ui, options: &[(T, &str)]) -> Vec<f32> {
     let count = options.len().max(1) as f32;
-    let room = (ui.available_width() - 2.0 * (count - 1.0)).max(0.0);
-    let font = FontId::proportional(12.0);
+    let room = (ui.available_width() - GAP_TIGHT * (count - 1.0)).max(0.0);
+    let font = FontId::proportional(SEGMENT_TEXT);
     let padding = 2.0 * (ui.spacing().button_padding.x + 1.0);
     let needed: Vec<f32> = options
         .iter()

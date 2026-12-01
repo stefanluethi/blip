@@ -606,7 +606,7 @@ impl Connections {
             egui::Align::Min,
         );
         if named {
-            let font = egui::FontId::monospace(11.0);
+            let font = egui::TextStyle::Monospace.resolve(style);
             let room = width - 2.0 * ui.spacing().button_padding.x;
             let address = elide(ui, &connection.address, &font, room);
             egui::RichText::new(format!("\n{address}"))
