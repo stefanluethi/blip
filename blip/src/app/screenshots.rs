@@ -733,7 +733,8 @@ fn screenshots_panels() {
         .expect("the recording has data");
     harness.state_mut().time.pan_zoom(latest - 20.0, latest);
     harness.hover_at(egui::pos2(1188.0, 62.0));
-    harness.run();
+    // steps, as the live window asks for the next frame without end
+    harness.run_steps(4);
     let ctx = harness.ctx.clone();
     let input = harness.input_mut();
     input.events.push(egui::Event::MouseWheel {
@@ -743,7 +744,7 @@ fn screenshots_panels() {
         modifiers: egui::Modifiers::NONE,
     });
     time::take_wheel(&ctx, input);
-    harness.run();
+    harness.run_steps(4);
     harness.input_mut().events.push(egui::Event::PointerGone);
     save_both(&mut harness, "panel-time-zoomed");
 
