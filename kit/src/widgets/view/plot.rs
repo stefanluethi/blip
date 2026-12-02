@@ -22,9 +22,6 @@ const MIN_MARKER_SPACING: f32 = 8.0;
 
 /// Length of the dashes of a dashed line in points.
 const DASH_LENGTH: f32 = 8.0;
-/// The golden ratio, by which egui_plot spaces dashes, see [`LineStyle::pattern_period`].
-#[allow(clippy::excessive_precision)]
-const GOLDEN_RATIO: f32 = 1.618_033_988_749_895;
 /// Distance between the dots of a dotted line in points.
 const DOT_SPACING: f32 = 5.0;
 /// Lines longer than this many points on screen are drawn solid instead of with their
@@ -123,7 +120,8 @@ impl LineStyle {
     /// times the golden ratio minus one.
     pub(crate) fn pattern_period(self) -> Option<f32> {
         match self {
-            LineStyle::Dashed => Some(DASH_LENGTH * GOLDEN_RATIO),
+            // egui_plot spaces dashes by the golden ratio
+            LineStyle::Dashed => Some(DASH_LENGTH * std::f32::consts::GOLDEN_RATIO),
             LineStyle::Dotted => Some(DOT_SPACING),
             LineStyle::Solid | LineStyle::None => None,
         }
