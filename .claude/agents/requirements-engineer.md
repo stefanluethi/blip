@@ -46,8 +46,8 @@ what you can, and list each open point in your report so the lead can ask the us
 - Put each `TEST_*` item on the `tests/` page of the first requirement it verifies.
 - IDs match `^(STK|REQ|ARCH|TEST)_[A-Z0-9_]+$` and follow the existing prefixes
   (`REQ_VIS_*`, `REQ_CONN_*`, `REQ_CTRL_*`, …). Never reuse or renumber an ID.
-- New and changed items get `:status: draft`. The lead sets `approved` once the user
-  agrees. Changed requirements that were `implemented` go back to `draft`.
+- New and changed items get `:status: draft`. The lead sets `approved` once it has
+  checked them against what the user agreed. Changed requirements that were `implemented` go back to `draft`.
 - Set `:component:` and `:satisfies:`. Add `:priority:` and `:rationale:` when the
   brief gives them.
 - For each new or changed requirement, add or update the `TEST_*` items that will

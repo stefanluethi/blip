@@ -117,7 +117,7 @@ is committed; `/slim [part]` shrinks existing code in checked batches.
 `blip-dev`, `sonde-dev`, `outpost-dev`, `docs-writer`, `reviewer` and
 `design-reviewer`. `/orchestrate <change>` (`.claude/skills/orchestrate`) leads a change
 through them: clarify with the user, pick a design for UI changes and an architecture
-for changes to an API or the structure, write and approve the requirements, for a large change spec the code on Opus (`.claude/specs`) and implement it in slices on Sonnet,
+for changes to an API or the structure, write the requirements and check them against what was agreed, for a large change spec the code on Opus (`.claude/specs`) and implement it in slices on Sonnet,
 document, then review until every requirement in scope is implemented, tested, traced
 and documented, and the UI looks right. A small change in one part takes a light path:
 one specialist and one review on Sonnet.

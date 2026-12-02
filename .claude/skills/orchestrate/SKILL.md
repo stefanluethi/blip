@@ -1,6 +1,6 @@
 ---
 name: orchestrate
-description: Lead a feature or change in blip from idea to reviewed code. Small changes take a light path (one specialist, one Sonnet review). For the rest, clarify with the user, get design options from the designer for UI changes and from the architect for changes to an API or the structure, have the requirements engineer write the requirements, get them approved, build a change of one part directly or, for a large one, have a technical spec written on Opus and hand the slices of work on Sonnet to the specialist agents (blip-dev, sonde-dev, outpost-dev, docs-writer) and loop with the reviewer and, for blip UI changes, the design-reviewer until requirements, code and look agree. Runs only when the user types /orchestrate.
+description: Lead a feature or change in blip from idea to reviewed code. Small changes take a light path (one specialist, one Sonnet review). For the rest, clarify with the user, get design options from the designer for UI changes and from the architect for changes to an API or the structure, have the requirements engineer write the requirements, check them against what was agreed, build a change of one part directly or, for a large one, have a technical spec written on Opus and hand the slices of work on Sonnet to the specialist agents (blip-dev, sonde-dev, outpost-dev, docs-writer) and loop with the reviewer and, for blip UI changes, the design-reviewer until requirements, code and look agree. Runs only when the user types /orchestrate.
 argument-hint: <change>
 disable-model-invocation: true
 ---
@@ -67,7 +67,7 @@ does not get the whole team. Take the light path when all of these hold:
 Then:
 
 1. **Requirements.** If the change adds or changes a requirement, spawn
-   `requirements-engineer` and get the user's approval as in step 3. If it only fixes the
+   `requirements-engineer` and approve its items as in step 3. If it only fixes the
    code of existing requirements, name their IDs and skip this.
 2. **Build.** Spawn the part's specialist once on its default model. Its brief is the
    spec in short (the sections of step 5), and names the docs pages it updates as well:
@@ -131,12 +131,17 @@ when the change only fills in behind the interfaces that exist.
    requirement IDs you found.
 2. If it reports open points, ask the user and send the answers back with SendMessage to
    the same agent.
-3. Show the user the new and changed requirements (ID, title, text) and ask them to
-   approve them. When approved, set the `:status:` of the new and changed `REQ_*` and
-   `STK_*` items to `approved`.
+3. Check the new and changed requirements against the **Agreed** points yourself, from
+   the engineer's table and, where a title leaves doubt, the item's text: every point
+   is covered, nothing is required that was not agreed, nothing out of scope has a
+   requirement. Send what does not fit back to the engineer. Then set the `:status:`
+   of the new and changed `REQ_*` and `STK_*` items to `approved` and go on: the
+   user's OK to the summary is the approval, they are not asked again. Tell the user
+   which items are new and changed (ID and title, and the files) in the same message
+   as the plan of step 4, so they can object while the build runs.
 
-Do not start implementation before the requirements are approved. The approval is the
-user's: do not take silence, or their OK to the summary, for it.
+Ask the user only when a requirement needs a decision the **Agreed** points do not
+make, or contradicts an existing requirement.
 
 Once they are approved, write the requirement IDs in scope into the **Agreed** file and
 that they are approved. If the way here was long (a design or an architecture to
