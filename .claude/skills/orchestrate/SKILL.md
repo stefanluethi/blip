@@ -94,9 +94,9 @@ A change may need one of the two, both or none.
 Skip this if the change does not alter the blip UI.
 
 1. Spawn `designer` with the agreed summary, the views and panels it touches, and the
-   user's decisions. Ask for a visual study in `design/` if the user wants one or the
-   options are hard to judge from wireframes.
-2. Show the user the options (name, wireframe, trade-offs) and the designer's
+   user's decisions. It draws the options as an HTML study in `design/` by default;
+   say that no study is needed only for a plain question of placement.
+2. Show the user the options (name, the study to open, trade-offs) and the designer's
    recommendation, and let them choose with AskUserQuestion. A short follow-up right
    after the report goes to the same designer with SendMessage; a later one goes to a
    fresh designer.
