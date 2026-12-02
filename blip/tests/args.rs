@@ -10,7 +10,7 @@ fn bad_options_are_told_before_the_window() {
     let presets_file = dir.join(format!("blip-args-{}.json", std::process::id()));
     let recording_file = dir.join(format!("blip-args-{}.blip", std::process::id()));
     std::fs::write(&presets_file, Presets::default().export(&[0])).unwrap();
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     session.inbox("a", 0.0).sample(0, "x", 1.0);
     std::fs::write(&recording_file, session.recorder.to_file()).unwrap();
     let (presets_file, recording_file) = (

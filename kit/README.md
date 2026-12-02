@@ -22,7 +22,7 @@ use blip_kit::store::session::Session;
 use blip_kit::widgets::time::TimeRange;
 use blip_kit::widgets::view::{self, plot::Plot, ViewContext, Viewable as _};
 
-let mut session = Session::recording();
+let mut session = Session::recording_from_start();
 let id = session.add_source("target", my_source); // anything that implements `Source`: it hands
                                                   // bytes in the blip protocol or typed values
                                                   // to an `Inbox`; `id` removes it again

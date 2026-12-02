@@ -103,7 +103,7 @@ fn the_record_button_is_disabled_until_connected() {
 
 #[test]
 fn opening_a_recording_stops_recording_and_starts_afresh() {
-    let mut recorded = Session::recording();
+    let mut recorded = Session::recording_from_start();
     recorded.inbox("a", 0.0).message(&value(1));
     let file = files::File {
         name: "a.blip".to_owned(),
@@ -274,7 +274,7 @@ fn a_recording_is_opened_across_frames_and_can_be_cancelled() {
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable;
 
-    let mut recorded = Session::recording();
+    let mut recorded = Session::recording_from_start();
     for timestamp in 0..200_000 {
         recorded.inbox("a", 0.0).message(&value(timestamp));
     }
@@ -447,7 +447,7 @@ fn saving_nothing_tells_so() {
 fn an_opened_recording_is_named_in_the_chip_until_other_data_replaces_it() {
     use egui_kittest::kittest::Queryable;
 
-    let mut recorded = Session::recording();
+    let mut recorded = Session::recording_from_start();
     recorded.inbox("a", 0.0).message(&value(1));
     let file = files::File {
         name: "/home/me/runs/a.blip".to_owned(),
@@ -484,7 +484,7 @@ fn file_names_drop_their_folders() {
 
 #[test]
 fn a_recording_opened_in_part_is_toasted() {
-    let mut recorded = Session::recording();
+    let mut recorded = Session::recording_from_start();
     for timestamp in 0..1000 {
         recorded.inbox("a", 0.0).message(&value(timestamp));
     }
@@ -747,7 +747,7 @@ fn delete_waits_while_a_menu_is_open() {
 
 #[test]
 fn recording_cancels_a_recording_being_opened() {
-    let mut recorded = Session::recording();
+    let mut recorded = Session::recording_from_start();
     recorded.inbox("a", 0.0).message(&value(1));
     let file = files::File {
         name: "a.blip".to_owned(),
@@ -868,7 +868,7 @@ fn a_connection_that_cannot_connect_is_toasted_with_its_address() {
 #[test]
 fn starting_with_a_layout_and_a_recording_shows_it() {
     const S: u64 = 1_000_000_000;
-    let mut recorded = Session::recording();
+    let mut recorded = Session::recording_from_start();
     for t in 0..=2 {
         recorded.inbox("a", 0.0).message(&value_of("sine", t * S));
     }
@@ -910,7 +910,7 @@ fn starting_with_a_layout_and_a_recording_shows_it() {
         if let Some(mut opening) = app.opening.take() {
             while !opening.read_while(|| true) {}
             app.show_opened(opening);
-            assert!(model::Store::traces(&app.state.session.store).any(|t| t.path == "sine"));
+            assert!(model::Store::all_traces(&app.state.session.store).any(|t| t.path == "sine"));
             assert_eq!(app.opened.as_deref(), Some("sine.blip"));
         }
         assert_eq!(app.opened.is_some(), with_recording);

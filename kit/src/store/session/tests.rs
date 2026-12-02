@@ -34,7 +34,7 @@ fn announce(path: &str) -> proto::Message {
 #[test]
 fn a_source_of_the_application_feeds_the_store() {
     let source = Scripted::default();
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     session.add_source("sim", source.clone());
     assert!(session.open_sources().is_empty());
 
@@ -52,7 +52,7 @@ fn a_source_of_the_application_feeds_the_store() {
 #[test]
 fn a_frame_may_hold_several_messages() {
     let source = Scripted::default();
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     session.add_source("sim", source.clone());
     let mut frame = serde_cbor_2::to_vec(&sample(1_000, "a", 1.0)).unwrap();
     frame.extend(serde_cbor_2::to_vec(&sample(2_000, "b", 2.0)).unwrap());
@@ -86,7 +86,7 @@ fn samples_are_kept_only_while_recording() {
 fn invocations_go_to_the_source_that_announced_the_action() {
     let source = Scripted::default();
     let other = Scripted::default();
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     session.add_source("sim", source.clone());
     session.add_source("other", other.clone());
     for source in [&source, &other] {
@@ -115,7 +115,7 @@ fn invocations_go_to_the_source_that_announced_the_action() {
 #[test]
 fn a_source_that_ends_is_dropped_with_a_notice() {
     let source = Scripted::default();
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     session.add_source("sim", source.clone());
     source.tell(Told::Opened);
     source.tell(Told::Failed("unplugged".to_owned()));
@@ -139,7 +139,7 @@ fn sources_of_the_same_name_are_told_apart() {
         Scripted::default(),
         Scripted::default(),
     );
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     let id_a = session.add_source("t", a.clone());
     let id_b = session.add_source("t", b.clone());
     assert_ne!(id_a, id_b);
@@ -268,7 +268,7 @@ fn a_request_goes_to_the_source_that_announced_last() {
         Scripted::default(),
         Scripted::default(),
     );
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     session.add_source("t", a.clone());
     session.add_source("t", b.clone());
     a.tell(Told::Opened);
@@ -357,7 +357,7 @@ fn a_source_that_opens_after_the_last_one_ended_starts_afresh() {
 #[test]
 fn a_source_of_the_application_delivers_traces_logs_and_actions() {
     let source = Scripted::default();
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     session.add_source("sim", source.clone());
     source.tell(Told::Opened);
     source.tell(Told::Message(sample(1_000, "rpm", 1.0)));
@@ -380,7 +380,7 @@ fn a_source_of_the_application_delivers_traces_logs_and_actions() {
 fn the_progress_and_the_answer_of_an_invocation_are_readable() {
     use crate::store::actions::{ActionId, Outcome};
     let source = Scripted::default();
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     session.add_source("sim", source.clone());
     source.tell(Told::Opened);
     source.tell(Told::Message(announce("reset")));
@@ -416,7 +416,7 @@ fn the_progress_and_the_answer_of_an_invocation_are_readable() {
 
 #[test]
 fn typed_calls_reach_the_store_and_the_recording() {
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     let mut inbox = session.inbox("sim", 0.0);
     inbox.sample(1, "a", 3.2);
     inbox.samples(
@@ -459,7 +459,7 @@ fn typed_calls_reach_the_store_and_the_recording() {
 
 #[test]
 fn a_block_that_does_not_fit_is_cut_to_its_rows() {
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     let mut inbox = session.inbox("sim", 0.0);
     inbox.samples("a", Times::Each(&[1, 2, 3]), [1.0, 2.0]);
     inbox.samples("b", Times::Each(&[1]), [1.0, 2.0]);
@@ -475,7 +475,7 @@ fn a_block_that_does_not_fit_is_cut_to_its_rows() {
 
 #[test]
 fn a_block_of_endless_values_ends_with_its_timestamps() {
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     let mut inbox = session.inbox("sim", 0.0);
     inbox.samples("adc", Times::Each(&[10, 20]), std::iter::repeat(1.5));
     let trace = session.store.traces.get("adc").expect("adc");
@@ -486,7 +486,7 @@ fn a_block_of_endless_values_ends_with_its_timestamps() {
 
 #[test]
 fn an_ended_inbox_ignores_calls_and_frames_count() {
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     let mut inbox = session.inbox("sim", 0.0);
     inbox.hello(&proto::Hello::default());
     inbox.sample(1, "a", 1.0);
@@ -657,8 +657,8 @@ impl Store for Recorded {
     fn activity(&self, start: u64, step: u64, bins: usize) -> Vec<crate::store::Activity> {
         self.memory.activity(start, step, bins)
     }
-    fn traces(&self) -> Box<dyn Iterator<Item = Trace<'_>> + '_> {
-        Store::traces(&self.memory)
+    fn all_traces(&self) -> Box<dyn Iterator<Item = Trace<'_>> + '_> {
+        self.memory.all_traces()
     }
     fn kinds(&self) -> u64 {
         self.memory.kinds()
@@ -687,11 +687,11 @@ impl Store for Recorded {
     fn expected(&self, path: &str) -> Option<(f64, f64)> {
         self.memory.expected(path)
     }
-    fn logs(&self, window: Window) -> Loaded<&Logs> {
-        self.memory.logs(window)
+    fn logs_in(&self, window: Window) -> Loaded<&Logs> {
+        self.memory.logs_in(window)
     }
-    fn actions(&self) -> &Actions {
-        self.memory.actions()
+    fn announced_actions(&self) -> &Actions {
+        self.memory.announced_actions()
     }
     fn readback(&self, readback: &str) -> Option<Trace<'_>> {
         self.memory.readback(readback)
@@ -1467,7 +1467,7 @@ fn what_arrives_live_is_recorded_without_loss() {
     };
     let reset = proto::Message::Actions(vec![reset_action()]);
 
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     let wire = |session: &mut Session<MemoryStore>, bytes: &[u8]| {
         session.inbox("wire", 0.0).frame(bytes);
     };
@@ -1589,7 +1589,7 @@ fn a_malformed_block_is_dropped_alone() {
     let mut sequence = serde(&log_message(10, "", 2, "hi"));
     sequence.extend(&both);
     sequence.extend(serde(&sample_message(20, "rpm", proto::Data::Uint(5))));
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     session.inbox("a", 0.0).frame(&sequence);
     assert_eq!(session.store.logs.entries().count(), 1);
     assert!(session.store.traces.get("rpm").is_some());

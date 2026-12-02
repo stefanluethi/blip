@@ -136,7 +136,7 @@ over typed, without encoding it and without building a protocol message:
    use blip_kit::store::Times;
    use blip_kit::store::session::Session;
 
-   let mut session = Session::recording();
+   let mut session = Session::recording_from_start();
    let mut inbox = session.inbox("sim", 0.0);
    inbox.opened();
    inbox.sample(1_000, "motor.speed", 3.2);
@@ -217,9 +217,9 @@ does what happens each frame apart from the GUI.
 
    * - Call
      - What it does
-   * - ``Session::default()``, ``Session::recording()``, ``Session::new(store)``
+   * - ``Session::default()``, ``Session::recording_from_start()``, ``Session::new(store)``
      - A new session over a ``MemoryStore``, or over the store of the
-       application. ``recording()`` keeps the samples from the start, for an
+       application. ``recording_from_start()`` keeps the samples from the start, for an
        application without a record button.
    * - ``add_source(name, source)``
      - Adds a source and returns its ``SourceId``. Its messages are kept under
@@ -283,7 +283,7 @@ Samples are kept only while recording; of those that arrive otherwise, only the
 latest value of each path is kept, for the readbacks of actions. What a target
 says once or seldom, its hello, its trace metadata and its actions, is kept
 either way. A session that is not recording still shows the actions and
-readbacks. ``Session::recording()`` records from the start.
+readbacks. ``Session::recording_from_start()`` records from the start.
 
 The ``recorder`` of the session encodes what arrives, as it arrives, for the
 recording file: ``session.recorder.to_file()`` is the file, and

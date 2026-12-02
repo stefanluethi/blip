@@ -28,7 +28,7 @@ fn frame(i: u64) -> Vec<u8> {
 
 /// A model that received `count` samples of the trace `a`.
 fn model_of(count: u64) -> MemoryStore {
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     for i in 0..count {
         session.inbox("target", 0.0).frame(&frame(i));
     }
@@ -40,7 +40,7 @@ fn model_of(count: u64) -> MemoryStore {
 fn ingest_rate() {
     const COUNT: u64 = 2_000_000;
     let frames: Vec<_> = (0..COUNT).map(frame).collect();
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     let start = Instant::now();
     for frame in &frames {
         session.inbox("target", 0.0).frame(frame);
@@ -57,7 +57,7 @@ fn ingest_rate() {
 #[ignore = "a measurement, run on its own"]
 fn ingest_typed() {
     const COUNT: u64 = 2_000_000;
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     let start = Instant::now();
     {
         let mut inbox = session.inbox("target", 0.0);
@@ -140,7 +140,7 @@ fn records_block(i: u64) -> Vec<u8> {
 /// Times how long a fresh store takes to receive `frames` of `samples` samples, and
 /// prints it as `what`.
 fn ingest_blocks_of(what: &str, frames: &[Vec<u8>], samples: u64) {
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     let start = Instant::now();
     for frame in frames {
         session.inbox("target", 0.0).frame(frame);

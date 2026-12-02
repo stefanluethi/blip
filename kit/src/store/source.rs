@@ -37,7 +37,7 @@ pub trait Source {
 /// use blip_kit::store::Times;
 /// use blip_kit::store::session::Session;
 ///
-/// let mut session = Session::recording();
+/// let mut session = Session::recording_from_start();
 /// let mut inbox = session.inbox("sim", 0.0);
 /// inbox.opened();
 /// inbox.sample(1_000, "motor.speed", 3.2);

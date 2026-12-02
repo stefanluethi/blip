@@ -53,7 +53,8 @@ workbench = [
     "dep:web-sys",
 ]
 # Helpers for the tests of applications built on the library, e.g. selecting a view by
-# its name. Not for use outside tests.
+# its name. Not for use outside tests, and not covered by semver: may change in any
+# release.
 test-util = []
 
 [dependencies]

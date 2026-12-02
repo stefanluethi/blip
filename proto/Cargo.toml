@@ -13,6 +13,8 @@ readme = "README.md"
 keywords = ["tracing", "embedded", "protocol", "cbor", "telemetry"]
 categories = ["embedded", "encoding"]
 publish = true
+# check the fixtures of sonde and the outpost against the schema: the workspace, not the crate
+exclude = ["tests/schema.rs", "tests/sonde.rs"]
 
 [dependencies]
 serde.workspace = true

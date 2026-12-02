@@ -147,10 +147,10 @@ pub(super) fn list(store: &dyn Store, args: List, waiting: bool) -> Result<Value
     let cursor = cursor(args.cursor.as_deref())?;
     let prefix = args.prefix.as_deref().unwrap_or_default();
     let wants = |kind| args.kind.is_none_or(|asked| asked == kind);
-    let logs = store.logs(Window::NONE).data;
-    let actions = store.actions();
+    let logs = store.logs_in(Window::NONE).data;
+    let actions = store.announced_actions();
     let traces = wants(Kind::Traces).then(|| {
-        (store.traces())
+        (store.all_traces())
             .filter(|trace| trace.path.starts_with(prefix))
             .map(Entry::Trace)
     });
@@ -374,7 +374,7 @@ pub(super) fn read_logs(store: &dyn Store, args: ReadLogs) -> Result<Value, Stri
     let to = (args.to).map_or(u64::MAX, |seconds| {
         timestamp_at(origin, seconds).saturating_add(1)
     });
-    let logs = store.logs(Window::between(from, to)).data;
+    let logs = store.logs_in(Window::between(from, to)).data;
     let paths: Vec<&str> = match &args.paths {
         Some(paths) => paths.iter().map(String::as_str).collect(),
         None => logs.paths().collect(),
@@ -423,7 +423,7 @@ fn record(origin: u64, path: &str, entry: &LogEntry) -> Value {
 pub(super) fn records_before(store: &dyn Store, t: u64, path: Option<&str>) -> Value {
     let origin = store.origin().unwrap_or(0);
     let end = t.saturating_add(1);
-    let logs = store.logs(Window::between(0, end)).data;
+    let logs = store.logs_in(Window::between(0, end)).data;
     let paths: Vec<&str> = path.map_or_else(|| logs.paths().collect(), |path| vec![path]);
     let mut records: Vec<(&str, &LogEntry)> = (paths.into_iter())
         .filter_map(|path| Some((path, logs.get(path)?)))

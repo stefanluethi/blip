@@ -216,7 +216,7 @@ impl Dashboard {
         theme::install(ctx);
         let clock = Rc::new(Cell::new(0.0));
         // there is no record button: the samples are kept from the start
-        let mut session = Session::recording();
+        let mut session = Session::recording_from_start();
         session.add_source(SIMULATOR, Simulator::new(clock.clone()));
         let levels = TANKS.map(|(tank, _)| format!("tank/{tank}/level"));
         Self {

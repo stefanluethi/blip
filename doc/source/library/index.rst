@@ -69,7 +69,8 @@ The crates
        and ``websocket``. blip is this and a window around it.
    * - ``test-util``
      - Helpers for the tests of an application, e.g. selecting a view by its
-       name. Not for use outside tests.
+       name. Not for use outside tests, and outside the semantic versioning:
+       they may change in any release.
 
 The parts depend on each other in one direction only: ``workbench`` uses
 ``widgets`` and ``store``, ``widgets`` uses ``store``, ``mcp`` uses ``store``

@@ -67,7 +67,7 @@ impl Condition {
                 }
             }
             Self::Log { path, .. } => {
-                let logs = store.logs(window).data;
+                let logs = store.logs_in(window).data;
                 match path {
                     Some(path) => logs.get(path)?.entries.last().map(|entry| entry.time),
                     None => logs.time_span().map(|(_, newest)| newest),
@@ -115,7 +115,7 @@ impl Trigger {
         let mut trigger = Self::new(condition, from);
         trigger.unseen_from = 0;
         if matches!(trigger.condition, Condition::Log { path: None, .. }) {
-            let logs = store.logs(Window::between(0, u64::MAX)).data;
+            let logs = store.logs_in(Window::between(0, u64::MAX)).data;
             for path in logs.paths() {
                 if let Some(entry) = logs.get(path).and_then(|logs| logs.entries.last()) {
                     trigger.log_scanned.insert(path.to_owned(), entry.time);
@@ -140,7 +140,7 @@ impl Trigger {
                 .values()
                 .copied()
                 .fold(self.unseen_from, u64::min);
-            let logs = store.logs(Window::between(start, u64::MAX)).data;
+            let logs = store.logs_in(Window::between(start, u64::MAX)).data;
             let mut hit = None::<u64>;
             for path in logs.paths() {
                 let Some(path_logs) = logs.get(path) else {
@@ -203,7 +203,7 @@ impl Trigger {
                 path,
                 min_level,
             } => {
-                let logs = store.logs(window).data;
+                let logs = store.logs_in(window).data;
                 let after = self.scanned.saturating_add(1);
                 let first = |logs: &PathLogs| {
                     logs.between(after, u64::MAX)

@@ -137,7 +137,7 @@ pub trait Store {
     /// All traces, sorted by path so the fields of a record follow each other, each
     /// with the samples the store has at hand: what a trace is counts, its path, kind
     /// and shape.
-    fn traces(&self) -> Box<dyn Iterator<Item = Trace<'_>> + '_>;
+    fn all_traces(&self) -> Box<dyn Iterator<Item = Trace<'_>> + '_>;
 
     /// Changes whenever the kind of a trace changes, e.g. with its first value, which
     /// changes what views can show of it.
@@ -170,10 +170,10 @@ pub trait Store {
     fn expected(&self, path: &str) -> Option<(f64, f64)>;
 
     /// The log records in `window`, by path. With [`Window::NONE`] the paths count.
-    fn logs(&self, window: Window) -> Loaded<&Logs>;
+    fn logs_in(&self, window: Window) -> Loaded<&Logs>;
 
     /// The actions the targets announced.
-    fn actions(&self) -> &Actions;
+    fn announced_actions(&self) -> &Actions;
 
     /// The trace at `readback` with the latest sample only, if an announced action has
     /// it as its readback. It is there also while the samples are not kept.

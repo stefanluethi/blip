@@ -1,6 +1,6 @@
-# Runs the checks of the Rust workspace (check.sh --fast) and the tests of the outpost
-# for each change. The workflows crates, pages and sonde check the packaging, the web
-# build with the docs, and sonde.
+# Runs the checks of the Rust workspace (check.sh --fast and the API docs) and the tests
+# of the outpost for each change. The workflows crates, pages and sonde check the
+# packaging, the web build with the docs, and sonde.
 
 name: ci
 
@@ -29,6 +29,9 @@ jobs:
           rustup default stable
       - uses: Swatinem/rust-cache@v2
       - run: ./check.sh --fast
+      # the API docs, as check.sh builds them without --fast: a broken link fails here,
+      # not on docs.rs
+      - run: RUSTDOCFLAGS="-D warnings" cargo doc --quiet --release --no-deps --workspace --all-features
 
   outpost:
     runs-on: ubuntu-latest

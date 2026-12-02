@@ -649,7 +649,7 @@ impl Viewable for LogTable {
 
     fn view(&mut self, ui: &mut egui::Ui, context: &mut ViewContext<'_>) {
         // the table lists all records, not only those of the shown time range
-        self.ui(ui, context.store.logs(Window::ALL).data, context.time);
+        self.ui(ui, context.store.logs_in(Window::ALL).data, context.time);
     }
 
     fn properties_ui(&mut self, ui: &mut egui::Ui, _context: &super::PropertiesContext<'_>) {

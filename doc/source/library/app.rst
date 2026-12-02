@@ -44,10 +44,10 @@ invocations of its actions. :doc:`sources` shows how it works.
 
 .. code-block:: rust
 
-   let mut session = Session::recording();
+   let mut session = Session::recording_from_start();
    session.add_source(SIMULATOR, Simulator::new(clock.clone()));
 
-``Session::recording()`` makes a session that keeps the samples from the start,
+``Session::recording_from_start()`` makes a session that keeps the samples from the start,
 as the application has no record button. The name given to ``add_source`` is
 the name its messages are kept under and the name its actions are invoked by.
 It returns a ``SourceId``, which the example does not need; keep it to remove

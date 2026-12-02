@@ -14,7 +14,8 @@ says which parts it contains. Breaking is a removed or changed public item of
 outpost, or of the headers or CMake options of sonde, and a change of the
 protocol or of a file format that an older reader cannot read. egui types are
 part of the API of ``blip-kit``, so a breaking release of egui raises its major
-version too. Raising the minimum Rust version is not breaking.
+version too. Raising the minimum Rust version is not breaking, nor is a change
+of the helpers of the feature ``test-util``, which may change in any release.
 
 1.0.0 (2026-12-02)
 ------------------

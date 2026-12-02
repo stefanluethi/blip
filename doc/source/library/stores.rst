@@ -11,7 +11,7 @@ The Store trait
 
 The widgets hold a ``&dyn Store``. It tells them:
 
-* what there is: ``traces`` (every trace, with its path, kind and shape),
+* what there is: ``all_traces`` (every trace, with its path, kind and shape),
   ``paths_version`` (changes when a trace, a log path or a list of actions
   arrives, so widgets list the paths again only then), ``kinds``, the
   ``origin``, ``time_base`` and ``time_span`` of the data and the ``activity``
@@ -21,8 +21,8 @@ The widgets hold a ``&dyn Store``. It tells them:
   ``samples_version``, which changes when more arrives or was loaded;
 * what a trace means: ``metadata``, ``unit``, ``description``, ``labels`` and
   ``expected``;
-* the log records: ``logs``;
-* the actions the targets announced, ``actions``, and the latest sample of the
+* the log records: ``logs_in`` a window;
+* the actions the targets announced, ``announced_actions``, and the latest sample of the
   trace that holds the state of an action, ``readback``;
 * ``pending``, whether the store is loading what a widget asked for.
 

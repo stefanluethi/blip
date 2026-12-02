@@ -186,7 +186,7 @@ pub(crate) fn notify(notices: &mut Vec<(Level, String)>, level: Level, text: Str
 impl Session<MemoryStore> {
     /// A session that records from the start, for an application without a record
     /// button.
-    pub fn recording() -> Self {
+    pub fn recording_from_start() -> Self {
         Self {
             recording: true,
             ..Self::default()
@@ -419,7 +419,7 @@ impl<S: Ingest + Store> Session<S> {
         let mut requests = self.invoker.take_outbox();
         requests.retain(|(source, request)| {
             let proto::Request::Invoke(invocation) = request;
-            let announced = (self.store.actions())
+            let announced = (self.store.announced_actions())
                 .announced(source, &invocation.path)
                 .is_some();
             if !announced {

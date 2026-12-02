@@ -44,8 +44,8 @@ impl Store for Loading {
     fn activity(&self, start: u64, step: u64, bins: usize) -> Vec<Activity> {
         self.loaded.activity(start, step, bins)
     }
-    fn traces(&self) -> Box<dyn Iterator<Item = Trace<'_>> + '_> {
-        Store::traces(&self.loaded)
+    fn all_traces(&self) -> Box<dyn Iterator<Item = Trace<'_>> + '_> {
+        self.loaded.all_traces()
     }
     fn kinds(&self) -> u64 {
         self.loaded.kinds()
@@ -76,11 +76,11 @@ impl Store for Loading {
     fn expected(&self, path: &str) -> Option<(f64, f64)> {
         self.loaded.expected(path)
     }
-    fn logs(&self, window: Window) -> Loaded<&Logs> {
-        Loaded::partial(self.loaded.logs(window).data)
+    fn logs_in(&self, window: Window) -> Loaded<&Logs> {
+        Loaded::partial(self.loaded.logs_in(window).data)
     }
-    fn actions(&self) -> &Actions {
-        self.loaded.actions()
+    fn announced_actions(&self) -> &Actions {
+        self.loaded.announced_actions()
     }
     fn readback(&self, readback: &str) -> Option<Trace<'_>> {
         self.loaded.readback(readback)

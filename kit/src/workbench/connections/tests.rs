@@ -161,7 +161,10 @@ fn the_connections_cannot_be_changed_while_recording() {
             |ui, (connections, session): &mut (Connections, Session)| {
                 connections.ui(ui, session);
             },
-            (connections(&["ws://127.0.0.1:1/a"]), Session::recording()),
+            (
+                connections(&["ws://127.0.0.1:1/a"]),
+                Session::recording_from_start(),
+            ),
         );
     harness.run();
     harness.get_by_label(regular::PLUS).click();
@@ -625,7 +628,7 @@ fn connections_are_sources_of_the_session() {
         .collect();
     let address = serve_answering("rig", frame.clone());
     let mut connections = connections(&[&address]);
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     let ctx = egui::Context::default();
     connections.apply(Action::Connect(0), &ctx, &mut session);
 
@@ -634,16 +637,16 @@ fn connections_are_sources_of_the_session() {
         connections.observe(&session);
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
-    assert_eq!(session.store.traces().count(), 0);
+    assert_eq!(session.store.all_traces().count(), 0);
     assert_eq!(session.recorder.messages(), 0);
     assert!(!connections.is_connected());
 
     assert_eq!(receive_some(&mut connections, &mut session, 4).0, 4);
-    assert!(session.store.traces().any(|trace| trace.path == "rpm"));
+    assert!(session.store.all_traces().any(|trace| trace.path == "rpm"));
     assert_eq!(
         session
             .store
-            .logs(crate::store::Window::ALL)
+            .logs_in(crate::store::Window::ALL)
             .data
             .entries()
             .count(),
@@ -655,7 +658,7 @@ fn connections_are_sources_of_the_session() {
     assert!(connections.greeted(&address));
 
     // the same frame through an inbox makes the same recording
-    let mut other = Session::recording();
+    let mut other = Session::recording_from_start();
     let mut inbox = other.inbox("rig", 0.0);
     inbox.opened();
     inbox.frame(&frame);
@@ -692,7 +695,7 @@ fn two_connections_without_a_name_are_told_apart() {
     let b = serve("b", frame_b);
     let c = "ws://127.0.0.1:1/c".to_owned();
     let mut connections = connections(&[&a, &b, &c]);
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     for index in 0..3 {
         connections.rename(index, "");
     }
@@ -705,9 +708,9 @@ fn two_connections_without_a_name_are_told_apart() {
     assert_eq!(connections.hellos[&a].name.as_deref(), Some("one"));
     assert_eq!(connections.hellos[&b].name.as_deref(), Some("two"));
     update_until(&mut connections, &mut session, |_, session| {
-        session.store.traces().count() == 2
+        session.store.all_traces().count() == 2
     });
-    let paths: Vec<&str> = session.store.traces().map(|trace| trace.path).collect();
+    let paths: Vec<&str> = session.store.all_traces().map(|trace| trace.path).collect();
     assert!(paths.contains(&"x") && paths.contains(&"y"), "{paths:?}");
     let unnamed = HashSet::from([String::new()]);
     assert_eq!(session.open_sources(), unnamed);

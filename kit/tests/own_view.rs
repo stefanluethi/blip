@@ -56,7 +56,7 @@ impl ViewInfo for Dial {
 }
 
 fn store() -> MemoryStore {
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     let messages = [
         proto::Message::TraceMetadata(proto::TraceMetadata {
             path: "tank/level".to_owned(),

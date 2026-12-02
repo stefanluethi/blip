@@ -67,7 +67,7 @@ fn a_trigger_sees_only_what_arrives_after_its_start() {
     feed(&mut store, &floats("x", &[(30, 3.0)]));
     assert_eq!(trigger.check(&store), Some(30));
 
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     session.inbox("t", 0.0).samples(
         "x",
         crate::store::Times::Each(&[10, 20, 30]),
