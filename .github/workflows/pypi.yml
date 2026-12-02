@@ -1,0 +1,64 @@
+# Builds blip-outpost as PyPI gets it and checks the package, for each change to the
+# outpost. A tag v<version>, or outpost-v<version> when the outpost has a version of its
+# own, publishes it; a tag of another version leaves it alone.
+#
+# Publishing uses Trusted Publishing: PyPI trusts this workflow, no token is stored.
+# One-time setup:
+#   - PyPI: a (pending) publisher for the project blip-outpost, with this repository,
+#     the workflow "pypi.yml" and the environment "pypi";
+#   - GitHub: Settings → Environments → "pypi", limited to the tags v* and outpost-v*.
+
+name: pypi
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*', 'outpost-v*']
+    paths: [outpost/**, .github/workflows/pypi.yml]
+  pull_request:
+    paths: [outpost/**, .github/workflows/pypi.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: outpost
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.0
+      - run: uv build --no-sources
+      - run: uvx twine check dist/*
+      # the wheel works outside the project
+      - run: uv run --isolated --no-project --with dist/*.whl blip-outpost --help
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.3.0
+      - name: Is the tag the version of the outpost?
+        id: version
+        run: |
+          version=$(uv version --short)
+          if [ "$GITHUB_REF_NAME" = "v$version" ] || [ "$GITHUB_REF_NAME" = "outpost-v$version" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::the tag $GITHUB_REF_NAME is not the version $version of the outpost, nothing to publish"
+          fi
+      - if: steps.version.outputs.publish
+        run: uv build --no-sources
+      # files already on PyPI are left out, so the job can run again
+      - if: steps.version.outputs.publish
+        run: uv publish --trusted-publishing always --check-url https://pypi.org/simple/

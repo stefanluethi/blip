@@ -23,7 +23,7 @@ lines, you read the reports and the ends of the logs.
 |------|---------|-------------------|
 | `blip-proto`, `blip-kit` | crates.io, published by `.github/workflows/crates.yml` when the tag `v<version>` is pushed | `Cargo.toml`: `[workspace.package]` and the two `version` in `[workspace.dependencies]`; `Cargo.lock` follows |
 | `blip` (app), `blip-mcp` | not published; the web app is deployed from `main` by `.github/workflows/pages.yml` | the workspace version, shown in the app |
-| `blip-outpost` | PyPI | `outpost/pyproject.toml`, `__version__` in `outpost/src/blip_outpost/__init__.py`; `outpost/uv.lock` follows |
+| `blip-outpost` | PyPI, published by `.github/workflows/pypi.yml` when the tag `v<version>` (or `outpost-v<version>`) is pushed | `outpost/pyproject.toml`, `__version__` in `outpost/src/blip_outpost/__init__.py`; `outpost/uv.lock` follows |
 | sonde | no registry: users take the tag (`add_subdirectory`, FetchContent) | `project(sonde VERSION …)` in `sonde/CMakeLists.txt` and `SONDE_VERSION` in `sonde/include/sonde/sonde.hpp` |
 | docs | Pages, with the app | `release` in `doc/source/conf.py`, the heading in `doc/source/changes.rst`, versions in code samples |
 
@@ -50,8 +50,9 @@ Tags: `v<version>` for blip. A part with another version gets `<part>-v<version>
    --sort=-v:refname`). Without a tag it is the first release: every part is in.
 2. Per part, what changed: `git log --oneline <tag>..HEAD -- <its directories>`. A part
    without changes is not released, except that the workspace crates go together.
-3. Propose the version of each part by semantic versioning. Below 1.0 a breaking
-   change raises the minor, everything else the patch. Breaking is: a removed or
+3. Propose the version of each part by semantic versioning, as the introduction
+   of `doc/source/changes.rst` defines it: a breaking change raises the
+   major, a feature the minor, a fix the patch. Breaking is: a removed or
    changed public item of `blip-kit` or `blip-proto` (`cargo semver-checks -p <crate>`
    when a release is on crates.io to compare with), of the Python API or CLI of the
    outpost, of the headers or CMake options of sonde, and a change of the protocol or
@@ -146,22 +147,23 @@ Report to the user:
 - the commands of the release, in this order, each in its own block. The tag comes
   before the uploads, because a tag can still be deleted and an upload cannot:
 
-  1. merge the branch into `main` and push it; wait for the CI (the workflow `crates`
-     with its dry run among it) and for Pages;
+  1. merge the branch into `main` and push it; wait for the CI (the workflows `crates`
+     and `pypi` with their package builds among it) and for Pages;
   2. `git tag -a v<version> -m "blip <version>"` on that commit (and the tags of the
      parts with another version);
   3. `git push origin <tags>`. The tag `v<version>` starts the job `publish` of
-     `crates.yml`, which publishes `blip-proto`, then `blip-kit`. Watch it, and look
-     at the pages on docs.rs once they are built;
-  4. `(cd outpost && rm -rf dist && uv build --no-sources && uv publish)`, from the
-     tagged commit;
-  5. the release on GitHub for the tag, with the section of `changes.rst` as its text.
+     `crates.yml`, which publishes `blip-proto`, then `blip-kit`, and that of
+     `pypi.yml`, which publishes `blip-outpost` when the tag is its version. Watch
+     them, and look at the pages on docs.rs once they are built;
+  4. the release on GitHub for the tag, with the section of `changes.rst` as its text.
 
   A crate that is not on crates.io yet (`cargo info <crate>` finds nothing) cannot be
   published by the workflow. Its first release goes by hand, between 2 and 3:
   `cargo publish -p blip-proto -p blip-kit` from the tagged commit, with the user's
   own login, then the one-time setup at the top of `crates.yml`. The job finds the
-  version on crates.io and publishes nothing.
+  version on crates.io and publishes nothing. PyPI needs no first release by hand: a
+  pending publisher (the setup at the top of `pypi.yml`) lets the workflow create the
+  project.
 
 You run none of these on your own. If the user tells you to run one, run that one, and
 never type, read or store a token of crates.io or PyPI: the user logs in.

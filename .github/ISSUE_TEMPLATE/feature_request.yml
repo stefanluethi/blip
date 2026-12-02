@@ -1,0 +1,19 @@
+name: Feature request
+description: An idea for blip, the library, the outpost or sonde
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What do you want to do?
+      description: The task or the problem, not yet the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How could it work?
+  - type: textarea
+    id: now
+    attributes:
+      label: How do you do it today?
