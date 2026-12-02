@@ -41,6 +41,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.3.0
-      # the tests of `blip-outpost protobuf` compile schemas with protoc (3.15 or newer)
-      - run: sudo apt-get install -y --no-install-recommends protobuf-compiler
+      # the tests of `blip-outpost protobuf` compile schemas with protoc (3.15 or newer) and
+      # its standard includes, e.g. google/protobuf/descriptor.proto
+      - run: sudo apt-get install -y --no-install-recommends protobuf-compiler libprotobuf-dev
       - run: uv run --locked pytest

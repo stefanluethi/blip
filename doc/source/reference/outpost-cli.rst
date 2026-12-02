@@ -127,7 +127,8 @@ the frames of a microcontroller::
      - Seconds without a message after which the target counts as lost and
        the outpost connects again; ``0`` waits forever
 
-The outpost compiles the schema with ``protoc`` (3.15 or newer) when it starts and builds the
+The outpost compiles the schema with ``protoc`` (3.15 or newer, with its standard
+includes such as ``google/protobuf/descriptor.proto``) when it starts and builds the
 message classes from it: no code is generated, so a changed schema takes effect
 when the outpost starts again. Annotations in the schema say what each field is
 to blip; a schema without them still works, every field then becomes a trace

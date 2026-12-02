@@ -932,6 +932,7 @@ impl View {
 
     /// Gives this view the links to other views of `before`, an earlier state of it,
     /// that it lost, e.g. to the views a delete removed that come back by an undo.
+    #[cfg(feature = "workbench")]
     pub(crate) fn relink_as(&mut self, before: &View) {
         if let (ViewKind::Distribution(now), ViewKind::Distribution(before)) =
             (&mut self.kind, &before.kind)
