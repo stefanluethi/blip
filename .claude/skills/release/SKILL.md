@@ -21,7 +21,7 @@ lines, you read the reports and the ends of the logs.
 
 | Part | Goes to | Its version is in |
 |------|---------|-------------------|
-| `blip-proto`, `blip-kit` | crates.io, `blip-proto` first | `Cargo.toml`: `[workspace.package]` and the two `version` in `[workspace.dependencies]`; `Cargo.lock` follows |
+| `blip-proto`, `blip-kit` | crates.io, published by `.github/workflows/crates.yml` when the tag `v<version>` is pushed | `Cargo.toml`: `[workspace.package]` and the two `version` in `[workspace.dependencies]`; `Cargo.lock` follows |
 | `blip` (app), `blip-mcp` | not published; the web app is deployed from `main` by `.github/workflows/pages.yml` | the workspace version, shown in the app |
 | `blip-outpost` | PyPI | `outpost/pyproject.toml`, `__version__` in `outpost/src/blip_outpost/__init__.py`; `outpost/uv.lock` follows |
 | sonde | no registry: users take the tag (`add_subdirectory`, FetchContent) | `project(sonde VERSION …)` in `sonde/CMakeLists.txt` and `SONDE_VERSION` in `sonde/include/sonde/sonde.hpp` |
@@ -99,10 +99,8 @@ lines: what passed, what failed with the end of the log, what it could not run.
 - `cargo package --list -p blip-proto` and `-p blip-kit`: the README and the licence
   text are in, and nothing that is not for users of the crate (`CLAUDE.md`, test data
   of megabytes).
-- `CARGO_PROFILE_DEV_DEBUG=false cargo publish --dry-run -p blip-proto -p blip-kit`,
-  then `rm -rf target/package`. This is the one debug build of the project: cargo
-  verifies a package in the dev profile and has no option for another. It builds
-  `blip-kit` against the packaged `blip-proto`, as crates.io will.
+- No publish dry run here: cargo builds it in the dev profile only. The job `dry-run`
+  of `crates.yml` runs it, on `main` (step 0) and again before the tag (step 6).
 - The minimum Rust version: `cargo +<rust-version> check -q --release -p blip-proto -p
   blip-kit --all-features` when that toolchain is installed (`rustup toolchain list`).
 - `cargo audit` and `cargo semver-checks -p blip-proto -p blip-kit`, when installed and,
@@ -148,14 +146,22 @@ Report to the user:
 - the commands of the release, in this order, each in its own block. The tag comes
   before the uploads, because a tag can still be deleted and an upload cannot:
 
-  1. merge the branch into `main` and push it; wait for the CI and for Pages;
+  1. merge the branch into `main` and push it; wait for the CI (the workflow `crates`
+     with its dry run among it) and for Pages;
   2. `git tag -a v<version> -m "blip <version>"` on that commit (and the tags of the
-     parts with another version), `git push origin <tags>`;
-  3. `cargo publish -p blip-proto`, then `cargo publish -p blip-kit`; look at the
-     pages on docs.rs once they are built;
+     parts with another version);
+  3. `git push origin <tags>`. The tag `v<version>` starts the job `publish` of
+     `crates.yml`, which publishes `blip-proto`, then `blip-kit`. Watch it, and look
+     at the pages on docs.rs once they are built;
   4. `(cd outpost && rm -rf dist && uv build --no-sources && uv publish)`, from the
      tagged commit;
   5. the release on GitHub for the tag, with the section of `changes.rst` as its text.
+
+  A crate that is not on crates.io yet (`cargo info <crate>` finds nothing) cannot be
+  published by the workflow. Its first release goes by hand, between 2 and 3:
+  `cargo publish -p blip-proto -p blip-kit` from the tagged commit, with the user's
+  own login, then the one-time setup at the top of `crates.yml`. The job finds the
+  version on crates.io and publishes nothing.
 
 You run none of these on your own. If the user tells you to run one, run that one, and
 never type, read or store a token of crates.io or PyPI: the user logs in.

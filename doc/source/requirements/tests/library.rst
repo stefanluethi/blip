@@ -297,8 +297,9 @@ part or by hand.
    :tags: phase6
    :verifies: REQ_LIB_PUBLISH
 
-   ``check.sh`` -- packages both crates with ``cargo package``; nothing is published yet.
-
-   Planned and not done: ``cargo publish --dry-run`` passes for ``blip-proto``
-   and ``blip-kit`` in the continuous integration, with the description,
-   license, repository and documentation set and the documentation built.
+   ``check.sh``, ``.github/workflows/crates.yml`` -- ``check.sh`` packages both
+   crates with ``cargo package`` and builds their documentation. The job
+   ``dry-run`` of the workflow runs ``cargo publish --dry-run`` for
+   ``blip-proto`` and ``blip-kit`` on each change to them, which builds
+   ``blip-kit`` against the packed ``blip-proto``. Its job ``publish`` publishes
+   both for a tag ``v<version>``. Nothing is published yet.

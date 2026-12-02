@@ -1,0 +1,81 @@
+# Packs blip-proto and blip-kit as crates.io gets them and builds the packages (a publish
+# dry run), for each change to them. A tag v<version> publishes them, blip-proto first.
+#
+# Publishing uses Trusted Publishing: crates.io trusts this workflow, no token is stored.
+# One-time setup, after the first release, which is published by hand with a token
+# (crates.io allows Trusted Publishing only for a crate that exists):
+#   - crates.io, for blip-proto and blip-kit: Settings → Trusted Publishing → Add, with
+#     this repository, the workflow "crates.yml" and the environment "crates-io";
+#   - GitHub: Settings → Environments → "crates-io", limited to the tags v*.
+
+name: crates
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths: [proto/**, kit/**, Cargo.toml, Cargo.lock, .github/workflows/crates.yml]
+  pull_request:
+    paths: [proto/**, kit/**, Cargo.toml, Cargo.lock, .github/workflows/crates.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dry-run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      # builds blip-kit against the packed blip-proto, as crates.io will have it
+      - run: cargo publish --dry-run -p blip-proto -p blip-kit
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: dry-run
+    runs-on: ubuntu-latest
+    environment: crates-io
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      # A version on crates.io is left out, so the job can run again after it published
+      # one crate only, and does nothing for a release that was published by hand.
+      - name: Find the crates to publish
+        id: crates
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 |
+            jq -r '.packages[] | select(.name == "blip-kit").version')
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::the tag $GITHUB_REF_NAME is not the version $version of Cargo.toml"
+            exit 1
+          fi
+          packages=
+          for crate in blip-proto blip-kit; do
+            if ! curl -sf -o /dev/null -A "$GITHUB_REPOSITORY" "https://crates.io/api/v1/crates/$crate/$version"; then
+              packages="$packages -p $crate"
+            fi
+          done
+          echo "packages=$packages" >> "$GITHUB_OUTPUT"
+
+      - uses: rust-lang/crates-io-auth-action@v1
+        id: auth
+        if: steps.crates.outputs.packages != ''
+
+      - name: Publish
+        if: steps.crates.outputs.packages != ''
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+          PACKAGES: ${{ steps.crates.outputs.packages }}
+        run: cargo publish $PACKAGES
