@@ -70,10 +70,10 @@ serde_cbor_2 = "0.13.0"
 ewebsock = { version = "0.8.0", optional = true }
 
 # widgets:
-egui = { version = "0.36.1", optional = true }
-egui_extras = { version = "0.36.1", optional = true }
-egui_plot = { version = "0.37.0", optional = true }
-egui-phosphor = { version = "0.13.0", optional = true }
+egui = { version = "0.37.0", optional = true }
+egui_extras = { version = "0.37.0", optional = true }
+egui_plot = { version = "0.38.0", optional = true }
+egui-phosphor = { version = "0.14.0", optional = true }
 # the filter of the log table and of the log triggers: without the Unicode tables of scripts, ages and
 # properties (\p{Greek}), which make most of its size; \w, \d, \s and matching
 # without case stay Unicode
@@ -85,12 +85,12 @@ regex = { version = "1", default-features = false, features = [
 ] }
 
 # workbench:
-egui_tiles = { version = "0.17.1", optional = true }
+egui_tiles = { version = "0.18.0", optional = true }
 serde_json = { version = "1.0.154", optional = true } # layout files, views of custom types, MCP
 
 # workbench and mcp, native:
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-rfd = { version = "0.17.2", optional = true } # file dialogs
+rfd = { version = "0.18.0", optional = true } # file dialogs
 rmcp = { version = "3.12", default-features = false, features = [
     "server",
     "transport-io",
@@ -134,9 +134,9 @@ all-features = true
 workspace = true
 
 [dev-dependencies]
-egui_kittest = "0.36.2"
+egui_kittest = "0.37.0"
 # the window of the example
-eframe = { version = "0.36.1", default-features = false, features = [
+eframe = { version = "0.37.0", default-features = false, features = [
     "default_fonts",
     "glow",
     "wayland",
@@ -144,7 +144,7 @@ eframe = { version = "0.36.1", default-features = false, features = [
 ] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
-tungstenite = "0.24.0" # a WebSocket server to connect to, as ewebsock uses natively
+tungstenite = "0.30.0" # a WebSocket server to connect to, as ewebsock uses natively
 
 # the example in the browser
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]

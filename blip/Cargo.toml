@@ -18,15 +18,15 @@ blip-kit = { workspace = true, features = ["workbench"] }
 proto.workspace = true
 serde.workspace = true
 
-egui = "0.36.1"
-eframe = { version = "0.36.1", default-features = false, features = [
+egui = "0.37.0"
+eframe = { version = "0.37.0", default-features = false, features = [
     "default_fonts", # Embed the default egui fonts.
     "glow",          # Use the glow rendering backend. Alternative: "wgpu".
     "persistence",   # Enable restoring app state when restarting the app.
     "wayland",       # To support Linux (and CI)
     "x11",           # To support older Linux distributions (restores one of the default features)
 ] }
-egui-phosphor = "0.13.0"
+egui-phosphor = "0.14.0"
 
 chrono = { version = "0.4", features = ["clock", "std", "wasm-bindgen"] }
 image = { version = "0.25.6", default-features = false, features = ["png"] } # the icon in the menu bar
@@ -64,5 +64,5 @@ workspace = true
 blip-kit = { workspace = true, features = ["test-util"] }
 serde_cbor_2 = "0.13.0"
 serde_json = "1.0.154"
-egui_kittest = "0.36.2"
-tungstenite = "0.24.0" # a WebSocket server to connect to, as ewebsock uses natively
+egui_kittest = "0.37.0"
+tungstenite = "0.30.0" # a WebSocket server to connect to, as ewebsock uses natively
