@@ -23,11 +23,22 @@ widgets = [
     "dep:egui_extras",
     "dep:egui_plot",
     "dep:egui-phosphor",
-    "dep:regex",
     "dep:serde_json",
 ]
 # The WebSocket source, to connect to an outpost or a target.
 websocket = ["dep:ewebsock"]
+# The MCP server an application polls with its session, for agents to read and drive the
+# data (native only).
+mcp = [
+    "websocket",
+    "dep:serde_json",
+    "dep:rmcp",
+    "dep:tokio",
+    "dep:schemars",
+    "dep:hyper",
+    "dep:hyper-util",
+    "dep:http-body-util",
+]
 # The layout of views the user arranges, the presets, the connections, the toasts and
 # the file dialogs.
 workbench = [
@@ -61,7 +72,7 @@ egui = { version = "0.36.1", optional = true }
 egui_extras = { version = "0.36.1", optional = true }
 egui_plot = { version = "0.37.0", optional = true }
 egui-phosphor = { version = "0.13.0", optional = true }
-# the filter of the log table: without the Unicode tables of scripts, ages and
+# the filter of the log table and of the log triggers: without the Unicode tables of scripts, ages and
 # properties (\p{Greek}), which make most of its size; \w, \d, \s and matching
 # without case stay Unicode
 regex = { version = "1", default-features = false, features = [
@@ -69,15 +80,25 @@ regex = { version = "1", default-features = false, features = [
     "perf",
     "unicode-case",
     "unicode-perl",
-], optional = true }
+] }
 
 # workbench:
 egui_tiles = { version = "0.17.1", optional = true }
-serde_json = { version = "1.0.154", optional = true } # layout files, views of custom types
+serde_json = { version = "1.0.154", optional = true } # layout files, views of custom types, MCP
 
-# workbench, native:
+# workbench and mcp, native:
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 rfd = { version = "0.17.2", optional = true } # file dialogs
+rmcp = { version = "3.12", default-features = false, features = [
+    "server",
+    "transport-io",
+    "transport-streamable-http-server",
+], optional = true }
+tokio = { version = "1", features = ["rt", "time", "sync", "macros", "net"], optional = true }
+hyper = { version = "1", features = ["server", "http1"], optional = true }
+hyper-util = { version = "0.1", features = ["tokio", "service"], optional = true }
+http-body-util = { version = "0.1", optional = true }
+schemars = { version = "1", optional = true }
 
 # workbench, web:
 [target.'cfg(target_arch = "wasm32")'.dependencies]

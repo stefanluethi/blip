@@ -6,20 +6,20 @@ carry the tag of the phase of their requirements. Their locations are filled
 in by the developer of each phase; a test whose location says so is done in
 part or by hand.
 
-.. test:: The workspace has the three crates
+.. test:: The workspace has the four crates
    :id: TEST_LIB_CRATES
    :status: implemented
-   :component: blip, blip-kit, blip-proto
+   :component: blip, blip-kit, blip-proto, blip-mcp
    :tags: phase1
    :verifies: REQ_LIB_CRATES, REQ_LIB_PROTO_CRATE
 
-   ``check.sh``, ``proto/tests`` -- ``check.sh`` builds the workspace of the three crates and packages ``blip-proto`` and ``blip-kit`` as they would be published.
+   ``check.sh``, ``proto/tests`` -- ``check.sh`` builds the workspace of the four crates, fails if ``cargo tree -p blip-mcp -e normal`` lists ``egui`` or ``eframe``, and packages ``blip-proto`` and ``blip-kit`` as they would be published.
 
    Checked by review of the manifests, not by a test: checks with ``cargo
-   metadata`` that the workspace has the packages ``blip-proto``, ``blip-kit``
-   and ``blip``, that no ``proto`` package is left, that ``blip`` is the only
-   one with a binary, that ``blip-kit`` depends on ``blip-proto`` and that
-   nothing depends on ``blip``. The tests of the wire types pass under the new
+   metadata`` that the workspace has the packages ``blip-proto``, ``blip-kit``,
+   ``blip`` and ``blip-mcp``, that no ``proto`` package is left, that ``blip`` and
+   ``blip-mcp`` are the only ones with a binary, that ``blip-kit`` depends on
+   ``blip-proto`` and that nothing depends on ``blip`` or ``blip-mcp``. The tests of the wire types pass under the new
    name and encode the same bytes as before.
 
 .. test:: Features can be chosen and depend on each other

@@ -227,7 +227,7 @@ fn screenshots_window() {
         .with_size(WINDOW)
         .with_pixels_per_point(PIXELS_PER_POINT)
         .wgpu()
-        .build_eframe(|cc| App::new(cc));
+        .build_eframe(|cc| App::new(cc, Start::default()));
     let app = harness.state_mut();
     app.layout = demo_layout();
     app.connections.set_saved(

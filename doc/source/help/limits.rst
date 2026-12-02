@@ -36,6 +36,19 @@ blip never acts on its own
    blip invokes an action only when you do: not at startup, not when it
    connects again, and only while recording. A replay carries out no actions.
 
+An agent that uses blip-mcp acts for you
+   :doc:`/mcp/index` lets an MCP client connect, record and invoke actions on
+   real hardware. An action that asks for confirmation runs only when the
+   agent sends ``confirmed: true``, so tell the agent when it may. Starting a
+   recording or opening a file drops the unsaved data without asking, and the
+   files the server writes and reads are those of its own machine.
+
+HTTP of blip-mcp is plain
+   ``blip-mcp --http`` has no TLS. The token is the only protection: whoever
+   has it reads the data and drives the targets. Keep the address on the
+   loopback and use an SSH tunnel from another device, or a network you trust.
+   A bind to all interfaces is refused.
+
 Limits
 ------
 
@@ -74,6 +87,12 @@ Timestamps
 Protocol version
    blip reads protocol version 1. A target that sends a newer ``Hello`` is
    read on, and blip warns.
+
+MCP answers
+   A tool of ``blip-mcp`` answers small: at most 1000 points of a trace, 500
+   entries of a list or records of the log. ``wait`` and ``invoke`` end within
+   600 s, and ``connect`` fails after 5 s. The data is kept only while
+   recording, in memory, as in blip.
 
 Actions
    An invocation the target does not answer within five seconds counts as

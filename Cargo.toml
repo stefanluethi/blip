@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["blip", "proto", "kit"]
+members = ["blip", "proto", "kit", "mcp"]
 
 [workspace.package]
 version = "0.1.0"

@@ -38,6 +38,17 @@ const SHORTCUTS: [(&str, KeyboardShortcut); 9] = [
 /// The question asked before an unsaved recording is dropped.
 const DISCARD_QUESTION: &str = "Discard the unsaved recording?";
 
+/// What native blip is asked to show at start, by its options.
+#[derive(Default)]
+pub struct Start {
+    /// The presets of a file: they replace the kept presets of the same names, and the
+    /// first one becomes the active one.
+    pub layout: Option<Vec<presets::Preset>>,
+    /// A recording to open, once the user has chosen to discard an unsaved one if there
+    /// is one.
+    pub recording: Option<opening::Opening>,
+}
+
 /// What waits for the user to answer whether to discard the unsaved recording.
 enum Asked {
     /// Start a recording, which clears the data.
@@ -307,21 +318,40 @@ impl MessageRate {
 
 impl App {
     /// Called once before the first frame.
-    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, start: Start) -> Self {
         theme::install(&cc.egui_ctx);
 
         // Load previous app state (if any).
         // Note that you must enable the `persistence` feature for this to work.
-        let Some(storage) = cc.storage else {
-            return Default::default();
+        let mut app = match cc.storage {
+            None => Self::default(),
+            Some(storage) => {
+                let mut app: Self = eframe::get_value(storage, eframe::APP_KEY).unwrap_or_default();
+                app.presets = presets::Presets::load(&KeptIn(storage));
+                if let Some(problem) = app.presets.take_problem() {
+                    app.toasts.warning(problem);
+                }
+                app.show_preset();
+                app
+            }
         };
-        let mut app: Self = eframe::get_value(storage, eframe::APP_KEY).unwrap_or_default();
-        app.presets = presets::Presets::load(&KeptIn(storage));
-        if let Some(problem) = app.presets.take_problem() {
-            app.toasts.warning(problem);
-        }
-        app.show_preset();
+        app.start(start);
         app
+    }
+
+    /// Shows what the options of the start ask for.
+    fn start(&mut self, start: Start) {
+        if let Some(first) = start.layout.as_deref().and_then(<[_]>::first) {
+            let first = first.name.clone();
+            self.presets.import(start.layout.unwrap_or_default());
+            if let Some(index) = self.presets.names().iter().position(|name| *name == first) {
+                self.presets.switch(index);
+            }
+            self.show_preset();
+        }
+        if let Some(opening) = start.recording {
+            self.ask(Asked::Open(Box::new(opening)));
+        }
     }
 
     /// Stores the shown layout and connections in the active preset.

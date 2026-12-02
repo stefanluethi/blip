@@ -58,6 +58,30 @@ Recording files are also written by the outpost (``record``, see
 and the outpost replays them. Their format is described in
 :doc:`/reference/protocol`.
 
+Starting with a layout and a recording
+--------------------------------------
+
+The native blip can open files at the start, e.g. what an agent collected with
+:doc:`/mcp/index`; the web app takes no options::
+
+   blip --layout bench-layout.json --recording bench-run.blip
+
+``--layout <file>``
+   Imports the presets of the file, as **Import presets** does but without its
+   dialog. A preset of the same name as one you have replaces it; the first
+   preset of the file becomes the active one and its layout shows. Presets files
+   of older versions open as ever.
+
+``--recording <file>``
+   Opens the recording as **Open recording** does, so that the data shows in
+   the active layout: the one of ``--layout`` if given, else the one kept. If
+   there is an unsaved recording, blip asks before it replaces it.
+
+The connections of the preset are listed and not opened. blip tells an unknown
+option, an option without a file, a file it cannot read, and a file that is no
+presets file or no recording on standard error, and exits with status 2 before
+the window opens.
+
 View menu
 ---------
 

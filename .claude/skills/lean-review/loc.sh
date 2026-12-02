@@ -8,7 +8,7 @@
 # `tests.rs` files, the `tests` and `benches` directories and `test_*.py`.
 set -euo pipefail
 
-parts=(blip kit proto outpost sonde)
+parts=(blip kit mcp proto outpost sonde)
 skip=(-e target -e build -e dist -e .venv -e __pycache__)
 tests=(-e tests.rs -e tests -e benches -e 'test_*.py')
 

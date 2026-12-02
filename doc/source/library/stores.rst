@@ -238,6 +238,64 @@ work as with the ``MemoryStore``. The widgets read it as ``&session.store``. An
 application that feeds its store itself does not need a session:
 ``ViewContext::new(&store, ...)`` takes any ``Store``.
 
+Triggers
+--------
+
+A ``Trigger`` finds the first time a condition holds in what arrives in a store.
+It is in ``store::triggers``, whatever the features, reads through the ``Store``
+trait only and keeps no clock, so it works with any store and for an opened
+recording. The MCP server waits with it, see :doc:`mcp`.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - ``Condition``
+     - Holds when
+   * - ``Crosses { path, level, edge }``
+     - The numeric trace at ``path`` (an element of an array too) goes from below
+       ``level`` to at or above it (``Edge::Rising``) or from above to at or
+       below (``Edge::Falling``). A null value is skipped.
+   * - ``Equals { path, state }``
+     - The trace holds the ``State``: a number (a bool is 0 or 1) or a text, which
+       matches a string sample or the label of a number.
+   * - ``Log { pattern, path, min_level }``
+     - A log record's message matches the ``regex::Regex``, in ``path`` if given
+       and of ``min_level`` or more severe if given.
+
+.. code-block:: rust
+
+   use blip_kit::store::triggers::{Condition, Edge, Trigger};
+
+   let from = store.time_span().map_or(0, |(_, newest)| newest);
+   let mut trigger = Trigger::new(
+       Condition::Crosses { path: "motor.speed_rpm".into(), level: 2900.0, edge: Edge::Rising },
+       from,
+   );
+   // later, after more data arrived
+   if let Some(t) = trigger.check(&store) {
+       // t: nanoseconds of the first hit after `from`
+   }
+
+``Trigger::new(condition, from)`` watches what is at or after ``from``
+nanoseconds; ``check(&store)`` looks at what is newer than at the last call, per watched path, and
+gives the time of the first hit, or ``None``: call it again when more may have
+arrived. A trigger that hit is not meant to be checked again. A trace that
+already holds the state of an ``Equals`` at ``from`` hits at ``from``. The
+timeout belongs to whoever waits.
+``Trigger::after_now(condition, &store)`` watches from now on: each log path
+starts at its own newest time, and a log path that appears later at its beginning.
+
+Thinning
+--------
+
+``Series::thin(origin, buckets)`` reduces a series, e.g. a range cut with
+``Series::slice``, to the points ``[x, y]`` of at most three per bucket of equally
+many samples: the lowest and the highest value of each, and a point with a NaN
+``y`` before them for a gap. ``x`` is the time in seconds since ``origin``, in
+nanoseconds. A series of at most four samples per bucket stays as it is. The
+plot uses it to draw, and the MCP server to answer a read with few points.
+
 Baseline
 --------
 

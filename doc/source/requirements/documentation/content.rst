@@ -191,3 +191,22 @@ Examples
 
    After a command or a step, the documentation shall show or describe what
    the reader sees: the output, the log line, or a screenshot of blip.
+
+.. req:: Guide and reference of the MCP server
+   :id: REQ_DOC_MCP
+   :status: implemented
+   :component: doc
+   :satisfies: STK_DOCS, STK_AGENT
+   :rationale: A server that an agent steers and that opens a port and writes
+               files must tell its user what it does and what to take care of.
+
+   The documentation shall have a guide to ``blip-mcp``, to run it, connect an
+   MCP client over standard input and output, serve HTTP with its token, and walk
+   the tools against the simulator of the outpost, and a reference of every
+   tool with its arguments, caps and results and of every option of
+   ``blip-mcp``. It shall say that HTTP is plain, that an SSH tunnel to a loopback
+   address or a trusted network is advised for another device, that files written
+   by a call land on the host of the server, and that the options ``--layout`` and
+   ``--recording`` of blip open what the server collected. The feature ``mcp``,
+   the triggers and the server's place among the parts of the library shall be
+   described for the developer of an application.

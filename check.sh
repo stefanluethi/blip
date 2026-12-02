@@ -34,10 +34,28 @@ if cargo tree -p blip-kit --no-default-features -e normal | grep -E '\b(egui|efr
     echo "blip-kit without features depends on a GUI crate" >&2
     exit 1
 fi
+# the MCP server, native only and without the widgets: no GUI crate, and no tokio or rmcp
+# in a build without the feature
+cargo check --quiet --release -p blip-kit --no-default-features --features mcp
+if cargo tree -p blip-kit --no-default-features --features mcp -e normal | grep -E '\b(egui|eframe)'; then
+    echo "blip-kit with mcp depends on a GUI crate" >&2
+    exit 1
+fi
+if cargo tree -p blip-kit --no-default-features -e normal | grep -E '\b(tokio|rmcp)\b'; then
+    echo "blip-kit without mcp depends on tokio or rmcp" >&2
+    exit 1
+fi
+# the MCP server binary: no GUI crate either
+if cargo tree -p blip-mcp -e normal | grep -E '\b(egui|eframe)'; then
+    echo "blip-mcp depends on a GUI crate" >&2
+    exit 1
+fi
 cargo fmt --all -- --check
 cargo clippy --quiet --release --workspace --all-targets --all-features --  -D warnings -W clippy::all
 cargo test --quiet --release --workspace --all-targets --all-features
 cargo test --quiet --release --workspace --doc
+# the MCP server without the widgets
+cargo test --quiet --release -p blip-kit --no-default-features --features mcp --lib mcp
 if $fast; then
     exit 0
 fi

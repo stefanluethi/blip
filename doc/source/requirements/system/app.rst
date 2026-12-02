@@ -1,7 +1,8 @@
 Application
 ===========
 
-How the window of blip behaves: keys, notices and labels.
+How the window of blip behaves: keys, notices and labels, and the options of
+the native application.
 
 .. req:: Keyboard shortcuts
    :id: REQ_APP_SHORTCUTS
@@ -45,3 +46,34 @@ How the window of blip behaves: keys, notices and labels.
    the traces", "Hide the properties" or "Show the properties", and the theme
    button shall name the theme a click switches to. Help › Documentation shall
    open in a new tab.
+
+.. req:: Start with a layout and a recording
+   :id: REQ_APP_ARGS
+   :status: implemented
+   :component: blip
+   :satisfies: STK_AGENT, STK_REVIEW
+   :rationale: An agent that collected data with the MCP server (:doc:`mcp-tools`)
+      launches blip with it for the user, who finds the views set up.
+
+   The native blip shall take the options ``--layout <file>`` and ``--recording
+   <file>``, each alone or both, and the web app none. With ``--layout`` blip
+   shall import the presets of the file, a presets file of any version it reads
+   (:need:`REQ_FILE_PRESETS`), as Import does, without its dialog, replacing a
+   kept preset of the same name, and make the first preset of the file the active
+   one, with its layout shown. With ``--recording`` blip shall open the
+   recording, as Open does, so that it shows in the layout that is active, the
+   one of the file given or else the one kept. The connections of the preset
+   shall be listed and not opened.
+
+.. req:: A bad option is told before the window
+   :id: REQ_APP_ARGS_ERRORS
+   :status: implemented
+   :component: blip
+   :satisfies: STK_AGENT, STK_CONFIDENCE
+   :rationale: The agent that launched blip sees the message and the exit status;
+      a window that opened empty would tell it nothing.
+
+   An unknown option, an option without its file, a file that cannot be read, a
+   ``--layout`` file that is not a presets file and a ``--recording`` file that is
+   not a recording shall be told on standard error, and blip shall exit with a
+   status other than 0 before a window opens.

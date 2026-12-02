@@ -8,7 +8,7 @@ satisfies. How each is built is described on the internals page of its part.
    :id: ARCH_BLIP
    :status: implemented
    :component: blip
-   :satisfies: REQ_VIS_PLOT, REQ_VIS_LOG, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PICK, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_STATES, REQ_VIS_TABLE, REQ_VIS_XY, REQ_VIS_HEATMAP, REQ_VIS_HIST, REQ_VIS_HIST_BINS, REQ_VIS_HIST_COUNTS, REQ_VIS_HIST_MARKERS, REQ_VIS_HIST_ORIENT, REQ_VIS_HIST_LINK, REQ_VIS_HIST_HOVER, REQ_VIS_HIST_EMPTY, REQ_VIS_HIST_SAVED, REQ_VIS_DIST_SHOW, REQ_VIS_DIST_BOX, REQ_VIS_DIST_WHISKERS, REQ_VIS_DIST_STATS, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_DIST_BOX_EMPTY, REQ_VIS_DIST_PROPS, REQ_VIS_CURSOR, REQ_VIS_TOOLTIP, REQ_CONN_WS, REQ_PLAT_WEB, REQ_PLAT_NATIVE, REQ_PERSIST_STATE, REQ_PRESETS, REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_VIEW, REQ_CTRL_SAFE, REQ_PROTO_TIME, REQ_PROTO_LOG_NOW, REQ_PROTO_LEVELS, REQ_PROTO_NAMES, REQ_PROTO_METADATA, REQ_PROTO_SAMPLES_APPLY, REQ_CONN_HELLO, REQ_CONN_HELLO_SHOW, REQ_CONN_NEWER, REQ_CONN_TIMELINE, REQ_FILE_VERSION, REQ_FILE_PRESETS_V3, REQ_META_LABELS, REQ_META_PROPS, REQ_META_TOOLTIP, REQ_META_HOVER, REQ_META_FIT_PLOT, REQ_META_FIT_XY, REQ_META_HEATMAP, REQ_META_SAVED, REQ_LIB_CRATES, REQ_LIB_REFERENCE, REQ_LIB_NO_CHANGE, REQ_LIB_COMPAT, REQ_LIB_PLATFORMS, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_CONN_SOURCES, REQ_LIB_CONN_NO_CHANGE, REQ_VIS_LOG_FOLLOW, REQ_VIS_LOG_CURSOR, REQ_VIS_LOG_ROWS, REQ_VIS_EMPTY, REQ_VIS_RANGE, REQ_VIS_PLOT_AXES, REQ_VIS_LEGEND, REQ_VIS_XY_PROPS, REQ_VIS_HEATMAP_PROPS, REQ_SEL_MARKS, REQ_SEL_FILTER, REQ_SEL_KEYS, REQ_LAY_UNDO, REQ_LAY_TABS, REQ_LAY_TAB_GROUP, REQ_LAY_PROPS, REQ_LAY_NEST, REQ_LAY_NEST_SAVED, REQ_LAY_BARE, REQ_LAY_BARE_SAVED, REQ_LAY_DROP_SIDE, REQ_LAY_DROP_CENTER, REQ_LAY_DROP_TABS, REQ_LAY_DROP_EDGE, REQ_LAY_COLLAPSE, REQ_LAY_ADD_VIEW, REQ_LAY_ADD_MENU, REQ_LAY_EMPTY, REQ_LAY_PICKER_SMALL, REQ_LAY_PRUNE, REQ_LAY_CARD, REQ_LAY_NEST_ROW, REQ_VIS_LIVE, REQ_VIS_LIVE_RUNS, REQ_VIS_PLAY, REQ_VIS_WINDOW, REQ_VIS_TIMELINE, REQ_VIS_RECORD_HINT, REQ_APP_SHORTCUTS, REQ_APP_NOTICES, REQ_APP_LABELS, REQ_CONN_STATUS, REQ_CONN_EDIT, REQ_PRESETS_DIALOGS, REQ_FILE_UNSAVED, REQ_FILE_OPEN, REQ_FILE_SAVED, REQ_CTRL_TYPED, REQ_CTRL_PENDING
+   :satisfies: REQ_VIS_PLOT, REQ_VIS_LOG, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PICK, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_STATES, REQ_VIS_TABLE, REQ_VIS_XY, REQ_VIS_HEATMAP, REQ_VIS_HIST, REQ_VIS_HIST_BINS, REQ_VIS_HIST_COUNTS, REQ_VIS_HIST_MARKERS, REQ_VIS_HIST_ORIENT, REQ_VIS_HIST_LINK, REQ_VIS_HIST_HOVER, REQ_VIS_HIST_EMPTY, REQ_VIS_HIST_SAVED, REQ_VIS_DIST_SHOW, REQ_VIS_DIST_BOX, REQ_VIS_DIST_WHISKERS, REQ_VIS_DIST_STATS, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_DIST_BOX_EMPTY, REQ_VIS_DIST_PROPS, REQ_VIS_CURSOR, REQ_VIS_TOOLTIP, REQ_CONN_WS, REQ_PLAT_WEB, REQ_PLAT_NATIVE, REQ_PERSIST_STATE, REQ_PRESETS, REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_VIEW, REQ_CTRL_SAFE, REQ_PROTO_TIME, REQ_PROTO_LOG_NOW, REQ_PROTO_LEVELS, REQ_PROTO_NAMES, REQ_PROTO_METADATA, REQ_PROTO_SAMPLES_APPLY, REQ_CONN_HELLO, REQ_CONN_HELLO_SHOW, REQ_CONN_NEWER, REQ_CONN_TIMELINE, REQ_FILE_VERSION, REQ_FILE_PRESETS_V3, REQ_META_LABELS, REQ_META_PROPS, REQ_META_TOOLTIP, REQ_META_HOVER, REQ_META_FIT_PLOT, REQ_META_FIT_XY, REQ_META_HEATMAP, REQ_META_SAVED, REQ_LIB_CRATES, REQ_LIB_REFERENCE, REQ_LIB_NO_CHANGE, REQ_LIB_COMPAT, REQ_LIB_PLATFORMS, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_CONN_SOURCES, REQ_LIB_CONN_NO_CHANGE, REQ_VIS_LOG_FOLLOW, REQ_VIS_LOG_CURSOR, REQ_VIS_LOG_ROWS, REQ_VIS_EMPTY, REQ_VIS_RANGE, REQ_VIS_PLOT_AXES, REQ_VIS_LEGEND, REQ_VIS_XY_PROPS, REQ_VIS_HEATMAP_PROPS, REQ_SEL_MARKS, REQ_SEL_FILTER, REQ_SEL_KEYS, REQ_LAY_UNDO, REQ_LAY_TABS, REQ_LAY_TAB_GROUP, REQ_LAY_PROPS, REQ_LAY_NEST, REQ_LAY_NEST_SAVED, REQ_LAY_BARE, REQ_LAY_BARE_SAVED, REQ_LAY_DROP_SIDE, REQ_LAY_DROP_CENTER, REQ_LAY_DROP_TABS, REQ_LAY_DROP_EDGE, REQ_LAY_COLLAPSE, REQ_LAY_ADD_VIEW, REQ_LAY_ADD_MENU, REQ_LAY_EMPTY, REQ_LAY_PICKER_SMALL, REQ_LAY_PRUNE, REQ_LAY_CARD, REQ_LAY_NEST_ROW, REQ_VIS_LIVE, REQ_VIS_LIVE_RUNS, REQ_VIS_PLAY, REQ_VIS_WINDOW, REQ_VIS_TIMELINE, REQ_VIS_RECORD_HINT, REQ_APP_SHORTCUTS, REQ_APP_NOTICES, REQ_APP_LABELS, REQ_CONN_STATUS, REQ_CONN_EDIT, REQ_PRESETS_DIALOGS, REQ_FILE_UNSAVED, REQ_FILE_OPEN, REQ_FILE_SAVED, REQ_CTRL_TYPED, REQ_CTRL_PENDING, REQ_APP_ARGS, REQ_APP_ARGS_ERRORS
 
    egui/eframe application compiled to WebAssembly (served by Trunk) or to a
    native binary: ``main.rs`` and the ``App`` in ``blip/src``, built on the
@@ -20,7 +20,12 @@ satisfies. How each is built is described on the internals page of its part.
      persistence, and the ``State`` of the time range and the session with the
      store, the recorder, the invoker and whether it records. ``main.rs`` also
      holds the size of the native window and the warning of the browser on
-     reload.
+     reload. Natively it reads the options ``--layout <file>`` and ``--recording
+     <file>``, checks the files with the readers of presets and recordings and
+     exits with a message before the window opens when it cannot; ``App::new``
+     takes them as a ``Start``, imports the presets without a dialog, makes the
+     first of them active and opens the recording as Open does. The web
+     application starts with an empty ``Start``.
    * ``workbench/presets.rs`` -- the presets, each a layout with its connections,
      their menu and dialogs and their versioned saved form, kept and in
      files. The file is of version 3, where the layout of a preset is nothing or
@@ -88,7 +93,7 @@ satisfies. How each is built is described on the internals page of its part.
    :id: ARCH_KIT_CORE
    :status: implemented
    :component: blip-kit
-   :satisfies: REQ_LIB_CRATES, REQ_LIB_FEATURES, REQ_LIB_NO_GUI, REQ_LIB_PLATFORMS, REQ_LIB_COMPAT, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN, REQ_LIB_SESSION, REQ_LIB_STORE, REQ_LIB_STORE_ONLY, REQ_LIB_STORE_MEMORY, REQ_LIB_STORE_INFLUX, REQ_LIB_ACTIONS, REQ_LIB_PUBLISH, REQ_LIB_INGEST_TYPED, REQ_LIB_INGEST_SAME, REQ_LIB_INGEST_LATEST, REQ_LIB_INGEST_PRIVATE, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_CONN_SOURCES, REQ_LIB_SOURCE_SAME_NAME, REQ_LIB_UNSAVED
+   :satisfies: REQ_LIB_CRATES, REQ_LIB_FEATURES, REQ_LIB_NO_GUI, REQ_LIB_PLATFORMS, REQ_LIB_COMPAT, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN, REQ_LIB_SESSION, REQ_LIB_STORE, REQ_LIB_STORE_ONLY, REQ_LIB_STORE_MEMORY, REQ_LIB_STORE_INFLUX, REQ_LIB_ACTIONS, REQ_LIB_PUBLISH, REQ_LIB_INGEST_TYPED, REQ_LIB_INGEST_SAME, REQ_LIB_INGEST_LATEST, REQ_LIB_INGEST_PRIVATE, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_CONN_SOURCES, REQ_LIB_SOURCE_SAME_NAME, REQ_LIB_UNSAVED, REQ_LIB_MCP_READ_TRACE
 
    The part of the ``blip-kit`` library that is always built and has no GUI
    dependency, in ``kit/src/store``: the ``Store`` and ``Source`` traits, the
@@ -123,6 +128,14 @@ satisfies. How each is built is described on the internals page of its part.
      id and a label (several may share a name), polls them and sends their
      requests; and reports the events of the last update (opened, ``Hello``,
      closed, failed) with the id of the source.
+   * ``triggers`` -- the conditions an application can wait for, built on the
+     queries of the ``Store`` trait, see :need:`ARCH_KIT_TRIGGERS`.
+   * ``traces`` -- ``Series::thin`` thins a range of samples to a number of
+     points, keeping the minimum and maximum of each part. The plot of the
+     ``widgets`` and the MCP server both use it, so that a window reads the same
+     in blip and for an agent.
+   * ``Session::update`` is called once per frame, or per turn of the loop of an
+     application without frames, as ``blip-mcp`` does.
    * ``cbor``, ``protocol``, ``flatten`` and ``growing`` are private, and
      ``sorted`` is private to the crate; the lookups of a view of an
      application are methods of the ``Series`` and ``Trace`` types
@@ -159,7 +172,8 @@ satisfies. How each is built is described on the internals page of its part.
    theme, the time range controls, the timeline, all views and the action
    widgets, each usable on its own in any egui UI and configured in code, the
    tree to choose the traces of a view, and the registry of the view types an
-   application adds.
+   application adds. The plot thins what it draws with ``Series::thin`` of the
+   store (:need:`ARCH_KIT_CORE`), no longer with a function of its own.
 
 .. arch:: blip-kit workbench
    :id: ARCH_KIT_WORKBENCH
@@ -184,6 +198,71 @@ satisfies. How each is built is described on the internals page of its part.
    the WebSocket connection to an outpost, for web and native. It calls
    ``frame`` of its inbox with each binary message as received, and ``opened``,
    ``closed`` and ``failed``; it splits and reads nothing.
+
+.. arch:: blip-kit triggers
+   :id: ARCH_KIT_TRIGGERS
+   :status: implemented
+   :component: blip-kit
+   :satisfies: REQ_LIB_TRIGGERS, REQ_LIB_TRIGGER_CROSS, REQ_LIB_TRIGGER_EQUALS, REQ_LIB_TRIGGER_LOG, REQ_LIB_FEATURES
+
+   Module ``triggers`` of the store in ``kit/src/store``, always built and with no
+   clock and no MCP in it. A ``Trigger`` holds a ``Condition`` (a trace crosses a
+   level on an ``Edge``, a trace equals a ``State``, a log record matches a
+   regular expression, of a path and at a level or above) and how far it has
+   scanned. ``check`` reads what arrived since the last call through the
+   ``Store`` trait and gives the timestamp of the first hit, so that it works for
+   any store and for an opened recording. Nothing is done on the intake of data;
+   the timeout belongs to whoever waits. ``regex`` is a dependency of the store
+   for the log condition.
+
+.. arch:: blip-kit MCP server
+   :id: ARCH_KIT_MCP
+   :status: implemented
+   :component: blip-kit
+   :satisfies: REQ_LIB_FEATURES, REQ_LIB_NO_GUI, REQ_LIB_PLATFORMS, REQ_LIB_SESSION, REQ_LIB_MCP, REQ_LIB_MCP_TRANSPORTS, REQ_LIB_MCP_HTTP_TRUST, REQ_LIB_MCP_SMALL, REQ_LIB_MCP_TIME, REQ_LIB_MCP_ERRORS, REQ_LIB_MCP_STATUS, REQ_LIB_MCP_CONNECT, REQ_LIB_MCP_LIST, REQ_LIB_MCP_READ_TRACE, REQ_LIB_MCP_READ_LOGS, REQ_LIB_MCP_NEEDS_RECORDING, REQ_LIB_MCP_INVOKE, REQ_LIB_MCP_WAIT, REQ_LIB_MCP_PENDING, REQ_LIB_MCP_RECORD, REQ_LIB_MCP_OPEN, REQ_LIB_MCP_LAYOUT
+
+   Feature ``mcp`` of ``blip-kit``, native only, in ``kit/src/mcp``: it uses the
+   store and never ``widgets`` or ``workbench``. An application owns a ``Server``,
+   serves stdio and, when it switches it on, HTTP with a token, and calls
+   ``poll`` on it with its session each turn of its loop; the session is not
+   ``Send``, so the tools run on the thread that polls.
+
+   * The protocol and the two transports are done by the ``rmcp`` crate on one
+     thread of its own that runs a ``tokio`` runtime. Its handler only forwards
+     each call through a channel to ``poll`` and awaits the answer, so a ``wait``
+     held open blocks no other call; the calls that are not answered yet, with
+     their deadlines, stay in the ``Server`` until a later ``poll`` answers them.
+   * ``Server::wait`` blocks until a call, data (through the ``wake_up`` that the
+     application gives its sources) or the nearest deadline, so that the loop
+     does not spin.
+   * The arguments of each tool are one structure with a schema, which gives the
+     list of tools and the check of a call; a call that fails is answered with an
+     error result.
+   * HTTP is served by ``hyper`` with a check of the bearer token before ``rmcp``,
+     whose service, stateless and at ``/mcp``, checks the ``Origin`` and ``Host``
+     headers; a bind to all interfaces is refused before anything is bound.
+   * The sources of the session, with name, address and whether they are open,
+     come from ``Session::sources``; the default name of a connection is
+     ``name_of`` of the WebSocket source, which the workbench uses too.
+   * ``layout`` writes the presets file of version 3 itself from a description of
+     views, without the types of the workbench; a test loads it with the reader
+     of the workbench.
+   * ``wait`` uses the triggers of :need:`ARCH_KIT_TRIGGERS`, and the reads use
+     ``Series::thin``.
+
+.. arch:: blip-mcp application
+   :id: ARCH_MCP_CLI
+   :status: implemented
+   :component: blip-mcp
+   :satisfies: REQ_MCP_CLI, REQ_MCP_HTTP, REQ_LIB_CRATES, REQ_LIB_PLATFORMS
+
+   The crate ``blip-mcp`` in ``mcp``, a binary only and not published, on
+   ``blip-kit`` with the feature ``mcp`` and no default features. ``main`` parses
+   ``--connect <url>`` and ``--http <addr>``, reads ``BLIP_MCP_TOKEN`` (the library
+   takes the token as an argument) and logs to standard error, standard output
+   being the transport. Its loop updates the session, polls the server and waits
+   for a call or data while a transport is open. ``--connect`` adds a WebSocket
+   source to the session as the tool ``connect`` does.
 
 .. arch:: Example application
    :id: ARCH_LIB_EXAMPLE

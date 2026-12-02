@@ -25,5 +25,9 @@ What the software shall do, one page per area. Each page of
    library
    workbench
    ingest
+   triggers
+   mcp
+   mcp-tools
+   mcp-cli
    outpost
    sonde

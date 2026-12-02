@@ -14,8 +14,9 @@ offers, e.g. set a motor setpoint. It runs in the browser or as a native app.
    blip showing the outpost's simulator.
 
 blip is one of three parts. The **outpost** runs next to the target and passes
-what it sends on to blip; **sonde** traces from firmware and unit tests. How
-they fit together is in :doc:`overview/index`.
+what it sends on to blip; **sonde** traces from firmware and unit tests. A fourth
+piece, **blip-mcp**, lets an agent test a target through blip. How they fit
+together is in :doc:`overview/index`.
 
 Where to start
 --------------
@@ -36,6 +37,8 @@ Where to start
      - :doc:`outpost/index`
    * - trace from firmware or unit tests in C++
      - :doc:`sonde/index`
+   * - let an agent or a script test a target through blip
+     - :doc:`mcp/index`
    * - build your own tracing UI from blip's parts
      - :doc:`library/index`
    * - fix something that does not work
@@ -67,6 +70,7 @@ Where to start
    blip/index
    outpost/index
    sonde/index
+   mcp/index
 
 .. toctree::
    :caption: Library

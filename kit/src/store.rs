@@ -23,6 +23,7 @@ pub(crate) mod sorted;
 pub mod source;
 pub mod time_base;
 pub mod traces;
+pub mod triggers;
 pub mod value;
 #[cfg(feature = "websocket")]
 pub mod websocket;

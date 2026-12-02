@@ -89,3 +89,14 @@ Stakeholder Requirements
    to let me undo a slip, to tell me why something did not work and what it is
    waiting for, and to let me do the common things from the keyboard, so that I
    can work quickly without fear of losing data.
+
+.. stk:: Let an agent or a script test the target
+   :id: STK_AGENT
+   :status: implemented
+   :priority: medium
+
+   As a developer I want an agent or a script to observe and control a target
+   through blip, to wait for something to happen in its data, and to read only
+   the little it needs, so that tests and diagnoses run without me at the screen.
+   What it collected I want to open in blip afterwards, as a recording with the
+   views of it.

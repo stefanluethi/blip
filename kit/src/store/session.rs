@@ -232,7 +232,7 @@ impl<S: Ingest + Store> Session<S> {
     }
 
     /// Adds a notice for the user, unless it is pending already.
-    #[cfg(feature = "workbench")]
+    #[cfg(any(feature = "workbench", feature = "mcp"))]
     pub(crate) fn notify(&mut self, level: Level, text: String) {
         notify(&mut self.notices, level, text);
     }
@@ -279,6 +279,14 @@ impl<S: Ingest + Store> Session<S> {
         if let Some(attached) = self.sources.iter_mut().find(|attached| attached.id == id) {
             attached.hint = Some(hint);
         }
+    }
+
+    /// Every source of the session as (id, name, label, open).
+    #[cfg(all(feature = "mcp", not(target_arch = "wasm32")))]
+    pub(crate) fn sources(&self) -> impl Iterator<Item = (SourceId, &str, &str, bool)> {
+        self.sources
+            .iter()
+            .map(|a| (a.id, a.name.as_str(), a.label.as_str(), a.open))
     }
 
     /// The names of the open sources of the session.

@@ -12,6 +12,11 @@ change, e.g. in scripts, schemas, layout or recording files.
 The first release.
 
 blip
+   * The native blip opens files at the start: ``--layout <file>`` imports the
+     presets of a presets file, without the dialog, and makes its first preset
+     active; ``--recording <file>`` opens a recording. A bad option or file is
+     told on standard error with exit status 2 before the window opens, see
+     :doc:`/blip/files`.
    * Plots, states, tables, XY plots, distributions, heatmaps, logs and actions
      views, arranged in tabs and groups.
    * Distributions of how the values spread over the shown time range, as
@@ -222,8 +227,23 @@ blip-kit
      and ``viewable_ref`` (a ``&dyn Custom`` upcasts to ``&dyn Viewable``) and
      the other items only the views used are gone. ``range_rows`` returns
      ``()``.
+   * The feature ``mcp`` (native only) with the ``Server`` an application polls
+     with its session, see :doc:`/library/mcp`.
+   * Triggers in the store: ``Trigger`` and ``Condition`` find when a trace
+     crosses a level, equals a state, or a log record matches. ``Series::thin``
+     thins a range of samples to few points; the plot uses it instead of a
+     function of its own, so its picture is unchanged. ``regex`` is now a
+     dependency of every build. ``name_of`` of the WebSocket source is public.
    * Not yet: a loading state in the widgets, publication on crates.io, a store
      in a database.
+
+blip-mcp
+   * A headless MCP server for agents, a command ``blip-mcp`` on the library:
+     tools to connect, record, invoke actions, wait for a condition in the data,
+     read small windows of traces and logs, save and open recordings and write a
+     layout for blip. Standard input and output, or HTTP with ``--http`` and a
+     token in ``BLIP_MCP_TOKEN``, without TLS. See :doc:`/mcp/index` and
+     :doc:`/reference/mcp`.
 
 outpost
    * The Python library ``blip_outpost`` for scripts that connect a target:

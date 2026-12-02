@@ -139,3 +139,40 @@ def test_the_protocol_page_names_the_recording_versions():
     assert '"version": 3' in page
     for version in (1, 2, 3):
         assert f"   * - {version}\n" in page
+
+
+MCP_PAGE = DOCS / "reference" / "mcp.rst"
+ROOT = OUTPOST.parent
+
+
+def mcp_tools() -> list:
+    """The names of the tools the MCP server lists, from the code that lists them."""
+    code = (ROOT / "kit" / "src" / "mcp" / "tools.rs").read_text(encoding="utf-8")
+    return re.findall(r'tool::<[\w:]+>\(\s*"(\w+)"', code)
+
+
+def mcp_options() -> list:
+    """The options of `blip-mcp --help` and of blip, and the variable blip-mcp reads."""
+    usage = (ROOT / "mcp" / "src" / "main.rs").read_text(encoding="utf-8")
+    blip = (ROOT / "blip" / "src" / "main.rs").read_text(encoding="utf-8")
+    return sorted(
+        set(re.findall(r"^  (--\w+)", usage, re.M))
+        | set(re.findall(r'option != "(--\w+)"', blip))
+        | {"BLIP_MCP_TOKEN"}
+    )
+
+
+def test_the_mcp_tools_are_found():
+    assert len(mcp_tools()) == 11 and len(mcp_options()) == 6
+
+
+@pytest.mark.parametrize("tool", mcp_tools())
+def test_every_mcp_tool_is_documented(tool: str):
+    page = MCP_PAGE.read_text(encoding="utf-8")
+    assert f"\n{tool}\n{'-' * len(tool)}\n" in page, f"{tool} has no section in {MCP_PAGE}"
+
+
+@pytest.mark.parametrize("option", mcp_options())
+def test_every_mcp_option_is_documented(option: str):
+    page = MCP_PAGE.read_text(encoding="utf-8")
+    assert f"``{option}" in page, f"{option} is missing in {MCP_PAGE}"

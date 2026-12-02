@@ -2,7 +2,7 @@
 //! any number of them at once.
 
 use crate::store::session::{Session, SourceEvent, SourceId, cannot_connect};
-use crate::store::websocket::WebSocket;
+use crate::store::websocket::{WebSocket, name_of};
 use crate::store::{Ingest, Level, Store};
 use crate::widgets::theme::{self, TokensExt};
 use egui_phosphor::regular;
@@ -940,15 +940,6 @@ fn hello_lines(hello: &proto::Hello, name: &str) -> HelloLines {
         detail: (!parts.is_empty()).then(|| parts.join(", ")),
         newer: (hello.version > proto::VERSION).then(|| newer_text(hello.version)),
     }
-}
-
-/// The name of a connection to `address`: the last part of its path, or its host.
-fn name_of(address: &str) -> &str {
-    let rest = address.split_once("://").map_or(address, |(_, rest)| rest);
-    let path = rest.split(['?', '#']).next().unwrap_or(rest);
-    path.split('/')
-        .rfind(|part| !part.is_empty())
-        .unwrap_or("connection")
 }
 
 /// `address` with the scheme `ws://` if it has none.

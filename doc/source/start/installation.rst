@@ -15,6 +15,8 @@ What you need depends on what you use:
        (below)
    * - run blip natively
      - Rust, to build it
+   * - let an agent test a target through blip
+     - Rust, to build ``blip-mcp``, and an MCP client
    * - connect a target, simulate one, record or replay
      - the outpost (Python, uv)
    * - trace from firmware or unit tests
@@ -62,6 +64,16 @@ except to the same machine (``ws://127.0.0.1``, ``ws://localhost``) in most
 browsers. To reach an outpost elsewhere on the network, use the native app, a
 web app served over plain ``http`` (e.g. ``trunk serve``), or put the outpost
 behind ``wss://``.
+
+blip-mcp
+--------
+
+The MCP server for agents, a command without a window::
+
+   cargo build --release -p blip-mcp
+
+The binary is ``target/release/blip-mcp``. How to register it with an MCP client
+is in :doc:`/mcp/index`.
 
 outpost
 -------

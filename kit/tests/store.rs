@@ -6,6 +6,7 @@ use blip_kit::store::logs::Logs;
 use blip_kit::store::numbers::Labels;
 use blip_kit::store::time_base::TimeBase;
 use blip_kit::store::traces::{Series, Trace};
+use blip_kit::store::triggers::{Condition, Edge, Trigger};
 use blip_kit::store::value::Value;
 use blip_kit::store::{Activity, Ingest as _, Input, Loaded, MemoryStore, Store, Version, Window};
 use blip_kit::widgets::time::TimeRange;
@@ -149,4 +150,34 @@ fn a_plot_reads_another_store_and_asks_for_what_it_shows() {
     assert!(drawn.1.max_points >= 2 && drawn.1.max_points <= 2 * 400);
     // and never for all samples of the trace
     assert!(asked.iter().all(|(_, window)| *window != Window::ALL));
+}
+
+#[test]
+fn a_trigger_reads_another_store_from_its_start() {
+    let mut store = Loading::default();
+    for second in 0..=40u64 {
+        let mut value = Value::default();
+        value.set(second as f64);
+        store.loaded.ingest(
+            "target",
+            Input::Sample {
+                timestamp: second * 1_000_000_000,
+                path: "a",
+                value: value.as_ref(),
+            },
+        );
+    }
+    let from = 20_000_000_000;
+    let condition = Condition::Crosses {
+        path: "a".to_owned(),
+        level: 30.5,
+        edge: Edge::Rising,
+    };
+    assert_eq!(
+        Trigger::new(condition, from).check(&store),
+        Some(31_000_000_000)
+    );
+    assert!(store.asked.borrow().iter().all(|(path, window)| {
+        path == "a" && window.range.is_some_and(|range| range.0 >= from)
+    }));
 }

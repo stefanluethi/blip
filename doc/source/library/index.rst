@@ -33,6 +33,10 @@ The crates
    * - ``blip``
      - ``blip/``
      - The application, the reference of an application built on the library.
+   * - ``blip-mcp``
+     - ``mcp/``
+     - A command without a window that serves the MCP server of the library,
+       see :doc:`/mcp/index`. Not published.
 
 ``blip-kit`` is one crate with features:
 
@@ -45,7 +49,8 @@ The crates
    * - (none)
      - ``store``: the traces, logs and actions received, the ``Store`` trait
        the widgets read through, the in-memory ``MemoryStore``, the ``Source``
-       trait, the ``Session``, recording files and the invoker of actions.
+       trait, the ``Session``, recording files, the invoker of actions and the
+       triggers that find when a condition holds in the data.
        It has no GUI crate among its dependencies and builds natively and for
        the web. See :doc:`stores` and :doc:`sources`.
    * - ``websocket`` (default)
@@ -54,6 +59,10 @@ The crates
    * - ``widgets`` (default)
      - ``widgets``: the theme, the time range with its controls and timeline,
        and the views. Needs egui. See :doc:`widgets`.
+   * - ``mcp``
+     - ``mcp``: an MCP server the application owns, for agents to read the
+       data, wait for conditions in it and drive the targets. Native only;
+       needs ``websocket``, not ``widgets``. See :doc:`mcp`.
    * - ``workbench``
      - ``workbench``: the layout the user arranges the views in, the presets,
        the connections, the toasts and the file dialogs. Turns on ``widgets``
@@ -63,8 +72,8 @@ The crates
        name. Not for use outside tests.
 
 The parts depend on each other in one direction only: ``workbench`` uses
-``widgets`` and ``store``, ``widgets`` uses ``store``, and ``store`` uses
-neither.
+``widgets`` and ``store``, ``widgets`` uses ``store``, ``mcp`` uses ``store``
+alone, and ``store`` uses none of them.
 
 What an application needs
 -------------------------
@@ -91,7 +100,7 @@ Web and native
 --------------
 
 The library and the applications built on it compile natively and to
-WebAssembly. The example builds for both, and ``check.sh`` builds it for the
+WebAssembly, except the feature ``mcp``, which is native only. The example builds for both, and ``check.sh`` builds it for the
 web too. In the browser a source cannot block: a ``Source`` never does, see
 :doc:`sources`.
 
@@ -118,3 +127,4 @@ Limits
    widgets
    sources
    stores
+   mcp

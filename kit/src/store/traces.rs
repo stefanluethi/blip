@@ -6,6 +6,7 @@ use super::flatten::{Flat, Leaf};
 use super::growing::Growing;
 use super::numbers::{DisplayFormat, Extent, Labels, Number, NumberKind, Numbers};
 use super::sorted::{self, upper_bound};
+use super::time_base::seconds_since;
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
 
@@ -426,6 +427,43 @@ impl<'a> Series<'a> {
             first: self.first + range.start,
             ..*self
         }
+    }
+
+    /// Reduces the series to about two points per one of `buckets` buckets of equally many
+    /// samples, the lowest and the highest, so peaks stay visible, and a point with a NaN y
+    /// before them for a gap. The extremes come from the blocks of the series, so the cost
+    /// follows the buckets and not the samples. The x coordinates are the sample times in
+    /// seconds since `origin` in nanoseconds. A series of few samples per bucket is kept
+    /// as it is.
+    pub fn thin(&self, origin: u64, buckets: usize) -> Vec<[f64; 2]> {
+        let x = |index: usize| seconds_since(origin, self.timestamps[index]);
+        let len = self.len();
+        let buckets = buckets.max(1);
+        if len <= buckets * 4 {
+            return (0..len)
+                .map(|index| [x(index), self.value(index)])
+                .collect();
+        }
+        let mut points: Vec<[f64; 2]> = Vec::with_capacity(buckets * 3);
+        for bucket in 0..buckets {
+            let (start, end) = (len * bucket / buckets, len * (bucket + 1) / buckets);
+            let extent = self.extent(start..end);
+            if extent.gap {
+                points.push([x(start), f64::NAN]);
+            }
+            if extent.has_values() {
+                // the extreme nearer to the point before first, so the line does not zigzag
+                let (first, second) = match points.last() {
+                    Some(&[_, y]) if (y - extent.max).abs() < (y - extent.min).abs() => {
+                        (extent.max, extent.min)
+                    }
+                    _ => (extent.min, extent.max),
+                };
+                points.push([x(start), first]);
+                points.push([x(end - 1), second]);
+            }
+        }
+        points
     }
 }
 

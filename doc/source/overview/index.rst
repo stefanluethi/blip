@@ -4,7 +4,8 @@ How it fits together
 blip shows what an embedded target does. Between the target and blip sits the
 **outpost**, which speaks the target's language on one side and blip's on the
 other. Firmware and unit tests can also speak blip's language themselves, with
-**sonde**.
+**sonde**. An agent or a script that tests a target through blip, without a
+window, uses **blip-mcp**.
 
 .. figure:: /diagrams/system-context.drawio.svg
    :target: ../_images/system-context.drawio.svg
@@ -42,6 +43,12 @@ The parts
      - Trace values and log records on the target and send them, e.g. over
        UDP, to an outpost; or write recording files from unit tests that blip
        opens.
+   * - :doc:`blip-mcp </mcp/index>`
+     - A command, ``blip-mcp``, on the library of blip, without a window: an
+       MCP server (Model Context Protocol) that an agent or a script steers.
+     - Connect to an outpost, record, carry out actions, wait for a condition in
+       the data and read only a small part of it; save the run and a layout that
+       blip opens with ``--layout`` and ``--recording``.
 
 They exchange **messages**: samples of traces, what the traces mean (unit, description, labels), log records, the list of actions and
 the answers to invocations, as CBOR over WebSockets (see
@@ -83,6 +90,9 @@ Which setup you need
        needed.
    * - A recording to look at again
      - Open it in blip, or replay it with ``blip-outpost replay`` at its pace.
+   * - An agent or a script that tests a target
+     - ``blip-mcp`` connected to the outpost, see :doc:`/mcp/index`; it saves
+       the run for blip to open.
 
 Where things run
 ----------------
@@ -94,6 +104,9 @@ Where things run
   to. One blip can connect to several outposts, and several blips to one
   outpost.
 * Tests and desktop programs write recordings with sonde, without an outpost.
+* ``blip-mcp`` runs where the agent's client can start it, or serves HTTP
+  there. It connects out to the outposts like blip and keeps the data in its
+  own memory; the files it writes land on its machine.
 
 Design principles
 -----------------
@@ -149,6 +162,14 @@ In the repository
      - C++17
      - The tracing library, its examples and tests. See
        :doc:`/sonde/internals`.
+   * - ``kit/``
+     - Rust
+     - ``blip-kit``, the library blip is built from, with the MCP server as a
+       feature. See :doc:`/library/index`.
+   * - ``mcp/``
+     - Rust
+     - ``blip-mcp``, the MCP server as a command. See
+       :doc:`/mcp/internals`.
    * - ``doc/``
      - Sphinx
      - This documentation, with the requirements and their traceability

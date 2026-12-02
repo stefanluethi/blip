@@ -11,7 +11,7 @@ use crate::store::sorted::{closest_index, index_at};
 use crate::store::traces::{Samples, Trace};
 use crate::store::{Store, Window, traces::Series};
 use crate::widgets::theme;
-use crate::widgets::time::{TimeBase, seconds_since};
+use crate::widgets::time::TimeBase;
 use std::collections::BTreeSet;
 
 /// The room between a plot and its stats in points.
@@ -296,7 +296,7 @@ impl Plot {
     ) {
         let width = plot_ui.transform().frame().width();
         let visible = series.slice(visible_range(series.timestamps, axis.timestamps()));
-        let mut points = downsample(visible, axis.origin, width.max(1.0) as usize);
+        let mut points = visible.thin(axis.origin, width.max(1.0) as usize);
         if self.connect_nulls {
             points.retain(|point| !point[1].is_nan());
         }
@@ -574,43 +574,6 @@ fn nearest_curve(values: &[f64], y: f64, points_per_value: f64) -> Option<usize>
         .filter(|&(_, distance)| distance <= NEAR_CURVE)
         .min_by(|a, b| a.1.total_cmp(&b.1))
         .map(|(index, _)| index)
-}
-
-/// Reduces `series` to about two points per one of `buckets` buckets of equally many
-/// samples, the lowest and the highest, so peaks stay visible, and a point with a NaN y
-/// before them for a gap. The extremes come from the blocks of the series, so the cost
-/// follows the buckets and not the samples. The x coordinates are the sample times in
-/// seconds since `origin` in nanoseconds. A series of few samples per bucket is kept
-/// as it is.
-fn downsample(series: Series<'_>, origin: u64, buckets: usize) -> Vec<[f64; 2]> {
-    let x = |index: usize| seconds_since(origin, series.timestamps[index]);
-    let len = series.len();
-    let buckets = buckets.max(1);
-    if len <= buckets * 4 {
-        return (0..len)
-            .map(|index| [x(index), series.value(index)])
-            .collect();
-    }
-    let mut points: Vec<[f64; 2]> = Vec::with_capacity(buckets * 3);
-    for bucket in 0..buckets {
-        let (start, end) = (len * bucket / buckets, len * (bucket + 1) / buckets);
-        let extent = series.extent(start..end);
-        if extent.gap {
-            points.push([x(start), f64::NAN]);
-        }
-        if extent.has_values() {
-            // the extreme nearer to the point before first, so the line does not zigzag
-            let (first, second) = match points.last() {
-                Some(&[_, y]) if (y - extent.max).abs() < (y - extent.min).abs() => {
-                    (extent.max, extent.min)
-                }
-                _ => (extent.min, extent.max),
-            };
-            points.push([x(start), first]);
-            points.push([x(end - 1), second]);
-        }
-    }
-    points
 }
 
 /// The line through `points` as steps that hold each value until the next point, but

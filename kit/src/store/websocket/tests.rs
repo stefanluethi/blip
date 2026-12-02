@@ -1,22 +1,8 @@
 use super::*;
 use crate::store::recording::read_file;
 use crate::store::session::{Session, SourceEvent};
+use crate::store::testing::serve;
 use std::time::{Duration, Instant};
-
-/// Serves one WebSocket client on a free local port: sends `frame` as one binary
-/// message, then closes. Returns the address.
-fn serve_once(frame: Vec<u8>) -> String {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = format!("ws://{}/ws", listener.local_addr().unwrap());
-    std::thread::spawn(move || {
-        let (stream, _) = listener.accept().unwrap();
-        let mut socket = tungstenite::accept(stream).unwrap();
-        socket.send(tungstenite::Message::Binary(frame)).unwrap();
-        socket.close(None).unwrap();
-        while socket.read().is_ok() {}
-    });
-    address
-}
 
 /// Polls `socket` through `session` every 10 ms until it ended or 5 s passed. Returns
 /// the events and the number of messages.
@@ -55,7 +41,7 @@ fn a_websocket_hands_over_its_frames_as_they_are() {
     let log_bytes = serde_cbor_2::to_vec(&log).unwrap();
     let sample_bytes = serde_cbor_2::to_vec(&sample).unwrap();
     let frame = [log_bytes.clone(), sample_bytes.clone()].concat();
-    let address = serve_once(frame);
+    let address = serve(frame, true);
 
     let mut session = Session::recording();
     let mut socket = WebSocket::connect(&address, || {}).unwrap();
@@ -89,4 +75,12 @@ fn a_websocket_that_cannot_connect_fails() {
         matches!(events.as_slice(), [SourceEvent::Failed(_)]),
         "{events:?}"
     );
+}
+
+#[test]
+fn connections_are_named_after_their_address() {
+    assert_eq!(name_of("ws://127.0.0.1:3000/ws/outpost"), "outpost");
+    assert_eq!(name_of("ws://robby/"), "robby");
+    assert_eq!(name_of("ws://host:80/a?b"), "a");
+    assert_eq!(name_of(""), "connection");
 }

@@ -346,7 +346,6 @@ impl Presets {
     }
 
     /// The names of the presets, in their order.
-    #[cfg(any(test, feature = "test-util"))]
     pub fn names(&self) -> Vec<&str> {
         self.list
             .iter()

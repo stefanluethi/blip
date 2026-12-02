@@ -34,15 +34,16 @@ are on :doc:`ingest`.
 .. req:: Library and reference app crates
    :id: REQ_LIB_CRATES
    :status: implemented
-   :component: blip, blip-kit, blip-proto
+   :component: blip, blip-kit, blip-proto, blip-mcp
    :priority: medium
    :tags: phase1
    :satisfies: STK_OWN_UI, STK_OWN_DATA
 
    The software shall consist of the crates ``blip-proto`` (the wire types),
-   ``blip-kit`` (the library) and ``blip`` (the reference app, a binary).
-   ``blip-kit`` shall use ``blip-proto`` and neither of them shall depend on
-   ``blip``.
+   ``blip-kit`` (the library), ``blip`` (the reference app, a binary) and
+   ``blip-mcp`` (the headless MCP server, a binary, :need:`REQ_MCP_CLI`).
+   ``blip-kit`` shall use ``blip-proto`` and none of them shall depend on
+   ``blip`` or on ``blip-mcp``.
 
 .. req:: Wire types in blip-proto
    :id: REQ_LIB_PROTO_CRATE
@@ -70,9 +71,13 @@ are on :doc:`ingest`.
    and the action widgets, the tree to choose the traces of a view and the
    registry of view types, needing egui; ``workbench``, with the
    user-configurable layout and the properties of its views, the presets, the list of connections, the toasts and the file
-   dialogs, needing ``widgets``; and ``websocket`` (on by default), with the
-   WebSocket source. The store, the in-memory store, the recording files, the
-   invoker of actions and the session shall be present whatever the features.
+   dialogs, needing ``widgets``; ``websocket`` (on by default), with the
+   WebSocket source; and ``mcp``, for native only, with the MCP server
+   (:need:`REQ_LIB_MCP`), needing ``websocket`` but not ``widgets``. A build
+   without ``mcp`` shall have nothing of it, such as the asynchronous runtime,
+   among its dependencies. The store, the in-memory store, the recording files, the
+   invoker of actions, the triggers (:need:`REQ_LIB_TRIGGERS`) and the session
+   shall be present whatever the features.
 
 .. req:: Library without a GUI
    :id: REQ_LIB_NO_GUI
@@ -85,7 +90,8 @@ are on :doc:`ingest`.
       needs no GUI.
 
    ``blip-kit`` shall compile with no default features and without egui, and
-   with no GUI crate among its dependencies then.
+   with no GUI crate among its dependencies then, and the same with the feature
+   ``mcp`` and no other.
 
 .. req:: Library on web and native
    :id: REQ_LIB_PLATFORMS
@@ -97,7 +103,7 @@ are on :doc:`ingest`.
 
    ``blip-kit`` and an application built on it shall build for the web
    (WebAssembly) and for native desktop, as blip does, with each feature that
-   applies to the target.
+   applies to the target: the feature ``mcp`` applies to native only.
 
 .. req:: The shipped blip is the reference app
    :id: REQ_LIB_REFERENCE
@@ -110,7 +116,8 @@ are on :doc:`ingest`.
       library.
 
    The ``blip`` crate shall be a binary of a ``main.rs`` and a thin ``App``
-   that uses ``blip-kit`` with all its features, and shall hold no views,
+   that uses ``blip-kit`` with its features ``widgets``, ``workbench`` and
+   ``websocket`` and not ``mcp``, and shall hold no views,
    store or protocol logic of its own.
 
 .. req:: No change for the blip user
@@ -191,7 +198,8 @@ are on :doc:`ingest`.
    :tags: phase2
    :satisfies: STK_OWN_UI, STK_OWN_DATA
 
-   ``blip-kit`` shall provide a session that, once per frame, polls its sources,
+   ``blip-kit`` shall provide a session that, once per frame, or once per turn of
+   the loop of an application without frames, polls its sources,
    takes what they hand over into a store and sends the pending requests to
    them, and shall need no GUI to do so. The store shall be the in-memory store
    or a store of the application that takes the typed entry

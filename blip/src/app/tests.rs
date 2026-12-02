@@ -864,3 +864,55 @@ fn a_connection_that_cannot_connect_is_toasted_with_its_address() {
     assert!(app.connections.is_idle());
     assert!(app.state.session.open_sources().is_empty());
 }
+
+#[test]
+fn starting_with_a_layout_and_a_recording_shows_it() {
+    const S: u64 = 1_000_000_000;
+    let mut recorded = Session::recording();
+    for t in 0..=2 {
+        recorded.inbox("a", 0.0).message(&value_of("sine", t * S));
+    }
+    let layout = presets::read(
+        "layout.json",
+        br#"{"version": 3, "presets": [{"name": "Default",
+            "connections": [{"name": "sim", "address": "ws://127.0.0.1:9/ws"}],
+            "layout": {"View": {"name": "Sine", "kind": {"Plot": {"traces": ["sine"]}}}}},
+            {"name": "Agent 2"}]}"#,
+    )
+    .unwrap();
+    for (with_layout, with_recording) in [(true, true), (true, false), (false, true)] {
+        let mut app = App::default();
+        app.presets.import(
+            presets::read("k", br#"{"version": 3, "presets": [{"name": "Bench"}]}"#).unwrap(),
+        );
+        let opening = opening::Opening::new("sine.blip".to_owned(), recorded.recorder.to_file());
+        let before = addresses(&app);
+        app.start(Start {
+            layout: with_layout.then(|| layout.clone()),
+            recording: with_recording.then(|| opening.unwrap()),
+        });
+        let names = if with_layout {
+            vec!["Default", "Bench", "Agent 2"]
+        } else {
+            vec!["Default", "Bench"]
+        };
+        assert_eq!(app.presets.names(), names);
+        assert_eq!(app.presets.active().name, "Default");
+        assert_eq!(has_views(&app), with_layout);
+        let expected = if with_layout {
+            vec!["ws://127.0.0.1:9/ws".to_owned()]
+        } else {
+            before.clone()
+        };
+        assert_eq!(addresses(&app), expected);
+        assert!(app.connections.is_idle());
+        assert!(!app.state.session.store.has_samples());
+        if let Some(mut opening) = app.opening.take() {
+            while !opening.read_while(|| true) {}
+            app.show_opened(opening);
+            assert!(model::Store::traces(&app.state.session.store).any(|t| t.path == "sine"));
+            assert_eq!(app.opened.as_deref(), Some("sine.blip"));
+        }
+        assert_eq!(app.opened.is_some(), with_recording);
+    }
+}

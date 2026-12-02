@@ -26,6 +26,10 @@ whose requirements the tests verify.
    library
    workbench
    ingest
+   triggers
+   mcp
+   mcp-tools
+   mcp-cli
    outpost
    sonde
    documentation

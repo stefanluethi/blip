@@ -47,3 +47,31 @@ Tests of the requirements in :doc:`/requirements/system/app`.
    button of the Presets menu is found by "Presets: Preset 1". The labels of
    the panel and theme buttons, the entries of the View and Help menus and the
    new tab of the documentation are checked by hand.
+
+.. test:: blip starts with a layout and a recording
+   :id: TEST_BLIP_ARGS
+   :status: implemented
+   :component: blip
+   :verifies: REQ_APP_ARGS
+
+   ``blip/src/app/tests.rs``, ``starting_with_a_layout_and_a_recording_shows_it``:
+   an ``App`` with a kept preset ``Bench``, started with the presets of a file and a
+   recording, has the first preset of the file active, replacing the kept preset of
+   its name, and ``Bench`` stays; it shows the views, lists the connection of the
+   preset and opens none; reading the opening, as the app does over the frames,
+   gives the data of the recording and its name. Started with only the layout there
+   is no data, and with only the recording the connections and views are as before
+   the start. That the native window shows it is not checked by a test.
+
+.. test:: A bad option is told before the window
+   :id: TEST_BLIP_ARGS_ERRORS
+   :status: implemented
+   :component: blip
+   :verifies: REQ_APP_ARGS_ERRORS
+
+   ``blip/tests/args.rs``, ``bad_options_are_told_before_the_window``: the built
+   ``blip`` with an unknown option, ``--layout`` without its file, a recording file
+   that does not exist, a presets file given as the recording and a recording given
+   as the layout each exits with status 2 and a message on standard error with the
+   words "unknown option", "needs a file", "cannot read", "not a blip recording" and
+   "no blip presets file". That no window opens is not checked.

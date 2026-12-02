@@ -4,6 +4,13 @@
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> eframe::Result {
     env_logger::init();
+    let start = match start() {
+        Ok(start) => start,
+        Err(problem) => {
+            eprintln!("blip: {problem}");
+            std::process::exit(2);
+        }
+    };
 
     let native_options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -19,8 +26,31 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "blip",
         native_options,
-        Box::new(|cc| Ok(Box::new(blip::App::new(cc)))),
+        Box::new(|cc| Ok(Box::new(blip::App::new(cc, start)))),
     )
+}
+
+/// What the options `--layout <file>` and `--recording <file>` ask to show.
+#[cfg(not(target_arch = "wasm32"))]
+fn start() -> Result<blip::app::Start, String> {
+    use blip_kit::workbench::{opening::Opening, presets};
+    let mut start = blip::app::Start::default();
+    let mut args = std::env::args().skip(1);
+    while let Some(option) = args.next() {
+        if option != "--layout" && option != "--recording" {
+            return Err(format!(
+                "unknown option {option}: the options are --layout <file> and --recording <file>"
+            ));
+        }
+        let file = args.next().ok_or(format!("{option} needs a file"))?;
+        let bytes = std::fs::read(&file).map_err(|error| format!("cannot read {file}: {error}"))?;
+        if option == "--layout" {
+            start.layout = Some(presets::read(&file, &bytes)?);
+        } else {
+            start.recording = Some(Opening::new(file, bytes)?);
+        }
+    }
+    Ok(start)
 }
 
 // When compiling to web using trunk:
@@ -47,7 +77,7 @@ fn main() {
             .start(
                 canvas,
                 web_options,
-                Box::new(|cc| Ok(Box::new(blip::App::new(cc)))),
+                Box::new(|cc| Ok(Box::new(blip::App::new(cc, Default::default())))),
             )
             .await;
         if start_result.is_ok() {

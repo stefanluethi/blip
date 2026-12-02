@@ -8,7 +8,8 @@ reference and the requirements.
 | Directory  | Contents |
 |------------|----------|
 | `blip/`    | GUI app (Rust, egui), web (WASM, Trunk) and native: `main.rs` and the `App` on `blip-kit` |
-| `kit/`   | `blip-kit`, the library blip is built from: `store`, `widgets` and `workbench` as features (Rust) |
+| `kit/`   | `blip-kit`, the library blip is built from: `store`, `widgets`, `workbench` and `mcp` as features (Rust) |
+| `mcp/`     | `blip-mcp`, the headless MCP server (Rust), an application on `blip-kit` like `blip` |
 | `proto/`   | `blip-proto`, the wire protocol types shared between blip and the bridge (Rust) |
 | `outpost/` | `blip-outpost`, the Python library and examples (uv) |
 | `sonde/`   | Tracing library for targets and unit tests (C++17, CMake) |

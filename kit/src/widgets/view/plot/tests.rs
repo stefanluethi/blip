@@ -1,45 +1,7 @@
 use super::*;
 use crate::store::MemoryStore;
 use crate::store::testing::append;
-use crate::store::traces::Traces;
 use crate::widgets::view::tests::{ViewState, double_click, drag, view_harness};
-
-/// A float trace `a` of `count` values 1 ms apart, with a null every 7th value if
-/// `with_nulls`.
-fn traces(count: u64, with_nulls: bool) -> Traces {
-    let mut traces = Traces::default();
-    for i in 0..count {
-        let value = if with_nulls && i % 7 == 3 {
-            proto::Data::Null
-        } else {
-            proto::Data::Float((i % 7) as f64)
-        };
-        append(&mut traces, i * 1_000_000, "a", value);
-    }
-    traces
-}
-
-#[test]
-fn downsample_keeps_small_series() {
-    let traces = traces(10, false);
-    assert_eq!(downsample(traces.series("a").unwrap(), 0, 100).len(), 10);
-}
-
-#[test]
-fn downsample_limits_points_keeps_extremes_and_gaps() {
-    for with_nulls in [false, true] {
-        let traces = traces(1_000_003, with_nulls);
-        let points = downsample(traces.series("a").unwrap(), 0, 300);
-        assert!(points.len() <= 1_000);
-        assert!(points.windows(2).all(|p| p[0][0] <= p[1][0]));
-        if with_nulls {
-            assert!(points.iter().any(|p| p[1].is_nan()));
-        } else {
-            assert!(points.iter().any(|p| p[1] == 0.0));
-        }
-        assert!(points.iter().any(|p| p[1] == 6.0));
-    }
-}
 
 /// A harness showing a plot of a trace `a` whose value is the time in seconds from 0
 /// to 40 seconds, of which the last 20 seconds are shown.

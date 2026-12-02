@@ -8,6 +8,8 @@
 //!   controls and timeline, and the views.
 //! - [`workbench`] (feature `workbench`): the layout of views the user arranges, the
 //!   presets, the connections, the toasts and the file dialogs.
+//! - [`mcp`] (feature `mcp`, native only): the MCP server an application polls with its
+//!   session, so that agents read the data and drive the session.
 //!
 //! The `blip` crate is the reference application built on all three.
 
@@ -45,6 +47,8 @@ macro_rules! named_enum {
 /// requests to them.
 pub use proto;
 
+#[cfg(all(feature = "mcp", not(target_arch = "wasm32")))]
+pub mod mcp;
 pub mod store;
 #[cfg(feature = "widgets")]
 pub mod widgets;

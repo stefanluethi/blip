@@ -59,10 +59,6 @@ fn connections_of_a_preset_keep_their_addresses_and_names_apart() {
 
 #[test]
 fn connections_are_named_after_their_address() {
-    assert_eq!(name_of("ws://127.0.0.1:3000/ws/outpost"), "outpost");
-    assert_eq!(name_of("ws://robby/"), "robby");
-    assert_eq!(name_of("ws://host:80/a?b"), "a");
-    assert_eq!(name_of(""), "connection");
     let connections = connections(&["ws://a/ws/outpost", "ws://b/ws/outpost", "ws://c/robby"]);
     assert_eq!(names(&connections), ["outpost", "outpost 2", "robby"]);
 }

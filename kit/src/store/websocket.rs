@@ -3,6 +3,15 @@
 
 use super::source::{Inbox, Source};
 
+/// The name of a connection to `address`: the last part of its path, or its host.
+pub fn name_of(address: &str) -> &str {
+    let rest = address.split_once("://").map_or(address, |(_, rest)| rest);
+    let path = rest.split(['?', '#']).next().unwrap_or(rest);
+    path.split('/')
+        .rfind(|part| !part.is_empty())
+        .unwrap_or("connection")
+}
+
 /// A WebSocket connection as a [`Source`]. It is being opened until it tells
 /// [`Inbox::opened`].
 pub struct WebSocket {

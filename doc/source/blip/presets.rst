@@ -64,6 +64,9 @@ preset shows the imported one at once, so it is disabled while recording;
 its choice comes back once recording stops. A file dropped while a dialog of
 the presets is open is not imported: close the dialog and drop it again.
 
+The native blip also imports a presets file at the start, with ``blip --layout
+<file>``, see :doc:`/blip/files`.
+
 blip opens presets files of its own and of older versions. A file of a newer
 version of blip is refused, see :doc:`/help/troubleshooting`.
 

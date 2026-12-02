@@ -12,7 +12,8 @@ whole window again from its state.
 Crates
 ------
 
-blip is built from three crates of one workspace. How to use the library in your
+blip is built from three crates of one workspace; a fourth, ``blip-mcp``
+(``mcp/``), is the MCP server without a window, see :doc:`/mcp/internals`. How to use the library in your
 own application is in :doc:`/library/index`; this page is about how it is built.
 
 .. list-table::
@@ -57,6 +58,10 @@ own application is in :doc:`/library/index`; this page is about how it is built.
      - ``workbench``: the layout, the presets, the connections, the toasts
        and the file dialogs. Turns on ``widgets`` and ``websocket``. blip uses
        it.
+   * - ``mcp``
+     - ``mcp``: the MCP server, native only, with ``tokio`` and ``rmcp``. Needs
+       ``websocket``, not ``widgets``. blip does not use it; ``blip-mcp``
+       does, see :doc:`/mcp/internals`.
    * - ``test-util``
      - Helpers for the tests of an application, e.g. selecting a view by its
        name. blip's tests use it.
@@ -91,10 +96,17 @@ Structure
      - Responsibility
    * - ``blip/src/main.rs``
      - Starts eframe natively or on the canvas of ``index.html`` on the web;
-       on the web also saves the state when the page is hidden.
+       on the web also saves the state when the page is hidden. Natively it
+       reads the options ``--layout <file>`` and ``--recording <file>`` into a
+       ``Start``, checking the files with the readers of presets and
+       recordings and exiting with status 2 and a message on standard error
+       before the window opens when it cannot; the web passes an empty
+       ``Start``.
    * - ``blip/src/app.rs``
      - ``App``: the panels of the window, the menu, opening and saving files,
-       persistence. ``State``: the time range and the ``Session``, with the
+       persistence. ``App::new(cc, start)`` imports the presets of a
+       ``Start`` without a dialog, makes the first one active and asks to open
+       its recording as Open does. ``State``: the time range and the ``Session``, with the
        rules of the session (a recording starts only while connected and
        clears the data; the first connection to open starts afresh, unless
        that drops an unsaved recording). The frame calls ``Session::update``
@@ -131,6 +143,15 @@ Structure
        recording and the sources, whether the data is an unsaved recording
        (``is_unsaved``, ``mark_saved``), and what happens each frame apart from
        the GUI.
+   * - ``store/triggers.rs``
+     - ``Trigger`` and ``Condition``: the first time a trace crosses a level or
+       equals a state, or a log record matches, in what arrived since the last
+       check. See :doc:`/library/stores`. ``Series::thin`` of
+       ``store/traces.rs`` thins a range of samples to few points; the plot
+       draws with it.
+   * - ``mcp``
+     - The MCP server of the feature ``mcp``, not used by blip. See
+       :doc:`/mcp/internals`.
    * - ``widgets/time.rs``, ``widgets/time/timeline.rs``
      - The ``TimeRange`` shared by all views, its controls and the timeline
        with the activity bars.

@@ -27,8 +27,9 @@ embedded target  <-- any link -->  your script + outpost (Python)  <-- WebSocket
 | Directory  | Contents |
 |------------|----------|
 | `blip/`    | GUI app (Rust, egui), web and native |
-| `kit/`   | `blip-kit`, the library the app is built from: store, widgets and workbench |
+| `kit/`   | `blip-kit`, the library the app is built from: store, widgets, workbench and the MCP server |
 | `proto/`   | `blip-proto`, the wire protocol types shared between blip and embedded targets |
+| `mcp/`     | `blip-mcp`, a headless MCP server for agents: connect, record, invoke, wait, read small windows |
 | `outpost/` | `blip-outpost`, the Python library your script uses to send to blip, and examples |
 | `sonde/`   | Tracing library for targets and unit tests (C++17), see [`sonde/README.md`](sonde/README.md) |
 | `doc/`     | Documentation (Sphinx): user guides, architecture, requirements; diagrams in draw.io |

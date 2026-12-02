@@ -3,58 +3,13 @@ use crate::store::actions::Actions;
 use crate::store::logs::Logs;
 use crate::store::numbers::Labels;
 use crate::store::recording::read_file;
+use crate::store::testing::{Scripted, Told};
 use crate::store::time_base::TimeBase;
 use crate::store::traces::{Series, Trace};
 use crate::store::value::record;
 use crate::store::{Input, Loaded, Times, Window};
 use std::cell::RefCell;
-use std::collections::VecDeque;
 use std::rc::Rc;
-
-/// What a [`Scripted`] source hands to its inbox.
-enum Told {
-    Opened,
-    Frame(Vec<u8>),
-    Message(proto::Message),
-    Closed,
-    Failed(String),
-}
-
-/// A source made in the test: tells what is queued for it and keeps what it was sent.
-#[derive(Default, Clone)]
-struct Scripted {
-    events: Rc<RefCell<VecDeque<Told>>>,
-    sent: Rc<RefCell<Vec<proto::Request>>>,
-    closed: Rc<RefCell<bool>>,
-}
-
-impl Scripted {
-    fn tell(&self, event: Told) {
-        self.events.borrow_mut().push_back(event);
-    }
-}
-
-impl Source for Scripted {
-    fn poll(&mut self, inbox: &mut Inbox<'_>) {
-        while let Some(told) = self.events.borrow_mut().pop_front() {
-            match told {
-                Told::Opened => inbox.opened(),
-                Told::Frame(frame) => inbox.frame(&frame),
-                Told::Message(message) => inbox.message(&message),
-                Told::Closed => inbox.closed(),
-                Told::Failed(reason) => inbox.failed(reason),
-            }
-        }
-    }
-
-    fn send(&mut self, request: &proto::Request) {
-        self.sent.borrow_mut().push(request.clone());
-    }
-
-    fn close(&mut self) {
-        *self.closed.borrow_mut() = true;
-    }
-}
 
 fn sample(timestamp: u64, path: &str, value: f64) -> proto::Message {
     proto::Message::Sample(proto::Sample {

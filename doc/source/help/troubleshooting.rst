@@ -217,6 +217,40 @@ actions view, if the target gives one; an invocation the target does not answer
 within five seconds counts as unanswered. An action is also disabled while its
 connection is not connected. See :doc:`/blip/actions`.
 
+blip-mcp
+--------
+
+*Not recording: call `record` with `on: true` first*, *Nothing is recorded: …*
+   ``invoke``, ``wait`` and the reads need a recording, as blip keeps data only
+   while recording. Call ``connect``, then ``record`` with ``on: true``.
+*Nothing to record: call `connect` first.*
+   ``record`` needs an open connection.
+*Cannot connect to …* or *… did not answer within 5 s*
+   The address is wrong or the outpost does not run. Check it with blip, see
+   :doc:`/blip/connecting`.
+*… asks for confirmation: call again with `confirmed: true`*
+   The action is marked ``confirm``. Call again with ``confirmed: true`` if the
+   user agrees.
+A ``wait`` answers ``hit: false``
+   The condition did not hold within ``timeout_s`` in the data that arrived
+   after the call. Data that came earlier is not looked at: read it with
+   ``read_trace`` and ``read_logs``, or wait with a condition that stays true.
+The client times out on a ``wait``
+   Keep ``timeout_s`` below the timeout of the client; ``blip-mcp`` sends a
+   progress notification every 10 s.
+``blip-mcp`` says *--http needs the token …* or *binding to all interfaces is refused*
+   Set ``BLIP_MCP_TOKEN`` and give the address of one interface, e.g.
+   ``127.0.0.1:8765``. See :ref:`mcp-http`.
+HTTP answers 401 or 403
+   401: the ``Authorization: Bearer`` header is missing or has another token.
+   403: the ``Origin`` or ``Host`` is not that of the address ``blip-mcp``
+   serves; through an SSH tunnel use ``127.0.0.1`` and the local port. Over HTTP
+   on an address that is not loopback, use the IP address the server was bound
+   to: a DNS name is refused with 403 by the ``Host`` check.
+blip does not start with ``--layout`` or ``--recording``
+   It says why on standard error and exits with status 2: an unknown option, a
+   file it cannot read, or a file of the wrong kind. See :doc:`/blip/files`.
+
 Still stuck
 -----------
 

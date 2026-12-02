@@ -55,3 +55,22 @@ Tests of the requirements in :doc:`/requirements/documentation/index`.
    checks that each is on the page of the protocol reference;
    ``::test_the_protocol_page_names_the_recording_versions`` checks that its
    section on recording files names versions 1 to 3.
+
+.. test:: The tools and options of the MCP server are documented
+   :id: TEST_DOC_MCP
+   :status: implemented
+   :component: doc
+   :verifies: REQ_DOC_MCP
+
+   ``outpost/tests/test_docs.py::test_every_mcp_tool_is_documented`` and
+   ``::test_every_mcp_option_is_documented`` -- go through the tools that
+   ``kit/src/mcp/tools.rs`` lists and the options of ``blip-mcp --help``
+   (``mcp/src/main.rs``), the variable ``BLIP_MCP_TOKEN`` and the options of
+   blip (``blip/src/main.rs``) and check that each is on the reference page
+   (a section for each tool); ``::test_the_mcp_tools_are_found`` fails when the
+   search finds none or other than the 11 tools and 6 names it expects. The tool
+   list is read from the source, not from a running server, so the arguments, caps
+   and results on the page are checked by reading only. ``cd doc && make html``
+   builds the guide. That the guide's walkthrough against
+   ``outpost/examples/simulator.py`` works is checked by hand, and so is that it
+   gives the advice on HTTP; neither was done when this was written.

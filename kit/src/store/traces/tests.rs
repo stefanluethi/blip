@@ -515,3 +515,40 @@ fn metadata_applies_to_fields_and_elements() {
     });
     assert!(traces.metadata("imu.acc").is_none());
 }
+
+/// A float trace `a` of `count` values 1 ms apart, with a null every 7th value if
+/// `with_nulls`.
+fn counted(count: u64, with_nulls: bool) -> Traces {
+    let mut traces = Traces::default();
+    for i in 0..count {
+        let value = if with_nulls && i % 7 == 3 {
+            Data::Null
+        } else {
+            Data::Float((i % 7) as f64)
+        };
+        crate::store::testing::append(&mut traces, i * 1_000_000, "a", value);
+    }
+    traces
+}
+
+#[test]
+fn thin_keeps_small_series() {
+    let traces = counted(10, false);
+    assert_eq!(traces.series("a").unwrap().thin(0, 100).len(), 10);
+}
+
+#[test]
+fn thin_limits_points_keeps_extremes_and_gaps() {
+    for with_nulls in [false, true] {
+        let traces = counted(1_000_003, with_nulls);
+        let points = traces.series("a").unwrap().thin(0, 300);
+        assert!(points.len() <= 1_000);
+        assert!(points.windows(2).all(|p| p[0][0] <= p[1][0]));
+        if with_nulls {
+            assert!(points.iter().any(|p| p[1].is_nan()));
+        } else {
+            assert!(points.iter().any(|p| p[1] == 0.0));
+        }
+        assert!(points.iter().any(|p| p[1] == 6.0));
+    }
+}

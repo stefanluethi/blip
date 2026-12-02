@@ -1,0 +1,25 @@
+[package]
+name = "blip-mcp"
+description = "MCP server of blip: lets agents read, wait for and drive the data of a tracing session"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[dependencies]
+# no widgets: the server needs no GUI crate (a workspace dependency would keep the defaults)
+blip-kit = { path = "../kit", default-features = false, features = ["mcp"] }
+env_logger = "0.11.8"
+log = "0.4"
+
+[dev-dependencies]
+serde_cbor_2 = "0.13.0"
+serde_json = "1.0.154"
+tungstenite = "0.24.0"
+
+[lints]
+workspace = true
