@@ -36,7 +36,7 @@ from blip_outpost.records import Description, Labels
 from blip_outpost.timing import sleep_until
 from blip_outpost.tracer import LogHandler, Tracer
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"
 
 __all__ = [
     "ActionError",

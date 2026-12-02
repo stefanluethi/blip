@@ -100,7 +100,7 @@ fn messages() -> Vec<Message> {
             version: 1,
             name: Some("rig-7".to_owned()),
             clock: Some(Clock::Boot),
-            sender: Some("sonde 0.2.0".to_owned()),
+            sender: Some("sonde 1.0.0".to_owned()),
         }),
         Message::Hello(Hello {
             version: 1,

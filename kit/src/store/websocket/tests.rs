@@ -43,7 +43,7 @@ fn a_websocket_hands_over_its_frames_as_they_are() {
     let frame = [log_bytes.clone(), sample_bytes.clone()].concat();
     let address = serve(frame, true);
 
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     let mut socket = WebSocket::connect(&address, || {}).unwrap();
     let (events, messages) = poll_until_ended(&mut session, &mut socket);
 
@@ -65,7 +65,7 @@ fn a_websocket_hands_over_its_frames_as_they_are() {
 
 #[test]
 fn a_websocket_that_cannot_connect_fails() {
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     let Ok(mut socket) = WebSocket::connect("ws://127.0.0.1:1/x", || {}) else {
         return;
     };

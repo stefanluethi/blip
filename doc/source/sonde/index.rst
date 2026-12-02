@@ -255,7 +255,7 @@ Hello
 
 A queue sends a ``Hello`` once, before the first message of any kind, in the same
 batch: the version of the protocol (1), the name of the target, the clock of its
-timestamps and ``sonde 0.2.0`` as the sender. Give the name and the time base to the
+timestamps and ``sonde 1.0.0`` as the sender. Give the name and the time base to the
 queue; a queue without a ``Hello`` sends the version and the sender only, and
 blip guesses the time base.
 

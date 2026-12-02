@@ -69,7 +69,8 @@ The crates
        and ``websocket``. blip is this and a window around it.
    * - ``test-util``
      - Helpers for the tests of an application, e.g. selecting a view by its
-       name. Not for use outside tests.
+       name. Not for use outside tests, and outside the semantic versioning:
+       they may change in any release.
 
 The parts depend on each other in one direction only: ``workbench`` uses
 ``widgets`` and ``store``, ``widgets`` uses ``store``, ``mcp`` uses ``store``
@@ -112,11 +113,7 @@ Limits
 * A value is one of the protocol's data model: null, integer, float, bool,
   text, array or record. A source whose data has another form converts it,
   e.g. bytes into a number or a text.
-* The file dialogs of the workbench (``rfd``) need the ``wayland`` feature of
-  eframe or the libwayland development files on Linux.
-* The crates are prepared for crates.io: they have their metadata and
-  READMEs, and ``check.sh`` packages them. They are not published yet. A store
-  that keeps its data in InfluxDB is planned, not written.
+* A store that keeps its data in InfluxDB is planned, not written.
 * egui types are part of the API of the library. A breaking release of egui
   means a new major version of ``blip-kit``.
 

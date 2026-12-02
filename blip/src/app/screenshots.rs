@@ -60,7 +60,7 @@ fn messages() -> Vec<Vec<u8>> {
 
 /// A model that received the recording, while recording.
 fn demo_model() -> model::MemoryStore {
-    let mut session = model::session::Session::recording();
+    let mut session = model::session::Session::recording_from_start();
     for message in messages() {
         session.inbox("", 0.0).frame(&message);
     }

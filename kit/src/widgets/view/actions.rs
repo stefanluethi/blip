@@ -824,7 +824,7 @@ impl Actions {
         }
         let announcers = || {
             store
-                .actions()
+                .announced_actions()
                 .announcers(path)
                 .map(|action| action.source.as_str())
         };
@@ -841,7 +841,7 @@ impl Actions {
         path: &str,
     ) -> Option<&'a ActionDescriptor> {
         let outpost = self.outpost(store, connected, path)?;
-        store.actions().announced(outpost, path)
+        store.announced_actions().announced(outpost, path)
     }
 
     /// The path of the readback trace of `action`: the one its outpost announces,
@@ -858,14 +858,14 @@ impl Actions {
     /// shown actions no outpost announces.
     fn rows<'a>(&'a self, store: &'a dyn Store, connected: &HashSet<String>) -> Vec<Row<'a>> {
         let announced = store
-            .actions()
+            .announced_actions()
             .paths()
             .filter(|path| self.shown.contains(*path));
         let missing = self
             .shown
             .iter()
             .map(String::as_str)
-            .filter(|path| store.actions().announcers(path).next().is_none());
+            .filter(|path| store.announced_actions().announcers(path).next().is_none());
         announced
             .chain(missing)
             .map(|path| {
@@ -873,7 +873,8 @@ impl Actions {
                 Row {
                     path,
                     outpost,
-                    action: outpost.and_then(|outpost| store.actions().announced(outpost, path)),
+                    action: outpost
+                        .and_then(|outpost| store.announced_actions().announced(outpost, path)),
                 }
             })
             .collect()
@@ -1248,14 +1249,19 @@ impl Actions {
     fn outpost_ui(&mut self, ui: &mut egui::Ui, store: &dyn Store) {
         let current = self.outpost.as_deref();
         let mut options: Vec<Option<&str>> = std::iter::once(None)
-            .chain(store.actions().sources().map(Some))
+            .chain(store.announced_actions().sources().map(Some))
             .collect();
         if !options.contains(&current) {
             options.push(current);
         }
         let text = |option: Option<&str>| match option {
             None => RichText::new("First announcing"),
-            Some(source) if store.actions().sources().any(|known| known == source) => {
+            Some(source)
+                if store
+                    .announced_actions()
+                    .sources()
+                    .any(|known| known == source) =>
+            {
                 RichText::new(outpost_name(source))
             }
             Some(source) => RichText::new(outpost_name(source)).weak(),
@@ -1396,13 +1402,14 @@ impl Viewable for Actions {
         let store = context.store;
         let rows = self.rows(store, &context.invoker.connected);
         if rows.is_empty() {
-            let text = if store.actions().is_empty() && context.invoker.connected.is_empty() {
-                "Connect to an outpost to see its actions"
-            } else if store.actions().is_empty() {
-                "The outposts announced no actions"
-            } else {
-                "Check the actions to show in the tree on the left"
-            };
+            let text =
+                if store.announced_actions().is_empty() && context.invoker.connected.is_empty() {
+                    "Connect to an outpost to see its actions"
+                } else if store.announced_actions().is_empty() {
+                    "The outposts announced no actions"
+                } else {
+                    "Check the actions to show in the tree on the left"
+                };
             theme::hint(ui, text);
             return;
         }

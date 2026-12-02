@@ -304,7 +304,7 @@ impl Table {
         if layout == self.layout {
             return;
         }
-        for trace in store.traces() {
+        for trace in store.all_traces() {
             let Some(record) = record_path(trace) else {
                 continue;
             };
@@ -319,7 +319,7 @@ impl Table {
             }
         }
         if layout == TableLayout::Traces {
-            for record in store.traces().filter_map(record_path) {
+            for record in store.all_traces().filter_map(record_path) {
                 self.traces.remove(record);
             }
         }
@@ -581,7 +581,7 @@ impl Table {
         let custom = self.custom.clone();
         // in the order of the store, each with its sample at the shown time
         let window = t.map_or(Window::NONE, Window::at);
-        let shown = (store.traces())
+        let shown = (store.all_traces())
             .filter(|trace| self.traces.contains(trace.path))
             .filter_map(|trace| store.trace(trace.path, window).data);
         let table_rows = self.table_rows(shown, t);

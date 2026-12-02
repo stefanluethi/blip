@@ -123,4 +123,9 @@ document, then review until every requirement in scope is implemented, tested, t
 and documented, and the UI looks right. A small change in one part takes a light path:
 one specialist and one review on Sonnet.
 
+`/release [version] [parts]` (`.claude/skills/release`) prepares a release of the crates,
+the outpost and sonde: it agrees the versions, closes the release notes, runs the checks
+and the packaging dry runs through the specialists and commits on a branch. Tagging,
+pushing and publishing stay with the user.
+
 `design/DESIGN.md` describes the look of blip and the UI rules; follow it for UI work.

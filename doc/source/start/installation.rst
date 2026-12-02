@@ -25,7 +25,7 @@ What you need depends on what you use:
 Prerequisites
 -------------
 
-* `Rust <https://rustup.rs>`_ |ge| 1.88, with the ``wasm32-unknown-unknown``
+* `Rust <https://rustup.rs>`_ |ge| 1.95, with the ``wasm32-unknown-unknown``
   target for the web build::
 
      rustup target add wasm32-unknown-unknown
@@ -75,15 +75,23 @@ The MCP server for agents, a command without a window::
 The binary is ``target/release/blip-mcp``. How to register it with an MCP client
 is in :doc:`/mcp/index`.
 
+The library
+-----------
+
+``blip-kit`` and ``blip-proto`` are on crates.io. Add the library to an
+application of your own, see :doc:`/library/index`::
+
+   cargo add blip-kit
+
 outpost
 -------
 
-The outpost is the Python library ``blip-outpost``. Add it to a project of
-your own straight from the repository::
+The outpost is the Python library ``blip-outpost`` on PyPI. Add it to a
+project of your own::
 
-   pip install "blip-outpost @ git+https://github.com/stefanluethi/blip#subdirectory=outpost"
+   pip install blip-outpost
 
-or, with uv and a checkout next to your project,
+or ``uv add blip-outpost``; with a checkout next to your project,
 ``uv add --editable ../blip/outpost``. Then ``import blip_outpost`` in your
 script and the command ``blip-outpost`` are available, see :doc:`/outpost/index`.
 
@@ -94,12 +102,21 @@ To run the examples and the tests in the repository::
 sonde
 -----
 
-sonde is built as part of the firmware or test project that uses it:
+sonde is built as part of the firmware or test project that uses it. Fetch
+the release from the repository:
 
 .. code-block:: cmake
 
-   add_subdirectory(sonde)
+   include(FetchContent)
+   FetchContent_Declare(sonde
+       GIT_REPOSITORY https://github.com/stefanluethi/blip.git
+       GIT_TAG v1.0.0
+       SOURCE_SUBDIR sonde)
+   FetchContent_MakeAvailable(sonde)
    target_link_libraries(firmware PRIVATE sonde::sonde)
+
+or, with a copy of the directory ``sonde`` in the project,
+``add_subdirectory(sonde)`` in place of the three FetchContent lines.
 
 To build its tests and examples on their own::
 

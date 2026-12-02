@@ -14,7 +14,7 @@ from docutils import nodes
 project = "blip"
 author = "Stefan Lüthi"
 copyright = f"{date.today().year}, {author}"
-release = "0.1.0"
+release = "1.0.0"
 language = "en"
 
 # Where the site is published: the web app at the root, this documentation

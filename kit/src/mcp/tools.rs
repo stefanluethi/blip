@@ -335,7 +335,7 @@ fn invoke<S: Ingest + Store>(
 ) -> Result<Reply, String> {
     recording(session)?;
     let action = &args.action;
-    let announcers: Vec<_> = (session.store.actions().announcers(action))
+    let announcers: Vec<_> = (session.store.announced_actions().announcers(action))
         .filter(|announced| {
             args.source
                 .as_ref()

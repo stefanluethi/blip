@@ -243,7 +243,7 @@ class Message:
     @classmethod
     def create_hello(cls, name: str = "", clock: str = "", sender: str = "") -> "Message":
         """The Hello of a sender: its `name`, the `clock` of its timestamps ("epoch" or
-        "boot") and who `sender` is, e.g. ``blip-outpost 0.1.0``."""
+        "boot") and who `sender` is, e.g. ``blip-outpost 1.0.0``."""
         return cls(variant="Hello", data=Hello(name=name, clock=clock, sender=sender))
 
     @classmethod

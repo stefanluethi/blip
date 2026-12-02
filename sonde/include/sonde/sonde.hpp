@@ -20,9 +20,9 @@
 #define SONDE_HOSTED 0
 #endif
 
-/// The version of sonde, sent as the sender of its Hello ("sonde 0.2.0"). Equal to the
+/// The version of sonde, sent as the sender of its Hello ("sonde 1.0.0"). Equal to the
 /// VERSION of project() in sonde/CMakeLists.txt.
-#define SONDE_VERSION "0.2.0"
+#define SONDE_VERSION "1.0.0"
 
 #if defined(__GNUC__)
 #define SONDE_PRINTF(format_index, first_arg) \

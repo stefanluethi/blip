@@ -13,7 +13,7 @@ Tests of the requirements in :doc:`/requirements/system/sonde`.
    ("a file sink writes a recording") -- checks that a queue given a ``Hello``
    sends it once, before its first message of any kind, with or without a sink,
    with the given name and clock (left out when empty or unknown) and the sender
-   ``sonde 0.2.0``, that a queue without one sends the default ``Hello`` (version
+   ``sonde 1.0.0``, that a queue without one sends the default ``Hello`` (version
    and sender only), that a ``Hello`` too large for a batch is dropped once, and
    that a recording begins with it. ``proto/tests/sonde.rs`` decodes it from the
    fixture.

@@ -24,7 +24,7 @@ fn paths_are_kept_as_the_outposts_send_them() {
             message: "hi".to_owned(),
         }))
     };
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     session.inbox("", 0.0).frame(&value("cpu"));
     session.inbox("a", 0.0).frame(&value("cpu"));
     session.inbox("b", 0.0).frame(&value("cpu"));
@@ -160,7 +160,7 @@ fn ingest_rate() {
             _ => scalar(n, &paths[n as usize % 100]),
         })
         .collect();
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     let start = std::time::Instant::now();
     for frame in &frames {
         session.inbox("a", 0.0).frame(frame);
@@ -431,7 +431,7 @@ fn clearing_keeps_the_latest_units_and_actions_and_records_them_again() {
         enabled: true,
         disabled_reason: None,
     }]));
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     session.inbox("a", 0.0).frame(&unit("rpm"));
     session.inbox("b", 0.0).frame(&actions);
     session.inbox("a", 0.0).frame(&value);

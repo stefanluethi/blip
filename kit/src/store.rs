@@ -394,7 +394,7 @@ impl Store for MemoryStore {
         MemoryStore::activity(self, start, step, bins)
     }
 
-    fn traces(&self) -> Box<dyn Iterator<Item = traces::Trace<'_>> + '_> {
+    fn all_traces(&self) -> Box<dyn Iterator<Item = traces::Trace<'_>> + '_> {
         Box::new(self.traces.iter())
     }
 
@@ -436,11 +436,11 @@ impl Store for MemoryStore {
         self.traces.expected(path)
     }
 
-    fn logs(&self, _window: Window) -> Loaded<&Logs> {
+    fn logs_in(&self, _window: Window) -> Loaded<&Logs> {
         Loaded::complete(&self.logs)
     }
 
-    fn actions(&self) -> &Actions {
+    fn announced_actions(&self) -> &Actions {
         &self.actions
     }
 

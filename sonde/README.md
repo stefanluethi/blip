@@ -56,7 +56,7 @@ in the documentation: [sonde](https://blip.embedded-systems.io/docs/sonde/index.
 | `TraceMetadata { path, unit, description, enum, range }`  | `queue.unit(path, unit)`, `queue.metadata(path, Metadata{unit, description, labels, range})`; `tracer.unit(…)`, `tracer.metadata(…)` with the path below the tracer. Empty fields are left out; `enum` is a map from integer to text, `range` is `{min, max}` as floats |
 | `Samples { path, values, timestamp, period }` / `Samples { path, values, timestamps }` | `queue.samples(path, values, timestamp, period)` / `queue.samples(path, values, timestamps)`; `tracer.samples(…)` with the path below the tracer. One block is one message; a block with a period takes an explicit first timestamp |
 | `Log { timestamp, path, level, message }` | `queue.log(level, message)` / `queue.log(path, level, message)` / `queue.log(timestamp, …)`; `tracer.log(level, message)`, `tracer.info(message)`, … at the tracer's name. By convention the path is `log/<part>`; blip shows a record without a path at `log/default` |
-| `Hello { version, name, clock, sender }` | sent by every queue once, before its first message of any kind: `version` 1, `name` and `clock` from the constructor (`Hello{name, TimeBase}`, left out when empty or `Unknown`), `sender` `"sonde 0.2.0"` (`SONDE_VERSION`) |
+| `Hello { version, name, clock, sender }` | sent by every queue once, before its first message of any kind: `version` 1, `name` and `clock` from the constructor (`Hello{name, TimeBase}`, left out when empty or `Unknown`), `sender` `"sonde 1.0.0"` (`SONDE_VERSION`) |
 | `Actions`, `ActionResult`, `Request::Invoke` | later, see [Actions](#later-actions) |
 
 | `proto::Data` | C++ |
@@ -177,9 +177,9 @@ std::uint64_t system_clock_ns();
 /// pass their own.
 constexpr Clock default_clock();
 
-/// The version of sonde, sent as the sender of its Hello ("sonde 0.2.0"). A macro, equal
+/// The version of sonde, sent as the sender of its Hello ("sonde 1.0.0"). A macro, equal
 /// to the VERSION of project() in CMakeLists.txt.
-#define SONDE_VERSION "0.2.0"
+#define SONDE_VERSION "1.0.0"
 
 /// The levels of log records as blip knows them (proto: LogRecord::level).
 enum class Level : std::uint8_t { Trace = 0, Debug = 1, Info = 2, Warn = 3, Error = 4 };
@@ -811,12 +811,20 @@ library: without its tools, examples, tests and conversion to JSON, and with
 `EXCLUDE_FROM_ALL` (CMake 3.28) so that it adds no install rules. On a Cortex-M, the
 linker keeps only the parts of tinycbor that sonde calls.
 
-Firmware uses it with:
+Firmware fetches a release by its tag:
 
 ```cmake
-add_subdirectory(sonde)
+include(FetchContent)
+FetchContent_Declare(sonde
+    GIT_REPOSITORY https://github.com/stefanluethi/blip.git
+    GIT_TAG v1.0.0
+    SOURCE_SUBDIR sonde)
+FetchContent_MakeAvailable(sonde)
 target_link_libraries(firmware PRIVATE sonde::sonde)
 ```
+
+or, with a copy of the directory, `add_subdirectory(sonde)` in place of the three
+FetchContent lines.
 
 ### Tests
 

@@ -120,7 +120,7 @@ fn answers_stay_small_whatever_the_data() {
     let mut lengths = vec![];
     for scale in [1_u64, 10] {
         let mut server = server();
-        let mut session = Session::recording();
+        let mut session = Session::recording_from_start();
         let mut inbox = session.inbox("sim", 0.0);
         let times = Times::Period {
             timestamp: 0,
@@ -185,7 +185,7 @@ fn answers_stay_small_whatever_the_data() {
 fn times_are_seconds_since_the_origin_and_errors_say_what_is_wrong() {
     let origin = 1_700_000_000_123_456_789;
     let mut server = server();
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     session.inbox("sim", 0.0).sample(origin, "x", 1.0);
     session
         .inbox("sim", 0.0)
@@ -221,7 +221,7 @@ fn status_tells_the_session() {
         json!({"recording": false, "unsaved": false, "connections": [], "span": null,
             "origin_ns": null, "time_base": null})
     );
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     session.inbox("sim", 0.0).sample(0, "x", 1.0);
     session.inbox("sim", 0.0).sample(2 * S, "x", 2.0);
     let status = read(&mut server, &mut session, "status", json!({}));
@@ -234,7 +234,7 @@ fn status_tells_the_session() {
 #[test]
 fn list_gives_kinds_prefixes_and_pages() {
     let mut server = server();
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     let mut inbox = session.inbox("sim", 0.0);
     inbox.sample(0, "a.x", 1.0);
     inbox.sample(0, "a.y", 5_i64);
@@ -295,7 +295,7 @@ fn list_gives_kinds_prefixes_and_pages() {
     assert_eq!(some["traces"].as_array().unwrap().len(), 2);
     assert!(some.get("logs").is_none());
 
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     for i in 0..250 {
         session
             .inbox("sim", 0.0)
@@ -325,7 +325,7 @@ fn list_gives_kinds_prefixes_and_pages() {
 #[test]
 fn read_trace_thins_reads_changes_and_values() {
     let mut server = server();
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     let mut inbox = session.inbox("sim", 0.0);
     let period = Times::Period {
         timestamp: 0,
@@ -410,7 +410,7 @@ fn read_trace_thins_reads_changes_and_values() {
 #[test]
 fn read_logs_filters_and_pages() {
     let mut server = server();
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     let mut inbox = session.inbox("sim", 0.0);
     inbox.log(S, "motor", 2, "start");
     inbox.log(2 * S, "motor", 3, "hot");
@@ -467,7 +467,7 @@ fn read_logs_filters_and_pages() {
 #[test]
 fn read_logs_pages_through_records_of_one_time() {
     let mut server = server();
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     let mut inbox = session.inbox("sim", 0.0);
     inbox.log(S, "a", 2, "first");
     inbox.log(S, "b", 2, "second");
@@ -768,7 +768,7 @@ fn invoke_and_wait_need_a_recording() {
 #[test]
 fn wait_answers_hits_and_timeouts() {
     let mut server = server();
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     let wait =
         |condition: Value, timeout_s: f64| json!({"condition": condition, "timeout_s": timeout_s});
     for i in 0..=3 {
@@ -795,7 +795,7 @@ fn wait_answers_hits_and_timeouts() {
     assert_eq!(hit["window"]["points"][0], json!([4.0, 4.0]));
 
     // a state that holds already
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     session.inbox("sim", 0.0).sample(0, "mode", false);
     session.inbox("sim", 0.0).sample(S, "mode", true);
     let args = wait(json!({"equals": {"path": "mode", "state": true}}), 5.0);
@@ -804,7 +804,7 @@ fn wait_answers_hits_and_timeouts() {
     assert_eq!(hit["window"]["changes"], json!([[0.0, false], [1.0, true]]));
 
     // a log record
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     for i in 1..=15 {
         session
             .inbox("sim", 0.0)
@@ -854,7 +854,7 @@ fn wait_answers_hits_and_timeouts() {
 #[test]
 fn a_log_wait_window_merges_the_records_of_all_paths() {
     let mut server = server();
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     let args = json!({"condition": {"log": {"pattern": "tick 15"}}, "timeout_s": 5});
     let receiver = start(&mut server, &mut session, 0.0, "wait", args);
     for i in 1..=15 {
@@ -877,7 +877,7 @@ fn a_log_wait_window_merges_the_records_of_all_paths() {
 #[test]
 fn a_pending_wait_ends_when_recording_stops() {
     let mut server = server();
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     let args = json!({"condition": {"log": {"pattern": "never"}}, "timeout_s": 100});
     let receiver = start(&mut server, &mut session, 0.0, "wait", args);
     session.set_recording(false, true);
@@ -889,7 +889,7 @@ fn a_pending_wait_ends_when_recording_stops() {
 #[test]
 fn a_pending_wait_blocks_no_call_and_is_dropped_when_cancelled() {
     let mut server = server();
-    let mut session = Session::recording();
+    let mut session = Session::recording_from_start();
     session.inbox("sim", 0.0).sample(0, "x", 0.0);
     let args = json!({"condition": {"log": {"pattern": "never"}}, "timeout_s": 100});
     let mut waiting = start(&mut server, &mut session, 0.0, "wait", args);

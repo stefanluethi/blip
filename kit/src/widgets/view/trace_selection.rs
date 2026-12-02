@@ -209,9 +209,9 @@ pub(crate) fn expand_wildcards(store: &dyn Store, selection: ViewSelection<'_>) 
     if selection.wildcards.is_empty() {
         return;
     }
-    let mut tree = TraceTree::build(store.traces());
-    tree.add_actions(store.actions().paths());
-    tree.add_logs(store.logs(Window::NONE).data.paths());
+    let mut tree = TraceTree::build(store.all_traces());
+    tree.add_actions(store.announced_actions().paths());
+    tree.add_logs(store.logs_in(Window::NONE).data.paths());
     for key in selection.wildcards.iter() {
         if let Some(node) = tree.node(key) {
             selection.paths.extend(node.paths(selection.picks));
@@ -853,7 +853,7 @@ fn row_ui(ui: &mut Ui, store: &dyn Store, row: &Row, selection: &mut Selection<'
             RowKind::Log(path) => {
                 let paths = Vec::from_iter(log_path(path, picks.view_type));
                 let mut hover = format!("{path}\nLog records");
-                if !store.logs(Window::NONE).data.has_path(path) {
+                if !store.logs_in(Window::NONE).data.has_path(path) {
                     hover.push_str(", none received yet");
                 }
                 if paths.is_empty() {
@@ -1016,12 +1016,21 @@ impl<'a> TraceTree<'a> {
     /// The tree of all traces, actions and logs of `store` that match `search`, as a
     /// view picking `picks` picks them, with the actions and logs `key` adds.
     fn of_store(store: &'a dyn Store, search: &str, key: &'a RowsKey) -> Self {
-        let mut tree = TraceTree::build(store.traces().filter(|trace| matches(trace.path, search)));
-        tree.add_actions(store.actions().paths().filter(|path| matches(path, search)));
+        let mut tree = TraceTree::build(
+            store
+                .all_traces()
+                .filter(|trace| matches(trace.path, search)),
+        );
+        tree.add_actions(
+            store
+                .announced_actions()
+                .paths()
+                .filter(|path| matches(path, search)),
+        );
         tree.add_unannounced_actions(key.unannounced.iter().map(String::as_str));
         tree.add_logs(
             store
-                .logs(Window::NONE)
+                .logs_in(Window::NONE)
                 .data
                 .paths()
                 .filter(|path| matches(path, search)),
@@ -1115,9 +1124,9 @@ fn rows(ui: &Ui, store: &dyn Store, key: RowsKey) -> Rows {
         .children
         .is_empty()
         .then(|| match (key.filter, searching) {
-            _ if store.traces().next().is_none()
-                && store.actions().is_empty()
-                && store.logs(Window::NONE).data.paths().next().is_none() =>
+            _ if store.all_traces().next().is_none()
+                && store.announced_actions().is_empty()
+                && store.logs_in(Window::NONE).data.paths().next().is_none() =>
             {
                 "No traces, actions or logs received"
             }
@@ -1136,7 +1145,7 @@ fn rows(ui: &Ui, store: &dyn Store, key: RowsKey) -> Rows {
     }
     let mut rows = vec![];
     tree_rows(ui, &tree, "", 0, (key.picks, searching), &mut rows);
-    let apart = (store.traces())
+    let apart = (store.all_traces())
         .filter(|trace| key.picks.view_type.shows_apart(*trace))
         .map(|trace| trace.path.to_owned())
         .collect();
@@ -1197,7 +1206,7 @@ pub fn show(
         Some(selection) if selection.picks.view_type.shows_actions() => selection
             .paths
             .iter()
-            .filter(|path| store.actions().announcers(path).next().is_none())
+            .filter(|path| store.announced_actions().announcers(path).next().is_none())
             .filter(|path| matches(path, search))
             .cloned()
             .collect(),
@@ -1209,7 +1218,7 @@ pub fn show(
         Some(selection) if selection.picks.view_type.shows_logs() => selection
             .paths
             .iter()
-            .filter(|path| !store.logs(Window::NONE).data.has_path(path))
+            .filter(|path| !store.logs_in(Window::NONE).data.has_path(path))
             .filter(|path| matches(path, search))
             .cloned()
             .collect(),

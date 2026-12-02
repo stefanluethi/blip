@@ -3,10 +3,10 @@ resolver = "3"
 members = ["blip", "proto", "kit", "mcp"]
 
 [workspace.package]
-version = "0.1.0"
+version = "1.0.0"
 authors = ["Stefan Lüthi <stefan.luethi@outlook.com>"]
 edition = "2024"
-rust-version = "1.88" # let chains
+rust-version = "1.95" # egui 0.36
 license = "MIT"
 repository = "https://github.com/stefanluethi/blip"
 homepage = "https://blip.embedded-systems.io/"
@@ -15,8 +15,8 @@ publish = false
 
 [workspace.dependencies]
 # the crates use blip-proto under the name `proto`
-proto = { package = "blip-proto", path = "proto", version = "0.1.0" }
-blip-kit = { path = "kit", version = "0.1.0" }
+proto = { package = "blip-proto", path = "proto", version = "1.0.0" }
+blip-kit = { path = "kit", version = "1.0.0" }
 serde = { version = "1.0.219", features = ["derive"] }
 
 [workspace.lints.rust]

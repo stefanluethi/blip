@@ -657,7 +657,7 @@ impl Bins {
         let start = self.start + self.step * bin as u64;
         let times = start..start + self.step;
         let most_severe = store
-            .logs(Window::between(times.start, times.end))
+            .logs_in(Window::between(times.start, times.end))
             .data
             .most_severe_between(times.start, times.end)?;
         Some(HoveredLogs {
@@ -830,7 +830,7 @@ fn paint_hatching(painter: &egui::Painter, rect: egui::Rect, stroke: egui::Strok
 /// Lists the log records of `store` of all paths in a bin, the first ones by time.
 fn log_tooltip_ui(ui: &mut egui::Ui, store: &dyn Store, times: Range<u64>) {
     let (first, count) = store
-        .logs(Window::between(times.start, times.end))
+        .logs_in(Window::between(times.start, times.end))
         .data
         .first_between(times.start, times.end, TOOLTIP_ENTRIES);
     let base = store.time_base().unwrap_or_default();
