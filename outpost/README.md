@@ -16,7 +16,7 @@ are described in
 ## Install
 
 ```bash
-pip install "blip-outpost @ git+https://github.com/stefanluethi/blip#subdirectory=outpost"
+pip install blip-outpost
 ```
 
 The package is `blip-outpost`, imported as `blip_outpost`.

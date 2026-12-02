@@ -77,14 +77,14 @@ inline Bytes value_prefix() {
 }
 
 /// The Hello of a queue without a name and clock: {"Hello": {"version": 1,
-/// "sender": "sonde 0.2.0"}}.
+/// "sender": "sonde 1.0.0"}}.
 inline Bytes default_hello() {
     return hex("a1"
                "6548656c6c6f"                  // "Hello"
                "a2"
                "6776657273696f6e" "01"         // "version": 1
                "6673656e646572"                // "sender"
-               "6b736f6e646520302e322e30");    // "sonde 0.2.0"
+               "6b736f6e646520312e302e30");    // "sonde 1.0.0"
 }
 
 /// Whether an item is a Hello message: it begins with a1 65 "Hello".

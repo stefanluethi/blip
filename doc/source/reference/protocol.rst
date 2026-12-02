@@ -100,7 +100,7 @@ empty.
 Without a ``Hello``, or with one without a ``clock``, blip guesses the time
 base, see `Time base`_. Example::
 
-   {"Hello": {"version": 1, "name": "rig-7", "clock": "boot", "sender": "sonde 0.2.0"}}
+   {"Hello": {"version": 1, "name": "rig-7", "clock": "boot", "sender": "sonde 1.0.0"}}
 
 Trace metadata
 ~~~~~~~~~~~~~~

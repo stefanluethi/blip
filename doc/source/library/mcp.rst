@@ -12,7 +12,7 @@ cannot add tools of its own.
 .. code-block:: toml
 
    [dependencies]
-   blip-kit = { version = "0.1", default-features = false, features = ["mcp"] }
+   blip-kit = { version = "1", default-features = false, features = ["mcp"] }
 
 Serving and polling
 -------------------

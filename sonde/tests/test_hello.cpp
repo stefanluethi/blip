@@ -18,7 +18,7 @@ namespace {
 
 Bytes bench_hello() {
     return hex("a16548656c6c6fa46776657273696f6e01646e616d656562656e636865636c6f636b6462"
-               "6f6f746673656e6465726b736f6e646520302e322e30");
+               "6f6f746673656e6465726b736f6e646520312e302e30");
 }
 
 Bytes concat(Bytes first, const Bytes& second) {
@@ -83,10 +83,10 @@ TEST_CASE("a Hello leaves out an empty name and an unknown clock") {
     CHECK(first_item(Hello{}) == test::default_hello());
     CHECK(first_item(Hello{"app", TimeBase::Epoch}) ==
           hex("a16548656c6c6fa46776657273696f6e01646e616d656361707065636c6f636b6565706f6368"
-              "6673656e6465726b736f6e646520302e322e30"));
+              "6673656e6465726b736f6e646520312e302e30"));
     CHECK(first_item(Hello{{}, TimeBase::Boot}) ==
           hex("a16548656c6c6fa36776657273696f6e0165636c6f636b64626f6f746673656e6465726b736f"
-              "6e646520302e322e30"));
+              "6e646520312e302e30"));
 }
 
 TEST_CASE("a Hello goes before a message of any kind") {

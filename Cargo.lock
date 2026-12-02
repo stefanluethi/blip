@@ -501,7 +501,7 @@ dependencies = [
 
 [[package]]
 name = "blip"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "blip-kit",
  "blip-proto",
@@ -524,7 +524,7 @@ dependencies = [
 
 [[package]]
 name = "blip-kit"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "blip-proto",
  "chrono",
@@ -553,12 +553,13 @@ dependencies = [
  "tungstenite",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "wayland-sys",
  "web-sys",
 ]
 
 [[package]]
 name = "blip-mcp"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "blip-kit",
  "env_logger",
@@ -570,7 +571,7 @@ dependencies = [
 
 [[package]]
 name = "blip-proto"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "cddl-cat",
  "serde",

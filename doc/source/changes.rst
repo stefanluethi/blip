@@ -6,8 +6,18 @@ when upgrading. The newest release is at the top. Each release lists what is
 new, what changed, what was removed, and under **Upgrading** what you have to
 change, e.g. in scripts, schemas, layout or recording files.
 
-0.1.0 (not released yet)
-------------------------
+blip follows `semantic versioning <https://semver.org>`_: a breaking change
+raises the major version, a new feature the minor, a fix the patch. The Rust
+crates share one version; the outpost and sonde have their own, and a release
+says which parts it contains. Breaking is a removed or changed public item of
+``blip-kit`` or ``blip-proto``, of the Python API or the command line of the
+outpost, or of the headers or CMake options of sonde, and a change of the
+protocol or of a file format that an older reader cannot read. egui types are
+part of the API of ``blip-kit``, so a breaking release of egui raises its major
+version too. Raising the minimum Rust version is not breaking.
+
+1.0.0 (2026-12-02)
+------------------
 
 The first release.
 
@@ -265,7 +275,7 @@ sonde
    * The C++17 library for firmware and unit tests: values, records, arrays and
      log records in batches, sent by the firmware or written to recording
      files by a sink. A tracer's log records are at its name.
-   * Version 0.2.0: every queue sends a ``Hello`` first (``Hello{name,
+   * Every queue sends a ``Hello`` first (``Hello{name,
      TimeBase}`` in the constructor, else the version and the sender only);
      ``metadata()`` with ``Label``, ``Range`` and ``Metadata``; ``samples()``
      with a ``Period`` or timestamps; recordings of version 3.

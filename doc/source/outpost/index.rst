@@ -29,7 +29,7 @@ Getting started
 
 Add the library to your project, see :doc:`/start/installation`::
 
-   pip install "blip-outpost @ git+https://github.com/stefanluethi/blip#subdirectory=outpost"
+   pip install blip-outpost
 
 Start the outpost, then send from your own loop:
 

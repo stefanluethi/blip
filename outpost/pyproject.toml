@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "blip-outpost"
-version = "0.1.0"
+version = "1.0.0"
 description = "Send the traces, logs and actions of your target to blip from a Python script"
 readme = "README.md"
 license = "MIT"
@@ -12,7 +12,7 @@ authors = [{ name = "Stefan Lüthi" }]
 requires-python = ">=3.10"
 keywords = ["blip", "telemetry", "tracing", "embedded", "websocket", "cbor", "protobuf"]
 classifiers = [
-    "Development Status :: 3 - Alpha",
+    "Development Status :: 5 - Production/Stable",
     "Framework :: AsyncIO",
     "Intended Audience :: Developers",
     "Programming Language :: Python :: 3",
@@ -32,6 +32,8 @@ dependencies = [
 Homepage = "https://blip.embedded-systems.io/"
 Documentation = "https://blip.embedded-systems.io/docs/outpost/index.html"
 Source = "https://github.com/stefanluethi/blip"
+Changelog = "https://blip.embedded-systems.io/docs/changes.html"
+Issues = "https://github.com/stefanluethi/blip/issues"
 
 [project.scripts]
 blip-outpost = "blip_outpost.main:main"

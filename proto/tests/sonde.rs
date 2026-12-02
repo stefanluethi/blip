@@ -71,7 +71,7 @@ fn decodes_a_recording_of_sonde() {
             version: 1,
             name: Some("bench".to_owned()),
             clock: Some(Clock::Boot),
-            sender: Some("sonde 0.2.0".to_owned()),
+            sender: Some("sonde 1.0.0".to_owned()),
         }),
         Message::TraceMetadata(TraceMetadata {
             path: "motor/speed".to_owned(),

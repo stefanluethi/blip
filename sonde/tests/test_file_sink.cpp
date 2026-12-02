@@ -31,10 +31,10 @@ Bytes read(const std::filesystem::path& path) {
 
 constexpr sonde::Hello fixture_hello{"bench", sonde::TimeBase::Boot};
 
-/// {"Hello": {"version": 1, "name": "bench", "clock": "boot", "sender": "sonde 0.2.0"}}
+/// {"Hello": {"version": 1, "name": "bench", "clock": "boot", "sender": "sonde 1.0.0"}}
 Bytes bench_hello() {
     return hex("a16548656c6c6fa46776657273696f6e01646e616d656562656e636865636c6f636b6462"
-               "6f6f746673656e6465726b736f6e646520302e322e30");
+               "6f6f746673656e6465726b736f6e646520312e302e30");
 }
 
 std::uint64_t steps = 0;

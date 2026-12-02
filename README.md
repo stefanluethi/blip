@@ -1,5 +1,11 @@
 # blip
 
+[![ci](https://github.com/stefanluethi/blip/actions/workflows/ci.yml/badge.svg)](https://github.com/stefanluethi/blip/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/blip-kit.svg)](https://crates.io/crates/blip-kit)
+[![docs.rs](https://img.shields.io/docsrs/blip-kit)](https://docs.rs/blip-kit)
+[![PyPI](https://img.shields.io/pypi/v/blip-outpost.svg)](https://pypi.org/project/blip-outpost/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Lightweight web tracing tool for embedded systems.
 
 blip shows live values as plots and log records as tables. It runs in the
@@ -36,7 +42,7 @@ embedded target  <-- any link -->  your script + outpost (Python)  <-- WebSocket
 
 ## Prerequisites
 
-- [Rust](https://rustup.rs) 1.88 or newer
+- [Rust](https://rustup.rs) 1.95 or newer
 - The WASM target and [Trunk](https://trunkrs.dev) for the web build:
 
   ```bash
@@ -135,6 +141,13 @@ uv run blip-outpost tcp 127.0.0.1 9000
 `trunk build`. With [sccache](https://github.com/mozilla/sccache) installed, cargo
 compiles the dependencies once for all checkouts (`.cargo/config.toml`); without it
 the builds work as before.
+
+## Contributing
+
+Issues and pull requests are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[code of conduct](CODE_OF_CONDUCT.md). Report security problems privately, as
+[SECURITY.md](SECURITY.md) describes. What changed in each release is in the
+[release notes](https://blip.embedded-systems.io/docs/changes.html).
 
 ## License
 
