@@ -2323,21 +2323,43 @@ fn the_remaining_open_tab_of_a_card_is_marked_open_in_the_frame_the_open_tab_lea
         .borrow_mut()
         .drop_tile(n.states, n.xy, Drop::Side(Side::Right));
     harness.step();
-    let accent = harness.ctx.global_style().visuals.tokens().accent;
     let row =
         rect_of(&layout, n.tabs3).with_max_y(rect_of(&layout, n.tabs3).top() + TAB_BAR_HEIGHT);
-    let underlines = harness
-        .output()
-        .shapes
-        .iter()
-        .filter(|clipped| match &clipped.shape {
-            egui::epaint::Shape::Rect(rect) => {
-                rect.fill == accent && row.contains(rect.rect.center())
-            }
-            _ => false,
-        })
+    let open = chosen_rects(&harness)
+        .into_iter()
+        .filter(|rect| row.contains(rect.center()))
         .count();
-    assert_eq!(underlines, 1);
+    assert_eq!(open, 1);
+}
+
+/// The rects painted in the fill of what is chosen with its edge, or with only the fill.
+fn chosen_rects(harness: &Harness<'_>) -> Vec<egui::Rect> {
+    let visuals = &harness.ctx.global_style().visuals;
+    let shapes = &harness.output().shapes;
+    (theme::tests::painted_rects(shapes).into_iter())
+        .filter(|shape| shape.fill == visuals.tokens().selected)
+        .filter(|shape| shape.stroke.is_empty() || shape.stroke == theme::chosen_edge(visuals))
+        .map(|shape| shape.rect)
+        .collect()
+}
+
+#[test]
+fn the_selected_view_has_the_chosen_fill_on_its_title_bar_and_the_edge_on_its_card() {
+    let (mut layout, _, plot, _) = default_layout();
+    layout.select(plot);
+    let layout = Rc::new(RefCell::new(layout));
+    let mut harness = center_harness(layout.clone());
+    harness.run();
+    // the card of the view lies inside the padding of its group of tabs
+    let visuals = &harness.ctx.global_style().visuals;
+    let shapes = &harness.output().shapes;
+    let card = (theme::tests::painted_rects(shapes).into_iter())
+        .find(|shape| shape.stroke == theme::chosen_edge(visuals) && shape.fill.a() == 0)
+        .expect("the edge of the selected view")
+        .rect;
+    assert!(rect_of(&layout, plot).contains_rect(card));
+    let bar = card.with_max_y(card.top() + TITLE_BAR_HEIGHT);
+    assert!(chosen_rects(&harness).contains(&bar));
 }
 
 #[test]

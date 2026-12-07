@@ -15,6 +15,7 @@ whose requirements the tests verify.
    distribution
    selection
    layout
+   highlight
    time
    app
    connectivity

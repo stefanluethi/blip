@@ -322,9 +322,9 @@ fn input_ui(
                     .width(INPUT_WIDTH)
                     .show_ui(ui, |ui| {
                         for option in options {
-                            changed |= ui
-                                .selectable_value(&mut selected, option.clone(), option)
-                                .changed();
+                            changed |=
+                                theme::selectable_value(ui, &mut selected, option.clone(), option)
+                                    .changed();
                         }
                     });
             }
@@ -489,7 +489,7 @@ fn needle_ui(
 ) {
     let tokens = ui.tokens();
     let color = if needle.live {
-        tokens.accent_text
+        ui.visuals().strong_text_color()
     } else {
         tokens.text_faint
     };
@@ -720,7 +720,7 @@ fn unsent_dot(ui: &mut egui::Ui) {
         .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, "Changed"));
 }
 
-/// Shows the readback text in the colour of live data after a bar like the needle on
+/// Shows the readback text in the strong text colour after a bar like the needle on
 /// sliders, greyed out as the last value received while the outpost of the action is
 /// not `connected`.
 fn readback_ui(ui: &mut egui::Ui, readback: Option<(&str, String)>, connected: bool) {
@@ -730,7 +730,10 @@ fn readback_ui(ui: &mut egui::Ui, readback: Option<(&str, String)>, connected: b
     };
     let tokens = ui.tokens();
     let (color, hover) = if connected {
-        (tokens.accent_text, format!("Readback of {path}"))
+        (
+            ui.visuals().strong_text_color(),
+            format!("Readback of {path}"),
+        )
     } else {
         let hover =
             format!("Readback of {path}, the last value received before the connection closed");
@@ -1273,7 +1276,7 @@ impl Actions {
             .truncate()
             .show_ui(ui, |ui| {
                 for &option in &options {
-                    if ui.selectable_label(option == current, text(option)).clicked() {
+                    if ui.add(theme::selectable(option == current, text(option))).clicked() {
                         chosen = Some(option.map(str::to_owned));
                     }
                 }

@@ -1341,9 +1341,9 @@ impl Distribution {
             .selected_text(current)
             .width(120.0)
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut self.link, None, "None");
+                theme::selectable_value(ui, &mut self.link, None, "None");
                 for (plot, name) in plots.0.iter().zip(&names) {
-                    ui.selectable_value(&mut self.link, Some(plot.id), name);
+                    theme::selectable_value(ui, &mut self.link, Some(plot.id), name);
                 }
             })
             .response

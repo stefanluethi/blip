@@ -17,6 +17,27 @@ part of the API of ``blip-kit``, so a breaking release of egui raises its major
 version too. Raising the minimum Rust version is not breaking, nor is a change
 of the helpers of the feature ``test-util``, which may change in any release.
 
+Unreleased
+----------
+
+blip
+   * One grey look for everything chosen: the selected view, the open tab, a
+     toggled button and a chosen row take the ``selected`` fill with a faint edge;
+     the open tab has no underline. Hover is a lighter fill, pressed a deeper one,
+     the keyboard focus a ring in the text colour, and drop targets are drawn in
+     the text colour. Nothing of the chrome is blue any more: the traces and the
+     status colours carry the colour.
+   * **Live** is inverted while it follows the newest data, as **Record** is while
+     it could record.
+
+blip-kit
+   * New tokens ``selected`` and ``pressed``, and the helpers
+     ``theme::drop_stroke`` and ``theme::invert_buttons``. ``theme::install``
+     paints a ring around the widget with the keyboard focus. The selection,
+     hyperlink and pressed colours of the visuals are grey; ``accent``,
+     ``accent_text`` and ``on_accent`` stay, for an application's own UI, and the
+     widgets and the workbench no longer use them.
+
 1.0.0 (2026-12-02)
 ------------------
 

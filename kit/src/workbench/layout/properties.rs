@@ -1,7 +1,7 @@
 //! The properties panel: the properties of the selected view or group.
 
 use super::{GroupKind, Layout};
-use crate::widgets::theme::{self, TokensExt};
+use crate::widgets::theme;
 use crate::widgets::view::{PropertiesContext, Viewable, properties_section, property_label};
 use egui_tiles::{Tile, TileId};
 
@@ -103,8 +103,8 @@ fn title_row(ui: &mut egui::Ui, icon: &str, name: &str, kind: &str) {
     let rest = row.with_max_x((chip.left() - theme::GAP).max(row.left()));
     let mut left = end(ui, rest, egui::Layout::left_to_right(egui::Align::Center));
     left.set_clip_rect(rest.intersect(left.clip_rect()));
-    let accent = left.tokens().accent;
-    left.label(egui::RichText::new(icon).color(accent));
+    let color = left.visuals().text_color();
+    left.label(egui::RichText::new(icon).color(color));
     left.add(egui::Label::new(egui::RichText::new(name).strong()).truncate());
 }
 

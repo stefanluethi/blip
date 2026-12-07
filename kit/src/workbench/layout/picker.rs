@@ -119,16 +119,17 @@ fn list_form(ui: &mut egui::Ui, rect: egui::Rect) -> Option<ViewType> {
         response.widget_info(|| {
             egui::WidgetInfo::labeled(egui::WidgetType::Button, true, view_type.name())
         });
-        let stroke = if response.hovered() {
-            tokens.accent
+        // a fill under the pointer, as on the other controls
+        let (fill, stroke) = if response.hovered() {
+            (tokens.hover, tokens.border_strong)
         } else {
-            tokens.border
+            (tokens.card, tokens.border)
         };
         let painter = ui.painter();
         painter.rect(
             button,
             theme::CARD_RADIUS,
-            tokens.card,
+            fill,
             egui::Stroke::new(1.0, stroke),
             egui::StrokeKind::Inside,
         );

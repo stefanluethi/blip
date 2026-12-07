@@ -40,7 +40,8 @@ It never makes a tab on its own.
 Selecting
 ---------
 
-Click a view to select it. The traces panel then chooses what the view shows
+Click a view to select it: its card gets a darker edge and its title bar the
+grey of everything chosen, as the open tab and a toggled button. The traces panel then chooses what the view shows
 and the properties panel shows its settings. Switching tabs keeps the selected
 view; clicking a tab selects it, and the properties panel shows the
 settings of its group.

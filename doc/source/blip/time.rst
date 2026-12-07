@@ -38,6 +38,9 @@ Recording
   and the empty timeline says *Press Record to collect data*. Without a
   connection it says *Connect to an outpost or open a recording*, and while
   recording without data *Waiting for data*.
+* While recording, **Live** is inverted the same way as long as the range
+  follows the newest data, and plain once it is paused, moved back or the
+  cursor is set. Record is not inverted then, so only one of the two stands out.
 
   .. figure:: /screenshots/panel-time-connected.png
      :target: ../_images/panel-time-connected.png

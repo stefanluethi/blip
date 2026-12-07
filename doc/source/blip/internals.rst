@@ -165,8 +165,9 @@ Structure
        and ``CustomView``, the state of a view of such a type, saved by its
        name.
    * - ``widgets/theme.rs``
-     - The colours, fonts and shared widgets of the look. The fonts are in
-       ``kit/assets/fonts``.
+     - The colours, fonts and shared widgets of the look, with the greys of the
+       states (hover, chosen, pressed, the focus ring it paints at the end of
+       each pass, the drop marks). The fonts are in ``kit/assets/fonts``.
    * - ``workbench/presets.rs``
      - The ``Presets``: the kept presets and which is active, their menu, the
        dialogs to rename, delete, export and import them, the versioned

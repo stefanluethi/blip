@@ -1115,8 +1115,8 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         // the title bar moves the view by drag and drop, it is registered before the
         // title so that clicks on the title still rename the view
         let bar = card.with_max_y(card.top() + TITLE_BAR_HEIGHT);
-        // the title bar of the selected view is raised, so that the selection does not
-        // take the blue of the accent and the first trace
+        // the title bar of the selected view takes the fill of what is chosen, its card
+        // the edge, see `paint_on_top_of_tile`
         if *self.selected == Some(tile_id) {
             let radius = egui::CornerRadius {
                 nw: theme::CARD_RADIUS,
@@ -1124,7 +1124,7 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
                 sw: 0,
                 se: 0,
             };
-            ui.painter().rect_filled(bar, radius, tokens.hover);
+            ui.painter().rect_filled(bar, radius, tokens.selected);
         }
         let bar = ui
             .interact(
@@ -1268,16 +1268,20 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         });
         if ui.is_rect_visible(rect) {
             let color = self.tab_text_color(ui.visuals(), tiles, tile_id, state);
-            if state.active {
-                // the open tab is raised, as a selected title bar
-                let radius = egui::CornerRadius {
-                    nw: theme::CARD_RADIUS,
-                    ne: theme::CARD_RADIUS,
-                    sw: 0,
-                    se: 0,
-                };
-                let hover = ui.visuals().tokens().hover;
-                ui.painter().rect_filled(rect, radius, hover);
+            // the open tab looks chosen, as a selected button; by `open_tabs`, which
+            // also holds in the frame the open tab is dragged out, unlike `state.active`
+            if self.open_tabs.contains(&tile_id) {
+                let margin = (TAB_BAR_HEIGHT - theme::CONTROL_HEIGHT) / 2.0;
+                let chosen = rect.shrink2(egui::vec2(theme::GAP_TIGHT, margin));
+                let fill = ui.visuals().tokens().selected;
+                let edge = theme::chosen_edge(ui.visuals());
+                ui.painter().rect(
+                    chosen,
+                    theme::CONTROL_RADIUS,
+                    fill,
+                    edge,
+                    egui::StrokeKind::Inside,
+                );
             }
             let title = rect.with_min_x(rect.left() + margin);
             let pos = egui::Align2::LEFT_CENTER
@@ -1323,12 +1327,6 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         // egui_tiles takes a drag of its tab button as a drag of its own, so the tab is
         // moved by a button of blip on top of it
         let response = drag::tab_drag_button(&response, tile_id);
-        if self.open_tabs.contains(&tile_id) {
-            paint_tab_underline(
-                &response.ctx.layer_painter(response.layer_id),
-                response.rect,
-            );
-        }
 
         // a click on an inactive tab opens it and keeps the selection, a click on the open
         // tab selects it, a double click renames it
@@ -1375,7 +1373,7 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
             painter.rect_filled(shown, theme::CARD_RADIUS, veil);
         }
         if *self.selected == Some(tile_id) {
-            let stroke = egui::Stroke::new(1.0, style.visuals.tokens().text_faint);
+            let stroke = theme::chosen_edge(&style.visuals);
             // the frame of an empty open tab spans the whole card, tab row included
             let rect = card
                 .filter(|_| self.joined_cards.contains(&tile_id))
@@ -1495,7 +1493,7 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         _tile_id: TileId,
         _state: &egui_tiles::TabState,
     ) -> egui::Color32 {
-        // the open tab is marked by its underline, see `on_tab_button`
+        // the open tab is marked by the look of what is chosen, see `tab_ui`
         egui::Color32::TRANSPARENT
     }
 
@@ -1589,18 +1587,6 @@ fn paint_tabbed_card(
         let line = egui::Rect::from_x_y_ranges(row.x_range(), row.bottom() - 1.0..=row.bottom());
         painter.rect_filled(line, 0.0, tokens.border);
     }
-}
-
-/// The underline of the open tab at the bottom of `rect`, in the accent and inset like
-/// its title.
-fn paint_tab_underline(painter: &egui::Painter, rect: egui::Rect) {
-    let accent = painter.ctx().global_style().visuals.tokens().accent;
-    let inset = 4.0;
-    let line = egui::Rect::from_x_y_ranges(
-        rect.left() + inset..=rect.right() - inset,
-        rect.bottom() - 2.0..=rect.bottom(),
-    );
-    painter.rect_filled(line, 1.0, accent);
 }
 
 #[cfg(test)]

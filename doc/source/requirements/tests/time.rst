@@ -162,3 +162,17 @@ Tests of the requirements in :doc:`/requirements/system/time`.
    in the background colour, no amber, also with data shown), its red look while
    recording, its plain disabled look while not connected and its hover texts are
    checked by hand.
+
+.. test:: Live is inverted while following
+   :id: TEST_BLIP_LIVE_LOOK
+   :status: implemented
+   :component: blip, blip-kit
+   :verifies: REQ_VIS_LIVE_LOOK
+
+   ``kit/src/widgets/time/tests.rs::live_is_inverted_only_while_following_the_newest_data``
+   -- while recording, Live is filled with the strong text colour while the range
+   follows the newest data and not while it is paused, scrolled back or the
+   cursor is set. ``blip/src/app/tests.rs::record_and_live_are_never_inverted_at_once``
+   -- of the four states of connected and recording, Record is inverted only
+   while connected and not recording, Live only while recording, never both.
+   Live never needs the chosen look, as the two cannot be inverted at once.
