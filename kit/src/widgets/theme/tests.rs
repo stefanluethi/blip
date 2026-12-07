@@ -86,12 +86,14 @@ fn by_state(
     [resting, hovered, pressed]
 }
 
+/// The relative luminance of `color` of WCAG 2.2, from 0 to 1.
+fn luminance(color: Color32) -> f32 {
+    let rgba = egui::Rgba::from(color);
+    0.2126 * rgba.r() + 0.7152 * rgba.g() + 0.0722 * rgba.b()
+}
+
 /// The contrast ratio of `a` and `b` of WCAG 2.2, from 1 to 21.
 fn contrast(a: Color32, b: Color32) -> f32 {
-    let luminance = |color: Color32| {
-        let rgba = egui::Rgba::from(color);
-        0.2126 * rgba.r() + 0.7152 * rgba.g() + 0.0722 * rgba.b()
-    };
     let (a, b) = (luminance(a), luminance(b));
     (a.max(b) + 0.05) / (a.min(b) + 0.05)
 }
@@ -178,13 +180,6 @@ fn hover_chosen_and_pressed_differ_in_both_themes() {
             assert_eq!((chosen.fill, chosen.stroke), (t.selected, chosen_edge));
             assert_eq!(chosen_hovered.stroke, Stroke::new(1.0, t.text_weak));
         }
-        // each a step further from the card
-        let [hover, selected, pressed] =
-            [t.hover, t.selected, t.pressed].map(|fill| contrast(fill, t.card));
-        assert!(
-            1.0 < hover && hover < selected && selected < pressed,
-            "{theme:?}"
-        );
     }
 }
 
@@ -212,10 +207,77 @@ fn the_keyboard_focus_is_a_ring_of_the_text_colour_that_stands_out() {
         .expect("a ring");
     assert_eq!(ring.rect, rect.expand(1.0));
     assert_eq!(ring.stroke_kind, egui::StrokeKind::Outside);
+}
 
-    // WCAG 2.2 asks 3:1 against what is next to it
-    for t in [&LIGHT, &DARK] {
-        for next in [t.canvas, t.panel, t.card, t.hover, t.selected, t.pressed] {
+#[test]
+fn the_surfaces_step_up_from_the_band_and_carry_the_edges_states_and_text() {
+    let rgb = |color: Color32| u32::from_be_bytes([0, color.r(), color.g(), color.b()]);
+    let light = [
+        (LIGHT.band, 0xd4d8dd),
+        (LIGHT.canvas, 0xe4e7ea),
+        (LIGHT.panel, 0xf7f8f9),
+        (LIGHT.card, 0xffffff),
+        (LIGHT.control, 0xffffff),
+        (LIGHT.hover, 0xe7eaed),
+        (LIGHT.selected, 0xc6cbd2),
+        (LIGHT.pressed, 0xb5bbc4),
+        (LIGHT.text_weak, 0x4f555c),
+    ];
+    let dark = [
+        (DARK.band, 0x050608),
+        (DARK.canvas, 0x16171c),
+        (DARK.panel, 0x202328),
+        (DARK.card, 0x25282e),
+        (DARK.control, 0x2c2f36),
+        (DARK.popup, 0x2c2f36),
+        (DARK.hover, 0x33363e),
+        (DARK.selected, 0x3c4049),
+        (DARK.pressed, 0x474b55),
+        (DARK.border, 0x373a42),
+        (DARK.border_strong, 0x444851),
+        (DARK.text_weak, 0xaaaabb),
+    ];
+    for (t, values) in [(&LIGHT, &light[..]), (&DARK, &dark[..])] {
+        for &(token, value) in values {
+            assert_eq!(rgb(token), value, "{token:?}");
+        }
+        let surfaces = [t.band, t.canvas, t.panel, t.card];
+        let rising = |pair: &[Color32]| luminance(pair[0]) < luminance(pair[1]);
+        assert!(surfaces.windows(2).all(rising), "{surfaces:?}");
+        // where no line marks the edge between two areas, the step of their fills does
+        for (a, b) in [
+            (t.band, t.canvas),
+            (t.band, t.panel),
+            (t.panel, t.canvas),
+            (t.card, t.canvas),
+        ] {
+            assert!(contrast(a, b) >= 1.12, "{a:?} {b:?}");
+        }
+        // hover, chosen and pressed each a step further from the surface; on the band,
+        // hover takes the chosen fill and the edge of the chosen one tells them apart
+        for (surface, hover) in [
+            (t.band, t.selected),
+            (t.canvas, t.hover),
+            (t.panel, t.hover),
+            (t.card, t.hover),
+        ] {
+            let [hover, chosen, pressed] =
+                [hover, t.selected, t.pressed].map(|fill| contrast(fill, surface));
+            assert!(1.0 < hover && chosen < pressed, "{surface:?}");
+            assert!(hover < chosen || surface == t.band, "{surface:?}");
+        }
+        // WCAG 2.2 asks 4.5:1 for text
+        for surface in [
+            t.band, t.canvas, t.panel, t.card, t.control, t.popup, t.hover, t.selected,
+        ] {
+            for text in [t.text, t.text_weak] {
+                assert!(contrast(text, surface) >= 4.5, "{text:?} on {surface:?}");
+            }
+        }
+        // and 3:1 for the focus ring against what is next to it
+        for next in [
+            t.band, t.canvas, t.panel, t.card, t.hover, t.selected, t.pressed,
+        ] {
             assert!(contrast(t.text, next) >= 3.0, "{next:?}");
         }
     }
@@ -241,6 +303,7 @@ fn the_chrome_is_grey_and_takes_no_accent() {
             w.active.weak_bg_fill,
             w.active.bg_stroke.color,
             w.hovered.bg_stroke.color,
+            t.band,
             t.canvas,
             t.panel,
             t.card,

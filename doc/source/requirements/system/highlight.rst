@@ -15,7 +15,8 @@ How blip marks what is chosen, hovered, pressed, in focus or a drop target.
    button and a chosen row, shall look the same: a grey fill a step stronger
    than the fill of a hovered control, with an edge of 1 px in the faint text
    colour. The title bar of the selected view shall take that fill. The open
-   tab shall have no underline.
+   tab shall have no underline. Of the views, only the selected one shall have
+   an edge: the other view cards shall be told from the canvas by their fill.
 
 .. req:: Hover, chosen, pressed, focus and drop target differ
    :id: REQ_APP_HL_STATES
@@ -32,7 +33,11 @@ How blip marks what is chosen, hovered, pressed, in focus or a drop target.
    The drop targets of :need:`REQ_LAY_DROP_SIDE`, :need:`REQ_LAY_DROP_CENTER`,
    :need:`REQ_LAY_DROP_TABS` and :need:`REQ_LAY_DROP_EDGE` shall keep their
    shapes, the line and the frame, drawn in the strong text colour, without a
-   hatch.
+   hatch. On the menu band, a hovered entry shall take the ``selected`` fill
+   and a pressed one the ``pressed`` fill, without an edge. On every surface
+   where they appear, hover, chosen and pressed shall stay distinct from each
+   other and from the surface; on the band, a hovered entry and a chosen one
+   differ by the edge of the chosen one.
 
 .. req:: Keyboard focus is a ring
    :id: REQ_APP_HL_FOCUS
@@ -44,8 +49,8 @@ How blip marks what is chosen, hovered, pressed, in focus or a drop target.
 
    The control that has the keyboard focus shall show a ring of 2 px in the
    strong text colour, apart from the fills of hover, chosen and pressed. The
-   ring shall have a contrast of at least 3:1 against the canvas, the panels,
-   the cards and the fills of hover, chosen and pressed, in the light and the
+   ring shall have a contrast of at least 3:1 against the menu band, the canvas, the
+   panels, the cards and the fills of hover, chosen and pressed, in the light and the
    dark theme.
 
 .. req:: No hue in the chrome

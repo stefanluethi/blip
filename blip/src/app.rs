@@ -390,10 +390,14 @@ impl App {
 
     fn menu_ui(&mut self, ui: &mut egui::Ui) {
         egui::MenuBar::new().ui(ui, |ui| {
+            // on the band, hover takes the `selected` fill: `hover` is meant for the
+            // lighter surfaces
+            let selected = ui.tokens().selected;
+            ui.visuals_mut().widgets.hovered.weak_bg_fill = selected;
             logo_ui(ui);
             ui.label(egui::RichText::new("blip").size(15.0).strong());
             ui.add_space(theme::GAP_MEDIUM);
-            ui.menu_button("File", |ui| {
+            menu_entry(ui, "File", |ui| {
                 let ctx = ui.ctx().clone();
                 let shortcut = |text, shortcut| {
                     egui::Button::new(text).shortcut_text(ctx.format_shortcut(shortcut))
@@ -423,7 +427,7 @@ impl App {
                     self.ask(Asked::Clear);
                 }
             });
-            ui.menu_button("View", |ui| {
+            menu_entry(ui, "View", |ui| {
                 ui.menu_button("Add view", |ui| {
                     for view_type in view::ViewType::all() {
                         let text = format!("{} {}", view_type.icon(), view_type.name());
@@ -467,7 +471,7 @@ impl App {
                 })
                 .inner;
             presets.on_hover_text("The active preset: the layout and the connections");
-            ui.menu_button("Help", |ui| {
+            menu_entry(ui, "Help", |ui| {
                 ui.label(format!("blip {}", env!("CARGO_PKG_VERSION")));
                 // underlined, as links are in the text colour
                 let documentation = egui::Hyperlink::from_label_and_url(
@@ -967,12 +971,14 @@ impl eframe::App for App {
         self.shortcuts(ui.ctx());
         // before the traces panel shows what a linked distribution shows
         self.layout.take_linked_traces();
-        // the top and the bottom panel share their frame
+        // the areas are told apart by their fills, no panel has a line at its edge; the
+        // top and the bottom bar share their margins, the top one is the darker band
         let bar_frame = egui::Frame::side_top_panel(ui.style()).inner_margin(
             egui::Margin::symmetric(theme::PADDING as i8, theme::GAP as i8),
         );
         egui::Panel::top("top panel")
-            .frame(bar_frame)
+            .frame(bar_frame.fill(ui.tokens().band))
+            .show_separator_line(false)
             .show(ui, |ui| self.menu_ui(ui));
 
         let now = ui.input(|input| input.time);
@@ -980,6 +986,7 @@ impl eframe::App for App {
 
         egui::Panel::bottom("bottom panel")
             .frame(bar_frame)
+            .show_separator_line(false)
             .show(ui, |ui| {
                 let connected = self.connections.is_connected();
                 if self.state.bottom_ui(ui, connected) {
@@ -988,7 +995,7 @@ impl eframe::App for App {
             });
 
         // the side panels leave the room at their sides to their sections, so that the
-        // lines between the sections go from edge to edge
+        // sections go from edge to edge
         let side_frame = egui::Frame::side_top_panel(ui.style())
             .inner_margin(egui::Margin::symmetric(0, theme::GAP_TIGHT as i8));
         let section_frame = egui::Frame::NONE.inner_margin(egui::Margin::symmetric(
@@ -1002,6 +1009,7 @@ impl eframe::App for App {
             .resizable(true)
             .default_size(220.0)
             .frame(side_frame)
+            .show_separator_line(false)
             .show_collapsible(ui, &mut left_open, |ui| {
                 section_frame.show(ui, |ui| self.traces_panel_ui(ui));
             });
@@ -1013,6 +1021,7 @@ impl eframe::App for App {
             .resizable(true)
             .default_size(264.0)
             .frame(side_frame)
+            .show_separator_line(false)
             .show_collapsible(ui, &mut right_open, |ui| {
                 ui.add_space(theme::GAP_SMALL);
                 let context = view::PropertiesContext {
@@ -1339,20 +1348,47 @@ fn theme_button(ui: &mut egui::Ui) {
         ),
     };
     let square = egui::Vec2::splat(ui.spacing().interact_size.y);
-    let tokens = ui.tokens();
-    if ui
-        .add(
-            // framed like the other controls, which the menu bar leaves unframed
-            egui::Button::new(icon)
-                .fill(tokens.control)
-                .stroke(egui::Stroke::new(1.0, tokens.border))
-                .min_size(square),
-        )
+    if framed(ui, egui::Button::new(icon).min_size(square))
         .on_hover_text(hint)
         .clicked()
     {
         ui.ctx().set_theme(next);
     }
+}
+
+/// A top-level menu button. While its menu is open it looks chosen, the `selected` fill in
+/// the faint edge, which egui does not do for the menu bar.
+fn menu_entry(ui: &mut egui::Ui, text: &str, content: impl FnOnce(&mut egui::Ui)) {
+    let background = ui.painter().add(egui::Shape::Noop);
+    let entry = ui.menu_button(text, content);
+    if entry.inner.is_some() {
+        let tokens = ui.tokens();
+        let radius = ui.visuals().widgets.inactive.corner_radius;
+        let edge = egui::Stroke::new(1.0, tokens.text_faint);
+        let shape = egui::epaint::RectShape::new(
+            entry.response.rect,
+            radius,
+            tokens.selected,
+            edge,
+            egui::StrokeKind::Inside,
+        );
+        ui.painter().set(background, shape);
+    }
+}
+
+/// `button` framed like the other controls, which the menu bar leaves unframed: the
+/// `hover` fill and the strong edge while hovered, so that hover shows.
+fn framed(ui: &mut egui::Ui, button: egui::Button<'_>) -> egui::Response {
+    ui.scope(|ui| {
+        let tokens = ui.tokens();
+        let widgets = &mut ui.visuals_mut().widgets;
+        widgets.inactive.weak_bg_fill = tokens.control;
+        widgets.inactive.bg_stroke = egui::Stroke::new(1.0, tokens.border);
+        widgets.hovered.weak_bg_fill = tokens.hover;
+        widgets.hovered.bg_stroke = egui::Stroke::new(1.0, tokens.border_strong);
+        ui.add(button)
+    })
+    .inner
 }
 
 /// A side of the window with a panel.
@@ -1373,15 +1409,7 @@ fn panel_button(ui: &mut egui::Ui, side: PanelSide, collapsed: &mut bool) {
         (PanelSide::Right, true) => "Show the properties",
     };
     let square = egui::Vec2::splat(ui.spacing().interact_size.y);
-    let tokens = ui.tokens();
-    let response = ui
-        .add(
-            egui::Button::new("")
-                .fill(tokens.control)
-                .stroke(egui::Stroke::new(1.0, tokens.border))
-                .min_size(square),
-        )
-        .on_hover_text(hint);
+    let response = framed(ui, egui::Button::new("").min_size(square)).on_hover_text(hint);
     if response.clicked() {
         *collapsed = !*collapsed;
     }

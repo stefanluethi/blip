@@ -1,5 +1,5 @@
-//! The look of blip: the light and dark "Control Room" themes, with the views as cards
-//! on a darker canvas, the IBM colour-blind-safe palette for the traces, and Fira Sans
+//! The look of blip: the light and dark "Control Room" themes, with the areas told apart
+//! by their fills and the views as cards on a darker canvas, the IBM colour-blind-safe palette for the traces, and Fira Sans
 //! and Fira Code for the text, as in the documentation.
 
 use crate::store::logs::LogLevel;
@@ -46,9 +46,11 @@ pub(crate) const DROP_BAND: f32 = 12.0;
 
 /// The colours of a theme.
 pub struct Tokens {
+    /// The menu band at the top, the lowest surface, below the canvas.
+    pub band: Color32,
     /// Behind the cards of the views.
     pub canvas: Color32,
-    /// The side, top and bottom panels.
+    /// The side panes and the bottom bar, between the canvas and the cards.
     panel: Color32,
     /// The cards of the views, also behind the plots.
     pub card: Color32,
@@ -95,18 +97,19 @@ pub struct Tokens {
 }
 
 pub const LIGHT: Tokens = Tokens {
-    canvas: Color32::from_rgb(0xf4, 0xf5, 0xf5),
-    panel: Color32::from_rgb(0xff, 0xff, 0xff),
+    band: Color32::from_rgb(0xd4, 0xd8, 0xdd),
+    canvas: Color32::from_rgb(0xe4, 0xe7, 0xea),
+    panel: Color32::from_rgb(0xf7, 0xf8, 0xf9),
     card: Color32::from_rgb(0xff, 0xff, 0xff),
-    control: Color32::from_rgb(0xf4, 0xf5, 0xf5),
-    hover: Color32::from_rgb(0xec, 0xee, 0xf0),
-    selected: Color32::from_rgb(0xd6, 0xda, 0xe0),
-    pressed: Color32::from_rgb(0xc6, 0xcb, 0xd2),
+    control: Color32::from_rgb(0xff, 0xff, 0xff),
+    hover: Color32::from_rgb(0xe7, 0xea, 0xed),
+    selected: Color32::from_rgb(0xc6, 0xcb, 0xd2),
+    pressed: Color32::from_rgb(0xb5, 0xbb, 0xc4),
     popup: Color32::from_rgb(0xff, 0xff, 0xff),
     border: Color32::from_rgb(0xdc, 0xde, 0xe1),
     border_strong: Color32::from_rgb(0xc7, 0xca, 0xcf),
     text: Color32::from_rgb(0x24, 0x29, 0x2e),
-    text_weak: Color32::from_rgb(0x5b, 0x61, 0x68),
+    text_weak: Color32::from_rgb(0x4f, 0x55, 0x5c),
     text_faint: Color32::from_rgb(0x87, 0x8d, 0x95),
     accent: Color32::from_rgb(0x38, 0x71, 0xdc),
     cursor: Color32::from_rgb(0x3a, 0x3f, 0x46),
@@ -130,18 +133,19 @@ pub const LIGHT: Tokens = Tokens {
 };
 
 pub const DARK: Tokens = Tokens {
-    canvas: Color32::from_rgb(0x11, 0x12, 0x17),
-    panel: Color32::from_rgb(0x18, 0x1b, 0x1f),
-    card: Color32::from_rgb(0x18, 0x1b, 0x1f),
-    control: Color32::from_rgb(0x22, 0x25, 0x2b),
-    hover: Color32::from_rgb(0x2a, 0x2d, 0x34),
-    selected: Color32::from_rgb(0x35, 0x39, 0x43),
-    pressed: Color32::from_rgb(0x40, 0x44, 0x4e),
-    popup: Color32::from_rgb(0x22, 0x25, 0x2b),
-    border: Color32::from_rgb(0x2a, 0x2d, 0x33),
-    border_strong: Color32::from_rgb(0x3a, 0x3e, 0x46),
+    band: Color32::from_rgb(0x05, 0x06, 0x08),
+    canvas: Color32::from_rgb(0x16, 0x17, 0x1c),
+    panel: Color32::from_rgb(0x20, 0x23, 0x28),
+    card: Color32::from_rgb(0x25, 0x28, 0x2e),
+    control: Color32::from_rgb(0x2c, 0x2f, 0x36),
+    hover: Color32::from_rgb(0x33, 0x36, 0x3e),
+    selected: Color32::from_rgb(0x3c, 0x40, 0x49),
+    pressed: Color32::from_rgb(0x47, 0x4b, 0x55),
+    popup: Color32::from_rgb(0x2c, 0x2f, 0x36),
+    border: Color32::from_rgb(0x37, 0x3a, 0x42),
+    border_strong: Color32::from_rgb(0x44, 0x48, 0x51),
     text: Color32::from_rgb(0xcc, 0xcc, 0xdc),
-    text_weak: Color32::from_rgb(0x9a, 0x9a, 0xab),
+    text_weak: Color32::from_rgb(0xaa, 0xaa, 0xbb),
     text_faint: Color32::from_rgb(0x6e, 0x6e, 0x80),
     accent: Color32::from_rgb(0x3d, 0x71, 0xd9),
     cursor: Color32::from_rgb(0xec, 0xec, 0xf4),
@@ -315,7 +319,7 @@ fn visuals(t: &Tokens, base: Visuals) -> Visuals {
     let dark = base.dark_mode;
     let mut v = base;
     v.panel_fill = t.panel;
-    // egui_plot paints its background with it, so the plots blend into their cards
+    // egui fills its wells with it, e.g. behind scroll bars, as the cards
     v.extreme_bg_color = t.card;
     v.text_edit_bg_color = Some(t.canvas);
     v.faint_bg_color = t.control;

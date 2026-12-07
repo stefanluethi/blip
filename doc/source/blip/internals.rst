@@ -165,8 +165,9 @@ Structure
        and ``CustomView``, the state of a view of such a type, saved by its
        name.
    * - ``widgets/theme.rs``
-     - The colours, fonts and shared widgets of the look, with the greys of the
-       states (hover, chosen, pressed, the focus ring it paints at the end of
+     - The colours, fonts and shared widgets of the look: the surfaces
+       ``band``, ``canvas``, ``panel`` and ``card``, which tell the areas apart
+       without lines, and the greys of the states (hover, chosen, pressed, the focus ring it paints at the end of
        each pass, the drop marks). The fonts are in ``kit/assets/fonts``.
    * - ``workbench/presets.rs``
      - The ``Presets``: the kept presets and which is active, their menu, the
@@ -522,9 +523,10 @@ what a drop does there. Groups nest to any depth.
   ``view_picker`` picks a form from the room it has: buttons with a name, a row
   of icon buttons, or one menu button.
 * Every group of tabs is drawn as a **tab frame** (``paint_tab_frame``): a
-  canvas body with the ``card`` tab strip on top, a ``border`` line under the
-  strip and a ``border_strong`` edge, the outermost group too. Only a view is a
-  card, with its own frame and title bar, also a view alone in a tab. An empty
+  canvas body with the ``card`` tab strip on top, with no line under it, and a
+  ``border_strong`` edge, the outermost group too. Only a view is a card, filled
+  ``card`` with its title bar and edged only while it is selected, also a view
+  alone in a tab. An empty
   tab shows its view picker on the canvas. The centre pane keeps ``GAP`` (8)
   on all four sides (``CENTRE_MARGIN`` in ``app.rs``).
 * ``prune`` runs after a move or a delete, with the group a tile just left: it

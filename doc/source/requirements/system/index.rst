@@ -15,6 +15,7 @@ What the software shall do, one page per area. Each page of
    selection
    layout
    highlight
+   surfaces
    time
    app
    connectivity

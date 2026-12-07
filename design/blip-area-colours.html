@@ -1,0 +1,982 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>blip area colours study</title>
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
+<style>
+/* Fira Sans Book and Fira Code, the faces blip ships (kit/assets/fonts). */
+@font-face { font-family: "Fira Book"; src: local("Fira Sans Book"), local("FiraSans-Book"), url("../kit/assets/fonts/FiraSans-Book.ttf"); }
+@font-face { font-family: "Fira Mono"; src: local("Fira Code"), local("FiraCode-Regular"), url("../kit/assets/fonts/FiraCode-Regular.ttf"); }
+
+/* The tokens of kit/src/widgets/theme.rs are set on each mockup by the script below, from
+   the tables TOKENS and OPTIONS, so that every label and every measured step is computed
+   from the same values the mockup is painted with. */
+
+* { box-sizing: border-box; }
+body { margin: 0; background: #e9eaec; color: #24292e; font: 400 15px/1.5 "Fira Book", "Fira Sans", system-ui, sans-serif; }
+.page { max-width: 1600px; margin: 0 auto; padding: 32px 24px 80px; }
+.page > header { margin-bottom: 36px; max-width: 92ch; }
+h1 { font-size: 26px; font-weight: 500; margin: 0 0 8px; letter-spacing: -.01em; }
+.page > header p { margin: 0 0 10px; color: #3f454c; }
+section.opt { margin: 0 0 76px; }
+section.opt > h2 { font-size: 21px; font-weight: 500; margin: 0 0 4px; display: flex; gap: 12px; align-items: baseline; }
+section.opt > h2 .n { color: #878d95; font-weight: 400; }
+section.opt > h2 .pick { font-size: 13px; color: #24292e; border: 1px solid #24292e; border-radius: 3px; padding: 0 6px; }
+section.opt > p.idea { margin: 0 0 18px; max-width: 92ch; color: #3f454c; }
+.row2 { display: grid; grid-template-columns: repeat(2, 760px); gap: 20px 24px; justify-content: start; }
+.row2.small { grid-template-columns: repeat(2, 360px) minmax(0, 1fr); align-items: start; }
+@media (max-width: 1560px) { .row2 { grid-template-columns: 760px; } .row2.small { grid-template-columns: repeat(2, 360px); } }
+figure { margin: 0; min-width: 0; }
+figcaption { font-size: 13px; color: #5b6168; margin: 0 0 6px; }
+figcaption b { color: #24292e; font-weight: 500; }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 8px 32px; margin-top: 20px; font-size: 14px; }
+.notes h3 { font-size: 14px; font-weight: 500; margin: 12px 0 4px; }
+.notes ul, .notes ol { margin: 0; padding-left: 18px; color: #3f454c; }
+.notes li { margin: 3px 0; }
+code, .mono { font-family: "Fira Mono", "Fira Code", ui-monospace, monospace; font-size: 12.5px; }
+.verdict { border-left: 3px solid #24292e; padding: 4px 0 4px 14px; margin: 16px 0; color: #24292e; max-width: 92ch; }
+.controls { position: sticky; top: 0; z-index: 10; background: #e9eaec; padding: 10px 0; margin-bottom: 20px; display: flex; gap: 24px; font-size: 14px; border-bottom: 1px solid #d5d8dc; }
+.controls label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+
+/* the measured steps */
+table.steps { border-collapse: collapse; font-size: 13px; margin-top: 8px; }
+table.steps td, table.steps th { text-align: left; padding: 3px 16px 3px 0; border-bottom: 1px solid #d5d8dc; vertical-align: middle; white-space: nowrap; }
+table.steps th { font-weight: 500; color: #5b6168; }
+table.steps td.num { font-variant-numeric: tabular-nums; font-family: "Fira Mono", "Fira Code", monospace; font-size: 12px; }
+table.steps td.num.lo { box-shadow: inset 3px 0 #c27c0e; padding-left: 7px; }
+table.steps td.num.up { font-weight: 600; }
+table.steps tr.sep td { border-bottom: 2px solid #b9bdc3; }
+.sw { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -1px; border: 1px solid rgb(0 0 0 / .15); margin-right: 3px; }
+.key { font-size: 13px; color: #5b6168; margin-top: 6px; }
+.key .lo { box-shadow: inset 3px 0 #c27c0e; padding-left: 7px; }
+
+/* the lightness ladder: where each surface lies on L* */
+.ladder { position: relative; height: 92px; margin-top: 8px; background: #f7f7f8; border: 1px solid #d5d8dc; border-radius: 4px; }
+.ladder .axis { position: absolute; left: 14px; right: 14px; top: 43px; height: 1px; background: #9aa0a6; }
+.ladder .tick { position: absolute; top: 36px; width: 1px; height: 15px; background: #5b6168; }
+.ladder .chip { position: absolute; width: 14px; height: 14px; border-radius: 3px; border: 1px solid rgb(0 0 0 / .25); transform: translateX(-7px); }
+.ladder .lab { position: absolute; font: 11px/1.2 "Fira Mono", "Fira Code", monospace; color: #24292e; white-space: nowrap; transform: translateX(-50%); }
+.ladder .end { position: absolute; top: 47px; font: 11px "Fira Mono", "Fira Code", monospace; color: #878d95; }
+
+/* ---- the mockup: egui points are CSS pixels ---- */
+.stage { position: relative; overflow: hidden; background: var(--canvas); color: var(--text); border-radius: 6px;
+  outline: 1px solid rgb(0 0 0 / .18); font: 400 13px/1 "Fira Book", "Fira Sans", sans-serif; font-variant-numeric: tabular-nums; }
+.washed .stage { filter: contrast(.72) brightness(1.06) saturate(.85); }
+/* a screen that crushes the darkest greys: the lowest 4 % of each channel go to black (the svg filter #crush) */
+.crushed .stage { filter: url(#crush); }
+.washed.crushed .stage { filter: url(#crush) contrast(.72) brightness(1.06) saturate(.85); }
+.stage i.ph { font-size: 14px; line-height: 1; }
+.abs { position: absolute; }
+.bar { background: var(--panel); display: flex; align-items: center; gap: 14px; padding: 0 10px; white-space: nowrap; }
+.bar.top { border-bottom: 1px solid var(--border); }
+.bar.bottom { border-top: 1px solid var(--border); }
+.bar.top { background: var(--band); }
+.noline .bar.top { border-bottom: none; }
+/* frameless menu buttons: egui's menu_style gives them a fill under the pointer or open, no edge */
+.mbtn { height: 24px; padding: 0 6px; margin: 0 -6px; display: inline-flex; align-items: center; border-radius: 3px; }
+.mbtn.hov { background: var(--hover); }
+.ctl.sq { width: 24px; padding: 0; justify-content: center; }
+.zoomhost { overflow: hidden; border-radius: 6px; }
+.zoomhost .stage { transform-origin: 0 0; border-radius: 3px; }
+.zoomhost .tag { font-size: 6px; padding: 2px 3px; border-radius: 2px; }
+.zoomhost .tag.step.lo { padding-left: 4px; box-shadow: 0 0 0 .6px #1b1e22, inset 1.6px 0 #c27c0e; }
+.row4 { display: grid; grid-template-columns: repeat(4, 360px); gap: 20px 24px; justify-content: start; margin-top: 20px; }
+@media (max-width: 1560px) { .row4 { grid-template-columns: repeat(2, 360px); } }
+table.steps th.grp { border-bottom: none; padding-bottom: 0; color: #24292e; }
+.pane { background: var(--panel); overflow: hidden; }
+.pane.left { border-right: 1px solid var(--border); padding: 6px 8px; }
+.pane.right { border-left: 1px solid var(--border); padding: 6px 8px; }
+.logo { width: 18px; height: 18px; border-radius: 4px; background: var(--text); color: var(--panel); font-size: 12px; display: inline-flex; align-items: center; justify-content: center; }
+.ctl { height: 24px; display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: 3px; background: var(--control); border: 1px solid var(--border); white-space: nowrap; }
+.ctl.hov { background: var(--hover); border-color: var(--border-strong); }
+.ctl.inv { background: var(--text); color: var(--panel); border-color: var(--text); }
+.ctl.rec { background: color-mix(in srgb, var(--control) 80%, var(--error)); border-color: var(--error); color: var(--error); }
+.field { height: 24px; display: flex; align-items: center; gap: 6px; padding: 0 6px; border-radius: 3px; background: var(--field); border: 1px solid var(--border); white-space: nowrap; overflow: hidden; }
+.field .ph-text { color: var(--text-faint); }
+.icn { width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center; color: var(--text); }
+.dotk { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+.ptitle { height: 22px; display: flex; align-items: center; justify-content: space-between; font-size: 11px; color: var(--text-weak); white-space: nowrap; }
+.trow { height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 4px; white-space: nowrap; border-radius: 3px; }
+.trow.hov { background: var(--hover); }
+.trow .cb { width: 13px; height: 13px; border: 1px solid var(--border-strong); border-radius: 3px; background: var(--control); flex: none; display: inline-flex; align-items: center; justify-content: center; color: #121318; font-size: 10px; }
+.trow .cb.on { border: none; }
+.trow .ty { margin-left: auto; color: var(--text-faint); font-size: 11px; font-family: "Fira Mono", "Fira Code", monospace; }
+.trow.faint { color: var(--text-faint); }
+.prow { height: 24px; display: grid; grid-template-columns: 62px 1fr; gap: 6px; align-items: center; margin: 4px 0; white-space: nowrap; }
+.prow > span:first-child { color: var(--text); }
+.sec { font-size: 11px; color: var(--text-weak); display: flex; align-items: center; gap: 4px; height: 20px; margin-top: 4px; border-top: 1px solid var(--border); padding-top: 4px; }
+.seg { display: flex; height: 24px; border: 1px solid var(--border); border-radius: 3px; background: var(--control); padding: 1px; gap: 1px; }
+.seg span { flex: 1; display: flex; align-items: center; justify-content: center; border-radius: 2px; border: 1px solid transparent; color: var(--text-weak); }
+.seg span.on { background: var(--selected); border-color: var(--text-faint); color: var(--text); }
+.popup { background: var(--popup); border: 1px solid var(--border); border-radius: 4px; padding: 4px; box-shadow: 0 4px 12px rgb(0 0 0 / var(--shadow)); }
+.popup div { height: 22px; display: flex; align-items: center; padding: 0 6px; border-radius: 3px; }
+.popup div.hov { background: var(--hover); }
+
+.frame { background: var(--canvas); border: 1px solid var(--border-strong); border-radius: 4px; }
+.tabrow { position: absolute; left: 0; right: 0; top: 0; height: 28px; background: var(--card); border-bottom: 1px solid var(--border); border-radius: 3px 3px 0 0;
+  display: flex; align-items: center; padding-left: 2px; gap: 2px; overflow: hidden; }
+.tab { height: 22px; padding: 0 18px 0 8px; display: inline-flex; align-items: center; border-radius: 3px; border: 1px solid transparent; color: var(--text-weak); white-space: nowrap; }
+.tab.open { background: var(--selected); border-color: var(--text-faint); color: var(--text); }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+.card.sel { border-color: var(--text-faint); }
+.tbar { height: 28px; display: flex; align-items: center; gap: 6px; padding: 0 6px 0 9px; white-space: nowrap; overflow: hidden; }
+.card.sel .tbar { background: var(--selected); }
+.tbar .ph:first-child { color: var(--text-weak); }
+.tbar .leg { color: var(--text-weak); display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; overflow: hidden; }
+.tbar .leg .v { font-family: "Fira Mono", "Fira Code", monospace; font-size: 12px; color: var(--text); margin-right: 6px; }
+.tbar .more { margin-left: auto; }
+.plot { position: absolute; left: 30px; right: 8px; top: 34px; bottom: 20px; }
+.plot svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.yt, .xt { position: absolute; font-size: 11px; color: var(--text-weak); }
+.logrow { display: flex; gap: 10px; align-items: center; height: 21px; padding: 0 9px; white-space: nowrap; overflow: hidden; font-family: "Fira Mono", "Fira Code", monospace; font-size: 11.5px; border-bottom: 1px solid var(--border); }
+.logrow .t { color: var(--text-faint); }
+.pill { padding: 1px 4px; border-radius: 4px; font-size: 10.5px; }
+
+.track { background: var(--track); border-radius: 3px; overflow: hidden; }
+.thumb { background: var(--card); border: 1px solid var(--border-strong); border-radius: 3px; }
+.picker { display: flex; flex-direction: column; align-items: center; gap: 10px; color: var(--text-weak); }
+.picker .btns { display: grid; grid-template-columns: repeat(3, 84px); gap: 8px; }
+.picker .pb { height: 54px; border-radius: 4px; background: var(--card); border: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--text); }
+.picker .pb.hov { background: var(--hover); border-color: var(--border-strong); }
+.picker .pb i.ph { font-size: 20px; }
+
+/* the study's own labels, in one ink in both themes so they never pass for blip */
+.tag { position: absolute; z-index: 5; font: 10px/1 "Fira Mono", "Fira Code", monospace; padding: 3px 5px; border-radius: 3px; white-space: nowrap; pointer-events: none;
+  background: #1b1e22; color: #fff; box-shadow: 0 0 0 1px rgb(255 255 255 / .6); }
+.tag.step { background: #fff; color: #1b1e22; box-shadow: 0 0 0 1px #1b1e22; }
+.tag.step.lo { box-shadow: 0 0 0 1px #1b1e22, inset 3px 0 #c27c0e; padding-left: 7px; }
+.nolabels .tag { display: none; }
+
+/* ---- the line sets of L1 and L2: a line that goes keeps its width, in no colour ---- */
+.mbtn.hov { background: var(--bandhover); }
+.rul { color: var(--ruler); }
+.no-menu .bar.top { border-bottom-color: transparent; }
+.no-bottom .bar.bottom { border-top-color: transparent; }
+.band-bottom .bar.bottom { background: var(--band); }
+.no-panes .pane.left { border-right-color: transparent; }
+.no-panes .pane.right { border-left-color: transparent; }
+.no-tabline .tabrow { border-bottom-color: transparent; }
+.no-cards .card { border-color: transparent; }
+.no-cards .card.sel { border-color: var(--text-faint); }
+.no-sections .sec { border-top-color: transparent; }
+.no-plotframe .pframe { display: none; }
+.hintp { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--card); color: var(--text-weak); padding: 4px 8px; border-radius: 3px; text-align: center; width: max-content; max-width: 80%; line-height: 1.3; }
+.lead { font-size: 15px; font-weight: 500; margin: 28px 0 6px; }
+table.inv { font-size: 12.5px; }
+table.inv td { padding-right: 12px; }
+table.inv td.nm { white-space: normal; min-width: 150px; }
+table.inv td.why { white-space: normal; min-width: 220px; max-width: 300px; }
+table.inv td.at { white-space: normal; min-width: 200px; max-width: 240px; font-size: 12px; color: #3f454c; }
+table.inv td.v { font-weight: 500; }
+table.inv td.v.go { color: #1f7a45; }
+table.inv td.v.l2 { color: #1f5fa8; }
+table.counts td.num { text-align: right; }
+table.steps span.lo { box-shadow: inset 3px 0 #c27c0e; padding-left: 5px; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="crush" color-interpolation-filters="sRGB"><feComponentTransfer>
+  <feFuncR type="linear" slope="1.0417" intercept="-0.0417"/><feFuncG type="linear" slope="1.0417" intercept="-0.0417"/><feFuncB type="linear" slope="1.0417" intercept="-0.0417"/></feComponentTransfer></filter></svg>
+<div class="page">
+<header>
+  <h1>How the areas of the window are told apart</h1>
+  <p>The question: do the fills and edges of the menu bar, the side panes, the timeline and the centre rank the window so that the eye finds the data first, in both themes? Everything below is computed from the tokens in <code>kit/src/widgets/theme.rs</code> and from where each area takes its fill (<code>blip/src/app.rs</code>, <code>layout.rs</code>, <code>timeline.rs</code>); the hex values of the current mockups match the pixels of <code>doc/source/screenshots/window.png</code> and <code>window-dark.png</code>.</p>
+  <p>Two measures per pair: the WCAG contrast ratio, and the step in CIELAB lightness (ΔL*). Below about ΔL* 4 a step between two large fills is hard to see on a cheap or washed-out panel; text needs 4.5:1, edges and focus marks 3:1. Black tags name a surface and its hex value, outlined tags give the step across a boundary, and an amber bar marks a step under 1.10:1.</p>
+  <p>Under C follow two variants of it for the menu band alone, C1 and C2, with their own measures against C. At the end, <a href="#lines">Fewer lines</a>: every line the window draws, which of them a fill step can carry, and two levels, L1 and L2, of C with a darker menu band and fewer lines.</p>
+  <p class="verdict">Verdict: the order is right and the same in both themes. The <code>canvas</code> is the lowest surface, and every state fill is a step stronger than the one before. But the order rests on a single step of 1.08 to 1.09 (ΔL* 3.5 to 4.1). The chrome and the cards share one fill (1.00), so the menu, the panes, the timeline and the views are one surface, and 1 px lines do the work that fills should do: three parallel edges within 22 pt at each side of the centre. Light has two surface levels where dark has four, so in light a button and a field have the same fill and edge (1.00:1).</p>
+</header>
+
+<div class="controls">
+  <label><input type="checkbox" id="washed"> Show as on a washed-out screen (contrast 72 %)</label>
+  <label><input type="checkbox" id="crushed"> Show as on a screen that crushes blacks (lowest 4 % to black)</label>
+  <label><input type="checkbox" id="nolabels"> Hide the labels</label>
+</div>
+
+<section class="opt" id="now">
+  <h2><span class="n">Now</span> One surface for chrome and cards</h2>
+  <p class="idea">The menu bar, the side panes, the bottom bar, the tab row of a group and the view cards are all <code>panel</code> = <code>card</code>. The canvas shows in the 8 pt margin around the centre and the 12 pt band inside a group. In light, buttons, fields and the timeline track take the canvas grey too.</p>
+  <div class="row2"><figure><figcaption><b>Light</b></figcaption><div class="mock" data-o="now" data-t="light"></div></figure>
+    <figure><figcaption><b>Dark</b></figcaption><div class="mock" data-o="now" data-t="dark"></div></figure></div>
+  <div class="row2 small" style="margin-top:20px"><figure><figcaption><b>Light, narrow, panes closed, empty layout</b></figcaption><div class="mock" data-o="now" data-t="light" data-k="small"></div></figure>
+    <figure><figcaption><b>Dark, narrow, panes closed, empty layout</b></figcaption><div class="mock" data-o="now" data-t="dark" data-k="small"></div></figure></div>
+  <div class="steps-host" data-o="now"></div>
+  <div class="notes">
+    <div><h3>What works</h3><ol>
+      <li>The order holds in both themes: the canvas is the lowest surface (L* 96.5 under 100 in light, 5.5 under 9.6 in dark), so cards sit on it in both. Light is not an inverted dark here.</li>
+      <li>The states form an even ramp in both themes: hover, selected and pressed each step 1.16 to 1.25 from the one before. The title bar of the selected view and the open tab are the strongest grey in the centre (1.40 light, 1.50 dark), with the <code>text_faint</code> edge at 3.35 / 3.46, so the focus of the work is clear without hue.</li>
+      <li>Text reads on every surface: <code>text</code> at least 10.9:1, <code>text_weak</code> at least 4.17:1, also on <code>selected</code>.</li>
+      <li>Menu, panes and timeline are one family: same fill, same 1 px <code>border</code> edge, the track recessed like a field. Nothing in the chrome has a hue.</li></ol></div>
+    <div><h3>What does not</h3><ol>
+      <li>The canvas step carries the whole hierarchy and is the faintest step in the window: 1.09 / 1.08 (ΔL* 3.5 / 4.1). Tick "washed-out screen": the canvas goes, and the centre is a white sheet of hairlines.</li>
+      <li>Chrome = card (1.00 in both themes). Nothing in the fills says where the data is; the panes read as two more cards, and only the trace colours draw the eye. The loudest thing in light is Live, the inverted button, at 14.7:1.</li>
+      <li>Lines code what the fills don't: at the left of the centre the pane edge (1.23 against canvas), the group frame (1.50) and the card edge (1.23) lie within 22 pt; at the top there are four horizontal lines in 85 pt. Inside the cards, the plot grid (<code>border_strong</code>, 1.64) is stronger than the card edge (1.35).</li>
+      <li>Light has two levels where dark has four. Dark: field 5.5 &lt; chrome 9.6 &lt; button = popup 14.6. Light: button = field = canvas 96.5 &lt; chrome = card = popup 100. A light button and a field are the same (1.00); a light popup is white on white, held only by its edge and a 11 % shadow.</li>
+      <li>Light hover on a button is 1.06 (ΔL* 2.5), half the dark step; the edge turning <code>border_strong</code> carries it. <code>text_faint</code> in a hovered or chosen row falls to 2.88 / 2.39 (light) and 2.76 / 2.31 (dark).</li></ol></div>
+  </div>
+</section>
+
+<section class="opt" id="a">
+  <h2><span class="n">A</span> Deeper canvas</h2>
+  <p class="idea">Keep the structure and move one value per theme: the canvas, and the fields and track that use it, go one clear step down, so the cards and the chrome stand off it by fill and the lines can stay quiet.</p>
+  <div class="row2"><figure><figcaption><b>Light</b></figcaption><div class="mock" data-o="A" data-t="light"></div></figure>
+    <figure><figcaption><b>Dark</b></figcaption><div class="mock" data-o="A" data-t="dark"></div></figure></div>
+  <div class="row2 small" style="margin-top:20px"><figure><figcaption><b>Light, narrow, empty</b></figcaption><div class="mock" data-o="A" data-t="light" data-k="small"></div></figure>
+    <figure><figcaption><b>Dark, narrow, empty</b></figcaption><div class="mock" data-o="A" data-t="dark" data-k="small"></div></figure></div>
+  <div class="steps-host" data-o="A"></div>
+  <div class="notes">
+    <div><h3>Tokens</h3><ul>
+      <li>Light: <code>canvas</code> <span class="mono">#f4f5f5 → #eaecef</span>, <code>hover</code> <span class="mono">#eceef0 → #e8ebee</span> (so that hover stays a step from a button). <code>control</code> stays <span class="mono">#f4f5f5</span>, so it now differs from a field.</li>
+      <li>Dark: <code>canvas</code> <span class="mono">#111217 → #0c0d11</span>.</li>
+      <li>No new token, no code change: fields (<code>text_edit_bg_color</code>) and the timeline track already take the canvas.</li></ul></div>
+    <div><h3>Trade-offs</h3><ul>
+      <li>Canvas steps double to 1.18 / 1.12 (ΔL* 6.7 / 5.9) and survive the washed-out screen. Button against field in light goes 1.00 → 1.08.</li>
+      <li>Fields get darker in both themes. In dark, a field at L* 3.7 is close to black; the Logs search and the properties fields look a little heavier.</li>
+      <li>It doesn't touch finding 2: chrome and cards are still one surface, and the panes still read as cards.</li>
+      <li>Narrow and empty: the picker buttons on the canvas gain the same step, which helps an empty window most. Many traces and long names: no change, as none of these tokens is under a trace.</li></ul></div>
+  </div>
+</section>
+
+<section class="opt" id="b">
+  <h2><span class="n">B</span> Chrome on the canvas</h2>
+  <p class="idea">The menu bar, the side panes and the bottom bar take the canvas fill, so the window becomes one ground. Only the things that carry data or ask for an answer are raised: view cards, the timeline track, fields, buttons and popups.</p>
+  <div class="row2"><figure><figcaption><b>Light</b></figcaption><div class="mock" data-o="B" data-t="light"></div></figure>
+    <figure><figcaption><b>Dark</b></figcaption><div class="mock" data-o="B" data-t="dark"></div></figure></div>
+  <div class="row2 small" style="margin-top:20px"><figure><figcaption><b>Light, narrow, empty</b></figcaption><div class="mock" data-o="B" data-t="light" data-k="small"></div></figure>
+    <figure><figcaption><b>Dark, narrow, empty</b></figcaption><div class="mock" data-o="B" data-t="dark" data-k="small"></div></figure></div>
+  <div class="steps-host" data-o="B"></div>
+  <div class="notes">
+    <div><h3>Tokens and code</h3><ul>
+      <li><code>panel</code> takes the canvas value: light <span class="mono">#ffffff → #f4f5f5</span>, dark <span class="mono">#181b1f → #111217</span>.</li>
+      <li>Fields (<code>text_edit_bg_color</code> in <code>theme::visuals</code>) and the timeline track (<code>timeline.rs</code>) take <code>card</code>, not <code>canvas</code>. Light <code>control</code> <span class="mono">#f4f5f5 → #ffffff</span>, light <code>hover</code> <span class="mono">→ #e8ebee</span>.</li>
+      <li>No new token. The pane edges stay: they hold the resize handles.</li></ul></div>
+    <div><h3>Trade-offs</h3><ul>
+      <li>The strongest answer to "where is the data": cards and the track are the only large raised fills. The timeline reads as data, which it is.</li>
+      <li>Panes lose their surface. The pane edge (1.23 / 1.36) is then the only thing between a pane and the centre, which is single coding by a hairline, and the 8 pt margin around the centre no longer means anything.</li>
+      <li>A hovered tree row on the canvas is 1.10 in light (now 1.16). In light, a button and a field are still alike (both white, 1.00). In dark, text on the panes gets a little brighter (11.8).</li>
+      <li>With the panes closed and an empty layout, the menu bar, canvas and bottom bar are one tone with two lines; the window looks unfinished until a view is added.</li>
+      <li>It is the biggest change to how blip looks: Grafana-like Control Room turns into an IDE-like flat chrome.</li></ul></div>
+  </div>
+</section>
+
+<section class="opt" id="c">
+  <h2><span class="n">C</span> Three levels <span class="pick">recommended</span></h2>
+  <p class="idea">Give each kind of area its own step: the canvas at the bottom, the chrome one step up, the cards at the top. The data is the brightest surface in light and the lightest in dark, and light gets dark's material: fields sunk, buttons raised.</p>
+  <div class="row2"><figure><figcaption><b>Light</b></figcaption><div class="mock" data-o="C" data-t="light"></div></figure>
+    <figure><figcaption><b>Dark</b></figcaption><div class="mock" data-o="C" data-t="dark"></div></figure></div>
+  <div class="row2 small" style="margin-top:20px"><figure><figcaption><b>Light, narrow, empty</b></figcaption><div class="mock" data-o="C" data-t="light" data-k="small"></div></figure>
+    <figure><figcaption><b>Dark, narrow, empty</b></figcaption><div class="mock" data-o="C" data-t="dark" data-k="small"></div></figure></div>
+  <div class="steps-host" data-o="C"></div>
+  <div class="notes">
+    <div><h3>Tokens</h3><ul>
+      <li>Light: <code>canvas</code> <span class="mono">#f4f5f5 → #e9ebee</span>, <code>panel</code> <span class="mono">#ffffff → #f5f6f7</span>, <code>control</code> <span class="mono">#f4f5f5 → #ffffff</span>, <code>hover</code> <span class="mono">#eceef0 → #e6e9ec</span>. <code>card</code> and <code>popup</code> stay white.</li>
+      <li>Dark: <code>card</code> <span class="mono">#181b1f → #1d2025</span>, <code>border</code> <span class="mono">#2a2d33 → #2e3138</span>. The chrome and the canvas stay.</li>
+      <li>No new token and no code change: <code>panel</code> is already its own token, only its value equals <code>card</code> today.</li></ul></div>
+    <div><h3>Trade-offs</h3><ul>
+      <li>Card against canvas 1.19 / 1.15 (ΔL* 7.0 / 6.6), chrome against canvas 1.10 / 1.08. Button against field 1.19 / 1.22, the same in both themes. A light popup is white on the grey chrome (1.08).</li>
+      <li>Chrome against card is a small step (ΔL* 3.2 light, 2.5 dark), but the two never touch; the canvas lies between them.</li>
+      <li>In dark, a button in a view (Actions, the record and filter controls of Logs) is 1.06 from its card, against 1.13 now: it rests on its edge. The selected title bar on the card is 1.41, against 1.50.</li>
+      <li>Light changes most: the chrome turns pale grey. It is the JetBrains and Xcode pattern, not a new look for blip, but light users will notice.</li>
+      <li>Narrow, panes closed: the grey menu bar and bottom bar frame a deeper canvas with white picker buttons; the empty window reads as "put something here". Many traces and long names: unchanged.</li></ul></div>
+  </div>
+</section>
+
+
+<section class="opt" id="band">
+  <h2><span class="n">C1, C2</span> A level of its own for the menu band</h2>
+  <p class="idea">The question: can the menu band at the top take its own lightness, apart from the side panes? Both variants keep C everywhere else. The bottom bar with the timeline stays at the pane level in both, its track on <code>canvas</code>. Here first the band of C up close, as the base the variants are measured against: File open with its menu, the connections chip, a hovered panel button (framed, so it keeps an edge in <code>border_strong</code>), and the band meeting the left pane and the 8 pt margin of the centre. Shown at 1.8×.</p>
+  <div class="row2"><figure><figcaption><b>C, light</b>, band = <code>panel</code></figcaption><div class="mock" data-o="C" data-t="light" data-k="zoom"></div></figure>
+    <figure><figcaption><b>C, dark</b>, band = <code>panel</code></figcaption><div class="mock" data-o="C" data-t="dark" data-k="zoom"></div></figure></div>
+  <h3 style="font-size:15px;font-weight:500;margin:28px 0 0">The band against what lies in it and under it, C → C1 → C2</h3>
+  <div class="band-steps"></div>
+  <div class="key">Each cell: the WCAG ratio, ΔL* in brackets. For the state fills, ↓ means darker than the band, ↑ lighter: in light a state should be darker (it sinks, as in every other place of the light theme), in dark lighter. <span class="lo">Amber bar</span>: a fill step under 1.10:1, text under 4.5:1, or a state going the wrong way.</div>
+</section>
+
+<section class="opt" id="c1">
+  <h2><span class="n">C1</span> Band on the canvas</h2>
+  <p class="idea">The menu band takes the <code>canvas</code> fill, so the top of the window is ground, like the margin around the centre; the panes and the bottom bar stay the chrome above it. Drawn with the line under the band and without it.</p>
+  <div class="row2"><figure><figcaption><b>Light, with the line</b></figcaption><div class="mock" data-o="C1" data-t="light" data-hov="1"></div></figure>
+    <figure><figcaption><b>Dark, with the line</b></figcaption><div class="mock" data-o="C1" data-t="dark" data-hov="1"></div></figure></div>
+  <div class="row2" style="margin-top:20px"><figure><figcaption><b>Light, without the line</b></figcaption><div class="mock" data-o="C1" data-t="light" data-hov="1" data-line="0"></div></figure>
+    <figure><figcaption><b>Dark, without the line</b></figcaption><div class="mock" data-o="C1" data-t="dark" data-hov="1" data-line="0"></div></figure></div>
+  <div class="row4"><figure><figcaption><b>Light, narrow, panes closed, line</b></figcaption><div class="mock" data-o="C1" data-t="light" data-k="small"></div></figure>
+    <figure><figcaption><b>Light, the same without the line</b></figcaption><div class="mock" data-o="C1" data-t="light" data-k="small" data-line="0"></div></figure>
+    <figure><figcaption><b>Dark, narrow, panes closed, line</b></figcaption><div class="mock" data-o="C1" data-t="dark" data-k="small"></div></figure>
+    <figure><figcaption><b>Dark, the same without the line</b></figcaption><div class="mock" data-o="C1" data-t="dark" data-k="small" data-line="0"></div></figure></div>
+  <div class="row2" style="margin-top:20px"><figure><figcaption><b>C1 up close, light</b></figcaption><div class="mock" data-o="C1" data-t="light" data-k="zoom"></div></figure>
+    <figure><figcaption><b>C1 up close, dark</b></figcaption><div class="mock" data-o="C1" data-t="dark" data-k="zoom"></div></figure></div>
+  <div class="notes">
+    <div><h3>Tokens and code</h3><ul>
+      <li>No new token: the band is <span class="mono">#e9ebee</span> light, <span class="mono">#111217</span> dark, the <code>canvas</code> of C.</li>
+      <li>A code change all the same. The top and the bottom bar share one frame, <code>Frame::side_top_panel</code> in <code>blip/src/app.rs</code>, which takes <code>panel_fill</code>; <code>theme::visuals</code> sets that to <code>panel</code> for every panel, so no token can change the band alone. The top panel gets its own frame with <code>.fill(tokens.canvas)</code>; <code>layout.rs</code> paints only the centre and is not touched. Leaving out the line is <code>.show_separator_line(false)</code> on the top panel.</li>
+      <li>Light needs one more value: <code>hover</code> <span class="mono">#e6e9ec</span> lies 1.02 from the canvas, so File, View, Presets and Help show nothing under the pointer (egui's menu style draws them without an edge). <span class="mono">#dfe2e6</span> would give 1.09 on the band and 1.20 on the panes, but hover against selected falls from 1.15 to 1.08 and <code>text_faint</code> on hover from 2.75 to 2.58.</li></ul></div>
+    <div><h3>What works</h3><ul>
+      <li>Dark: everything in the band gains. The chip and the framed buttons stand 1.22 off it (C 1.13), hover 1.36 (C 1.25), text 11.8 and <code>text_weak</code> 6.8 (C 10.9 and 6.2).</li>
+      <li>Light: the white chip and buttons stand 1.19 off the band (C 1.08): the one live control at the top, the connections chip, reads as a control, not as a label. The white File menu sits on grey (1.19).</li>
+      <li>The panes and the bottom bar become the only chrome; their tops meet the band at the pane step 1.10 / 1.08, as their sides meet the centre.</li></ul></div>
+    <div><h3>What does not</h3><ul>
+      <li>Light hover in the band: 1.02, ΔL* 0.8, unseen without the hover change above.</li>
+      <li>Without the line the band is no bar at the centre: band and 8 pt margin are one 42 pt strip of canvas above the frame of the tab group, ended only by the tops of the panes. With the panes closed the menu items stand loose on the canvas, the window has a bottom bar and no top bar.</li>
+      <li>Top and bottom no longer match: the band is ground, the timeline bar is chrome, though both are bars of the whole window.</li>
+      <li>Light text in the band drops from 13.6 to 12.3, <code>text_weak</code> from 5.8 to 5.2; both still well clear.</li></ul></div>
+    <div><h3>The line</h3><ul>
+      <li>With the line it holds: the line is the only thing that ends the band at the centre. Dark 1.44 (ΔL* 14.8), clear. Light 1.13 (ΔL* 4.6), the size of the canvas step C was made to fix; it holds on a good screen and fades on the washed-out one.</li>
+      <li>So C1 keeps the line. Many traces, long names: no change, nothing in the band carries a trace; a long preset name is cut by <code>PRESET_WIDTH</code> as now.</li></ul></div>
+  </div>
+</section>
+
+<section class="opt" id="c2">
+  <h2><span class="n">C2</span> Band below the canvas</h2>
+  <p class="idea">The menu band takes a new <code>band</code> token one step darker than the canvas, so it frames the top of the window like the title bar of an instrument: light <span class="mono">#d9dce0</span>, dark <span class="mono">#040506</span>.</p>
+  <div class="row2"><figure><figcaption><b>Light, with the line</b></figcaption><div class="mock" data-o="C2" data-t="light" data-hov="1"></div></figure>
+    <figure><figcaption><b>Dark, with the line</b></figcaption><div class="mock" data-o="C2" data-t="dark" data-hov="1"></div></figure></div>
+  <div class="row2" style="margin-top:20px"><figure><figcaption><b>Light, without the line</b></figcaption><div class="mock" data-o="C2" data-t="light" data-hov="1" data-line="0"></div></figure>
+    <figure><figcaption><b>Dark, without the line</b></figcaption><div class="mock" data-o="C2" data-t="dark" data-hov="1" data-line="0"></div></figure></div>
+  <div class="row4"><figure><figcaption><b>Light, narrow, panes closed, line</b></figcaption><div class="mock" data-o="C2" data-t="light" data-k="small"></div></figure>
+    <figure><figcaption><b>Light, the same without the line</b></figcaption><div class="mock" data-o="C2" data-t="light" data-k="small" data-line="0"></div></figure>
+    <figure><figcaption><b>Dark, narrow, panes closed, line</b></figcaption><div class="mock" data-o="C2" data-t="dark" data-k="small"></div></figure>
+    <figure><figcaption><b>Dark, the same without the line</b></figcaption><div class="mock" data-o="C2" data-t="dark" data-k="small" data-line="0"></div></figure></div>
+  <div class="row2" style="margin-top:20px"><figure><figcaption><b>C2 up close, light</b></figcaption><div class="mock" data-o="C2" data-t="light" data-k="zoom"></div></figure>
+    <figure><figcaption><b>C2 up close, dark</b></figcaption><div class="mock" data-o="C2" data-t="dark" data-k="zoom"></div></figure></div>
+  <div class="notes">
+    <div><h3>Tokens and code</h3><ul>
+      <li>A new token <code>band</code> in <code>Tokens</code>: light <span class="mono">#d9dce0</span>, 1.15 under the canvas (ΔL* 5.3), the darkest grey that keeps <code>text_weak</code> at 4.5:1; dark <span class="mono">#040506</span>, 1.09 (ΔL* 4.2).</li>
+      <li>Dark cannot reach 1.12: the canvas <span class="mono">#111217</span> is so near black that only <span class="mono">#000000</span> lies 1.12 under it (ΔL* 5.5). <span class="mono">#040506</span> is the nearest graphite above the ΔL* 4 this study takes as the least visible step.</li>
+      <li>The same code change as C1, with <code>.fill(tokens.band)</code>. Light also needs a hover of its own for the band (one more token or a local override), see below.</li></ul></div>
+    <div><h3>What works</h3><ul>
+      <li>The band reads as a bar in every state, also with the panes closed: it is the one surface below the canvas, 1.15 / 1.09 from it and 1.27 / 1.18 from the panes.</li>
+      <li>The chip and the framed buttons stand far off it: 1.38 light, 1.33 dark. Dark text gains (12.9, <code>text_weak</code> 7.4).</li>
+      <li>Light text stays at least what C has on its darkest text surface, <code>selected</code>: <code>text</code> 10.7 (C 10.5 there), <code>text_weak</code> 4.55 (C 4.46 there).</li></ul></div>
+    <div><h3>What does not</h3><ul>
+      <li>Light: the band is the grey of what is chosen. <code>selected</code> lies 1.02 from it (ΔL* 0.7), so the band looks like a chosen strip, the same grey as the open tab and the selected title bar. In Control Room the greys are the states; a bar of the selected grey breaks that.</li>
+      <li>Light hover goes the wrong way: <code>hover</code> is lighter than the band (1.13 ↑), so File under the pointer lights up while a hovered row in a pane darkens. A band hover would have to come from <code>pressed</code> (1.19 ↓), which leaves pressed nothing deeper.</li>
+      <li>Light text in the band drops from 13.6 to 10.7, <code>text_weak</code> from 5.8 to 4.55, the edge of AA.</li>
+      <li>Dark: a near-black band is the heaviest surface in the window and sits at the top, where the eye starts; it pulls the eye away from the data, against what C was for. Its step to the canvas is 1.09, under the 1.10 mark.</li></ul></div>
+    <div><h3>The line</h3><ul>
+      <li>Light: the line is <code>border</code> <span class="mono">#dcdee1</span>, 1.02 from the band. It vanishes into it; with or without, the picture is the same.</li>
+      <li>Dark: the line is lighter than both the band and the canvas (1.57 / 1.44), so it reads as a lit edge, a bevel. Without it the 1.09 step stands alone. Neither holds well; without the line is the cleaner of the two.</li></ul></div>
+  </div>
+</section>
+
+<section class="opt">
+  <h2>Recommendation for the band</h2>
+  <p class="idea">Keep C: the band at the pane level. The band is chrome like the panes and the bottom bar, and in C it already stands 1.10 / 1.08 off the canvas, the step the panes have. Both variants cost code, not only tokens, as egui gives all panels one <code>panel_fill</code>, and both break a state in light. C1 is the better of the two and works fully in dark; in light it needs a darker hover, which weakens hover against selected everywhere, and it needs the line. C2 cannot reach its step in dark short of black, and in light it puts the band on the grey of <code>selected</code> and turns hover around. If the band should stand apart, C1 with the line and the hover change is the way to do it.</p>
+</section>
+
+<section class="opt">
+  <h2>Recommendation</h2>
+  <p class="idea">Take C, Three levels. It answers the three findings that matter most with six values and no code: the canvas step doubles, the cards become the top surface in both themes so the fills point at the data, and light gets the same four levels as dark, so a button no longer looks like a field. It keeps everything Control Room stands for: graphite, no hue, no gradient, the states unchanged. A is the safe half of it if light should keep its white chrome. B goes furthest but trades away the panes as places, and an empty window would look unfinished.</p>
+  <p class="idea">With C done, the lines can be looked at next: the frame of the outermost tab group repeats the edge of the centre 8 pt inside it, and DESIGN.md asks for it on purpose ("every tab group, the outermost too"). That is a layout question, not a colour one, so it is left out of these options.</p>
+</section>
+
+<section class="opt" id="lines">
+  <h2><span class="n">Lines</span> Fewer lines, more contrast</h2>
+  <p class="idea">The base is C, with the menu band darker than the canvas and no line under it, as chosen. The question: which of the lines the window draws can a step between two fills carry, which must stay, and which say what something else already says? The table lists every line, where it is set, its colour against the fills on both sides at C, and the fill step it would rest on in C, L1 and L2.</p>
+  <p class="idea">The threshold. The study took ΔL* 4 as the least visible step, and the brief 1.12 or ΔL* 5 for an edge without a line. The two measures part near black: ΔL* 5 is 1.14 between light greys but only 1.10 next to the dark canvas, because the contrast ratio counts the flare of the room (its 0.05) and ΔL* does not. So the ratio is the measure here, in both themes: <b>at least 1.12 for an edge carried by fills alone, and at least 1.08 still on a poor screen</b>. The washed-out toggle models a poor light screen; it lifts black, so it makes dark steps look safer than they are. A second toggle models a dark screen that crushes its darkest greys, which is where a border-free dark layout fails first. Long edges that are the only boundary of an area (the panes, the band) should have some room above 1.12; short ones on content (cards) can sit on it.</p>
+  <h3 class="lead">Every line, at C</h3>
+  <div class="inv-host"></div>
+  <div class="key">Line against A and against B: the WCAG ratio of the line's colour to the fills on its two sides, at C. Fill step: the ratio of A to B, the step that would carry the boundary without the line, at C, L1 and L2 (light / dark); <span class="lo">amber bar</span> under 1.12. Not in the table: there is no line under the title bar of a view (only the fill of the selected one), and none around the timeline track (a fill). Transient lines (focus ring, drop targets, the resize line of a pane under the pointer) all stay.</div>
+  <h3 class="lead">How many</h3>
+  <table class="steps counts">
+    <tr><th></th><th>C (today's lines)</th><th>L1</th><th>L2</th></tr>
+    <tr><td>Kinds of line at rest in the window (rows 1 to 22)</td><td class="num">22</td><td class="num">19</td><td class="num">14</td></tr>
+    <tr><td>Of these, lines between areas (rows 1 to 8, 11, 13)</td><td class="num">10</td><td class="num">7</td><td class="num">2</td></tr>
+    <tr><td>Lines from a pane to the first card, each side of the centre (within 22 pt)</td><td class="num">3</td><td class="num">2</td><td class="num">1</td></tr>
+    <tr><td>Horizontal lines from the menu band to the top of the first card (49 pt)</td><td class="num">4</td><td class="num">1</td><td class="num">1</td></tr>
+  </table>
+  <div class="key">The same in both themes. The line that stays at each side and at the top is the frame of the outermost tab group.</div>
+</section>
+
+<section class="opt" id="l1">
+  <h2><span class="n">L1</span> Fewer lines</h2>
+  <p class="idea">C with the darker band, and only the lines go that a fill step of C already carries: the line under the band, the line under a tab row and the edge of every view card. Nothing else moves, except what the band needs in light: a deeper chosen grey, so that the band is not mistaken for it, and a darker <code>text_weak</code>.</p>
+  <div class="row2"><figure><figcaption><b>Light</b></figcaption><div class="mock" data-o="L1" data-t="light" data-hov="1"></div></figure>
+    <figure><figcaption><b>Dark</b></figcaption><div class="mock" data-o="L1" data-t="dark" data-hov="1"></div></figure></div>
+  <div class="row2 small" style="margin-top:20px"><figure><figcaption><b>Light, narrow, panes closed</b>, a long tab name, many traces, an empty plot</figcaption><div class="mock" data-o="L1" data-t="light" data-k="narrow"></div></figure>
+    <figure><figcaption><b>Dark, narrow, panes closed</b></figcaption><div class="mock" data-o="L1" data-t="dark" data-k="narrow"></div></figure></div>
+  <div class="row2" style="margin-top:20px"><figure><figcaption><b>The left edge of the centre up close, light</b>: pane, margin, outer group, a view, a nested group. Shown at 2×.</figcaption><div class="mock" data-o="L1" data-t="light" data-k="edge"></div></figure>
+    <figure><figcaption><b>The same, dark</b></figcaption><div class="mock" data-o="L1" data-t="dark" data-k="edge"></div></figure></div>
+  <div class="notes">
+    <div><h3>Tokens</h3><ul>
+      <li>A new token <code>band</code>: light <span class="mono">#d9dce0</span>, dark <span class="mono">#000000</span>. Dark black is the only value 1.12 under C's canvas <span class="mono">#111217</span>; it is neutral, so it stays graphite.</li>
+      <li>Light: <code>selected</code> <span class="mono">#d6dae0 → #ccd1d7</span>, <code>pressed</code> <span class="mono">#c6cbd2 → #bcc2ca</span>. The band and the chosen grey are then 1.12 apart (ΔL* 4.0) where C2 had 1.02, and hover against selected grows from 1.15 to 1.26.</li>
+      <li><code>text_weak</code>: light <span class="mono">#5b6168 → #50565d</span>, dark <span class="mono">#9a9aab → #a4a4b5</span>. C already misses AA for <code>text_weak</code> on <code>selected</code> (4.46 light, 4.17 dark; the legend in the selected title bar); this brings it to 4.83 and 4.71.</li>
+      <li>On the band, the frameless menu items take <code>selected</code> under the pointer and while open, <code>pressed</code> when pressed: 1.12 darker in light, 1.82 lighter in dark. No token for it.</li></ul></div>
+    <div><h3>Code</h3><ul>
+      <li><code>theme.rs</code>: the token, public as <code>blip</code> paints with it, and the values.</li>
+      <li><code>blip/src/app.rs</code>: the top panel gets a frame of its own with <code>.fill(tokens.band)</code> and <code>.show_separator_line(false)</code>; the bottom panel keeps <code>side_top_panel</code>. In <code>menu_ui</code>, the hover and open fills of the menu items set to <code>selected</code>.</li>
+      <li><code>layout.rs</code>: <code>pane_ui</code> paints the card without a stroke; <code>paint_tab_frame</code> leaves out the line under the row. The selected edge (<code>paint_on_top_of_tile</code>) stays.</li>
+      <li>Docs: <code>REQ_LAY_CARD</code> ("a card strip with a border line under it"), <code>REQ_APP_HL_FOCUS</code> (the ring against the band too: <code>text</code> on the band is 10.7 / 13.2), the screenshots.</li></ul></div>
+    <div><h3>What goes, on which step</h3><ul>
+      <li>The line under the band: band on the canvas 1.15 / 1.12 (ΔL* 5.3 / 5.5), band on a pane 1.27 / 1.22.</li>
+      <li>The line under a tab row and the edges of the view cards: card on the canvas 1.19 / 1.15.</li>
+      <li>The selected view is then the only card with an edge, so it is found faster than now, with no heavier fill.</li></ul></div>
+    <div><h3>What stays, and why</h3><ul>
+      <li>The pane edges: pane on the canvas is 1.10 / 1.08, under the threshold.</li>
+      <li>The line above the bottom bar: the bar and the panes are both <code>panel</code> (1.00).</li>
+      <li>The frames of the tab groups: their body is the canvas on the canvas; the frame is all that shows a group's sides and bottom.</li>
+      <li>Everything in rows 9 to 23: states, plots, controls, popups, data.</li></ul></div>
+    <div><h3>Poor screens</h3><ul>
+      <li>Washed out (light): band on the canvas 1.12, card on the canvas 1.15. Both hold; the panes keep their lines.</li>
+      <li>Crushed blacks (dark): the black band and the canvas both go to black over the centre (1.05), so the band ends only at the tops of the panes (1.12). With the panes closed, band and margin are one dark strip above the frame of the group. Card on the canvas 1.11.</li></ul></div>
+  </div>
+</section>
+
+<section class="opt" id="l2">
+  <h2><span class="n">L2</span> Contrast first</h2>
+  <p class="idea">The surface scale is spread so that every boundary between areas is a step of at least 1.12, and only the lines are left that no fill can carry: the frames of the tab groups, and the lines of controls, popups, states and data. Both bars of the window take the band, so the panes meet a different fill above and below them, and the window has no line between areas apart from the group frames.</p>
+  <div class="row2"><figure><figcaption><b>Light</b></figcaption><div class="mock" data-o="L2" data-t="light" data-hov="1"></div></figure>
+    <figure><figcaption><b>Dark</b></figcaption><div class="mock" data-o="L2" data-t="dark" data-hov="1"></div></figure></div>
+  <div class="row2 small" style="margin-top:20px"><figure><figcaption><b>Light, narrow, panes closed</b>, a long tab name, many traces, an empty plot</figcaption><div class="mock" data-o="L2" data-t="light" data-k="narrow"></div></figure>
+    <figure><figcaption><b>Dark, narrow, panes closed</b></figcaption><div class="mock" data-o="L2" data-t="dark" data-k="narrow"></div></figure></div>
+  <div class="row2" style="margin-top:20px"><figure><figcaption><b>The left edge of the centre up close, light</b>. Shown at 2×.</figcaption><div class="mock" data-o="L2" data-t="light" data-k="edge"></div></figure>
+    <figure><figcaption><b>The same, dark</b></figcaption><div class="mock" data-o="L2" data-t="dark" data-k="edge"></div></figure></div>
+  <div class="notes">
+    <div><h3>Tokens</h3><ul>
+      <li>Light: <code>band</code> <span class="mono">#d4d8dd</span>; <code>canvas</code> <span class="mono">#e9ebee → #e4e7ea</span> (fields too), <code>panel</code> <span class="mono">#f5f6f7 → #f7f8f9</span>, <code>hover</code> <span class="mono">#e6e9ec → #e7eaed</span>, <code>selected</code> <span class="mono">→ #c6cbd2</span> (C's pressed), <code>pressed</code> <span class="mono">→ #b5bbc4</span>, <code>text_weak</code> <span class="mono">→ #4f555c</span>. <code>card</code>, <code>control</code>, <code>popup</code>, <code>border</code>, <code>border_strong</code> as C.</li>
+      <li>Dark: <code>band</code> <span class="mono">#050608</span>; <code>canvas</code> <span class="mono">#111217 → #16171c</span>, <code>panel</code> <span class="mono">#181b1f → #202328</span>, <code>card</code> <span class="mono">#1d2025 → #25282e</span>, <code>control</code> and <code>popup</code> <span class="mono">#22252b → #2c2f36</span>, <code>hover</code> <span class="mono">→ #33363e</span>, <code>selected</code> <span class="mono">→ #3c4049</span>, <code>pressed</code> <span class="mono">→ #474b55</span>, <code>border</code> <span class="mono">→ #373a42</span>, <code>border_strong</code> <span class="mono">→ #444851</span>, <code>text_weak</code> <span class="mono">→ #aaaabb</span>.</li>
+      <li>Dark gets lighter by ΔL* 2 to 4 throughout. It has to: near black, a step of 1.12 costs ΔL* 5.5 to 6, and band, canvas, panel and card need three of them.</li>
+      <li>The ruler of the timeline sits on the band: its labels go from <code>text_faint</code> (2.34 on the light band) to <code>text_weak</code> (5.26), its ticks from <code>border_strong</code> (1.10) to <code>text_faint</code>.</li></ul></div>
+    <div><h3>Code</h3><ul>
+      <li>All of L1, except that the top and the bottom panel keep sharing one frame, now with <code>.fill(tokens.band)</code>, and the band hover is a helper in <code>theme.rs</code> called by both bars (its two users).</li>
+      <li><code>app.rs</code>: <code>.show_separator_line(false)</code> on the four panels. egui still draws the line, in <code>text</code>, while the pointer is on a pane's edge or drags it, so the resize handle stays findable.</li>
+      <li><code>timeline.rs</code>: the track on <code>card</code>, not <code>canvas</code> (a canvas track would be a raised strip on the band, not a recess; on <code>card</code> it reads as data, like the views); the ruler colours above.</li>
+      <li><code>plotting.rs</code> <code>base_plot</code>: <code>.show_background(false)</code>; its fill is <code>card</code> like the card, so only the frame goes. <code>view/mod.rs</code> <code>properties_section</code>: no line.</li>
+      <li>Docs: as L1, plus the guide pages that show the panes and the timeline; all screenshots.</li></ul></div>
+    <div><h3>What goes, on which step</h3><ul>
+      <li>L1's three, on band on the canvas 1.15 / 1.13 and card on the canvas 1.24 / 1.21.</li>
+      <li>The pane edges: pane on the canvas 1.17 / 1.14.</li>
+      <li>The line above the bottom bar: band against a pane 1.35 / 1.29, band on the canvas 1.15 / 1.13.</li>
+      <li>The frame of a plot and the lines between property sections, with nothing in their place: the axes, ticks and grid end the plot; the section title with its caret and the 10 pt above it start a section.</li></ul></div>
+    <div><h3>What stays, and why</h3><ul>
+      <li>The frames of the tab groups, the outermost too: canvas on canvas, the only edge of a group. At each side of the centre it is now the one line.</li>
+      <li>Frames of fields and buttons (a control is told by its frame, and a field's frame carries the error and warning outline), popups and menus (white on white over a light card), separators in menus and tooltips, table rows, the plot grid, the timeline thumb, the edges of the open tab and the selected view.</li></ul></div>
+    <div><h3>Poor screens</h3><ul>
+      <li>Washed out (light): pane on the canvas 1.13, band on the canvas 1.12, card on the canvas 1.19. All hold; the panes are the first to fade.</li>
+      <li>Crushed blacks (dark): band on the canvas 1.08, pane on the canvas 1.11, card on the canvas 1.18. The band's edge over the centre fades first, the panes hold just, and there is no line to fall back on. This is the real risk of L2.</li></ul></div>
+    <div><h3>States that decide</h3><ul>
+      <li>Narrow, panes closed: the two bands frame the canvas with fills alone; the outer group frame is the only line.</li>
+      <li>Empty data: the plot without its frame shows its grid; the hint keeps its card patch. A distribution with its grid off has no edge round the plot area; its axes end it.</li>
+      <li>Many traces, long names: unchanged; the title legend and the tab names are cut as now.</li></ul></div>
+  </div>
+</section>
+
+<section class="opt">
+  <h2>The steps of C, L1 and L2</h2>
+  <p class="idea">Each cell: the WCAG ratio, ΔL* in brackets, then the ratio on a poor screen (washed out in light, crushed blacks in dark). For the states on the band, ↓ is darker than the band, ↑ lighter.</p>
+  <div class="lsteps-host"></div>
+  <div class="key"><span class="lo">Amber bar</span>: an edge that has lost its line under 1.12 (under 1.08 on the poor screen), a state step under 1.10, text under 4.5:1, or a state going the wrong way. Edges that keep their line are not marked.</div>
+</section>
+
+<section class="opt">
+  <h2>Recommendation for the lines</h2>
+  <p class="idea">Go to L2, by way of L1. The lines of L1 are a part of L2's, so L1 can ship first and be lived with: it answers the user's band, removes the three lines that only repeat a fill, and fixes the AA miss of <code>text_weak</code> on the chosen grey that C carries. L2 then answers the question as asked: the window keeps one kind of line between areas, the group frames, and everything else between areas is a step of 1.12 or more. In light every step of L2 has room (1.15 to 1.35). In dark the edges of L2 sit at 1.13 to 1.14, the most that graphite gives without lifting the dark theme further, and fade first on a screen that crushes blacks; check it on the screens the users have before taking it.</p>
+</section>
+</div>
+
+<script>
+// ---- the tokens of theme.rs; field = text_edit_bg_color, track = the timeline's track ----
+const TOKENS = {
+  light: { canvas:'#f4f5f5', panel:'#ffffff', card:'#ffffff', control:'#f4f5f5', field:'#f4f5f5', track:'#f4f5f5', popup:'#ffffff',
+    hover:'#eceef0', selected:'#d6dae0', pressed:'#c6cbd2', border:'#dcdee1', 'border-strong':'#c7cacf',
+    text:'#24292e', 'text-weak':'#5b6168', 'text-faint':'#878d95', cursor:'#3a3f46', trace:'#8e9199',
+    ok:'#1f9d55', warn:'#c27c0e', error:'#d93a3a', debug:'#7b61d9', shadow: .11,
+    t0:'#648fff', t1:'#fe6100', t2:'#dc267f', t3:'#ffb000', t4:'#785ef0', t5:'#6b7280' },
+  dark: { canvas:'#111217', panel:'#181b1f', card:'#181b1f', control:'#22252b', field:'#111217', track:'#111217', popup:'#22252b',
+    hover:'#2a2d34', selected:'#353943', pressed:'#40444e', border:'#2a2d33', 'border-strong':'#3a3e46',
+    text:'#ccccdc', 'text-weak':'#9a9aab', 'text-faint':'#6e6e80', cursor:'#ececf4', trace:'#80838b',
+    ok:'#3fbf72', warn:'#e3a93a', error:'#f2615b', debug:'#a68bfa', shadow: .47,
+    t0:'#648fff', t1:'#fe6100', t2:'#dc267f', t3:'#ffb000', t4:'#785ef0', t5:'#9aa0a6' },
+};
+const OPTIONS = {
+  now: {},
+  A: { light: { canvas:'#eaecef', field:'#eaecef', track:'#eaecef', hover:'#e8ebee' },
+       dark:  { canvas:'#0c0d11', field:'#0c0d11', track:'#0c0d11' } },
+  B: { light: { panel:'#f4f5f5', control:'#ffffff', field:'#ffffff', track:'#ffffff', hover:'#e8ebee' },
+       dark:  { panel:'#111217', field:'#181b1f', track:'#181b1f' } },
+  C: { light: { canvas:'#e9ebee', field:'#e9ebee', track:'#e9ebee', panel:'#f5f6f7', control:'#ffffff', hover:'#e6e9ec' },
+       dark:  { card:'#1d2025', border:'#2e3138' } },
+};
+// the menu band: C with the band on the canvas (C1), or below it (C2, a new token)
+OPTIONS.C1 = { light: { ...OPTIONS.C.light, band:'#e9ebee' }, dark: { ...OPTIONS.C.dark, band:'#111217' } };
+OPTIONS.C2 = { light: { ...OPTIONS.C.light, band:'#d9dce0' }, dark: { ...OPTIONS.C.dark, band:'#040506' } };
+// L1: C with the band below the canvas, a deeper chosen grey in light and text_weak at AA on it
+OPTIONS.L1 = { light: { ...OPTIONS.C.light, band:'#d9dce0', selected:'#ccd1d7', pressed:'#bcc2ca', bandhover:'#ccd1d7', 'text-weak':'#50565d' },
+               dark:  { ...OPTIONS.C.dark, band:'#000000', bandhover:'#353943', 'text-weak':'#a4a4b5' } };
+// L2: the scale spread so that fills carry every boundary between areas; both bars on the band, the track on card
+OPTIONS.L2 = { light: { canvas:'#e4e7ea', field:'#e4e7ea', panel:'#f7f8f9', control:'#ffffff', hover:'#e7eaed', selected:'#c6cbd2', pressed:'#b5bbc4',
+                        band:'#d4d8dd', bandhover:'#c6cbd2', bottom:'#d4d8dd', track:'#ffffff', 'text-weak':'#4f555c', ruler:'#4f555c' },
+               dark:  { band:'#050608', canvas:'#16171c', field:'#16171c', panel:'#202328', card:'#25282e', control:'#2c2f36', popup:'#2c2f36',
+                        hover:'#33363e', selected:'#3c4049', pressed:'#474b55', border:'#373a42', 'border-strong':'#444851',
+                        bandhover:'#3c4049', bottom:'#050608', track:'#25282e', 'text-weak':'#aaaabb', ruler:'#aaaabb' } };
+// the lines each level leaves out
+const DROPS = { L1: ['menu', 'tabline', 'cards'], L2: ['menu', 'bottom', 'panes', 'tabline', 'cards', 'sections', 'plotframe'] };
+// the band is the panel where an option doesn't give it its own value, as are the bottom bar and the band's hover
+const tokens = (o, th) => {
+  const t = Object.assign({}, TOKENS[th], (OPTIONS[o] || {})[th] || {});
+  t.band = t.band || t.panel; t.bottom = t.bottom || t.panel; t.bandhover = t.bandhover || t.hover; t.ruler = t.ruler || t['text-faint'];
+  return t;
+};
+
+// ---- WCAG contrast and CIELAB lightness ----
+function lum(hex) {
+  const c = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(v => v <= .04045 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4);
+  return .2126 * c[0] + .7152 * c[1] + .0722 * c[2];
+}
+const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + .05) / (y + .05); };
+const Lstar = hex => { const y = lum(hex); return 116 * (y > .008856 ? Math.cbrt(y) : 7.787 * y + 16 / 116) - 16; };
+const dL = (a, b) => Math.abs(Lstar(a) - Lstar(b));
+// the two poor screens, as the css filters of the toggles do it to a grey
+const chan = (hex, f) => '#' + [1, 3, 5].map(i => Math.round(Math.min(1, Math.max(0, f(parseInt(hex.slice(i, i + 2), 16) / 255))) * 255).toString(16).padStart(2, '0')).join('');
+const washed = hex => chan(hex, v => ((v - .5) * .72 + .5) * 1.06);
+const crushed = hex => chan(hex, v => (v - .04) / .96);
+const poor = (th, a, b) => th === 'light' ? ratio(washed(a), washed(b)) : ratio(crushed(a), crushed(b));
+
+// the pairs that decide the reading of the window
+const PAIRS = [
+  ['Menu, panes and bottom bar on the canvas', 'panel', 'canvas'],
+  ['View card on the canvas', 'card', 'canvas'],
+  ['View card against the chrome', 'card', 'panel'],
+  ['Edge of a pane or card on the canvas', 'border', 'canvas'],
+  ['Edge of a card on the card', 'border', 'card'],
+  ['Frame of a tab group on the canvas', 'border-strong', 'canvas'],
+  ['Selected title bar, open tab, on the card', 'selected', 'card', true],
+  ['Timeline track in the bottom bar', 'track', 'panel'],
+  ['Field in a pane', 'field', 'panel'],
+  ['Button in a pane', 'control', 'panel'],
+  ['Button against a field', 'control', 'field'],
+  ['Popup over a pane', 'popup', 'panel', true],
+  ['Hover on a button', 'hover', 'control'],
+  ['Hover on a pane row', 'hover', 'panel'],
+  ['Selected against hover', 'selected', 'hover'],
+  ['Pressed against selected', 'pressed', 'selected', true],
+  ['text on the chrome', 'text', 'panel'],
+  ['text_weak on selected', 'text-weak', 'selected'],
+  ['text_faint on a card', 'text-faint', 'card'],
+  ['text_faint on hover', 'text-faint', 'hover'],
+];
+const isText = k => k.startsWith('text');
+
+function stepsTable(o) {
+  const cmp = o !== 'now';
+  let h = `<table class="steps"><tr><th>Pair</th><th>Light${cmp ? ' now → ' + o : ''}</th><th>Light ΔL*</th><th>Dark${cmp ? ' now → ' + o : ''}</th><th>Dark ΔL*</th></tr>`;
+  for (const [name, a, b, sep] of PAIRS) {
+    h += `<tr${sep ? ' class="sep"' : ''}><td>${name}</td>`;
+    for (const th of ['light', 'dark']) {
+      const t = tokens(o, th), n = TOKENS[th];
+      const r = ratio(t[a], t[b]), r0 = ratio(n[a], n[b]), d = dL(t[a], t[b]);
+      const lo = isText(a) ? r < 3 : r < 1.10;
+      const up = cmp && Math.abs(r - r0) >= .005;
+      const txt = cmp && up ? `${r0.toFixed(2)} → ${r.toFixed(2)}` : r.toFixed(2);
+      h += `<td class="num${lo ? ' lo' : ''}${up ? ' up' : ''}">${txt}</td><td class="num">${d.toFixed(1)}</td>`;
+    }
+    h += '</tr>';
+  }
+  h += '</table><div class="key"><span class="lo">amber bar</span>: a fill step under 1.10:1, or text under 3:1. Bold: changed from now.</div>';
+  return h;
+}
+
+// ---- the lightness ladder ----
+const LADDER = ['band', 'canvas', 'field', 'track', 'panel', 'card', 'control', 'popup', 'hover', 'selected', 'pressed'];
+function ladder(o, th, host) {
+  const t = tokens(o, th);
+  const [lo, hi] = th === 'light' ? [78, 101] : [1, 32];
+  const groups = {};
+  for (const k of LADDER) if (k !== 'band' || t.band !== t.panel) (groups[t[k]] = groups[t[k]] || []).push(k);
+  const items = Object.entries(groups).map(([hex, ks]) => ({ hex, ks, L: Lstar(hex) })).sort((a, b) => a.L - b.L);
+  const d = document.createElement('div');
+  d.className = 'ladder';
+  const W = 760 - 28;
+  d.innerHTML = `<div class="axis"></div><span class="end" style="left:14px">L* ${lo}</span><span class="end" style="right:14px">${hi}</span>`;
+  // four lanes, two above the axis and two below; a label takes the first lane it fits in
+  const lanes = [4, 62, 18, 74], ends = lanes.map(() => -1e9);
+  items.forEach(it => {
+    const x = 14 + (it.L - lo) / (hi - lo) * W;
+    d.insertAdjacentHTML('beforeend', `<div class="tick" style="left:${x}px"></div><div class="chip" style="left:${x}px;top:36px;background:${it.hex}"></div>`);
+    const label = `${it.ks.join(' = ')} ${it.L.toFixed(1)}`;
+    const w = label.length * 6.6;
+    const lx = Math.min(Math.max(x, w / 2 + 6), 760 - w / 2 - 6);
+    let lane = ends.findIndex(e => e < lx - w / 2);
+    if (lane < 0) lane = ends.indexOf(Math.min(...ends));
+    ends[lane] = lx + w / 2 + 8;
+    d.insertAdjacentHTML('beforeend', `<span class="lab" style="left:${lx}px;top:${lanes[lane]}px">${label}</span>`);
+  });
+  host.appendChild(d);
+}
+
+// ---- the mockups ----
+function el(tag, cls, parent, html, css) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (html !== undefined) e.innerHTML = html;
+  if (css) e.style.cssText = css;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+const at = (x, y, w, h) => `left:${x}px;top:${y}px;width:${w}px;height:${h}px;`;
+function tag(stage, x, y, text, step, low) { el('span', 'tag' + (step ? ' step' : '') + (low ? ' lo' : ''), stage, text, `left:${x}px;top:${y}px`); }
+function stepTag(stage, t, x, y, name, a, b) {
+  const r = ratio(t[a], t[b]);
+  tag(stage, x, y, `${name} ${r.toFixed(2)}, ΔL* ${dL(t[a], t[b]).toFixed(1)}`, true, r < 1.10);
+}
+
+function rnd(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+function series(kind, seed) {
+  const r = rnd(seed * 97 + 13), pts = [];
+  for (let i = 0; i <= 100; i++) {
+    let y;
+    if (kind === 'step') y = i < 30 ? 14 : i < 55 ? 14 + 60 * (1 - Math.exp(-(i - 30) / 5)) : 74 - 38 * (1 - Math.exp(-(i - 55) / 6));
+    else y = kind + (r() - .5) * 6;
+    pts.push(i + ',' + y.toFixed(1));
+  }
+  return pts.join(' ');
+}
+function plot(card, traces, cursor) {
+  const p = el('div', 'plot', card);
+  let g = '';
+  for (const y of [25, 50, 75]) g += `<line x1="0" x2="100" y1="${y}" y2="${y}" stroke="var(--border-strong)" stroke-opacity=".6" vector-effect="non-scaling-stroke"/>`;
+  for (const x of [33, 66]) g += `<line y1="0" y2="100" x1="${x}" x2="${x}" stroke="var(--border-strong)" stroke-opacity=".6" vector-effect="non-scaling-stroke"/>`;
+  g += `<rect class="pframe" x="0" y="0" width="100" height="100" fill="none" stroke="var(--border)" vector-effect="non-scaling-stroke"/>`;
+  traces.forEach((tr, i) => g += `<polyline fill="none" stroke="var(--t${tr.c})" stroke-width="1.5" vector-effect="non-scaling-stroke" points="${series(tr.k, i + 1)}"/>`);
+  if (cursor) g += `<line x1="86" x2="86" y1="0" y2="100" stroke="var(--cursor)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>`;
+  p.innerHTML = `<svg viewBox="0 0 100 100" preserveAspectRatio="none">${g}</svg>`;
+  if (!traces.length) el('span', 'hintp', p, 'Check the traces to show in the tree on the left');
+  el('span', 'yt', card, '10', 'left:8px;top:32px');
+  el('span', 'yt', card, '0', 'left:14px;bottom:18px');
+  el('span', 'xt', card, '17:15:32', 'left:38%;bottom:4px');
+}
+function card(parent, x, y, w, h, v) {
+  const c = el('div', 'card abs' + (v.sel ? ' sel' : ''), parent, '', at(x, y, w, h));
+  const leg = (v.traces || []).map(tr => `<span class="dotk" style="background:var(--t${tr.c})"></span>${tr.n}<span class="v">${tr.v}</span>`).join('') + (v.more ? '…' : '');
+  el('div', 'tbar', c, `<i class="ph ${v.icon}"></i><span>${v.name}</span><span class="leg">${leg}</span><i class="ph ph-dots-three more"></i>`);
+  if (v.log) {
+    const rows = [['17:15:44.524', 'WARN', 'warn', 'packet retransmit (seq=67)'], ['17:15:45.065', 'ERROR', 'error', 'I2C read timeout (addr=0x19)'],
+      ['17:15:45.362', 'DEBUG', 'debug', 'heartbeat sent (seq=69)'], ['17:15:46.921', 'WARN', 'warn', 'supply voltage low: 3.02 V']];
+    for (const [tm, l, k, m] of rows)
+      el('div', 'logrow', c, `<span class="t">${tm}</span><span class="pill" style="color:var(--${k});background:color-mix(in srgb,var(--${k}) 16%,var(--card))">${l}</span><span>${m}</span>`);
+  } else plot(c, v.traces, v.sel);
+  return c;
+}
+
+function menuBar(stage, W, narrow, hov) {
+  const m = el('div', 'bar top abs', stage, '', at(0, 0, W, 34));
+  m.innerHTML = `<span class="logo">b</span><span>blip</span><span class="mbtn">File</span><span class="mbtn${hov ? ' hov' : ''}">View</span>${narrow ? '' : '<span class="mbtn">Presets: Default</span><span class="mbtn">Help</span>'}
+    <span style="margin-left:auto" class="ctl"><span class="dotk" style="background:var(--ok)"></span>${narrow ? '' : '<span class="mono" style="font-size:12px">outpost 312 msg/s</span>'}<i class="ph ph-caret-down"></i></span>
+    <span class="icn"><i class="ph ph-sidebar-simple"></i></span>${narrow ? '' : '<span class="icn"><i class="ph ph-sun"></i></span>'}`;
+}
+function bottomBar(stage, W, H, narrow) {
+  const BB = 58;
+  const b = el('div', 'bar bottom abs', stage, '', at(0, H - BB, W, BB) + 'align-items:flex-end;padding-bottom:8px;gap:8px');
+  b.innerHTML = `<span class="ctl rec"><span class="dotk" style="background:var(--error)"></span>Record</span>
+    <span class="icn"><i class="ph ph-pause"></i></span><span class="ctl inv"><i class="ph ph-broadcast"></i>Live</span>
+    ${narrow ? '' : '<span class="ctl">20.0 s <i class="ph ph-caret-down"></i></span>'}`;
+  const tx = narrow ? 200 : 290, tw = W - tx - 10;
+  const tr = el('div', 'track abs', stage, '', at(tx, H - 32, tw, 24));
+  const r = rnd(7);
+  let bars = '';
+  for (let x = 2; x < tw * .9; x += 4) bars += `<span class="abs" style="left:${x}px;bottom:2px;width:3px;height:${6 + r() * 12}px;background:var(--trace);opacity:.55"></span>`;
+  tr.innerHTML = bars;
+  el('div', 'thumb abs', stage, '', at(tx + tw * .62, H - 32, tw * .3, 24) + 'background:color-mix(in srgb, var(--card) 70%, transparent)');
+  el('div', 'abs', stage, '', at(tx + tw * .92, H - 40, 1.5, 32) + 'background:var(--cursor)');
+  for (let i = 1; i < (narrow ? 3 : 6); i++) el('span', 'xt rul', stage, `17:15:${(15 + i * 5).toString()}`, `left:${tx + i * tw / (narrow ? 3 : 6) - 20}px;top:${H - 52}px`);
+  return { tx, ty: H - 32 };
+}
+
+function wide(stage, t, d) {
+  const W = 760, H = 470, MB = 34, BB = 58, LP = 150, RP = 165;
+  stage.style.width = W + 'px'; stage.style.height = H + 'px';
+  menuBar(stage, W, false, d.hov);
+  const bb = bottomBar(stage, W, H, false);
+
+  const L = el('div', 'pane left abs', stage, '', at(0, MB, LP, H - MB - BB));
+  L.innerHTML = `<div class="ptitle"><span>Traces, actions and logs</span><i class="ph ph-dots-three"></i></div>
+    <div class="field"><span>All</span><i class="ph ph-caret-down" style="font-size:11px"></i><span class="ph-text">Search paths</span></div>` +
+    [['imu', 0, '', '{ }'], ['acc[0]', 1, 0, '#'], ['acc[1]', 1, 1, '#'], ['acc[2]', 1, 2, '#'], ['gyro', 1, '', '[ ]', 'hov'], ['motor', 0, '', '{ }'],
+     ['speed_rpm', 1, '', '#'], ['state', 1, '', 'Aa', 'faint'], ['sensor', 0, '', '{ }'], ['temperature', 1, '', '#']]
+      .map(([n, d, c, ty, cls]) => `<div class="trow ${cls || ''}" style="padding-left:${4 + d * 14}px">${d ? '' : '<i class="ph ph-caret-down" style="font-size:11px"></i>'}<span class="cb${c !== '' ? ' on' : ''}" ${c !== '' ? `style="background:var(--t${c})"` : ''}>${c !== '' ? '✓' : ''}</span>${n}<span class="ty">${ty}</span></div>`).join('');
+
+  const R = el('div', 'pane right abs', stage, '', at(W - RP, MB, RP, H - MB - BB));
+  R.innerHTML = `<div class="ptitle"><span>Properties</span></div>
+    <div class="prow" style="grid-template-columns:1fr"><span style="display:flex;gap:6px;align-items:center"><i class="ph ph-chart-line" style="color:var(--text-weak)"></i>Acceleration</span></div>
+    <div class="prow"><span>Name</span><span class="field">Acceleration</span></div>
+    <div class="sec"><i class="ph ph-caret-down"></i>Y axis</div>
+    <div class="prow"><span>Min</span><span class="field" style="color:var(--text-faint)">-0.31</span></div>
+    <div class="sec"><i class="ph ph-caret-down"></i>Lines</div>
+    <div class="prow"><span>Steps</span><span class="seg"><span>Linear</span><span class="on">Step</span></span></div>
+    <div class="prow"><span>Points</span><span class="seg"><span class="on">Auto</span><span>Never</span></span></div>
+    <div class="prow"><span>Legend</span><span class="ctl hov" style="justify-content:space-between">Title<i class="ph ph-caret-down"></i></span></div>`;
+  const pop = el('div', 'popup abs', stage, '<div>Title</div><div class="hov">Corner</div><div>None</div>', at(W - RP + 74, MB + 256, 86, 76));
+
+  // the centre: the canvas, the frame of the outer tab group, the views
+  const cx = LP, cy = MB, cw = W - LP - RP, ch = H - MB - BB;
+  const fx = cx + 8, fy = cy + 8, fw = cw - 16, fh = ch - 16;
+  const frame = el('div', 'frame abs', stage, '', at(fx, fy, fw, fh));
+  el('div', 'tabrow', frame, '<span class="tab open">Overview</span><span class="tab">Sensors</span><span class="tab">Control</span><span class="icn" style="width:18px"><i class="ph ph-plus" style="font-size:11px"></i></span>');
+  const x0 = fx + 12, y0 = fy + 28 + 12, w0 = fw - 24, h0 = fh - 28 - 24, hw = (w0 - 8) / 2;
+  const six = [{ c: 0, k: 72, n: 'acc[0]', v: '-0.02' }, { c: 1, k: 76, n: 'acc[1]', v: '0.08' }, { c: 2, k: 16, n: 'acc[2]', v: '9.81' }];
+  card(stage, x0, y0, hw, 168, { sel: true, icon: 'ph-chart-line', name: 'Acceleration', traces: six });
+  card(stage, x0 + hw + 8, y0, hw, 168, { icon: 'ph-chart-line', name: 'Motor speed', traces: [{ c: 0, k: 'step', n: 'speed_rpm', v: '1806' }] });
+  card(stage, x0, y0 + 176, w0, h0 - 176, { log: true, icon: 'ph-list', name: 'Log' });
+
+  // labels: what each surface is, then the steps across the boundaries
+  if (t.band === t.panel) tag(stage, 300, 10, `menu bar: panel ${t.panel}`);
+  else {
+    tag(stage, 328, 1, `menu band: band ${t.band}`);
+    dirTag(stage, t, stage.style.colorScheme, 328, 18, 'View hover→band', 'bandhover', 'band');
+    stepTag(stage, t, cx + 12, MB - 8, 'band→canvas', 'band', 'canvas');
+  }
+  tag(stage, 8, H - BB - 90, `search field ${t.field}`);
+  stepTag(stage, t, 8, H - BB - 68, 'hover→pane', 'hover', 'panel');
+  tag(stage, 8, H - BB - 46, `pane: panel ${t.panel}`);
+  stepTag(stage, t, LP - 66, H - BB - 22, 'pane→canvas', 'panel', 'canvas');
+  tag(stage, 84, MB + 144, `hover ${t.hover}`);
+  tag(stage, fx + 230, fy + 7, `tab row: card ${t.card}`);
+  tag(stage, x0 + 4, y0 + 31, `title bar: selected ${t.selected}`);
+  tag(stage, x0 + w0 - 140, y0 + h0 - 22, `card ${t.card}`);
+  tag(stage, fx + 230, fy + fh - 10, `canvas ${t.canvas}`);
+  tag(stage, W - RP + 8, MB + 338, `button ${t.control}`);
+  tag(stage, W - RP - 84, MB + 300, `popup ${t.popup}`);
+  tag(stage, bb.tx + 8, bb.ty + 6, `track ${t.track}`);
+  stepTag(stage, t, x0 + hw - 100, y0 + 161, 'card→canvas', 'card', 'canvas');
+  stepTag(stage, t, x0 + hw + 14, y0 + 34, 'selected→card', 'selected', 'card');
+  stepTag(stage, t, bb.tx + 120, bb.ty - 24, 'track→bar', 'track', 'bottom');
+  if (t.bottom !== t.panel) stepTag(stage, t, 8, H - 56, 'band→pane', 'bottom', 'panel');
+  stepTag(stage, t, W - 172, MB + 358, 'button→field', 'control', 'field');
+}
+
+function small(stage, t) {
+  const W = 360, H = 300, MB = 34, BB = 58;
+  stage.style.width = W + 'px'; stage.style.height = H + 'px';
+  menuBar(stage, W, true);
+  const bb = bottomBar(stage, W, H, true);
+  const p = el('div', 'picker abs', stage, '<div>Add a view</div>', `left:0;width:${W}px;top:${MB + 40}px`);
+  const b = el('div', 'btns', p);
+  [['ph-chart-line', 'Plot'], ['ph-rows', 'States'], ['ph-table', 'Table', 'hov'], ['ph-chart-scatter', 'XY'], ['ph-grid-four', 'Heatmap'], ['ph-list', 'Logs']]
+    .forEach(([i, n, h]) => el('div', 'pb' + (h ? ' hov' : ''), b, `<i class="ph ${i}"></i><span>${n}</span>`));
+  tag(stage, 8, MB + 8, `canvas ${t.canvas}`);
+  tag(stage, 234, MB + 100, `hover ${t.hover}`);
+  stepTag(stage, t, 8, H - BB - 24, 'card→canvas', 'card', 'canvas');
+  stepTag(stage, t, 140, MB + 8, t.band === t.panel ? 'bar→canvas' : 'band→canvas', 'band', 'canvas');
+}
+
+// ---- the band up close: its controls and states, and where it meets the pane and the centre ----
+function dirTag(stage, t, th, x, y, name, a, b) {
+  const r = ratio(t[a], t[b]), up = Lstar(t[a]) > Lstar(t[b]);
+  const wrong = th === 'light' ? up : !up;
+  tag(stage, x, y, `${name} ${r.toFixed(2)} ${up ? '↑' : '↓'}, ΔL* ${dL(t[a], t[b]).toFixed(1)}`, true, r < 1.10 || wrong);
+}
+function zoom(stage, t, d) {
+  const W = 420, H = 140, MB = 34, LP = 120, S = 1.8;
+  stage.style.width = W + 'px'; stage.style.height = H + 'px';
+  stage.style.transform = `scale(${S})`;
+  const host = stage.parentElement;
+  host.classList.add('zoomhost');
+  host.style.width = W * S + 'px'; host.style.height = H * S + 'px';
+  el('div', 'pane left abs', stage, `<div class="ptitle"><span>Traces, actions and logs</span></div><div class="field"><span>All</span><span class="ph-text">Search paths</span></div>`, at(0, MB, LP, H - MB));
+  const frame = el('div', 'frame abs', stage, '', at(LP + 8, MB + 8, W - LP - 16, H));
+  el('div', 'tabrow', frame, '<span class="tab open">Overview</span><span class="tab">Sensors</span>');
+  const m = el('div', 'bar top abs', stage, '', at(0, 0, W, MB));
+  m.innerHTML = `<span class="logo">b</span><span>blip</span><span class="mbtn hov">File</span><span class="mbtn">View</span><span class="mbtn">Help</span>
+    <span style="margin-left:auto" class="ctl"><span class="dotk" style="background:var(--ok)"></span>outpost<span class="mono" style="font-size:11px;color:var(--text-weak)">312 msg/s</span><i class="ph ph-caret-down" style="color:var(--text-weak)"></i></span>
+    <span class="ctl sq hov"><i class="ph ph-sidebar-simple"></i></span><span class="ctl sq"><i class="ph ph-sun"></i></span>`;
+  el('div', 'popup abs', stage, '<div>Open recording…</div><div class="hov">Save recording</div><div>Clear recording</div>', at(64, MB + 1, 128, 76));
+  const th = d.t;
+  tag(stage, 4, H - 16, `band ${t.band}`);
+  stepTag(stage, t, 196, 74, 'band→canvas', 'band', 'canvas');
+  stepTag(stage, t, 196, 90, 'band→pane', 'band', 'panel');
+  if (d.line !== '0') stepTag(stage, t, 196, 106, 'line→band', 'border', 'band');
+  dirTag(stage, t, th, 312, 74, 'File open', 'hover', 'band');
+  stepTag(stage, t, 312, 90, 'chip→band', 'control', 'band');
+  stepTag(stage, t, 312, 106, 'menu→band', 'popup', 'band');
+  dirTag(stage, t, th, 312, 122, 'selected', 'selected', 'band');
+}
+
+// ---- the band against what lies in it, for C, C1 and C2 side by side ----
+const BAND_PAIRS = [
+  ['Band on the canvas (the 8 pt margin of the centre)', 'band', 'canvas'],
+  ['Band against the top of a pane', 'band', 'panel'],
+  ['Line under the band, against the band', 'border', 'band', true],
+  ['Chip, panel and theme buttons on the band', 'control', 'band'],
+  ['File, View, Presets, Help under the pointer or open', 'hover', 'band', false, true],
+  ['Chosen grey (open tab, selected title bar) against the band', 'selected', 'band', false, true],
+  ['Menu of File or View on the band', 'popup', 'band', true],
+  ['text on the band', 'text', 'band'],
+  ['text_weak on the band (msg/s, carets)', 'text-weak', 'band'],
+];
+function bandTable() {
+  const os = ['C', 'C1', 'C2'];
+  let h = '<table class="steps"><tr><th></th><th class="grp" colspan="3">Light</th><th class="grp" colspan="3">Dark</th></tr><tr><th>Pair</th>';
+  for (const th of ['light', 'dark']) for (const o of os) h += `<th>${o}: <span class="sw" style="background:${tokens(o, th).band}"></span><span class="mono">${tokens(o, th).band}</span></th>`;
+  h += '</tr>';
+  for (const [name, a, b, sep, state] of BAND_PAIRS) {
+    h += `<tr${sep ? ' class="sep"' : ''}><td>${name}</td>`;
+    for (const th of ['light', 'dark']) for (const o of os) {
+      const t = tokens(o, th), r = ratio(t[a], t[b]), up = Lstar(t[a]) > Lstar(t[b]);
+      const wrong = state && (th === 'light' ? up : !up);
+      const lo = isText(a) ? r < 4.5 : r < 1.10 || wrong;
+      h += `<td class="num${lo ? ' lo' : ''}">${r.toFixed(2)}${state ? (up ? ' ↑' : ' ↓') : ''} (${dL(t[a], t[b]).toFixed(1)})</td>`;
+    }
+    h += '</tr>';
+  }
+  return h + '</table>';
+}
+
+
+// ---- narrow, panes closed: the bands right on the canvas, a group with a long tab name, many traces and an empty plot ----
+function narrow(stage, t) {
+  const W = 360, H = 400, MB = 34, BB = 58;
+  stage.style.width = W + 'px'; stage.style.height = H + 'px';
+  menuBar(stage, W, true);
+  bottomBar(stage, W, H, true);
+  const fx = 8, fy = MB + 8, fw = W - 16, fh = H - MB - BB - 16;
+  const frame = el('div', 'frame abs', stage, '', at(fx, fy, fw, fh));
+  el('div', 'tabrow', frame, '<span class="tab open">Overview</span><span class="tab" style="max-width:150px;overflow:hidden">Sensors of the left whe…</span><span class="icn" style="width:18px"><i class="ph ph-plus" style="font-size:11px"></i></span>');
+  const x0 = fx + 12, y0 = fy + 40, w0 = fw - 24, h0 = fh - 52, h1 = 110;
+  const many = [{ c: 0, k: 72, n: 'acc[0]', v: '-0.02' }, { c: 1, k: 76, n: 'acc[1]', v: '0.08' }, { c: 2, k: 16, n: 'acc[2]', v: '9.81' }, { c: 3, k: 40, n: 'gyro[0]', v: '0.3' }, { c: 4, k: 50, n: 'gyro[1]', v: '1.2' }];
+  card(stage, x0, y0, w0, h1, { sel: true, icon: 'ph-chart-line', name: 'Acceleration', traces: many, more: true });
+  card(stage, x0, y0 + h1 + 8, w0, h0 - h1 - 8, { icon: 'ph-chart-line', name: 'Motor speed', traces: [] });
+  stepTag(stage, t, 120, MB - 6, 'band→canvas', 'band', 'canvas');
+  stepTag(stage, t, x0 + 4, y0 + h1 - 14, 'card→canvas', 'card', 'canvas');
+  stepTag(stage, t, 200, H - BB - 7, t.bottom === t.panel ? 'bar→canvas' : 'band→canvas', 'bottom', 'canvas');
+}
+
+// ---- the left edge of the centre up close: band, pane, margin, outer group, a view, a nested group ----
+function edge(stage, t, d) {
+  const W = 340, H = 190, MB = 34, LP = 96, S = 2;
+  stage.style.width = W + 'px'; stage.style.height = H + 'px';
+  stage.style.transform = `scale(${S})`;
+  const host = stage.parentElement;
+  host.classList.add('zoomhost');
+  host.style.width = W * S + 'px'; host.style.height = H * S + 'px';
+  const L = el('div', 'pane left abs', stage, '', at(0, MB, LP, H - MB));
+  L.innerHTML = '<div class="ptitle"><span>Traces, actions and logs</span></div>' +
+    ['imu', 'acc[0]', 'acc[1]', 'gyro', 'motor'].map((n, i) => `<div class="trow${i === 3 ? ' hov' : ''}" style="padding-left:${i % 3 ? 18 : 4}px"><span class="cb${i === 1 ? ' on' : ''}"${i === 1 ? ' style="background:var(--t0)"' : ''}>${i === 1 ? '✓' : ''}</span>${n}</div>`).join('');
+  const fx = LP + 8, fy = MB + 8;
+  const frame = el('div', 'frame abs', stage, '', at(fx, fy, W - fx + 8, H));
+  el('div', 'tabrow', frame, '<span class="tab open">Overview</span><span class="tab">Sensors</span>');
+  const cx = fx + 12, cy = fy + 40, cw = 104;
+  const c = card(stage, cx, cy, cw, H, { sel: true, icon: 'ph-chart-line', name: 'Acceleration', traces: [{ c: 0, k: 72, n: 'acc[0]', v: '' }] });
+  const nx = cx + cw + 8;
+  const nested = el('div', 'frame abs', stage, '', at(nx, cy, W - nx + 8, H));
+  el('div', 'tabrow', nested, '<span class="tab open">Speed</span><span class="tab">State</span>');
+  card(stage, nx + 12, cy + 40, W, H, { icon: 'ph-chart-line', name: 'Motor speed', traces: [{ c: 0, k: 'step', n: 'speed_rpm', v: '' }] });
+  el('div', 'bar top abs', stage, '<span class="logo">b</span><span>blip</span><span class="mbtn">File</span><span class="mbtn">View</span>', at(0, 0, W, MB));
+  stepTag(stage, t, 4, H - 16, 'pane→canvas', 'panel', 'canvas');
+  stepTag(stage, t, 150, 6, 'band→canvas', 'band', 'canvas');
+  stepTag(stage, t, cx + 2, H - 16, 'card→canvas', 'card', 'canvas');
+  const drops = DROPS[d.o] || [];
+  const lines = 1 + (drops.includes('panes') ? 0 : 1) + (drops.includes('cards') ? 0 : 1);
+  tag(stage, nx + 10, cy + 86, `lines from pane to card: ${lines}`);
+}
+
+// ---- the lines of the window: where each is set, its colour and the fills on its two sides ----
+const LINES = [
+  ['Under the menu band', '<code>app.rs</code> <code>ui</code>: egui <code>Panel::top</code> separator, <code>noninteractive.bg_stroke</code> of <code>theme::visuals</code>', 'border', 'band', 'canvas', 'go', 'L1', 'The band step carries it, also against the pane tops (1.27 / 1.22 in L1).'],
+  ['Above the bottom bar', '<code>app.rs</code> <code>ui</code>: <code>Panel::bottom</code> separator', 'border', 'bottom', 'panel', 'l2', 'L2', 'Bar and panes share <code>panel</code> today and in L1, so it stays there. In L2 the bar is the band.'],
+  ['Right edge of the left pane', '<code>app.rs</code> <code>ui</code>: <code>Panel::left</code> separator; resize line under the pointer in <code>hovered.fg_stroke</code>', 'border', 'panel', 'canvas', 'l2', 'L2', 'Pane on the canvas is under 1.12 at C and L1; L2 spreads it. The resize line under the pointer stays.'],
+  ['Left edge of the right pane', '<code>app.rs</code> <code>ui</code>: <code>Panel::right</code> separator', 'border', 'panel', 'canvas', 'l2', 'L2', 'As the left pane.'],
+  ['Frame of the outermost tab group', '<code>layout.rs</code> <code>paint_tab_frame</code>', 'border-strong', 'canvas', 'canvas', 'stay', '', 'Canvas on both sides: no fill can carry it. It repeats the edge of the centre 8 pt outside it, but it is the group\'s edge and DESIGN.md asks for it.'],
+  ['Frames of nested tab groups', '<code>layout.rs</code> <code>paint_tab_frame</code>', 'border-strong', 'canvas', 'canvas', 'stay', '', 'Canvas on canvas, the only edge of a group.'],
+  ['Under the tab row of a group', '<code>layout.rs</code> <code>paint_tab_frame</code>, the <code>line</code> rect', 'border', 'card', 'canvas', 'go', 'L1', 'The card strip on the canvas carries it.'],
+  ['Edge of a view card', '<code>layout.rs</code> <code>pane_ui</code>', 'border', 'card', 'canvas', 'go', 'L1', 'The card on the canvas carries it. In dark the edge is lighter than the card, a lit rim.'],
+  ['Edge of the selected view', '<code>layout.rs</code> <code>paint_on_top_of_tile</code>, <code>theme::chosen_edge</code>', 'text-faint', 'card', 'canvas', 'state', '', 'A state coded by its edge.'],
+  ['Edge of the open tab', '<code>layout.rs</code> <code>tab_ui</code>, <code>theme::chosen_edge</code>', 'text-faint', 'selected', 'card', 'state', '', 'A state coded by its edge.'],
+  ['Frame of a plot', 'egui_plot <code>paint_background</code> with <code>noninteractive.bg_stroke</code>; <code>plotting.rs</code> <code>base_plot</code>', 'border', 'card', 'card', 'l2', 'L2', 'Card on card, but double: the axes, ticks and grid end the plot area.'],
+  ['Grid of a plot', '<code>plotting.rs</code> <code>base_plot</code>, <code>theme::grid_color</code>, faded by egui_plot', 'border-strong', 'card', 'card', 'stay', '', 'Data: read against, not a boundary.'],
+  ['Between property sections', '<code>view/mod.rs</code> <code>properties_section</code>', 'border', 'panel', 'panel', 'l2', 'L2', 'Panel on panel, but double: the title with its caret and the gap above it.'],
+  ['Frame of a field', 'egui <code>TextEdit</code>, <code>inactive.bg_stroke</code>; <code>view::mark</code> recolours it', 'border', 'field', 'panel', 'stay', '', 'A control, and the channel of the error and warning outline.'],
+  ['Frames of buttons, combos, checkboxes, picker, chip', '<code>theme::visuals</code> widgets; <code>app.rs</code> <code>panel_button</code>, <code>theme_button</code>, the chip, <code>record_button</code>; <code>picker.rs</code>', 'border', 'control', 'panel', 'stay', '', 'Framed controls keep their frame; hover turns it <code>border_strong</code>.'],
+  ['Track of a segmented choice', '<code>theme.rs</code> <code>segmented</code>', 'border', 'field', 'panel', 'stay', '', 'A control.'],
+  ['Edge of menus, popups, tooltips', '<code>theme::visuals</code> <code>window_stroke</code>', 'border', 'popup', 'card', 'stay', '', 'Over a light card a popup is white on white.'],
+  ['Separators in menus', '<code>ui.separator()</code> in <code>app.rs</code> <code>menu_ui</code>, <code>layout.rs</code>, <code>presets.rs</code>, <code>connections.rs</code>', 'border', 'popup', 'popup', 'stay', '', 'Groups of commands in one popup.'],
+  ['Rule in tooltips', '<code>tooltip.rs</code>', 'border', 'popup', 'popup', 'stay', '', 'Splits groups of rows in one popup.'],
+  ['Between table rows', '<code>theme.rs</code> <code>TableLines</code>, <code>table.rs</code>', 'border', 'card', 'card', 'stay', '', 'Rows of data; stripes are not used.'],
+  ['Edge of the timeline thumb', '<code>timeline.rs</code> <code>show</code>', 'text-faint', 'track', 'track', 'stay', '', 'The shown window, a state.'],
+  ['Ticks of the ruler', '<code>timeline.rs</code> <code>paint_ruler</code>', 'border-strong', 'bottom', 'bottom', 'stay', '', 'A scale. On the light band of L2 in <code>text_faint</code>.'],
+  ['Error and warning outline', '<code>view/mod.rs</code> <code>mark</code>', 'error', 'field', 'panel', 'state', '', 'A state coded by its edge.'],
+];
+const VERDICT = { go: 'goes in L1: fill', l2: 'goes in L2', stay: 'stays', state: 'stays: state' };
+function invTable() {
+  let h = '<table class="steps inv"><tr><th></th><th>Line</th><th>Set in</th><th>Colour, between A | B</th><th>Line against A, B at C</th><th class="grp" colspan="3">Fill step A to B, light / dark</th><th>Verdict</th><th>Why</th></tr>';
+  h += '<tr><th></th><th></th><th></th><th></th><th>light; dark</th><th>C</th><th>L1</th><th>L2</th><th></th><th></th></tr>';
+  LINES.forEach(([name, where, line, a, b, v, lvl, why], i) => {
+    const c = th => tokens('C', th);
+    const against = th => `${ratio(c(th)[line], c(th)[a]).toFixed(2)}, ${ratio(c(th)[line], c(th)[b]).toFixed(2)}`;
+    const step = o => a === b ? 'none' : ['light', 'dark'].map(th => { const t = tokens(o, th), r = ratio(t[a], t[b]); return `<span class="${r < 1.12 ? 'lo' : ''}">${r.toFixed(2)}</span>`; }).join(' / ');
+    h += `<tr${i === 7 || i === 12 ? ' class="sep"' : ''}><td class="num">${i + 1}</td><td class="nm">${name}</td><td class="at">${where}</td><td><span class="sw" style="background:${c('light')[line]}"></span><span class="sw" style="background:${c('dark')[line]}"></span><code>${line.replace('-', '_')}</code><br><code>${a}</code> | <code>${b}</code></td>` +
+      `<td class="num">${against('light')}; ${against('dark')}</td>` +
+      `<td class="num">${step('C')}</td><td class="num">${step('L1')}</td><td class="num">${step('L2')}</td><td class="v ${v}">${VERDICT[v]}</td><td class="why">${why}</td></tr>`;
+  });
+  return h + '</table>';
+}
+
+// ---- the steps that carry the boundaries, C → L1 → L2 ----
+const LPAIRS = [
+  ['Band on the canvas (top of the centre)', 'band', 'canvas', 'edge'],
+  ['Band against the top of a pane', 'band', 'panel', 'edge'],
+  ['Pane on the canvas (sides of the centre)', 'panel', 'canvas', 'edge'],
+  ['Card on the canvas (views, tab rows)', 'card', 'canvas', 'edge'],
+  ['Bottom bar against a pane', 'bottom', 'panel', 'edge'],
+  ['Bottom bar on the canvas', 'bottom', 'canvas', 'edge', true],
+  ['Timeline track in the bottom bar', 'track', 'bottom'],
+  ['Field in a pane', 'field', 'panel'],
+  ['Hover on a pane row', 'hover', 'panel', 'state'],
+  ['Menu item on the band, under the pointer or open', 'bandhover', 'band', 'dir'],
+  ['Chosen grey against the band', 'selected', 'band', 'state'],
+  ['Selected against hover', 'selected', 'hover', 'state'],
+  ['Pressed against selected', 'pressed', 'selected', 'state', true],
+  ['Frame of a tab group on the canvas', 'border-strong', 'canvas'],
+  ['text on the band', 'text', 'band', 'text'],
+  ['text_weak on the band', 'text-weak', 'band', 'text'],
+  ['text_weak on selected (legend of the selected view)', 'text-weak', 'selected', 'text'],
+  ['Ruler labels on the bottom bar', 'ruler', 'bottom'],
+  ['text_faint on selected', 'text-faint', 'selected'],
+];
+const KEEPS = { C: ['menu', 'bottom', 'panes', 'tabline', 'cards'], L1: ['bottom', 'panes'], L2: [] };
+const lineOf = { 'band|canvas': 'menu', 'band|panel': 'menu', 'panel|canvas': 'panes', 'card|canvas': 'cards', 'bottom|panel': 'bottom', 'bottom|canvas': 'bottom' };
+function lstepsTable() {
+  const os = ['C', 'L1', 'L2'];
+  let h = '<table class="steps"><tr><th></th><th class="grp" colspan="3">Light (poor screen: washed out)</th><th class="grp" colspan="3">Dark (poor screen: crushed blacks)</th></tr><tr><th>Pair</th>';
+  for (const th of ['light', 'dark']) for (const o of os) h += `<th>${o}</th>`;
+  h += '</tr>';
+  for (const [name, a, b, kind, sep] of LPAIRS) {
+    h += `<tr${sep ? ' class="sep"' : ''}><td>${name}</td>`;
+    for (const th of ['light', 'dark']) for (const o of os) {
+      const t = tokens(o, th), r = ratio(t[a], t[b]), pr = poor(th, t[a], t[b]), up = Lstar(t[a]) > Lstar(t[b]);
+      const lined = (KEEPS[o] || []).includes(lineOf[a + '|' + b]);
+      let lo = false;
+      if (kind === 'edge') lo = !lined && (r < 1.12 || pr < 1.08);
+      else if (kind === 'state') lo = r < 1.10;
+      else if (kind === 'dir') lo = r < 1.10 || (th === 'light' ? up : !up);
+      else if (kind === 'text') lo = r < 4.5;
+      const arrow = kind === 'dir' ? (up ? ' ↑' : ' ↓') : '';
+      h += `<td class="num${lo ? ' lo' : ''}">${r.toFixed(2)}${arrow} (${dL(t[a], t[b]).toFixed(1)}) ${pr.toFixed(2)}${lined && kind === 'edge' ? ' +line' : ''}</td>`;
+    }
+    h += '</tr>';
+  }
+  return h + '</table>';
+}
+
+for (const m of document.querySelectorAll('.mock')) {
+  const t = tokens(m.dataset.o, m.dataset.t);
+  const s = el('div', 'stage', m);
+  for (const [k, v] of Object.entries(t)) s.style.setProperty('--' + k, v);
+  s.style.colorScheme = m.dataset.t;
+  if (m.dataset.line === '0') s.classList.add('noline');
+  for (const d of DROPS[m.dataset.o] || []) s.classList.add('no-' + d);
+  if (t.bottom !== t.panel) s.classList.add('band-bottom');
+  const k = m.dataset.k;
+  ({ small, zoom, narrow, edge }[k] || wide)(s, t, m.dataset);
+  if (!k) ladder(m.dataset.o, m.dataset.t, m);
+}
+for (const h of document.querySelectorAll('.steps-host')) h.innerHTML = stepsTable(h.dataset.o);
+for (const h of document.querySelectorAll('.band-steps')) h.innerHTML = bandTable();
+for (const h of document.querySelectorAll('.inv-host')) h.innerHTML = invTable();
+for (const h of document.querySelectorAll('.lsteps-host')) h.innerHTML = lstepsTable();
+document.getElementById('crushed').onchange = e => document.body.classList.toggle('crushed', e.target.checked);
+document.getElementById('washed').onchange = e => document.body.classList.toggle('washed', e.target.checked);
+document.getElementById('nolabels').onchange = e => document.body.classList.toggle('nolabels', e.target.checked);
+</script>
+</body>
+</html>

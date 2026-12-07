@@ -1030,9 +1030,11 @@ fn the_centre_pane_has_the_same_gap_on_all_sides() {
             .map(|shape| shape.rect)
             .max_by(|a, b| a.area().total_cmp(&b.area()))
             .expect("the centre pane");
-        let edges = [tokens.border, tokens.border_strong].map(|edge| egui::Stroke::new(1.0, edge));
+        // the views by their fill, the frames of tab groups by their edge
+        let frame = egui::Stroke::new(1.0, tokens.border_strong);
         let layout = (rects.iter())
-            .filter(|shape| edges.contains(&shape.stroke) && centre.contains_rect(shape.rect))
+            .filter(|shape| shape.fill == tokens.card || shape.stroke == frame)
+            .filter(|shape| centre.contains_rect(shape.rect))
             .fold(egui::Rect::NOTHING, |around, shape| {
                 around.union(shape.rect)
             });
@@ -1045,4 +1047,170 @@ fn the_centre_pane_has_the_same_gap_on_all_sides() {
         let equal = gaps.iter().all(|gap| (gap - theme::GAP).abs() < 0.5);
         assert!(equal, "{gaps:?}");
     }
+}
+
+/// The rects painted in the last frame of `harness`.
+fn painted_rects<State>(
+    harness: &egui_kittest::Harness<'_, State>,
+) -> Vec<egui::epaint::RectShape> {
+    (harness.output().shapes.iter())
+        .filter_map(|clipped| match &clipped.shape {
+            egui::Shape::Rect(shape) => Some(shape.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_bars_and_panes_are_told_apart_by_their_fills_without_lines() {
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        for collapsed in [false, true] {
+            let mut harness = whole(App {
+                left_collapsed: collapsed,
+                right_collapsed: collapsed,
+                ..App::default()
+            });
+            theme::install(&harness.ctx);
+            harness.ctx.set_theme(theme);
+            harness.run();
+            let case = format!("{theme:?}, collapsed {collapsed}");
+            let visuals = harness.ctx.global_style().visuals.clone();
+            let tokens = visuals.tokens();
+            let rects = painted_rects(&harness);
+            let filled = |fill: egui::Color32, at: &dyn Fn(egui::Rect) -> bool| {
+                (rects.iter())
+                    .filter(|shape| shape.fill == fill && at(shape.rect))
+                    .map(|shape| shape.rect)
+                    .collect::<Vec<_>>()
+            };
+            // the harness leaves a margin around the app
+            let app = (rects.iter())
+                .map(|shape| shape.rect)
+                .max_by(|a, b| a.area().total_cmp(&b.area()))
+                .expect("the app");
+            let band = filled(tokens.band, &|rect| {
+                rect.top() == app.top() && rect.x_range() == app.x_range()
+            });
+            let bottom = filled(visuals.panel_fill, &|rect| {
+                // the bar lies on the bottom of the app, give or take its rounding
+                rect != app
+                    && (rect.bottom() - app.bottom()).abs() < 1.0
+                    && rect.x_range() == app.x_range()
+            });
+            let (&[band], &[bottom]) = (&band[..], &bottom[..]) else {
+                panic!("{case}: the band {band:?} and the bottom bar {bottom:?}");
+            };
+            let panes = filled(visuals.panel_fill, &|rect| {
+                (rect.left() == app.left() || rect.right() == app.right())
+                    && rect.top() == band.bottom()
+                    && rect.bottom() == bottom.top()
+            });
+            assert_eq!(panes.len(), if collapsed { 0 } else { 2 }, "{case}");
+            let track = filled(tokens.canvas, &|rect| bottom.contains_rect(rect));
+            assert!(!track.is_empty(), "{case}");
+
+            // no line along the band, the bottom bar or a pane, as their separators were
+            let lines: Vec<_> = (harness.output().shapes.iter())
+                .filter_map(|clipped| match clipped.shape {
+                    egui::Shape::LineSegment { points, .. } => Some(points),
+                    _ => None,
+                })
+                .collect();
+            let along = |edge: [egui::Pos2; 2]| {
+                let length = edge[0].distance(edge[1]);
+                lines.iter().any(|line| {
+                    line.iter().all(|point| {
+                        let to_edge = egui::Rect::from_two_pos(edge[0], edge[1]).expand(1.0);
+                        to_edge.contains(*point)
+                    }) && line[0].distance(line[1]) > length / 2.0
+                })
+            };
+            let mut edges = vec![
+                [band.left_bottom(), band.right_bottom()],
+                [bottom.left_top(), bottom.right_top()],
+            ];
+            for pane in &panes {
+                edges.push([pane.left_top(), pane.left_bottom()]);
+                edges.push([pane.right_top(), pane.right_bottom()]);
+            }
+            for edge in edges {
+                assert!(!along(edge), "{case}: a line along {edge:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn menu_entries_on_the_band_take_the_chosen_fill_on_hover_and_the_pressed_one() {
+    use egui_kittest::kittest::Queryable;
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        let mut harness = whole(App::default());
+        theme::install(&harness.ctx);
+        harness.ctx.set_theme(theme);
+        harness.run();
+        let tokens = harness.ctx.global_style().visuals.tokens();
+        let file = harness.get_by_label("File");
+        let center = file.rect().center();
+        file.hover();
+        harness.run();
+        let fill_under = |harness: &egui_kittest::Harness<'_, App>| {
+            (painted_rects(harness).into_iter())
+                .filter(|shape| shape.rect.contains(center) && shape.rect.height() < 40.0)
+                .map(|shape| shape.fill)
+                .collect::<Vec<_>>()
+        };
+        assert!(fill_under(&harness).contains(&tokens.selected), "{theme:?}");
+        harness.event(egui::Event::PointerButton {
+            pos: center,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.run();
+        assert!(fill_under(&harness).contains(&tokens.pressed), "{theme:?}");
+    }
+}
+
+#[test]
+fn an_open_menu_on_the_band_looks_chosen_with_the_edge() {
+    use egui_kittest::kittest::Queryable;
+    let mut harness = whole(App::default());
+    theme::install(&harness.ctx);
+    harness.run();
+    let tokens = harness.ctx.global_style().visuals.tokens();
+    let chosen = |harness: &egui_kittest::Harness<'_, App>, at: egui::Pos2| {
+        (painted_rects(harness).into_iter()).any(|shape| {
+            shape.rect.contains(at)
+                && shape.rect.height() < 40.0
+                && shape.fill == tokens.selected
+                && shape.stroke.color == tokens.text_faint
+        })
+    };
+    let file = harness.get_by_label("File");
+    let center = file.rect().center();
+    file.click();
+    harness.run();
+    harness.event(egui::Event::PointerMoved(egui::pos2(500.0, 400.0)));
+    harness.run();
+    assert!(chosen(&harness, center));
+}
+
+#[test]
+fn the_framed_buttons_of_the_bar_show_hover_with_the_fill_and_the_strong_edge() {
+    use egui_kittest::kittest::Queryable;
+    let mut harness = whole(App::default());
+    theme::install(&harness.ctx);
+    harness.run();
+    let tokens = harness.ctx.global_style().visuals.tokens();
+    let button = harness.get_by_label(egui_phosphor::regular::MOON);
+    let center = button.rect().center();
+    let look = |harness: &egui_kittest::Harness<'_, App>| {
+        (painted_rects(harness).into_iter())
+            .find(|shape| shape.rect.contains(center) && shape.rect.width() < 40.0)
+            .map(|shape| (shape.fill, shape.stroke.color))
+    };
+    assert_eq!(look(&harness), Some((tokens.control, tokens.border)));
+    button.hover();
+    harness.run();
+    assert_eq!(look(&harness), Some((tokens.hover, tokens.border_strong)));
 }

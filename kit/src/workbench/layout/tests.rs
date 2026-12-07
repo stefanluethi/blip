@@ -2099,9 +2099,27 @@ fn a_small_empty_tab_shows_the_view_types_as_icons() {
     let (layout, tab, mut harness) = empty_tab_harness(egui::vec2(300.0, 160.0));
     assert!(harness.query_by_label("Heatmap").is_none());
     let icon = ViewType::Heatmap.icon();
+    // the icon is a card with an edge at rest, and takes the hover fill under the pointer
+    let tokens = harness.ctx.global_style().visuals.tokens();
+    let fill_edge_under = |harness: &Harness<'_>, at: egui::Pos2| {
+        let rects = theme::tests::painted_rects(&harness.output().shapes);
+        let button = (rects.into_iter().rev())
+            .find(|shape| shape.rect.contains(at) && shape.rect.width() < 60.0)
+            .expect("the icon button");
+        (button.fill, button.stroke.color)
+    };
+    let center = harness.get_by_label(icon).rect().center();
+    assert_eq!(
+        fill_edge_under(&harness, center),
+        (tokens.card, tokens.border)
+    );
     harness.get_by_label(icon).hover();
     harness.run();
     harness.run();
+    assert_eq!(
+        fill_edge_under(&harness, center),
+        (tokens.hover, tokens.border_strong)
+    );
     harness.get_by_label("Heatmap");
     harness.get_by_label(icon).click();
     harness.run();
@@ -2395,9 +2413,10 @@ fn a_tab_group_is_a_frame_on_the_canvas_and_only_views_are_cards() {
             assert!(painted(frame, tokens.canvas), "{case}");
             let row = frame.with_max_y(frame.top() + TAB_BAR_HEIGHT);
             assert!(painted(row, tokens.card), "{case}");
+            // no line under the tab row
             let line =
                 egui::Rect::from_x_y_ranges(row.x_range(), row.bottom() - 1.0..=row.bottom());
-            assert!(painted(line, tokens.border), "{case}");
+            assert!(!rects.iter().any(|shape| shape.rect == line), "{case}");
             // no card behind the body, which shows in the padding around the open tab
             let body = frame.with_min_y(row.bottom());
             let behind = |shape: &&egui::epaint::RectShape| {
@@ -2405,16 +2424,21 @@ fn a_tab_group_is_a_frame_on_the_canvas_and_only_views_are_cards() {
             };
             assert!(!rects.iter().any(behind), "{case}");
         }
-        // the views at depth 2, 3 and 4 are cards
+        // the views at depth 2, 3 and 4 are cards, without an edge as none is selected
         for view in [n.xy, n.table, n.plot] {
+            assert_ne!(layout.borrow().selected, Some(view));
             let tile = rect_of(&layout, view);
-            assert!(
-                rects.iter().any(|shape| shape.fill == tokens.card
-                    && shape.stroke == egui::Stroke::new(1.0, tokens.border)
-                    && (shape.rect.top() - tile.top()).abs() < 0.5
-                    && tile.contains_rect(shape.rect)),
-                "{theme:?}, {view:?}"
-            );
+            let card = (rects.iter())
+                .find(|shape| {
+                    shape.fill == tokens.card
+                        && (shape.rect.top() - tile.top()).abs() < 0.5
+                        && tile.contains_rect(shape.rect)
+                })
+                .unwrap_or_else(|| panic!("{theme:?}, {view:?}: no card"))
+                .rect;
+            let edged =
+                |shape: &&egui::epaint::RectShape| shape.rect == card && !shape.stroke.is_empty();
+            assert!(!rects.iter().any(edged), "{theme:?}, {view:?}");
         }
     }
 }
