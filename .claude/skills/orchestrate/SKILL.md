@@ -410,8 +410,9 @@ the design reviewer's verdict, the reviewer's check results, the `loc.sh` table
 against the budget, the baseline before and
 after if you measured, the polish and Info findings you collected, what nobody has
 looked at or run (a window, the browser, a target), and anything left open (e.g.
-diagrams that need the draw.io app). Do not commit unless the user asks. If they do, use a short imperative subject
-and a body that explains what changed and why, as `CLAUDE.md` says. The specs in
+diagrams that need the draw.io app). Do not commit unless the user asks. If they do, write a semantic
+commit (`<type>(<scope>): <subject>`, e.g. `feat(kit): frame the tab groups`) with a body
+that explains what changed and why, as `CLAUDE.md` says. The specs in
 `.claude/specs` are working files: once the code and docs describe the change, delete
 them unless the user wants to keep them. If the repository has a list of open points
 (`OPEN_POINTS.md`), tell the user which of its points the change closed and which it
