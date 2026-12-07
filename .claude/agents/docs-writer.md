@@ -50,8 +50,10 @@ the guides. Keep the headings and structure of the page you edit.
   run `palette.py check` on the diagrams you touch. A change to a diagram's XML (the
   `content` attribute) shows only once the file is saved in draw.io, so if you cannot
   run draw.io, say which diagrams need opening and saving.
-- Screenshots come from `cd doc && make screenshots` (renders blip from the demo data in
-  `blip/tests/data`). Run it when the change alters what a screenshot shows.
+- Screenshots are rendered from the demo data in `blip/tests/data`. When the change
+  alters what a screenshot shows, run `doc/shots.sh`: it lists the shots that differ
+  from the committed ones. If the list fits the change, `doc/shots.sh --update`
+  copies them; a shot on it that the change should not affect goes into your report.
 
 ## Done
 

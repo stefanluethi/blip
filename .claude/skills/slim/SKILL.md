@@ -141,7 +141,7 @@ and a `changes.rst` entry for each change the user of blip or of the library not
 2. Run the baseline and render the screenshots again if you did in step 0. A result
    more than about 10 % worse, or a screenshot that differs without a decided change
    in behaviour behind it, goes back to the specialist.
-3. Fix as in `/orchestrate` step 8, then report to the user:
+3. Fix as in `/orchestrate` step 6, then report to the user:
    - the `loc.sh <baseline commit>` table;
    - what was merged and removed, by pattern, with the lines saved;
    - every change in behaviour and in the public API, one by one;
