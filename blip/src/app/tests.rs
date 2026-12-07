@@ -151,11 +151,13 @@ fn opening_a_recording_stops_recording_and_starts_afresh() {
         .message(&unit_of("temp"));
     app.state.session.recording = true;
     app.trace_search = "temp".to_owned();
+    app.trace_scope = view::trace_selection::Scope::Checked;
     let generation = app.traces_generation;
     app.open_all(file).unwrap();
     assert!(!app.state.session.recording);
     assert!(app.state.session.store.has_samples());
     assert!(app.trace_search.is_empty());
+    assert_eq!(app.trace_scope, view::trace_selection::Scope::All);
     assert_ne!(app.traces_generation, generation);
     // the unit before is gone: clearing the data, which keeps the units and
     // actions to record them again, has none of the recording file to keep
@@ -223,6 +225,42 @@ fn starting_afresh_opens_the_branches_of_the_traces_again() {
     harness.state_mut().reset_traces_panel();
     harness.run();
     assert!(harness.query_by_label_contains("rpm").is_some());
+}
+
+#[test]
+fn the_scope_stays_with_another_view_and_is_not_saved() {
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+    use view::trace_selection::Scope;
+
+    // the state of an earlier version, with its two toggles, starts at All
+    let app: App =
+        serde_json::from_str(r#"{"compatible_only": true, "checked_only": true}"#).unwrap();
+    assert_eq!(app.trace_scope, Scope::All);
+    let mut app = App {
+        layout: layout::Layout::with_plot_and_logs(),
+        ..app
+    };
+    app.state.set_recording(true, true);
+    app.state
+        .session
+        .inbox("a", 0.0)
+        .message(&value_of("motor/rpm", 1));
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(300.0, 400.0))
+        .build_ui_state(|ui, app: &mut App| app.traces_panel_ui(ui), app);
+    harness.run();
+    // without a view the panel says nothing about choosing
+    assert!(harness.query_by_label_contains("Select a view").is_none());
+    assert!(harness.query_by_label_contains("rpm").is_some());
+    harness.state_mut().trace_scope = Scope::Checked;
+    for view in ["Plot 1", "Logs 1"] {
+        assert!(harness.state_mut().layout.select_named(view));
+        harness.run();
+        assert_eq!(harness.state().trace_scope, Scope::Checked, "{view}");
+    }
+    harness.state_mut().reset_traces_panel();
+    assert_eq!(harness.state().trace_scope, Scope::All);
 }
 
 #[test]

@@ -1,6 +1,7 @@
 use super::*;
 use crate::store::MemoryStore;
 use crate::store::testing::append;
+use egui::accesskit::{Role, Toggled};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
@@ -14,14 +15,9 @@ fn selection(paths: &mut BTreeSet<String>, view_type: ViewType) -> ViewSelection
     }
 }
 
-/// The filter of the tree with `search`, showing only what the view can show if
-/// `compatible_only`.
-fn filter(search: &str, compatible_only: bool) -> TreeFilter<'_> {
-    TreeFilter {
-        search,
-        compatible_only,
-        checked_only: false,
-    }
+/// The filter of the tree with `search` in `scope`.
+fn filter(search: &str, scope: Scope) -> TreeFilter<'_> {
+    TreeFilter { search, scope }
 }
 
 /// The names of the children of `tree`.
@@ -71,6 +67,7 @@ fn branches_and_wildcards_below_others_are_known() {
         searching: false,
         colored: &[],
         editable: true,
+        browsing: false,
     };
     assert!(selection.is_wildcard("/motor"));
     assert!(selection.is_wildcard("/motor/left"));
@@ -100,28 +97,7 @@ fn one_trace_views_pick_with_radio_buttons() {
 }
 
 #[test]
-fn without_a_view_the_folders_still_open_and_close() {
-    let mut model = MemoryStore::default();
-    add_trace(&mut model, "motor/rpm");
-    let mut harness = Harness::builder()
-        .with_size(egui::vec2(300.0, 400.0))
-        .build_ui(move |ui| show(ui, &model, filter("", false), None, &[], true));
-    harness.run();
-    assert!(
-        harness
-            .get_by_label_contains("rpm")
-            .accesskit_node()
-            .is_disabled()
-    );
-    let caret = harness.get_by_label("Collapse");
-    assert!(!caret.accesskit_node().is_disabled());
-    caret.click();
-    harness.run();
-    assert!(harness.query_by_label_contains("rpm").is_none());
-}
-
-#[test]
-fn alt_click_and_the_menu_open_and_close_all_below() {
+fn alt_click_and_the_folders_menu_open_and_close_all_below() {
     let mut model = MemoryStore::default();
     add_trace(&mut model, "a/b/c");
     add_trace(&mut model, "a/d/e");
@@ -133,7 +109,7 @@ fn alt_click_and_the_menu_open_and_close_all_below() {
             .count()
     };
     assert_eq!(shown(&harness), 4);
-    harness.get_by_label(DOTS_THREE_VERTICAL).click();
+    harness.get_by_label(DOTS_THREE).click();
     harness.run();
     harness.get_by_label("Collapse all").click();
     harness.run_steps(2);
@@ -153,59 +129,13 @@ fn alt_click_and_the_menu_open_and_close_all_below() {
 }
 
 #[test]
-fn checked_only_shows_the_checked_and_hidden_ones_are_counted() {
-    let mut model = MemoryStore::default();
-    add_trace(&mut model, "motor/rpm");
-    add_trace(&mut model, "motor/temp");
-    add_array(&mut model, "arr", 3);
-    let mut harness = Harness::builder()
-        .with_size(egui::vec2(300.0, 400.0))
-        .build_ui_state(
-            move |ui, (search, checked_only, paths): &mut (String, bool, BTreeSet<String>)| {
-                search_ui(ui, search, &mut false, checked_only, true);
-                let filter = TreeFilter {
-                    search,
-                    compatible_only: false,
-                    checked_only: *checked_only,
-                };
-                show(
-                    ui,
-                    &model,
-                    filter,
-                    Some(selection(paths, ViewType::Plot)),
-                    &[],
-                    true,
-                );
-            },
-            (String::new(), false, set(&["motor/rpm", "arr[1]"])),
-        );
-    harness.run();
-    assert!(harness.query_by_label_contains("temp").is_some());
-    harness.get_by_label(CHECK_SQUARE).click();
-    harness.run_steps(2);
-    assert!(harness.state().1);
-    assert!(harness.query_by_label_contains("temp").is_none());
-    assert!(harness.query_by_label_contains("rpm").is_some());
-    assert!(harness.query_by_label_contains("arr").is_some());
-    // the search hides a checked trace, which is counted
-    harness.state_mut().0 = "rpm".to_owned();
-    harness.run_steps(2);
-    assert!(
-        harness
-            .query_by_label("1 checked trace is hidden by the search or the filter")
-            .is_some()
-    );
-    assert!(has_trace_or_element(&set(&["arr[1]"]), "arr"));
-    assert!(!has_trace_or_element(&set(&["arr2"]), "arr"));
-}
-
-#[test]
 fn ctrl_f_focuses_the_search() {
     let mut harness = tree_harness(ViewType::Plot);
     request_search_focus(&harness.ctx);
     harness.run_steps(2);
     let field = harness.get_by_role(egui::accesskit::Role::TextInput);
     assert!(field.is_focused());
+    assert!(!harness.get_by_label(&scope_label("All")).is_focused());
 }
 
 #[test]
@@ -421,7 +351,7 @@ fn tree_frame_time() {
                 show(
                     ui,
                     &model,
-                    filter("", true),
+                    filter("", Scope::Showable),
                     Some(selection(paths, ViewType::Plot)),
                     &[],
                     true,
@@ -474,11 +404,11 @@ fn tree_harness_of(
         .with_size(egui::vec2(300.0, 400.0))
         .build_ui_state(
             move |ui, (search, paths): &mut (String, BTreeSet<String>)| {
-                search_ui(ui, search, &mut false, &mut false, true);
+                search_ui(ui, search, &mut Scope::All, Some("Motor speed"));
                 show(
                     ui,
                     &model,
-                    filter(search, false),
+                    filter(search, Scope::All),
                     Some(selection(paths, view_type)),
                     &[],
                     true,
@@ -563,120 +493,6 @@ fn actions_are_disabled_for_other_views() {
     assert_eq!(harness.state().1, BTreeSet::from(["motor/rpm".to_owned()]));
 }
 
-#[test]
-fn the_filter_shows_only_what_the_view_can_show() {
-    let mut model = MemoryStore::default();
-    append(&mut model.traces, 0, "motor/rpm", proto::Data::Uint(1));
-    append(
-        &mut model.traces,
-        0,
-        "motor/mode",
-        proto::Data::String("idle".to_owned()),
-    );
-    add_action(&mut model);
-    let mut harness = Harness::builder()
-        .with_size(egui::vec2(300.0, 400.0))
-        .build_ui_state(
-            move |ui, (search, compatible, view_type): &mut (String, bool, Option<ViewType>)| {
-                search_ui(ui, search, compatible, &mut false, view_type.is_some());
-                let mut paths = BTreeSet::new();
-                let selection = view_type.map(|view_type| selection(&mut paths, view_type));
-                show(
-                    ui,
-                    &model,
-                    filter(search, *compatible),
-                    selection,
-                    &[],
-                    true,
-                );
-            },
-            (String::new(), false, Some(ViewType::Plot)),
-        );
-    harness.run();
-    let shown = |harness: &Harness<'_, _>| {
-        ["rpm", "mode", "speed"]
-            .into_iter()
-            .filter(|label| harness.query_by_label_contains(label).is_some())
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(shown(&harness), ["rpm", "mode", "speed"]);
-
-    harness.get_by_label(FUNNEL).click();
-    harness.run();
-    assert!(harness.state().1);
-    // plots show numbers, and no actions
-    assert_eq!(shown(&harness), ["rpm"]);
-
-    harness.state_mut().2 = Some(ViewType::Actions);
-    harness.run();
-    assert_eq!(shown(&harness), ["speed"]);
-
-    // without a view, nothing is filtered out and the filter cannot be toggled
-    harness.state_mut().2 = None;
-    harness.run();
-    assert_eq!(shown(&harness), ["rpm", "mode", "speed"]);
-    assert!(harness.get_by_label(FUNNEL).accesskit_node().is_disabled());
-
-    // heatmaps show arrays only, and the message tells the search apart
-    harness.state_mut().2 = Some(ViewType::Heatmap);
-    harness.run();
-    assert!(
-        harness
-            .query_by_label("The selected view can show none of the traces, actions and logs")
-            .is_some()
-    );
-    harness.state_mut().0 = "rpm".to_owned();
-    harness.run();
-    assert!(
-        harness
-            .query_by_label("Nothing the selected view can show matches the search")
-            .is_some()
-    );
-    harness.state_mut().0.clear();
-
-    harness.get_by_label(FUNNEL).click();
-    harness.run();
-    assert!(!harness.state().1);
-    assert_eq!(shown(&harness), ["rpm", "mode", "speed"]);
-}
-
-#[test]
-fn the_buttons_are_as_high_as_the_search_field_and_fit_beside_it() {
-    let width = 250.0;
-    // the size of egui and that of blip, without and with the clear button
-    for (size, search) in [12.5, 14.0]
-        .into_iter()
-        .flat_map(|size| ["", "motor"].map(|search| (size, search)))
-    {
-        let mut harness = Harness::builder()
-            .with_size(egui::vec2(width, 100.0))
-            .build_ui_state(
-                move |ui, search: &mut String| {
-                    ui.style_mut()
-                        .text_styles
-                        .insert(egui::TextStyle::Body, egui::FontId::proportional(size));
-                    search_ui(ui, search, &mut false, &mut false, true);
-                },
-                search.to_owned(),
-            );
-        harness.run();
-        let field = harness.get_by_role(egui::accesskit::Role::TextInput).rect();
-        let clear = harness.query_by_label(X).map(|clear| clear.rect());
-        let filter = harness.get_by_label(FUNNEL).rect();
-        assert_eq!(clear.is_some(), !search.is_empty());
-        for button in clear.iter().chain([&filter]) {
-            assert_eq!(field.height(), button.height());
-            assert_eq!(field.top(), button.top());
-            assert_eq!(button.width(), button.height());
-        }
-        let before_filter = clear.map_or(field.right(), |clear| {
-            assert!(field.right() < clear.left());
-            clear.right()
-        });
-        assert!(before_filter < filter.left() && filter.right() <= width);
-    }
-}
-
 /// Adds a record with the fields "temp" and "volt" at `path` to `model`.
 fn add_record(model: &mut MemoryStore, path: &str) {
     append(
@@ -710,7 +526,8 @@ fn pick_harness(model: MemoryStore, picks: Picks) -> Harness<'static, PickState>
         .with_size(egui::vec2(300.0, 400.0))
         .build_ui_state(
             move |ui, (model, paths, wildcards, search): &mut PickState| {
-                search_ui(ui, search, &mut false, &mut false, true);
+                folders_menu(ui);
+                search_ui(ui, search, &mut Scope::All, Some("Motor speed"));
                 let selection = ViewSelection {
                     paths,
                     wildcards,
@@ -722,7 +539,14 @@ fn pick_harness(model: MemoryStore, picks: Picks) -> Harness<'static, PickState>
                     wildcards,
                     picks,
                 };
-                show(ui, model, filter(search, false), Some(selection), &[], true);
+                show(
+                    ui,
+                    model,
+                    filter(search, Scope::All),
+                    Some(selection),
+                    &[],
+                    true,
+                );
             },
             (model, BTreeSet::new(), BTreeSet::new(), String::new()),
         );
@@ -976,4 +800,312 @@ fn the_tree_row_of_a_described_trace_has_its_description_on_hover() {
             .query_by_label_contains("Speed of the shaft")
             .is_some()
     );
+}
+
+/// The traces "motor/rpm" and "motor/temp", the string "motor/mode" and the action
+/// "motor/speed".
+fn scope_model() -> MemoryStore {
+    let mut model = MemoryStore::default();
+    add_trace(&mut model, "motor/rpm");
+    add_trace(&mut model, "motor/temp");
+    let mode = proto::Data::String("idle".to_owned());
+    append(&mut model.traces, 0, "motor/mode", mode);
+    add_action(&mut model);
+    model
+}
+
+/// The search, its scope, the type of the view named "Motor speed" if one is selected,
+/// and what is checked for it.
+type ScopeState = (String, Scope, Option<ViewType>, BTreeSet<String>);
+
+/// A harness `width` wide showing the search field and the tree of `model` for a plot
+/// with "motor/rpm" checked.
+fn scope_harness(model: MemoryStore, width: f32) -> Harness<'static, ScopeState> {
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(width, 400.0))
+        .build_ui_state(
+            move |ui, (search, scope, view_type, paths): &mut ScopeState| {
+                search_ui(ui, search, scope, view_type.map(|_| "Motor speed"));
+                let selection = view_type.map(|view_type| selection(paths, view_type));
+                show(ui, &model, filter(search, *scope), selection, &[], true);
+            },
+            (
+                String::new(),
+                Scope::All,
+                Some(ViewType::Plot),
+                set(&["motor/rpm"]),
+            ),
+        );
+    harness.run();
+    harness
+}
+
+/// The label of the scope button showing `word`.
+fn scope_label(word: &str) -> String {
+    format!("{word} {CARET_DOWN}")
+}
+
+/// Which of `labels` the tree shows a row of.
+fn shown<'a, S>(harness: &Harness<'_, S>, labels: &[&'a str]) -> Vec<&'a str> {
+    (labels.iter().copied())
+        .filter(|label| harness.query_by_label_contains(label).is_some())
+        .collect()
+}
+
+#[test]
+fn the_scope_narrows_the_tree_and_the_x_clears_it() {
+    let mut harness = scope_harness(scope_model(), 300.0);
+    let all = ["rpm", "temp", "mode", "speed"];
+    assert_eq!(shown(&harness, &all), all);
+    let field = harness.get_by_role(Role::TextInput).rect();
+    let label = scope_label("All");
+    let scope = harness.get_by_label(&label);
+    assert_eq!(scope.accesskit_node().toggled(), Some(Toggled::False));
+    assert!(field.contains_rect(scope.rect()));
+    assert!(harness.query_by_label(X).is_none());
+    // the menu names the view; plots show numbers and no actions
+    for (choice, word, rows) in [
+        (
+            "What Motor speed can show",
+            "Showable",
+            &["rpm", "temp"][..],
+        ),
+        ("Checked for Motor speed", "Checked", &["rpm"]),
+    ] {
+        harness.get_by_label_contains(CARET_DOWN).click();
+        harness.run();
+        harness.get_by_label(choice).click();
+        harness.run();
+        assert_eq!(shown(&harness, &all), rows, "{word}");
+        let label = scope_label(word);
+        let scope = harness.get_by_label(&label);
+        assert_eq!(scope.accesskit_node().toggled(), Some(Toggled::True));
+        assert!(field.contains_rect(harness.get_by_label(X).rect()));
+    }
+    // the search looks in the scope
+    harness.state_mut().0 = "temp".to_owned();
+    harness.run();
+    assert!(
+        harness
+            .query_by_label("Nothing matches the search")
+            .is_some()
+    );
+    harness.get_by_label(X).click();
+    harness.run();
+    assert_eq!(harness.state().0, "");
+    assert_eq!(harness.state().1, Scope::All);
+    assert_eq!(shown(&harness, &all), all);
+    assert!(harness.query_by_label(X).is_none());
+    // text alone is something to clear
+    harness.state_mut().0 = "rpm".to_owned();
+    harness.run();
+    assert!(harness.query_by_label(X).is_some());
+}
+
+#[test]
+fn the_field_counts_the_checked_ones_the_search_hides() {
+    let two = "2 checked traces don't match the search: motor/rpm, motor/temp";
+    for (width, view_type, checked, search, count, hover) in [
+        (
+            300.0,
+            ViewType::Plot,
+            &["motor/rpm", "motor/temp"][..],
+            "rpm",
+            "+1 checked",
+            "1 checked trace doesn't match the search: motor/temp",
+        ),
+        (
+            300.0,
+            ViewType::Plot,
+            &["motor/rpm", "motor/temp"],
+            "mode",
+            "+2 checked",
+            two,
+        ),
+        (
+            200.0,
+            ViewType::Plot,
+            &["motor/rpm", "motor/temp"],
+            "mode",
+            "+2",
+            two,
+        ),
+        (
+            300.0,
+            ViewType::Actions,
+            &["motor/speed"],
+            "rpm",
+            "+1 checked",
+            "1 checked action doesn't match the search: motor/speed",
+        ),
+    ] {
+        let mut harness = scope_harness(scope_model(), width);
+        *harness.state_mut() = (search.to_owned(), Scope::All, Some(view_type), set(checked));
+        harness.run();
+        let field = harness.get_by_role(Role::TextInput).rect();
+        let label = harness.get_by_label(count);
+        assert!(field.contains_rect(label.rect()), "{count}");
+        label.hover();
+        harness.run();
+        assert!(harness.query_by_label(hover).is_some(), "{hover}");
+        // the count goes with the search
+        harness.state_mut().0.clear();
+        harness.run();
+        assert!(harness.query_by_label(count).is_none());
+    }
+    // an element of an array counts as its trace
+    assert!(has_trace_or_element(&set(&["arr[1]"]), "arr"));
+    assert!(!has_trace_or_element(&set(&["arr2"]), "arr"));
+}
+
+/// The search, its scope, what is checked for two plots and which of them is selected.
+type StayState = (String, Scope, [BTreeSet<String>; 2], usize);
+
+/// A change that ends the rows kept under Checked.
+type Change = fn(&mut StayState);
+
+#[test]
+fn a_row_unchecked_under_checked_stays_until_the_pointer_leaves() {
+    let ends: [(&str, Change); 4] = [
+        ("the pointer leaves", |_| {}),
+        ("the search changes", |state| state.0 = "motor".to_owned()),
+        ("the scope changes", |state| state.1 = Scope::All),
+        ("the view changes", |state| state.3 = 1),
+    ];
+    for (end, change) in ends {
+        let model = scope_model();
+        let mut harness = Harness::builder()
+            .with_size(egui::vec2(300.0, 400.0))
+            .build_ui_state(
+                move |ui, (search, scope, views, view): &mut StayState| {
+                    search_ui(ui, search, scope, Some("Motor speed"));
+                    let selection = selection(&mut views[*view], ViewType::Plot);
+                    show(
+                        ui,
+                        &model,
+                        filter(search, *scope),
+                        Some(selection),
+                        &[],
+                        true,
+                    );
+                },
+                (
+                    String::new(),
+                    Scope::Checked,
+                    [set(&["motor/rpm", "motor/temp"]), set(&["motor/temp"])],
+                    0,
+                ),
+            );
+        harness.run();
+        harness.get_by_label_contains("rpm").click();
+        harness.run();
+        assert_eq!(harness.state().2[0], set(&["motor/temp"]));
+        let rpm = harness.get_by_label_contains("rpm");
+        assert_eq!(
+            rpm.accesskit_node().toggled(),
+            Some(Toggled::False),
+            "{end}"
+        );
+        change(harness.state_mut());
+        if end == "the pointer leaves" {
+            let field = harness.get_by_role(Role::TextInput).rect();
+            harness.hover_at(field.center());
+        }
+        harness.run();
+        harness.state_mut().1 = Scope::Checked;
+        harness.run();
+        assert!(harness.query_by_label_contains("rpm").is_none(), "{end}");
+    }
+}
+
+#[test]
+fn the_empty_tree_says_why_in_five_sentences() {
+    let sentences = [
+        "No traces, actions or logs received",
+        "Nothing is checked for the selected view",
+        "Nothing checked has arrived yet",
+        "Nothing matches the search",
+        "The selected view can show none of these",
+    ];
+    for (model, scope, view_type, checked, search, sentence) in [
+        (
+            MemoryStore::default(),
+            Scope::All,
+            ViewType::Plot,
+            &[][..],
+            "",
+            0,
+        ),
+        (scope_model(), Scope::Checked, ViewType::Plot, &[], "", 1),
+        // checked, but not in the store
+        (
+            scope_model(),
+            Scope::Checked,
+            ViewType::Plot,
+            &["gone/x"],
+            "",
+            2,
+        ),
+        (
+            scope_model(),
+            Scope::All,
+            ViewType::Plot,
+            &[],
+            "pressure",
+            3,
+        ),
+        // not "Nothing checked matches the search"
+        (
+            scope_model(),
+            Scope::Checked,
+            ViewType::Plot,
+            &["motor/rpm"],
+            "temp",
+            3,
+        ),
+        (
+            scope_model(),
+            Scope::Showable,
+            ViewType::Heatmap,
+            &[],
+            "rpm",
+            3,
+        ),
+        // heatmaps show arrays only
+        (
+            scope_model(),
+            Scope::Showable,
+            ViewType::Heatmap,
+            &[],
+            "",
+            4,
+        ),
+    ] {
+        let mut harness = scope_harness(model, 300.0);
+        *harness.state_mut() = (search.to_owned(), scope, Some(view_type), set(checked));
+        harness.run();
+        let said: Vec<_> = (sentences.iter())
+            .filter(|sentence| harness.query_by_label(sentence).is_some())
+            .collect();
+        assert_eq!(said, [&sentences[sentence]]);
+    }
+}
+
+#[test]
+fn without_a_view_the_folders_still_open_and_close() {
+    let mut harness = scope_harness(scope_model(), 300.0);
+    // the scope is kept for the next view, but not used
+    harness.state_mut().1 = Scope::Checked;
+    harness.state_mut().2 = None;
+    harness.run();
+    assert_eq!(harness.query_all_by_role(Role::CheckBox).count(), 0);
+    assert!(harness.query_by_label_contains("temp").is_some());
+    let label = scope_label("All");
+    let scope = harness.get_by_label(&label);
+    assert!(scope.accesskit_node().is_disabled());
+    let caret = harness.get_by_label("Collapse");
+    assert!(!caret.accesskit_node().is_disabled());
+    caret.click();
+    harness.run();
+    assert!(harness.query_by_label_contains("rpm").is_none());
 }

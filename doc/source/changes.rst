@@ -33,6 +33,16 @@ blip
      status colours carry the colour.
    * **Live** is inverted while it follows the newest data, as **Record** is while
      it could record.
+   * The search of *Traces, actions and logs* has one **scope** button inside
+     its left end (**All**, **Showable**, **Checked**) in place of the funnel
+     and the **checked only** buttons, and one **X** that clears the text and
+     the scope. The hidden checked traces are counted as *+N checked* inside
+     the field. **Expand all** and **Collapse all** are in the **⋯** of the
+     panel's title row. A row unchecked under **Checked** stays until the
+     pointer leaves the tree. There are four sentences for an empty tree.
+     Without a selected view the tree has no checkboxes and no hint. The scope
+     is not saved: it is **All** at start, when a file is opened and when a
+     connection opens.
 
 blip-kit
    * New tokens ``selected`` and ``pressed``, and the helpers
@@ -41,6 +51,20 @@ blip-kit
      hyperlink and pressed colours of the visuals are grey; ``accent``,
      ``accent_text`` and ``on_accent`` stay, for an application's own UI, and the
      widgets and the workbench no longer use them.
+   * Breaking: ``trace_selection::search_ui(ui, search, scope, view)`` takes a
+     ``&mut Scope`` (new: ``All``, ``Showable``, ``Checked``) and the name of
+     the selected view and draws the scope button and the X inside the field;
+     ``TreeFilter`` has ``search`` and ``scope`` in place of ``compatible_only``
+     and ``checked_only``; new ``trace_selection::folders_menu(ui)`` is the
+     **⋯** menu with **Expand all** and **Collapse all** for a panel's title
+     row.
+
+Upgrading
+   An application on ``blip-kit`` that calls ``search_ui`` or builds a
+   ``TreeFilter`` keeps a ``Scope`` in place of its two flags, passes it to
+   both and puts ``folders_menu`` in its panel header. The saved fields
+   ``compatible_only`` and ``checked_only`` of blip's state are ignored; the
+   toggles are not migrated.
 
 1.0.0 (2026-12-02)
 ------------------

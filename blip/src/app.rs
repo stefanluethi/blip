@@ -223,11 +223,9 @@ pub struct App {
     /// The search of the traces panel.
     #[serde(skip)]
     trace_search: String,
-    /// Whether the traces panel shows only the traces and actions the selected view can
-    /// show.
-    compatible_only: bool,
-    /// Whether the traces panel shows only what is checked for the selected view.
-    checked_only: bool,
+    /// Where the traces panel searches, kept like the search.
+    #[serde(skip)]
+    trace_scope: view::trace_selection::Scope,
     /// Counts the fresh starts of the traces panel. The state of its widgets, e.g.
     /// which branches of the tree are open, is kept apart per start, see
     /// [`Self::reset_traces_panel`].
@@ -726,9 +724,11 @@ impl App {
     }
 
     /// Starts the traces panel anew for other traces, e.g. of an opened recording: the
-    /// search is cleared and the tree is scrolled to the top with its branches open.
+    /// search is cleared, its scope is All and the tree is scrolled to the top with its
+    /// branches open.
     fn reset_traces_panel(&mut self) {
         self.trace_search.clear();
+        self.trace_scope = view::trace_selection::Scope::All;
         self.traces_generation += 1;
     }
 
@@ -893,40 +893,32 @@ impl App {
 
     /// The tree of the traces and actions, to choose those of the selected view.
     fn traces_ui(&mut self, ui: &mut egui::Ui) {
-        theme::section_header(ui, "Traces, actions and logs", |_| {});
         // a distribution linked to a plot shows the traces of the plot
         let linked = (self.layout.selected_link())
             .map(|plot| format!("Shows the traces of the linked plot {plot}"));
         let view = self.layout.selected_view_mut();
-        let hint = match &view {
-            None => Some("Select a view to choose its traces, actions or logs"),
-            Some(view) if !view.has_selection() => {
-                Some("The selected view shows no traces, actions or logs")
+        // a custom view may show no traces, actions or logs, and has nothing to choose
+        let nothing = view.as_ref().is_some_and(|view| !view.has_selection());
+        theme::section_header(ui, "Traces, actions and logs", |ui| {
+            if !nothing {
+                view::trace_selection::folders_menu(ui);
             }
-            Some(_) => None,
-        };
-        if let Some(hint) = hint.or(linked.as_deref()) {
-            theme::panel_hint(ui, hint);
-        }
-        // a view without traces or actions, like the logs, has nothing to choose
-        if view.as_ref().is_some_and(|view| !view.has_selection()) {
+        });
+        if nothing {
+            theme::panel_hint(ui, "The selected view shows no traces, actions or logs");
             return;
         }
-        let filterable = view.as_ref().is_some_and(|view| view.has_selection());
-        view::trace_selection::search_ui(
-            ui,
-            &mut self.trace_search,
-            &mut self.compatible_only,
-            &mut self.checked_only,
-            filterable,
-        );
+        if let Some(linked) = &linked {
+            theme::panel_hint(ui, linked);
+        }
+        let name = view.as_ref().map(|view| view.name.as_str());
+        view::trace_selection::search_ui(ui, &mut self.trace_search, &mut self.trace_scope, name);
         let model = &self.state.session.store;
         let colored = (view.as_ref()).map_or_else(Vec::new, |view| view.colored_paths(model));
         let selection = view.and_then(|view| view.selection_mut());
         let filter = view::trace_selection::TreeFilter {
             search: &self.trace_search,
-            compatible_only: self.compatible_only,
-            checked_only: self.checked_only,
+            scope: self.trace_scope,
         };
         // a linked view shows its checks, which the user cannot change
         view::trace_selection::show(ui, model, filter, selection, &colored, linked.is_none());

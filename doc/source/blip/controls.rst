@@ -168,7 +168,7 @@ Traces tree
      - open or close the folder
    * - :kbd:`Alt` + click a caret
      - open or close everything below it
-   * - **⋯** beside the search
+   * - **⋯** in the title row
      - expand all or collapse all
    * - hover a folder
      - its path, and whether a check on it also shows traces added later
