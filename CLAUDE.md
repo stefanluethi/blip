@@ -84,8 +84,13 @@ packaging and the Trunk build, and is the check to run when a change is complete
 - Rust unit tests live in their own file: `src/x/foo/tests.rs`, declared in `foo.rs` as
   `#[cfg(test)] mod tests;`, not inline, so reading code doesn't load its tests. Skip
   `tests.rs` files when searching or reading code you don't test.
-- Commit messages: a short imperative subject in plain words, then a body that explains
-  what changed and why.
+- Commit messages are semantic ([Conventional Commits](https://www.conventionalcommits.org)):
+  `<type>(<scope>): <subject>`, with the type one of `feat`, `fix`, `docs`, `refactor`,
+  `perf`, `test`, `build`, `ci`, `chore`, and the scope the part (`blip`, `kit`, `mcp`,
+  `proto`, `outpost`, `sonde`, `doc`), left out when the change spans several. The
+  subject is short, imperative, lower case and in plain words; a body explains what
+  changed and why. A breaking change has `!` after the scope and a `BREAKING CHANGE:`
+  footer.
 
 ## Keep the code small
 

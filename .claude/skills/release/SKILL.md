@@ -132,7 +132,8 @@ loosen or skip a check to get through.
 
 ## 5. Commit
 
-One commit on the branch with the versions, the lock files and the release notes.
+One commit on the branch with the versions, the lock files and the release notes. Its
+subject is semantic, as `CLAUDE.md` says: `chore(release): <version>`.
 Subject `Release <version>` (with the parts when they differ:
 `Release blip 0.2.0 and sonde 0.3.0`), the body names the parts and their versions.
 Do not push.
