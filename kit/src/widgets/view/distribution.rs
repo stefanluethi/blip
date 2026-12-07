@@ -1305,8 +1305,11 @@ fn followed_range_rows(ui: &mut egui::Ui, followed: Option<(f64, f64)>) {
         super::property_label(ui, label);
         let hint = super::end_hint(end);
         let mut text = String::new();
-        ui.add_enabled(false, theme::wide_field(&mut text).hint_text(hint))
-            .on_disabled_hover_text(SET_BY_PLOT);
+        ui.add_enabled(
+            false,
+            theme::wide_field(ui.visuals(), &mut text).hint_text(hint),
+        )
+        .on_disabled_hover_text(SET_BY_PLOT);
         ui.end_row();
     }
 }

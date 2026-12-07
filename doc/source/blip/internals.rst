@@ -168,7 +168,9 @@ Structure
      - The colours, fonts and shared widgets of the look: the surfaces
        ``band``, ``canvas``, ``panel`` and ``card``, which tell the areas apart
        without lines, and the greys of the states (hover, chosen, pressed, the focus ring it paints at the end of
-       each pass, the drop marks). The fonts are in ``kit/assets/fonts``.
+       each pass, the drop marks). The state fills are the text colour at a fixed
+       opacity; buttons, combo boxes, number fields and checkboxes have no frame,
+       and ``field`` gives text fields theirs. The fonts are in ``kit/assets/fonts``.
    * - ``workbench/presets.rs``
      - The ``Presets``: the kept presets and which is active, their menu, the
        dialogs to rename, delete, export and import them, the versioned

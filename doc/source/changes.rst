@@ -40,6 +40,14 @@ blip
      it, a plot has no frame and the sections of the properties have no lines
      between them. Menu entries on the band show hover with the grey of
      everything chosen. Group frames, fields, buttons and popups keep their edges.
+   * Fewer outlines: what you click is a fill without a frame (buttons, combo
+     boxes, number fields, the connections chip, the view picker, the segmented
+     track, **Record** at rest and the checkboxes), and the chosen state has no
+     edge, except the card of the selected view. Text and search fields keep
+     their frame. The hover, chosen and pressed fills are the text colour at a
+     fixed opacity, so they show on every surface. On the menu band, hover is
+     the hover fill and an open menu the chosen fill; the picker on the canvas
+     takes the chosen fill under the pointer.
    * The search of *Traces, actions and logs* has one **scope** button inside
      its left end (**All**, **Showable**, **Checked**) in place of the funnel
      and the **checked only** buttons, and one **X** that clears the text and
@@ -52,6 +60,11 @@ blip
      connection opens.
 
 blip-kit
+   * ``theme::control``, ``hover``, ``selected`` and ``pressed`` are the text
+     colour at a fixed opacity (translucent), and ``text_weak`` has new values.
+   * Breaking: ``theme::field(visuals, text)`` and ``theme::wide_field(visuals,
+     text)`` take the ``&Visuals`` and give the ``TextEdit`` the frame of the
+     theme; a ``.margin`` called on it afterwards has no effect.
    * New token ``theme::band`` for the top bar, darker than ``canvas``;
      an application that paints its own top bar can fill it with it. The values
      of the tokens changed in both themes, and the plots have no frame of their
@@ -71,6 +84,10 @@ blip-kit
      row.
 
 Upgrading
+   An application on ``blip-kit`` that calls ``theme::field`` or
+   ``theme::wide_field`` passes ``ui.visuals()`` as the first argument. A
+   ``TextEdit::margin`` after them is dropped.
+
    An application on ``blip-kit`` that calls ``search_ui`` or builds a
    ``TreeFilter`` keeps a ``Scope`` in place of its two flags, passes it to
    both and puts ``folders_menu`` in its panel header. The saved fields

@@ -3,7 +3,8 @@
 The look and the UI rules of blip, for anyone who designs or reviews its UI. The colour,
 size, spacing and font values live in `kit/src/widgets/theme.rs`; this file says what
 they are for and which choices were made on purpose. Studies of past choices are in this folder
-(`blip-ideas.html`, `blip-actions.html`, `blip-highlight.html`).
+(`blip-ideas.html`, `blip-actions.html`, `blip-highlight.html`,
+`blip-control-outlines.html`).
 
 ## Subject
 
@@ -20,21 +21,35 @@ oscilloscope, not like a web app.
   `band` at the top, the `canvas` in the centre, `panel` for the side panes and the
   bottom bar (one surface around the centre), `card` for the views. Each step is at
   least 1.12:1; panels, the band and the bottom bar have no edge. `text` and
-  `text_weak` reach 4.5:1 on every surface and on `hover` and `selected`.
+  `text_weak` reach 4.5:1 on every surface and on `control`, `hover` and `selected` over canvas,
+  panel and card; on a chosen entry of the band or of a popup, text is drawn in `text`.
+- A text field's frame does not change under the pointer (egui fixes it before the field
+  knows its state; the I-beam is the cue). In dark a text field is a darker inset, a
+  number field a click fill.
 - The views are cards (radius `CARD_RADIUS` 4, no edge but on the selected one) on the
   darker `canvas`, with `GAP` 8 between and around them. Plots have no frame of their
   own; property sections have no line between them.
 - Graphite: no hue in the chrome. The traces and the status colours carry the colour,
   so colour in a view means data. The states are greys on their own channels
   (`blip-highlight.html`, option A):
-  - Hover: the `hover` fill, no edge. Framed controls keep their frame, in
-    `border_strong`. On the band, menu entries take `selected` under the pointer and
-    `pressed` when pressed. No control shows a bare hover fill on `canvas`.
-  - Chosen (the selected view, the open tab, a toggled button, a chosen row): the
-    `selected` fill, a step stronger than `hover`, in a 1 px `text_faint` edge
-    (`theme::selectable`, `HoverFrame::selected`); the edge turns `text_weak` under the
-    pointer. The selected view: its card edged, its title bar filled. The open tab looks
-    like a selected button, with no underline.
+  - Controls you click are fills without a frame: buttons, combo boxes, number
+    (drag) fields, the connections chip, the view picker, the segmented track, Record
+    at rest and the checkboxes (a filled grey box). Fields you type into, the text and
+    search fields, keep their frame (`theme::field`), as do error and warning marks
+    (`view::mark`), the tab groups and the selected view's card. The handle of a slider
+    keeps its outline too: it is the one click control on a track of its own tone. Study
+    `blip-control-outlines.html`, level L2.
+  - The fills are layers: `control`, `hover`, `selected` and `pressed` are the text
+    colour at a fixed opacity (light 6.5, 12, 20, 28 %; dark 7.5, 13, 17.5, 23.5 %), so
+    a control shows on every surface.
+  - Hover: the `hover` fill, no edge. On the band there is no hover of its own: hover
+    is `hover` and an open menu is `selected`. The picker on the canvas takes
+    `selected` under the pointer. No control shows a bare hover fill on `canvas`.
+  - Chosen (the open tab, a toggled button, a chosen row, the selected view): the
+    `selected` fill, a step stronger than `hover`, without an edge (`theme::selectable`,
+    `HoverFrame::selected`), also under the pointer. Only the selected view's card is
+    edged, its title bar filled. The open tab looks like a selected button, with no
+    underline.
   - Pressed: the deeper `pressed` fill.
   - Keyboard focus: a 2 px ring in `text`, 1 px outside the control, painted by the
     theme on top of egui's look; at least 3:1 against `band`, `canvas`, `panel`, `card`

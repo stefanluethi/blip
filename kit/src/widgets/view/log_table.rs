@@ -589,7 +589,7 @@ impl LogTable {
         filter_header(ui, "Message", !filter.message_regex.is_empty(), |ui| {
             ui.horizontal(|ui| {
                 let search = ui.add(
-                    theme::field(&mut filter.message_regex)
+                    theme::field(ui.visuals(), &mut filter.message_regex)
                         .hint_text(format!("{} Search (regex)", regular::MAGNIFYING_GLASS))
                         .font(egui::TextStyle::Monospace)
                         .desired_width(220.0),

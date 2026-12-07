@@ -140,26 +140,20 @@ fn list_form(ui: &mut egui::Ui, rect: egui::Rect) -> Option<ViewType> {
     clicked
 }
 
-/// A button on `rect` read out as `label`: a card, with the hover fill and the strong
-/// edge under the pointer, as on the other controls.
+/// A button on `rect` read out as `label`: a card without an edge, with the `selected`
+/// layer over it under the pointer, as `hover` over a card lands on the light canvas.
 fn card_button(ui: &mut egui::Ui, rect: egui::Rect, id: egui::Id, label: &str) -> egui::Response {
     let tokens = ui.tokens();
     let response = ui
         .interact(rect, id, egui::Sense::click())
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
-    let (fill, stroke) = if response.hovered() {
-        (tokens.hover, tokens.border_strong)
-    } else {
-        (tokens.card, tokens.border)
-    };
-    ui.painter().rect(
-        rect,
-        theme::CARD_RADIUS,
-        fill,
-        egui::Stroke::new(1.0, stroke),
-        egui::StrokeKind::Inside,
-    );
+    ui.painter()
+        .rect_filled(rect, theme::CARD_RADIUS, tokens.card);
+    if response.hovered() {
+        ui.painter()
+            .rect_filled(rect, theme::CARD_RADIUS, tokens.selected);
+    }
     response
 }
 

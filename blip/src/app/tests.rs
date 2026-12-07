@@ -1141,7 +1141,7 @@ fn the_bars_and_panes_are_told_apart_by_their_fills_without_lines() {
 }
 
 #[test]
-fn menu_entries_on_the_band_take_the_chosen_fill_on_hover_and_the_pressed_one() {
+fn menu_entries_on_the_band_take_the_hover_fill_and_the_pressed_one() {
     use egui_kittest::kittest::Queryable;
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
         let mut harness = whole(App::default());
@@ -1159,7 +1159,7 @@ fn menu_entries_on_the_band_take_the_chosen_fill_on_hover_and_the_pressed_one() 
                 .map(|shape| shape.fill)
                 .collect::<Vec<_>>()
         };
-        assert!(fill_under(&harness).contains(&tokens.selected), "{theme:?}");
+        assert_eq!(fill_under(&harness), [tokens.hover], "{theme:?}");
         harness.event(egui::Event::PointerButton {
             pos: center,
             button: egui::PointerButton::Primary,
@@ -1167,50 +1167,85 @@ fn menu_entries_on_the_band_take_the_chosen_fill_on_hover_and_the_pressed_one() 
             modifiers: egui::Modifiers::NONE,
         });
         harness.run();
-        assert!(fill_under(&harness).contains(&tokens.pressed), "{theme:?}");
+        assert_eq!(fill_under(&harness), [tokens.pressed], "{theme:?}");
     }
 }
 
 #[test]
-fn an_open_menu_on_the_band_looks_chosen_with_the_edge() {
+fn an_open_menu_on_the_band_takes_the_chosen_fill_without_an_edge() {
     use egui_kittest::kittest::Queryable;
-    let mut harness = whole(App::default());
-    theme::install(&harness.ctx);
-    harness.run();
-    let tokens = harness.ctx.global_style().visuals.tokens();
-    let chosen = |harness: &egui_kittest::Harness<'_, App>, at: egui::Pos2| {
-        (painted_rects(harness).into_iter()).any(|shape| {
-            shape.rect.contains(at)
-                && shape.rect.height() < 40.0
-                && shape.fill == tokens.selected
-                && shape.stroke.color == tokens.text_faint
-        })
-    };
-    let file = harness.get_by_label("File");
-    let center = file.rect().center();
-    file.click();
-    harness.run();
-    harness.event(egui::Event::PointerMoved(egui::pos2(500.0, 400.0)));
-    harness.run();
-    assert!(chosen(&harness, center));
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        let mut harness = whole(App::default());
+        theme::install(&harness.ctx);
+        harness.ctx.set_theme(theme);
+        harness.run();
+        let tokens = harness.ctx.global_style().visuals.tokens();
+        let file = harness.get_by_label("File");
+        let center = file.rect().center();
+        file.click();
+        harness.run();
+        harness.event(egui::Event::PointerMoved(egui::pos2(500.0, 400.0)));
+        harness.run();
+        let under = (painted_rects(&harness).into_iter())
+            .filter(|shape| shape.rect.contains(center) && shape.rect.height() < 40.0)
+            .map(|shape| (shape.fill, shape.stroke.is_empty()))
+            .collect::<Vec<_>>();
+        assert_eq!(under, [(tokens.selected, true)], "{theme:?}");
+    }
 }
 
 #[test]
-fn the_framed_buttons_of_the_bar_show_hover_with_the_fill_and_the_strong_edge() {
+fn the_controls_of_the_band_and_record_are_fills_without_an_edge() {
     use egui_kittest::kittest::Queryable;
-    let mut harness = whole(App::default());
-    theme::install(&harness.ctx);
-    harness.run();
-    let tokens = harness.ctx.global_style().visuals.tokens();
-    let button = harness.get_by_label(egui_phosphor::regular::MOON);
-    let center = button.rect().center();
-    let look = |harness: &egui_kittest::Harness<'_, App>| {
-        (painted_rects(harness).into_iter())
-            .find(|shape| shape.rect.contains(center) && shape.rect.width() < 40.0)
-            .map(|shape| (shape.fill, shape.stroke.color))
-    };
-    assert_eq!(look(&harness), Some((tokens.control, tokens.border)));
-    button.hover();
-    harness.run();
-    assert_eq!(look(&harness), Some((tokens.hover, tokens.border_strong)));
+    use egui_phosphor::regular::{MOON, SUN};
+    for (theme, icon) in [(egui::Theme::Light, SUN), (egui::Theme::Dark, MOON)] {
+        let mut harness = whole(App::default());
+        theme::install(&harness.ctx);
+        harness.ctx.set_theme(theme);
+        harness.run();
+        let tokens = harness.ctx.global_style().visuals.tokens();
+        // no frame on the band has an edge: the chip, the theme and panel buttons, but
+        // the icons of the panel buttons are drawn in lines
+        let rects = painted_rects(&harness);
+        let band = (rects.iter())
+            .find(|shape| shape.fill == tokens.band)
+            .expect("the band")
+            .rect;
+        let on = |within: egui::Rect| {
+            (rects.iter())
+                .filter(move |shape| shape.rect != band && within.contains_rect(shape.rect))
+                .collect::<Vec<_>>()
+        };
+        let edged: Vec<_> = (on(band).into_iter())
+            .filter(|shape| shape.rect.height() >= theme::CONTROL_HEIGHT - 1.0)
+            .filter(|shape| !shape.stroke.is_empty())
+            .collect();
+        assert!(edged.is_empty(), "{theme:?}: {edged:?}");
+        let chip = on(harness.get_by_label("Connections").rect().expand(1.0));
+        assert!(
+            chip.len() == 1 && chip[0].stroke.is_empty(),
+            "{theme:?}: {chip:?}"
+        );
+        // nor has Record at rest, in the bottom bar
+        let record = harness.get_by_label_contains("Record").rect();
+        let record = on(record.expand(1.0));
+        assert!(!record.is_empty(), "{theme:?}");
+        assert!(
+            record.iter().all(|shape| shape.stroke.is_empty()),
+            "{theme:?}"
+        );
+        // a button of the band is filled `control` at rest and `hover` under the pointer
+        let button = harness.get_by_label(icon);
+        let center = button.rect().center();
+        let fill = |harness: &egui_kittest::Harness<'_, App>| {
+            (painted_rects(harness).into_iter())
+                .filter(|shape| shape.rect.contains(center) && shape.rect.width() < 40.0)
+                .map(|shape| shape.fill)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(fill(&harness), [tokens.control], "{theme:?}");
+        button.hover();
+        harness.run();
+        assert_eq!(fill(&harness), [tokens.hover], "{theme:?}");
+    }
 }

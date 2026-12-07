@@ -266,6 +266,16 @@ fn initial(param: &Param, readback: Option<Data>) -> Data {
     }
 }
 
+/// The state fills of `visuals` laid over the card, so that the handle of a slider
+/// covers its rail instead of showing it through.
+fn opaque_handle(visuals: &mut egui::Visuals) {
+    let panel = visuals.tokens().card;
+    let w = &mut visuals.widgets;
+    for state in [&mut w.inactive, &mut w.hovered, &mut w.active] {
+        state.bg_fill = panel.blend(state.bg_fill);
+    }
+}
+
 /// The readback of a number drawn onto its slider.
 #[derive(Clone, Copy)]
 struct Needle {
@@ -388,7 +398,7 @@ fn input_ui(
                 Data::String(text) => text.clone(),
                 _ => String::new(),
             };
-            let field = theme::field(&mut text).desired_width(INPUT_WIDTH);
+            let field = theme::field(ui.visuals(), &mut text).desired_width(INPUT_WIDTH);
             let response = ui.add(field);
             *value = Data::String(text);
             if response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
@@ -447,6 +457,7 @@ fn number_ui(
     match (min, max) {
         (Some(min), Some(max)) if !field => {
             ui.spacing_mut().slider_width = INPUT_WIDTH - 60.0;
+            opaque_handle(ui.visuals_mut());
             let mut slider = egui::Slider::new(number, min..=max).suffix(suffix);
             if let Some(step) = step {
                 slider = slider.step_by(step);
@@ -550,7 +561,7 @@ fn integer_field(
         .data(|data| data.get_temp(id))
         .unwrap_or_else(|| current.clone());
     let response = ui.add(
-        theme::field(&mut text)
+        theme::field(ui.visuals(), &mut text)
             .id(id)
             .desired_width(INPUT_WIDTH - 60.0),
     );
@@ -1276,7 +1287,12 @@ impl Actions {
             .truncate()
             .show_ui(ui, |ui| {
                 for &option in &options {
-                    if ui.add(theme::selectable(option == current, text(option))).clicked() {
+                    // weak text falls short of 4.5:1 on the chosen fill
+                    let label = match option == current {
+                        true => text(option).color(ui.visuals().text_color()),
+                        false => text(option),
+                    };
+                    if ui.add(theme::selectable(option == current, label)).clicked() {
                         chosen = Some(option.map(str::to_owned));
                     }
                 }
