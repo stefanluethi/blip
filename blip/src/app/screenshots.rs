@@ -697,6 +697,26 @@ fn screenshots_panels() {
     theme::install(&harness.ctx);
     harness.run_steps(4);
     save_both(&mut harness, "panel-traces");
+    // the search in what the view can show, with the count of the checked ones it hides
+    harness.state_mut().trace_scope = view::trace_selection::Scope::Showable;
+    harness.state_mut().trace_search = "gyro".to_owned();
+    harness.run_steps(4);
+    save_both(&mut harness, "panel-traces-scope");
+    // a search that matches nothing
+    harness.state_mut().trace_search = "zzz".to_owned();
+    harness.run_steps(4);
+    save_both(&mut harness, "panel-traces-empty");
+    // a narrow panel, in Checked
+    harness.set_size(egui::vec2(180.0, 520.0));
+    harness.state_mut().trace_scope = view::trace_selection::Scope::Checked;
+    harness.state_mut().trace_search.clear();
+    harness.run_steps(4);
+    save_both(&mut harness, "panel-traces-narrow");
+    // no view selected: a plain list
+    harness.set_size(egui::vec2(300.0, 520.0));
+    harness.state_mut().layout = demo_layout();
+    harness.run_steps(4);
+    save_both(&mut harness, "panel-traces-no-view");
 
     // the bottom panel while recording, live
     let mut state = State::default();

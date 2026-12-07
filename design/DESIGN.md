@@ -103,8 +103,17 @@ oscilloscope, not like a web app.
   of plots, XY plots and histograms fill their checkbox with the trace colour; type icons sit in a
   faint right column. A check on a folder is a wildcard for new traces, marked by a faint
   "+" at the end of its row, and its hover tells the state. Views that show one trace
-  (Heatmap) use radio buttons, not checkboxes. Without a selected view only the checkboxes
-  are disabled; folders still open.
+  (Heatmap) use radio buttons, not checkboxes. Without a selected view the tree is a
+  plain list to browse: no checkboxes and no sentence about choosing, folders still open,
+  and the scope is disabled and reads All. Expand all and Collapse all are in a
+  horizontal ⋯ in the panel's title row.
+- A filter of a list is a scope of its search: a word set into the left end of the
+  field (All, Showable, Checked), quiet at All and in the chosen look when it narrows,
+  with one X that clears the text and the scope. No icon-only filter toggles beside a
+  field.
+- A row the user changes under a filter stays in place until the pointer leaves the list.
+- A panel shows at most one sentence at a time; counts go inside the control they
+  concern ("+2 checked" in the search field), with the details on hover.
 - Right panel: the properties of the selected view or group. Controls live there, not in
   the views; only the Logs view keeps its own search, filter and autoscroll.
 - Bottom: the one time range of all views, with the timeline. Top: the menu bar with

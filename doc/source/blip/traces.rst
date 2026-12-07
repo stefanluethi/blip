@@ -29,13 +29,14 @@ The tree
 * What the selected view cannot show is disabled, with the reason on hover:
   e.g. strings in a plot, floats in a states view, traces in an actions view,
   actions in any other view or logs in any but a log view. With no view
-  selected, the panel says *Select a view to choose its traces, actions or
-  logs* and only the checkboxes are disabled: folders still open.
+  selected, the tree is a plain list to browse: it has no checkboxes and says
+  nothing, and folders still open.
 * **Alt+click** on a caret opens or closes the whole subtree. The arrow keys
   move between the rows, :kbd:`Left` and :kbd:`Right` close and open a folder
   and :kbd:`Space` checks the row. Long names are cut with *…*; hover for the
   full path.
-* The **⋯** menu beside the search has **Expand all** and **Collapse all**.
+* The **⋯** menu in the title row of the panel has **Expand all** and
+  **Collapse all**.
 
 Checking traces
 ---------------
@@ -64,20 +65,38 @@ Searching and filtering
   contains each of its words, ignoring case. While searching, checking a
   branch checks only the matching traces, and adds nothing that arrives
   later.
-* The filter button beside it shows only what the selected view can show,
-  e.g. the numbers for a plot, the actions for an actions view or the logs for
-  a log view. It stays on until it is clicked again, and is disabled while no
-  view is selected, which shows all.
-* The **checked only** button shows only what is checked for the selected
-  view. When the search or a filter hides checked traces, a line under the
-  field counts them, e.g. *2 checked traces are hidden by the search or the
-  filter*. With nothing to show, the panel says why, e.g. *Nothing is checked
-  for the selected view* or *Nothing checked matches the search*.
+* The **scope** button at the left end of the field is **All**, **Showable**
+  or **Checked**. Its menu names the selected view: *All*, *What <view> can
+  show* and *Checked for <view>*. **Showable** shows only what the selected
+  view can show, e.g. the numbers for a plot, the actions for an actions view
+  or the logs for a log view; **Checked** shows only what is checked for it.
+  The button looks chosen while the scope narrows the tree, which is the sign
+  that a filter is on. It is disabled and reads *All* while no view is
+  selected.
+* The **X** at the right end of the field clears the search and sets the
+  scope back to **All**. It shows only while there is something to clear.
+* When the search or the scope hides checked traces, the field counts them as
+  *+N checked*; hover it for their paths. It says trace, action or log as the
+  view needs.
+* A row you uncheck under **Checked** stays in the tree until the pointer
+  leaves it, or the search, the scope or the view changes, so you can check it
+  again.
+* With nothing to show, the panel says why in one sentence, e.g. *Nothing is
+  checked for the selected view* or *Nothing checked matches the search*.
 * :kbd:`Ctrl+F` shows the panel and puts the focus in the search field.
 
+.. figure:: /screenshots/panel-traces-scope.png
+   :target: ../_images/panel-traces-scope.png
+   :class: screenshot
+   :width: 300px
+   :alt: The search "gyro" with the scope Showable: the field shows +3 checked.
+
+   The scope **Showable** and a search; three checked traces are hidden.
+
 When a recording file is opened, and when a connection opens while no other is
-open, the panel starts anew: the search is cleared, the tree is scrolled to
-the top and its branches are open.
+open, the panel starts anew: the search is cleared, the scope is **All**, the tree is scrolled to
+the top and its branches are open. The scope is not saved, so it is **All** again when blip starts, and it
+stays when you select another view.
 
 Actions a view shows that no outpost announces any more stay in the tree,
 greyed out, so they can be unchecked.

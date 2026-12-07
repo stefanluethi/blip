@@ -3,7 +3,7 @@ Stakeholder Requirements
 
 .. stk:: Observe live target behaviour
    :id: STK_LIVE_OBSERVE
-   :status: implemented
+   :status: approved
    :priority: high
 
    As a firmware developer I want to observe measured values and log output
