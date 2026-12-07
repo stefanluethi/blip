@@ -14,6 +14,7 @@ What the software shall do, one page per area. Each page of
    distribution
    selection
    layout
+   highlight
    time
    app
    connectivity

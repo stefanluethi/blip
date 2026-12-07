@@ -289,8 +289,8 @@ Tests of the requirements in :doc:`/requirements/system/layout`.
    the rect and the tab row of a tab group in the open tab of another lie inside
    the rect of the outer one, at least ``DROP_BAND`` under its row.
    ``the_remaining_open_tab_of_a_card_is_marked_open_in_the_frame_the_open_tab_leaves``:
-   the first frame after the open tab of a group is dragged out shows the
-   underline of the tab that opens in its place.
+   the first frame after the open tab of a group is dragged out shows the tab
+   that opens in its place in the look of what is chosen, as the only one.
    ``a_view_alone_in_a_nested_tab_shows_its_title_bar`` with ``egui_kittest``: the
    title of a view that is the only one of a tab at depth 3 and at depth 4 lies
    in the top ``TITLE_BAR_HEIGHT`` of its card. The layouts of

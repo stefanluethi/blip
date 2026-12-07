@@ -464,7 +464,7 @@ impl Presets {
         }
         for (index, preset) in self.list.iter().enumerate() {
             let active = index == self.active;
-            let button = egui::Button::selectable(active, preset.name.as_str());
+            let button = theme::selectable(active, preset.name.as_str());
             let clicked = ui
                 .add_enabled(active || !recording, button)
                 .on_disabled_hover_text(RECORDING_HINT)

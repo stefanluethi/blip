@@ -637,7 +637,7 @@ pub(crate) fn choice_combo<T: PartialEq + Copy>(
     combo
         .show_ui(ui, |ui| {
             for (option, name) in options {
-                let response = ui.selectable_value(value, option, name);
+                let response = theme::selectable_value(ui, value, option, name);
                 if let Some(hint) = hint {
                     response.on_hover_text(hint(option));
                 }
@@ -1112,7 +1112,7 @@ fn number_format_ui(
                 .show_ui(ui, |ui| {
                     for &format in choices {
                         if ui
-                            .selectable_label(current == format, format.name())
+                            .add(theme::selectable(current == format, format.name()))
                             .clicked()
                         {
                             formats.choose(key, format, labelled);

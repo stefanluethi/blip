@@ -78,7 +78,10 @@ cell of each row, and ``cell.invoke`` invokes an action of a source. See
 :doc:`widgets`.
 
 ``theme::install(ctx)``, called once when the application starts, sets the
-fonts, colours and spacing the widgets are drawn with. An application takes the
+fonts, colours and spacing the widgets are drawn with, and the ring around the
+widget with the keyboard focus. The chrome is grey: ``theme::selectable`` gives a
+button the look of what is chosen, and the tokens ``accent``, ``accent_text`` and
+``on_accent`` are left for an application's own UI. An application takes the
 gaps and paddings of its own panels from the same steps, ``theme::GAP`` and its
 siblings, so that they line up with the widgets.
 

@@ -3,7 +3,7 @@
 The look and the UI rules of blip, for anyone who designs or reviews its UI. The colour,
 size, spacing and font values live in `kit/src/widgets/theme.rs`; this file says what
 they are for and which choices were made on purpose. Studies of past choices are in this folder
-(`blip-ideas.html`, `blip-actions.html`).
+(`blip-ideas.html`, `blip-actions.html`, `blip-highlight.html`).
 
 ## Subject
 
@@ -18,11 +18,25 @@ oscilloscope, not like a web app.
 - Light and dark themes, both first-class. Every change is checked in both.
 - The views are cards (radius `CARD_RADIUS` 4, 1 px `border`) on a darker `canvas`, with
   `GAP` 8 between and around them. Panels are bordered.
-- One accent, blue (`accent`, `accent_text` on surfaces). It marks Live, the open tab,
-  focus and the traces. Teal and gradients were rejected; the open tab has a solid blue
-  underline.
-- The selected view gets a neutral frame (`text_faint`) and a title bar filled with
-  `hover`, not the accent.
+- Graphite: no hue in the chrome. The traces and the status colours carry the colour,
+  so colour in a view means data. The states are greys on their own channels
+  (`blip-highlight.html`, option A):
+  - Hover: the `hover` fill, no edge. Framed controls keep their frame, in
+    `border_strong`.
+  - Chosen (the selected view, the open tab, a toggled button, a chosen row): the
+    `selected` fill, a step stronger than `hover`, in a 1 px `text_faint` edge
+    (`theme::selectable`, `HoverFrame::selected`); the edge turns `text_weak` under the
+    pointer. The selected view: its card edged, its title bar filled. The open tab looks
+    like a selected button, with no underline.
+  - Pressed: the deeper `pressed` fill.
+  - Keyboard focus: a 2 px ring in `text`, 1 px outside the control, painted by the
+    theme on top of egui's look; at least 3:1 against `canvas`, `panel`, `card` and the
+    three fills.
+  - Drop targets: the line and the frame in `text` (`theme::drop_stroke`), no hatch.
+  - Live while following is inverted like Record (`theme::invert_buttons`); the two are
+    never inverted at once, as Record is inverted only while not recording.
+- `accent`, `accent_text` and `on_accent` stay in the tokens for an application's own
+  UI; blip-kit and blip do not use them.
 - New UI takes its colours from `ui.tokens()` and the helpers in
   `theme.rs`. No colour literals in views.
 
@@ -181,4 +195,6 @@ the flow.
 
 User-set trace colours, display names or hiding; a separate layout panel; legends that
 hide traces on a click; egui_tiles' own
-docking; teal accent; gradients; noisy, per-pixel timelines; 14 px text.
+docking; a blue accent for the states of the chrome (toggles, rows, tab underline,
+focus); teal accent; gradients; a dashed hatch on drop targets; noisy, per-pixel
+timelines; 14 px text.

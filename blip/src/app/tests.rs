@@ -102,6 +102,41 @@ fn the_record_button_is_disabled_until_connected() {
 }
 
 #[test]
+fn record_and_live_are_never_inverted_at_once() {
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+
+    for (connected, recording) in [(false, false), (true, false), (true, true), (false, true)] {
+        let mut state = State::default();
+        state.session.recording = recording;
+        let harness = Harness::builder()
+            .with_size(egui::vec2(600.0, 60.0))
+            .build_ui_state(
+                |ui, (state, connected): &mut (State, bool)| {
+                    state.bottom_ui(ui, *connected);
+                },
+                (state, connected),
+            );
+        let strong = harness.ctx.global_style().visuals.strong_text_color();
+        let inverted = |label: &str| {
+            let button = harness.get_by_label_contains(label).rect();
+            harness
+                .output()
+                .shapes
+                .iter()
+                .any(|clipped| match &clipped.shape {
+                    egui::Shape::Rect(shape) => shape.rect == button && shape.fill == strong,
+                    _ => false,
+                })
+        };
+        let case = format!("connected {connected}, recording {recording}");
+        assert_eq!(inverted("Record"), connected && !recording, "{case}");
+        // live from the start, so it follows while recording
+        assert_eq!(inverted("Live"), recording, "{case}");
+    }
+}
+
+#[test]
 fn opening_a_recording_stops_recording_and_starts_afresh() {
     let mut recorded = Session::recording_from_start();
     recorded.inbox("a", 0.0).message(&value(1));
@@ -914,5 +949,22 @@ fn starting_with_a_layout_and_a_recording_shows_it() {
             assert_eq!(app.opened.as_deref(), Some("sine.blip"));
         }
         assert_eq!(app.opened.is_some(), with_recording);
+    }
+}
+
+#[test]
+fn blip_names_no_accent() {
+    // the chrome is grey: the accent tokens of blip-kit are for other applications
+    let mut dirs = vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src")];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(&dir).expect("sources") {
+            let path = entry.expect("entry").path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else if path.file_name().is_some_and(|name| name != "tests.rs") {
+                let source = std::fs::read_to_string(&path).expect("source");
+                assert!(!source.contains("accent"), "{}", path.display());
+            }
+        }
     }
 }

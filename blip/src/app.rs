@@ -125,12 +125,10 @@ fn record_button(ui: &mut egui::Ui, recording: bool, connected: bool, waiting: b
     let tokens = ui.tokens();
     let red = tokens.error;
     let emphasised = connected && !recording;
-    let strong = ui.visuals().strong_text_color();
-    let background = ui.visuals().panel_fill;
     let color = if recording {
         red
     } else if emphasised {
-        background
+        ui.visuals().panel_fill
     } else {
         ui.visuals().text_color()
     };
@@ -158,18 +156,7 @@ fn record_button(ui: &mut egui::Ui, recording: bool, connected: bool, waiting: b
     let shown = ui
         .add_enabled_ui(enabled, |ui| {
             if emphasised {
-                // filled with the strong text, mixed a little toward the background under
-                // the pointer and when pressed, as a fill of the button would hide both
-                let widgets = &mut ui.visuals_mut().widgets;
-                for (state, mix) in [
-                    (&mut widgets.inactive, 0.0),
-                    (&mut widgets.hovered, 0.12),
-                    (&mut widgets.active, 0.24),
-                ] {
-                    let fill = strong.lerp_to_gamma(background, mix);
-                    state.weak_bg_fill = fill;
-                    state.bg_stroke = egui::Stroke::new(1.0, fill);
-                }
+                theme::invert_buttons(ui);
             }
             button.atom_ui(ui)
         })
@@ -480,8 +467,9 @@ impl App {
             presets.on_hover_text("The active preset: the layout and the connections");
             ui.menu_button("Help", |ui| {
                 ui.label(format!("blip {}", env!("CARGO_PKG_VERSION")));
+                // underlined, as links are in the text colour
                 let documentation = egui::Hyperlink::from_label_and_url(
-                    "Documentation",
+                    egui::RichText::new("Documentation").underline(),
                     "https://blip.embedded-systems.io/docs/",
                 )
                 .open_in_new_tab(true);
@@ -1114,7 +1102,7 @@ fn drop_overlay_ui(ctx: &Context) {
     let rect = ctx.content_rect();
     painter.rect_filled(rect, 0.0, tokens.canvas.gamma_multiply(0.9));
     let frame = rect.shrink(theme::GAP);
-    let stroke = egui::Stroke::new(2.0, tokens.accent);
+    let stroke = theme::drop_stroke(&ctx.global_style().visuals, 2.0);
     painter.rect_stroke(frame, theme::CARD_RADIUS, stroke, egui::StrokeKind::Inside);
     let font = egui::TextStyle::Heading.resolve(&ctx.global_style());
     let color = ctx.global_style().visuals.text_color();

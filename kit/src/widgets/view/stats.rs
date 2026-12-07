@@ -198,7 +198,7 @@ pub fn properties_ui(ui: &mut egui::Ui, measurements: &mut Vec<Measurement>, pat
                 .width(super::PROPERTY_LABEL_WIDTH)
                 .show_ui(ui, |ui| {
                     for (&path, &name) in paths.iter().zip(&names) {
-                        ui.selectable_value(&mut measurement.trace, path.to_owned(), name)
+                        theme::selectable_value(ui, &mut measurement.trace, path.to_owned(), name)
                             .on_hover_text(path);
                     }
                 })

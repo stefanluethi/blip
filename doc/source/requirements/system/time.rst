@@ -140,3 +140,16 @@ The time cursor, recording and playback.
    button shall have a red label and dot, a red tint and a red border, and its
    hover shall say that a click stops. While no connection is open and blip is
    not recording, the button shall be plain and disabled.
+
+.. req:: Live is inverted while following
+   :id: REQ_VIS_LIVE_LOOK
+   :status: implemented
+   :component: blip, blip-kit
+   :satisfies: STK_LIVE_OBSERVE
+   :rationale: Live is lit as Record is, in the strong text colour and not in a
+      hue, and two buttons lit at once would draw the eye twice.
+
+   While the shown time range follows the newest data, the Live button shall be
+   inverted as the Record button is (:need:`REQ_VIS_RECORD_HINT`): filled with
+   the strong text colour, with its label in the background colour. Otherwise
+   it shall be plain. Live and Record shall never be inverted at once.

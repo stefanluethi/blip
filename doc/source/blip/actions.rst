@@ -31,7 +31,7 @@ shows. A new actions view shows none.
 
 Each action is a row: its name (hover it for the description, the path and
 the outpost it is sent to), its input, the current value of its readback
-trace if it has one, in blue, and what became of its latest invocation.
+trace if it has one, behind a bar, and what became of its latest invocation.
 
 Inputs
 ------
@@ -75,7 +75,7 @@ state of the target. After a change they keep the new value until a readback
 sample arrives that is newer than the target's answer; meanwhile the readback
 column says what the target reports, e.g. *Reads off* or *Reads on*.
 
-A slider shows its readback as a blue line on it, with the gap to the handle
+A slider shows its readback as a line on it, with the gap to the handle
 shaded: the handle is the value you asked for, the line the one the target
 reports.
 
