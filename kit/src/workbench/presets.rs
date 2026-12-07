@@ -545,7 +545,7 @@ impl Presets {
     fn rename_ui(&mut self, ui: &mut egui::Ui, name: &mut String, focused: &mut bool) -> Outcome {
         ui.heading("Rename preset");
         ui.add_space(theme::GAP_SMALL);
-        let field = crate::widgets::theme::wide_field(name);
+        let field = crate::widgets::theme::wide_field(ui.visuals(), name);
         let response = ui.add(field);
         if !*focused {
             *focused = true;

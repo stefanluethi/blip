@@ -522,9 +522,9 @@ impl TimeRange {
         let rect = ui.allocate_exact_size(size, egui::Sense::hover()).0;
         let mut margin = theme::FIELD_MARGIN;
         margin.right += WINDOW_CARET_WIDTH as i8;
-        let field = theme::field(&mut text)
+        let field = egui::TextEdit::singleline(&mut text)
             .id(id.with("field"))
-            .margin(margin)
+            .frame(theme::field_frame(ui.visuals(), margin))
             .horizontal_align(egui::Align::Center)
             .vertical_align(egui::Align::Center);
         let response = ui.put(rect, field);

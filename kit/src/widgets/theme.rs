@@ -54,14 +54,16 @@ pub struct Tokens {
     panel: Color32,
     /// The cards of the views, also behind the plots.
     pub card: Color32,
-    /// Buttons, checkboxes and other controls.
+    /// Buttons and other controls at rest. This and the three states after it are the
+    /// text colour at a low opacity, layers to paint over a surface, so that a control
+    /// shows the same step above the band, the canvas, a panel, a card or a popup.
     pub control: Color32,
-    /// A control under the pointer.
+    /// A control under the pointer, a layer a step stronger than `control`.
     pub hover: Color32,
-    /// What is chosen, a step stronger than `hover`: a toggled button, a chosen row, the
-    /// open tab and the title bar of the selected view.
+    /// What is chosen, a layer a step stronger than `hover`: a toggled button, a chosen
+    /// row, the open tab and the title bar of the selected view.
     pub selected: Color32,
-    /// A control while it is pressed, a step stronger than `selected`.
+    /// A control while it is pressed, a layer a step stronger than `selected`.
     pub pressed: Color32,
     /// Menus, popups and tooltips.
     popup: Color32,
@@ -96,20 +98,29 @@ pub struct Tokens {
     pub tint: f32,
 }
 
+/// `color` at `opacity`, a layer that lies the same step above any surface it is painted on.
+const fn layer(color: Color32, opacity: f32) -> Color32 {
+    let alpha = (opacity * 255.0 + 0.5) as u8;
+    Color32::from_rgba_unmultiplied_const(color.r(), color.g(), color.b(), alpha)
+}
+
+const LIGHT_TEXT: Color32 = Color32::from_rgb(0x24, 0x29, 0x2e);
+const DARK_TEXT: Color32 = Color32::from_rgb(0xcc, 0xcc, 0xdc);
+
 pub const LIGHT: Tokens = Tokens {
     band: Color32::from_rgb(0xd4, 0xd8, 0xdd),
     canvas: Color32::from_rgb(0xe4, 0xe7, 0xea),
     panel: Color32::from_rgb(0xf7, 0xf8, 0xf9),
     card: Color32::from_rgb(0xff, 0xff, 0xff),
-    control: Color32::from_rgb(0xff, 0xff, 0xff),
-    hover: Color32::from_rgb(0xe7, 0xea, 0xed),
-    selected: Color32::from_rgb(0xc6, 0xcb, 0xd2),
-    pressed: Color32::from_rgb(0xb5, 0xbb, 0xc4),
+    control: layer(LIGHT_TEXT, 0.065),
+    hover: layer(LIGHT_TEXT, 0.12),
+    selected: layer(LIGHT_TEXT, 0.20),
+    pressed: layer(LIGHT_TEXT, 0.28),
     popup: Color32::from_rgb(0xff, 0xff, 0xff),
     border: Color32::from_rgb(0xdc, 0xde, 0xe1),
     border_strong: Color32::from_rgb(0xc7, 0xca, 0xcf),
-    text: Color32::from_rgb(0x24, 0x29, 0x2e),
-    text_weak: Color32::from_rgb(0x4f, 0x55, 0x5c),
+    text: LIGHT_TEXT,
+    text_weak: Color32::from_rgb(0x48, 0x4e, 0x55),
     text_faint: Color32::from_rgb(0x87, 0x8d, 0x95),
     accent: Color32::from_rgb(0x38, 0x71, 0xdc),
     cursor: Color32::from_rgb(0x3a, 0x3f, 0x46),
@@ -137,15 +148,15 @@ pub const DARK: Tokens = Tokens {
     canvas: Color32::from_rgb(0x16, 0x17, 0x1c),
     panel: Color32::from_rgb(0x20, 0x23, 0x28),
     card: Color32::from_rgb(0x25, 0x28, 0x2e),
-    control: Color32::from_rgb(0x2c, 0x2f, 0x36),
-    hover: Color32::from_rgb(0x33, 0x36, 0x3e),
-    selected: Color32::from_rgb(0x3c, 0x40, 0x49),
-    pressed: Color32::from_rgb(0x47, 0x4b, 0x55),
+    control: layer(DARK_TEXT, 0.075),
+    hover: layer(DARK_TEXT, 0.13),
+    selected: layer(DARK_TEXT, 0.175),
+    pressed: layer(DARK_TEXT, 0.235),
     popup: Color32::from_rgb(0x2c, 0x2f, 0x36),
     border: Color32::from_rgb(0x37, 0x3a, 0x42),
     border_strong: Color32::from_rgb(0x44, 0x48, 0x51),
-    text: Color32::from_rgb(0xcc, 0xcc, 0xdc),
-    text_weak: Color32::from_rgb(0xaa, 0xaa, 0xbb),
+    text: DARK_TEXT,
+    text_weak: Color32::from_rgb(0xb2, 0xb2, 0xc3),
     text_faint: Color32::from_rgb(0x6e, 0x6e, 0x80),
     accent: Color32::from_rgb(0x3d, 0x71, 0xd9),
     cursor: Color32::from_rgb(0xec, 0xec, 0xf4),
@@ -190,14 +201,28 @@ impl TokensExt for Visuals {
     }
 }
 
-/// A single-line text field with the margins of the controls.
-pub fn field(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
-    egui::TextEdit::singleline(text).margin(FIELD_MARGIN)
+/// A single-line text field with the margins of the controls, in the theme of `visuals`.
+/// It keeps a frame, unlike the controls that are clicked; the frame holds the margins,
+/// so [`egui::TextEdit::margin`] has no effect on it.
+pub fn field<'t>(visuals: &Visuals, text: &'t mut dyn egui::TextBuffer) -> egui::TextEdit<'t> {
+    egui::TextEdit::singleline(text).frame(field_frame(visuals, FIELD_MARGIN))
 }
 
 /// A text field that takes the whole width.
-pub fn wide_field(text: &mut dyn egui::TextBuffer) -> egui::TextEdit<'_> {
-    field(text).desired_width(f32::INFINITY)
+pub fn wide_field<'t>(visuals: &Visuals, text: &'t mut dyn egui::TextBuffer) -> egui::TextEdit<'t> {
+    field(visuals, text).desired_width(f32::INFINITY)
+}
+
+/// The frame of a text field with `margin` around its text: the sunk canvas in a
+/// `border` edge. egui would draw it with the stroke of the buttons, which is invisible.
+pub(crate) fn field_frame(visuals: &Visuals, margin: egui::Margin) -> egui::Frame {
+    let t = tokens(visuals);
+    egui::Frame::new()
+        .fill(t.canvas)
+        .stroke(Stroke::new(1.0, t.border))
+        .corner_radius(CONTROL_RADIUS)
+        // the stroke takes a point of the margin, as egui's own frame does
+        .inner_margin(margin - 1)
 }
 
 /// Adds `field` and keeps the focus on it. Gives `None` while editing, then whether it
@@ -355,27 +380,32 @@ fn visuals(t: &Tokens, base: Visuals) -> Visuals {
     v.indent_has_left_vline = false;
 
     let radius = CornerRadius::same(CONTROL_RADIUS);
+    // what is clicked is a fill without a frame: egui shares this stroke between
+    // buttons, combo boxes, number and text fields and checkboxes, so it is invisible
+    // but keeps its width, so that nothing moves, and `field` frames the text fields
+    let no_edge = Stroke::new(1.0, Color32::TRANSPARENT);
     let w = &mut v.widgets;
     w.noninteractive.bg_fill = t.panel;
     w.noninteractive.weak_bg_fill = t.panel;
     w.noninteractive.bg_stroke = Stroke::new(1.0, t.border);
     w.noninteractive.fg_stroke = Stroke::new(1.0, t.text);
     w.noninteractive.corner_radius = radius;
-    w.inactive.bg_fill = t.control;
+    // `bg_fill` is the box of a checkbox or a radio button, which has no edge either
+    w.inactive.bg_fill = layer(t.text, 0.18);
     w.inactive.weak_bg_fill = t.control;
-    w.inactive.bg_stroke = Stroke::new(1.0, t.border);
+    w.inactive.bg_stroke = no_edge;
     w.inactive.fg_stroke = Stroke::new(1.0, t.text);
     w.inactive.corner_radius = radius;
-    w.hovered.bg_fill = t.hover;
+    w.hovered.bg_fill = layer(t.text, 0.26);
     w.hovered.weak_bg_fill = t.hover;
-    w.hovered.bg_stroke = Stroke::new(1.0, t.border_strong);
+    w.hovered.bg_stroke = no_edge;
     w.hovered.fg_stroke = Stroke::new(1.5, t.text);
     w.hovered.corner_radius = radius;
     // egui also paints the widget with the keyboard focus so, which gets its own ring
     // too, see `paint_focus_ring`
-    w.active.bg_fill = t.pressed;
+    w.active.bg_fill = layer(t.text, 0.32);
     w.active.weak_bg_fill = t.pressed;
-    w.active.bg_stroke = Stroke::new(1.0, t.border_strong);
+    w.active.bg_stroke = no_edge;
     w.active.fg_stroke = Stroke::new(2.0, t.text);
     w.active.corner_radius = radius;
     w.open = w.hovered;
@@ -467,8 +497,8 @@ pub fn title(visuals: &Visuals, text: &str) -> egui::RichText {
 /// The size of the names in [`segmented`], between the body and the small text.
 const SEGMENT_TEXT: f32 = 12.0;
 
-/// Chooses one of `options` by their names, side by side in a sunken track with the
-/// chosen one raised. Like Rerun's selectable toggle, the buttons are made as high as
+/// Chooses one of `options` by their names, side by side in a track with the chosen one
+/// in the `selected` fill. Like Rerun's selectable toggle, the buttons are made as high as
 /// the track leaves room for, so that their text is centered. Returns whether the choice
 /// changed.
 pub fn segmented<T: PartialEq + Copy>(
@@ -479,13 +509,12 @@ pub fn segmented<T: PartialEq + Copy>(
     let t = tokens(ui.visuals());
     let mut changed = false;
     egui::Frame::NONE
-        .fill(t.canvas)
-        .stroke(Stroke::new(1.0, t.border))
+        .fill(t.control)
         .corner_radius(CONTROL_RADIUS)
         .inner_margin(GAP_TIGHT)
         .show(ui, |ui| {
             // the track keeps the height of the other controls
-            let height = ui.spacing().interact_size.y - 2.0 * (GAP_TIGHT + 1.0);
+            let height = ui.spacing().interact_size.y - 2.0 * GAP_TIGHT;
             ui.spacing_mut().interact_size.y = height;
             ui.spacing_mut().button_padding = egui::vec2(GAP_SMALL, 0.0);
             ui.spacing_mut().item_spacing.x = GAP_TIGHT;
@@ -495,12 +524,7 @@ pub fn segmented<T: PartialEq + Copy>(
                     let chosen = *value == option;
                     let color = if chosen { t.text } else { t.text_weak };
                     let text = egui::RichText::new(name).size(SEGMENT_TEXT).color(color);
-                    let mut button = egui::Button::new(text).corner_radius(CONTROL_RADIUS - 1);
-                    if chosen {
-                        button = button
-                            .fill(t.control)
-                            .stroke(Stroke::new(1.0, t.border_strong));
-                    }
+                    let button = egui::Button::new(text).corner_radius(CONTROL_RADIUS - 1);
                     // a name too long for a narrow panel is cut off
                     let button = hover_frame(button.truncate()).selected(chosen);
                     let response = ui
@@ -597,13 +621,13 @@ pub fn paint_caret(ui: &mut egui::Ui, openness: f32, response: &egui::Response) 
         .add(egui::Shape::line(points, Stroke::new(1.25, color)));
 }
 
-/// A button with only `icon`, framed only while hovered, like the add buttons of the
+/// A button with only `icon`, filled only while hovered, like the add buttons of the
 /// panels.
 pub fn icon_button(icon: &str) -> HoverFrame<'_> {
     hover_frame(egui::Button::new(icon))
 }
 
-/// `button` framed only while hovered or pressed.
+/// `button` filled only while hovered or pressed.
 pub fn hover_frame(button: egui::Button<'_>) -> HoverFrame<'_> {
     HoverFrame {
         button,
@@ -611,7 +635,7 @@ pub fn hover_frame(button: egui::Button<'_>) -> HoverFrame<'_> {
     }
 }
 
-/// A button framed while `selected`, hovered or pressed, in place of egui's
+/// A button filled while `selected`, hovered or pressed, in place of egui's
 /// [`egui::Button::selectable`].
 pub fn selectable<'a>(selected: bool, atoms: impl egui::IntoAtoms<'a>) -> HoverFrame<'a> {
     hover_frame(egui::Button::new(atoms)).selected(selected)
@@ -631,12 +655,6 @@ pub(crate) fn selectable_value<'a, T: PartialEq>(
         response.mark_changed();
     }
     response
-}
-
-/// The edge of what is chosen, around the `selected` fill: a toggled button, a chosen
-/// row, the open tab and the selected view.
-pub(crate) fn chosen_edge(visuals: &Visuals) -> Stroke {
-    Stroke::new(1.0, tokens(visuals).text_faint)
 }
 
 /// The line or frame `width` wide that marks where something dragged would be dropped,
@@ -660,14 +678,12 @@ pub fn invert_buttons(ui: &mut egui::Ui) -> Color32 {
         (&mut widgets.hovered, 0.12),
         (&mut widgets.active, 0.24),
     ] {
-        let fill = strong.lerp_to_gamma(background, mix);
-        state.weak_bg_fill = fill;
-        state.bg_stroke = Stroke::new(1.0, fill);
+        state.weak_bg_fill = strong.lerp_to_gamma(background, mix);
     }
     background
 }
 
-/// A button framed only while hovered or pressed, which keeps its content in place.
+/// A button filled only while hovered or pressed, which keeps its content in place.
 ///
 /// egui leaves out the room of the stroke along with the frame of a resting button
 /// without one ([`egui::Button::frame_when_inactive`]), so its content moves by the
@@ -678,8 +694,8 @@ pub struct HoverFrame<'a> {
 }
 
 impl<'a> HoverFrame<'a> {
-    /// Also framed while `selected`, in the look of what is chosen: the `selected` fill
-    /// in a faint edge.
+    /// Also filled while `selected`, in the look of what is chosen: the `selected` fill,
+    /// without an edge.
     pub fn selected(self, selected: bool) -> Self {
         Self {
             button: self.button.selected(selected),
@@ -694,17 +710,8 @@ impl<'a> HoverFrame<'a> {
             .ctx()
             .read_response(ui.next_auto_id())
             .is_none_or(|r| r.widget_state() == egui::widget_style::WidgetState::Inactive);
+        // the frame takes egui's invisible stroke, so it keeps its size in every state
         let button = self.button.frame(true).frame_when_inactive(true);
-        // hover and pressed are fills without an edge, what is chosen has one, stronger
-        // under the pointer; without, an invisible edge as wide as egui's keeps the size
-        let mut edge = chosen_edge(ui.visuals());
-        if !self.selected {
-            let width = ui.visuals().widgets.inactive.bg_stroke.width;
-            edge = Stroke::new(width, Color32::TRANSPARENT);
-        } else if !resting {
-            edge.color = ui.tokens().text_weak;
-        }
-        let button = button.stroke(edge);
         if resting && !self.selected {
             button.fill(Color32::TRANSPARENT)
         } else {

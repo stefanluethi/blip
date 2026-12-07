@@ -973,9 +973,9 @@ pub fn search_ui(ui: &mut Ui, search: &mut String, scope: &mut Scope, view: Opti
         ..theme::FIELD_MARGIN
     };
     // the id stays the same as the buttons come and go, to keep the focus
-    let output = theme::field(search)
+    let output = egui::TextEdit::singleline(search)
         .id_salt("trace_search")
-        .margin(margin)
+        .frame(theme::field_frame(ui.visuals(), margin))
         .hint_text("Search paths")
         .desired_width(f32::INFINITY)
         .prefix(egui::Atom::custom(

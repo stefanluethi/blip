@@ -2070,13 +2070,18 @@ fn empty_row_drags_nothing_and_has_no_menu(outermost: bool) {
     assert!(harness.query_by_label_contains("Delete").is_none());
 }
 
-/// The tab of a new layout, empty, shown in a harness of `size`.
-fn empty_tab_harness(size: egui::Vec2) -> (Rc<RefCell<Layout>>, TileId, Harness<'static>) {
+/// The tab of a new layout, empty, shown in a harness of `size` in `theme`.
+fn empty_tab_harness(
+    size: egui::Vec2,
+    theme: egui::Theme,
+) -> (Rc<RefCell<Layout>>, TileId, Harness<'static>) {
     let (mut layout, _, _, _) = default_layout();
     let tab = add_tab(&mut layout);
     let layout = Rc::new(RefCell::new(layout));
     // in a larger screen, so that the menu of the smallest picker fits on it
-    let builder = Harness::builder().with_size(size + egui::vec2(0.0, 300.0));
+    let builder = Harness::builder()
+        .with_size(size + egui::vec2(0.0, 300.0))
+        .with_theme(theme);
     let mut harness = center_harness_in(layout.clone(), builder, Some(size));
     harness.run();
     (layout, tab, harness)
@@ -2096,30 +2101,13 @@ fn assert_holds_a_heatmap(layout: &Rc<RefCell<Layout>>, tab: TileId) {
 
 #[test]
 fn a_small_empty_tab_shows_the_view_types_as_icons() {
-    let (layout, tab, mut harness) = empty_tab_harness(egui::vec2(300.0, 160.0));
+    let (layout, tab, mut harness) =
+        empty_tab_harness(egui::vec2(300.0, 160.0), egui::Theme::Light);
     assert!(harness.query_by_label("Heatmap").is_none());
     let icon = ViewType::Heatmap.icon();
-    // the icon is a card with an edge at rest, and takes the hover fill under the pointer
-    let tokens = harness.ctx.global_style().visuals.tokens();
-    let fill_edge_under = |harness: &Harness<'_>, at: egui::Pos2| {
-        let rects = theme::tests::painted_rects(&harness.output().shapes);
-        let button = (rects.into_iter().rev())
-            .find(|shape| shape.rect.contains(at) && shape.rect.width() < 60.0)
-            .expect("the icon button");
-        (button.fill, button.stroke.color)
-    };
-    let center = harness.get_by_label(icon).rect().center();
-    assert_eq!(
-        fill_edge_under(&harness, center),
-        (tokens.card, tokens.border)
-    );
     harness.get_by_label(icon).hover();
     harness.run();
     harness.run();
-    assert_eq!(
-        fill_edge_under(&harness, center),
-        (tokens.hover, tokens.border_strong)
-    );
     harness.get_by_label("Heatmap");
     harness.get_by_label(icon).click();
     harness.run();
@@ -2127,8 +2115,33 @@ fn a_small_empty_tab_shows_the_view_types_as_icons() {
 }
 
 #[test]
+fn the_picker_on_the_canvas_is_a_card_with_the_chosen_fill_under_the_pointer() {
+    let list = (egui::vec2(800.0, 400.0), ViewType::Heatmap.name());
+    let icons = (egui::vec2(300.0, 160.0), ViewType::Heatmap.icon());
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        for (size, label) in [list, icons] {
+            let (_, _, mut harness) = empty_tab_harness(size, theme);
+            let tokens = harness.ctx.global_style().visuals.tokens();
+            // the fills painted on the button, none with an edge
+            let fills = |harness: &Harness<'_>| {
+                let button = harness.get_by_label(label).rect();
+                let rects = theme::tests::painted_rects(&harness.output().shapes);
+                let on = rects.into_iter().filter(|shape| shape.rect == button);
+                (on.map(|shape| (shape.fill, shape.stroke.is_empty()))).collect::<Vec<_>>()
+            };
+            let case = format!("{theme:?}, {label}");
+            assert_eq!(fills(&harness), [(tokens.card, true)], "{case}");
+            harness.get_by_label(label).hover();
+            harness.run();
+            let hovered = [(tokens.card, true), (tokens.selected, true)];
+            assert_eq!(fills(&harness), hovered, "{case}");
+        }
+    }
+}
+
+#[test]
 fn a_tiny_empty_tab_shows_the_view_types_in_a_menu() {
-    let (layout, tab, mut harness) = empty_tab_harness(egui::vec2(300.0, 80.0));
+    let (layout, tab, mut harness) = empty_tab_harness(egui::vec2(300.0, 80.0), egui::Theme::Light);
     for view_type in ViewType::all() {
         assert!(harness.query_by_label(view_type.icon()).is_none());
     }
@@ -2350,13 +2363,12 @@ fn the_remaining_open_tab_of_a_card_is_marked_open_in_the_frame_the_open_tab_lea
     assert_eq!(open, 1);
 }
 
-/// The rects painted in the fill of what is chosen with its edge, or with only the fill.
+/// The rects painted in the fill of what is chosen, without an edge.
 fn chosen_rects(harness: &Harness<'_>) -> Vec<egui::Rect> {
     let visuals = &harness.ctx.global_style().visuals;
     let shapes = &harness.output().shapes;
     (theme::tests::painted_rects(shapes).into_iter())
-        .filter(|shape| shape.fill == visuals.tokens().selected)
-        .filter(|shape| shape.stroke.is_empty() || shape.stroke == theme::chosen_edge(visuals))
+        .filter(|shape| shape.fill == visuals.tokens().selected && shape.stroke.is_empty())
         .map(|shape| shape.rect)
         .collect()
 }
@@ -2372,7 +2384,10 @@ fn the_selected_view_has_the_chosen_fill_on_its_title_bar_and_the_edge_on_its_ca
     let visuals = &harness.ctx.global_style().visuals;
     let shapes = &harness.output().shapes;
     let card = (theme::tests::painted_rects(shapes).into_iter())
-        .find(|shape| shape.stroke == theme::chosen_edge(visuals) && shape.fill.a() == 0)
+        .find(|shape| {
+            shape.stroke == egui::Stroke::new(1.0, visuals.tokens().text_faint)
+                && shape.fill.a() == 0
+        })
         .expect("the edge of the selected view")
         .rect;
     assert!(rect_of(&layout, plot).contains_rect(card));

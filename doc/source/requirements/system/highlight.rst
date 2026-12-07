@@ -9,14 +9,16 @@ How blip marks what is chosen, hovered, pressed, in focus or a drop target.
    :component: blip, blip-kit
    :satisfies: STK_LIVE_OBSERVE
    :rationale: The selected view was grey while every other chosen thing was
-      blue, so the same meaning had two looks.
+      blue, so the same meaning had two looks. Chosen things are fills now, as
+      the controls (:need:`REQ_APP_SF_CLICK_FILLS`).
 
-   Everything the user has chosen, the selected view, the open tab, a toggled
-   button and a chosen row, shall look the same: a grey fill a step stronger
-   than the fill of a hovered control, with an edge of 1 px in the faint text
-   colour. The title bar of the selected view shall take that fill. The open
-   tab shall have no underline. Of the views, only the selected one shall have
-   an edge: the other view cards shall be told from the canvas by their fill.
+   Everything the user has chosen, the open tab, a toggled button and a chosen
+   row, shall look the same: the ``selected`` fill, a step stronger than the
+   fill of a hovered control, without an edge. The selected view shall have
+   that fill on its title bar and an edge of 1 px in the faint text colour on
+   its card. The open tab shall have no underline. Of the views, only the
+   selected one shall have an edge: the other view cards shall be told from
+   the canvas by their fill.
 
 .. req:: Hover, chosen, pressed, focus and drop target differ
    :id: REQ_APP_HL_STATES
@@ -28,16 +30,17 @@ How blip marks what is chosen, hovered, pressed, in focus or a drop target.
 
    A hovered control, a chosen one, a pressed one, the control in keyboard
    focus and a drop target shall each look different from the others, in the
-   light and the dark theme. Hover shall be a fill without an edge, chosen the
-   look of :need:`REQ_APP_HL_CHOSEN`, and pressed a fill deeper than chosen.
+   light and the dark theme. Hover shall be the ``hover`` fill, chosen the
+   look of :need:`REQ_APP_HL_CHOSEN`, and pressed the ``pressed`` fill, each
+   without an edge and deeper than the one before.
    The drop targets of :need:`REQ_LAY_DROP_SIDE`, :need:`REQ_LAY_DROP_CENTER`,
    :need:`REQ_LAY_DROP_TABS` and :need:`REQ_LAY_DROP_EDGE` shall keep their
    shapes, the line and the frame, drawn in the strong text colour, without a
-   hatch. On the menu band, a hovered entry shall take the ``selected`` fill
-   and a pressed one the ``pressed`` fill, without an edge. On every surface
-   where they appear, hover, chosen and pressed shall stay distinct from each
-   other and from the surface; on the band, a hovered entry and a chosen one
-   differ by the edge of the chosen one.
+   hatch. The menu band has no hover of its own: a hovered entry shall take the
+   ``hover`` fill, one with its menu open the ``selected`` fill
+   (:need:`REQ_APP_SF_BAND_OPEN`) and a pressed one the ``pressed`` fill,
+   without an edge. On every surface where they appear, hover, chosen and
+   pressed shall stay distinct from each other and from the surface.
 
 .. req:: Keyboard focus is a ring
    :id: REQ_APP_HL_FOCUS

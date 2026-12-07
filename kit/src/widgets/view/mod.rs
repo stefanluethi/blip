@@ -717,7 +717,7 @@ fn end_row(
     let id = ui.id().with(("optional number", label, place));
     let kept: Option<String> = ui.data(|data| data.get_temp(id));
     let mut text = kept.unwrap_or_else(|| value.map_or_else(String::new, |v| v.to_string()));
-    let response = ui.add(theme::wide_field(&mut text).hint_text(end_hint(hint)));
+    let response = ui.add(theme::wide_field(ui.visuals(), &mut text).hint_text(end_hint(hint)));
     let parsed = parse_end(&text);
     if response.changed()
         && let Ok(end) = parsed

@@ -80,14 +80,21 @@ cell of each row, and ``cell.invoke`` invokes an action of a source. See
 ``theme::install(ctx)``, called once when the application starts, sets the
 fonts, colours and spacing the widgets are drawn with, and the ring around the
 widget with the keyboard focus. The chrome is grey: ``theme::selectable`` gives a
-button the look of what is chosen, and the tokens ``accent``, ``accent_text`` and
+button the look of what is chosen (a fill, no edge), and the tokens ``accent``, ``accent_text`` and
 ``on_accent`` are left for an application's own UI. The surfaces step up from
 ``band`` over ``canvas`` and ``panel`` to ``card``: ``band`` is the darkest
 and fills the top bar with the menus, so an application that paints its own top bar fills it
-``band`` and shows hover on it with ``selected``. The areas are told apart by
+``band``; hover on it is ``hover`` and an open menu is ``selected``. The areas are told apart by
 these fills, not by lines. An application takes the
 gaps and paddings of its own panels from the same steps, ``theme::GAP`` and its
 siblings, so that they line up with the widgets.
+
+The tokens ``control``, ``hover``, ``selected`` and ``pressed`` are the text colour
+at a fixed opacity, so they show on every surface. Buttons, combo boxes, number
+fields and checkboxes have no frame; a text field you type into keeps one.
+``theme::field(ui.visuals(), text)`` and ``theme::wide_field(ui.visuals(), text)``
+make such a ``TextEdit`` with the frame of the theme; call ``.margin`` on it
+no more, it has no effect.
 
 The frame
 ---------

@@ -1119,3 +1119,18 @@ fn a_pending_run_cannot_be_sent_again() {
     click(&mut harness, &run);
     assert_eq!(sent(&mut harness).len(), 1);
 }
+
+#[test]
+fn the_handle_of_a_slider_is_opaque_in_both_themes() {
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        let ctx = egui::Context::default();
+        theme::install(&ctx);
+        ctx.set_theme(theme);
+        let mut visuals = ctx.style_of(theme).visuals.clone();
+        opaque_handle(&mut visuals);
+        let w = &visuals.widgets;
+        for state in [w.inactive, w.hovered, w.active] {
+            assert_eq!(state.bg_fill.a(), 255, "{theme:?}");
+        }
+    }
+}

@@ -97,7 +97,7 @@ const ALL_VIEWS: &str = "all views";
 /// Shows a field of at least `min_size` to edit `name`, which ends with Enter or a click
 /// elsewhere, or with Escape to cancel. Returns whether to keep the name once it ended.
 fn rename_field(ui: &mut egui::Ui, name: &mut String, min_size: egui::Vec2) -> Option<bool> {
-    let field = theme::field(name)
+    let field = theme::field(ui.visuals(), name)
         .min_size(min_size)
         .desired_width(min_size.x);
     theme::focused_edit(ui, field)
@@ -1272,14 +1272,8 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
                 let margin = (TAB_BAR_HEIGHT - theme::CONTROL_HEIGHT) / 2.0;
                 let chosen = rect.shrink2(egui::vec2(theme::GAP_TIGHT, margin));
                 let fill = ui.visuals().tokens().selected;
-                let edge = theme::chosen_edge(ui.visuals());
-                ui.painter().rect(
-                    chosen,
-                    theme::CONTROL_RADIUS,
-                    fill,
-                    edge,
-                    egui::StrokeKind::Inside,
-                );
+                ui.painter()
+                    .rect_filled(chosen, theme::CONTROL_RADIUS, fill);
             }
             let title = rect.with_min_x(rect.left() + margin);
             let pos = egui::Align2::LEFT_CENTER
@@ -1371,7 +1365,8 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
             painter.rect_filled(shown, theme::CARD_RADIUS, veil);
         }
         if *self.selected == Some(tile_id) {
-            let stroke = theme::chosen_edge(&style.visuals);
+            // the one chosen thing with an edge
+            let stroke = egui::Stroke::new(1.0, style.visuals.tokens().text_faint);
             // the edge of an empty open tab spans the frame of its group, tab row included
             let rect = card
                 .filter(|_| self.joined_cards.contains(&tile_id))

@@ -140,13 +140,10 @@ fn record_button(ui: &mut egui::Ui, recording: bool, connected: bool, waiting: b
     let text = egui::RichText::new("Record").color(color);
     let mut button = egui::Button::new((egui::Atom::custom(dot, egui::vec2(9.0, 9.0)), text))
         .selected(recording);
-    if !emphasised {
-        let (fill, stroke) = if recording {
-            (tokens.control.lerp_to_gamma(red, 0.2), red)
-        } else {
-            (tokens.control, tokens.border)
-        };
-        button = button.fill(fill).stroke(egui::Stroke::new(1.0, stroke));
+    if recording {
+        // the red edge tells a state, not a control: it stays
+        let tint = ui.visuals().panel_fill.lerp_to_gamma(red, 0.2);
+        button = button.fill(tint).stroke(egui::Stroke::new(1.0, red));
     }
     let hint = if recording {
         "Recording the received samples, click to stop"
@@ -390,10 +387,6 @@ impl App {
 
     fn menu_ui(&mut self, ui: &mut egui::Ui) {
         egui::MenuBar::new().ui(ui, |ui| {
-            // on the band, hover takes the `selected` fill: `hover` is meant for the
-            // lighter surfaces
-            let selected = ui.tokens().selected;
-            ui.visuals_mut().widgets.hovered.weak_bg_fill = selected;
             logo_ui(ui);
             ui.label(egui::RichText::new("blip").size(15.0).strong());
             ui.add_space(theme::GAP_MEDIUM);
@@ -1245,19 +1238,17 @@ fn status_chip(
         1 => open.iter().next().cloned().unwrap_or_default(),
         count => format!("{count} connections"),
     };
-    let (fill, stroke) = if hovered {
-        (tokens.hover, tokens.border_strong)
+    let fill = if hovered {
+        tokens.hover
     } else {
-        (tokens.control, tokens.border)
+        tokens.control
     };
+    // a point more margin than a field, as the chip has no stroke, so that it is as high
+    let margin = egui::Margin::symmetric(theme::GAP as i8, theme::FIELD_MARGIN.top) + 1;
     let frame = egui::Frame::NONE
         .fill(fill)
-        .stroke(egui::Stroke::new(1.0, stroke))
         .corner_radius(theme::CONTROL_RADIUS)
-        .inner_margin(egui::Margin::symmetric(
-            theme::GAP as i8,
-            theme::FIELD_MARGIN.top,
-        ));
+        .inner_margin(margin);
     let response = frame
         .show(ui, |ui| {
             // from the right, as it sits at the right end of the menu bar
@@ -1348,7 +1339,7 @@ fn theme_button(ui: &mut egui::Ui) {
         ),
     };
     let square = egui::Vec2::splat(ui.spacing().interact_size.y);
-    if framed(ui, egui::Button::new(icon).min_size(square))
+    if filled(ui, egui::Button::new(icon).min_size(square))
         .on_hover_text(hint)
         .clicked()
     {
@@ -1356,36 +1347,22 @@ fn theme_button(ui: &mut egui::Ui) {
     }
 }
 
-/// A top-level menu button. While its menu is open it looks chosen, the `selected` fill in
-/// the faint edge, which egui does not do for the menu bar.
+/// A top-level menu button. While its menu is open it looks chosen, the `selected` fill
+/// without an edge, which egui does not do for the menu bar.
 fn menu_entry(ui: &mut egui::Ui, text: &str, content: impl FnOnce(&mut egui::Ui)) {
-    let background = ui.painter().add(egui::Shape::Noop);
-    let entry = ui.menu_button(text, content);
-    if entry.inner.is_some() {
-        let tokens = ui.tokens();
-        let radius = ui.visuals().widgets.inactive.corner_radius;
-        let edge = egui::Stroke::new(1.0, tokens.text_faint);
-        let shape = egui::epaint::RectShape::new(
-            entry.response.rect,
-            radius,
-            tokens.selected,
-            edge,
-            egui::StrokeKind::Inside,
-        );
-        ui.painter().set(background, shape);
-    }
+    // whether its menu is open, from the previous frame, as the button comes first
+    let open = (ui.ctx().read_response(ui.next_auto_id())).is_some_and(|entry| {
+        egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&entry))
+    });
+    let button = egui::Button::new(text).selected(open);
+    egui::containers::menu::MenuButton::from_button(button).ui(ui, content);
 }
 
-/// `button` framed like the other controls, which the menu bar leaves unframed: the
-/// `hover` fill and the strong edge while hovered, so that hover shows.
-fn framed(ui: &mut egui::Ui, button: egui::Button<'_>) -> egui::Response {
+/// `button` filled like the other controls at rest, which the menu bar leaves bare.
+fn filled(ui: &mut egui::Ui, button: egui::Button<'_>) -> egui::Response {
     ui.scope(|ui| {
-        let tokens = ui.tokens();
-        let widgets = &mut ui.visuals_mut().widgets;
-        widgets.inactive.weak_bg_fill = tokens.control;
-        widgets.inactive.bg_stroke = egui::Stroke::new(1.0, tokens.border);
-        widgets.hovered.weak_bg_fill = tokens.hover;
-        widgets.hovered.bg_stroke = egui::Stroke::new(1.0, tokens.border_strong);
+        let control = ui.tokens().control;
+        ui.visuals_mut().widgets.inactive.weak_bg_fill = control;
         ui.add(button)
     })
     .inner
@@ -1409,7 +1386,7 @@ fn panel_button(ui: &mut egui::Ui, side: PanelSide, collapsed: &mut bool) {
         (PanelSide::Right, true) => "Show the properties",
     };
     let square = egui::Vec2::splat(ui.spacing().interact_size.y);
-    let response = framed(ui, egui::Button::new("").min_size(square)).on_hover_text(hint);
+    let response = filled(ui, egui::Button::new("").min_size(square)).on_hover_text(hint);
     if response.clicked() {
         *collapsed = !*collapsed;
     }

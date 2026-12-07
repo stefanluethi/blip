@@ -487,7 +487,7 @@ impl Connections {
         let mut actions = vec![];
         theme::section_header(ui, "Connections", |ui| {
             if ui
-                .add_enabled(!recording, theme::icon_button(regular::PLUS))
+                .add_enabled(!recording, egui::Button::new(regular::PLUS))
                 .on_hover_text("Add the WebSocket address of an outpost or target")
                 .on_disabled_hover_text(RECORDING_HINT)
                 .clicked()
@@ -964,7 +964,7 @@ fn edit_ui(
         Field::Address => DEFAULT_ADDRESS,
     };
     ui.vertical(|ui| {
-        let field = theme::wide_field(&mut editing.text).hint_text(hint);
+        let field = theme::wide_field(ui.visuals(), &mut editing.text).hint_text(hint);
         match theme::focused_edit(ui, field) {
             Some(true) => {
                 let entered = ui.input(|input| input.key_pressed(egui::Key::Enter));
