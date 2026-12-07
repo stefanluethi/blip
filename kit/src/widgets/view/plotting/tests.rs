@@ -13,3 +13,21 @@ fn title_legend_entries_are_left_out_only_when_they_do_not_fit() {
     assert_eq!(fit_title_legend(&entries, 130.0, 10.0), [40.0, 20.0]);
     assert_eq!(fit_title_legend(&entries, 40.0, 10.0), Vec::<f32>::new());
 }
+
+#[test]
+fn a_plot_has_no_frame_or_fill_of_its_own() {
+    let mut harness = egui_kittest::Harness::new_ui_state(
+        |ui, rect: &mut egui::Rect| {
+            let plot = base_plot(egui::Id::new("plot"), ui.visuals());
+            *rect = plot.show(ui, |_| {}).response.rect;
+        },
+        egui::Rect::NOTHING,
+    );
+    harness.run();
+    let rect = *harness.state();
+    let shapes = &harness.output().shapes;
+    let framed = crate::widgets::theme::tests::painted_rects(shapes)
+        .into_iter()
+        .any(|shape| rect.contains_rect(shape.rect) && shape.fill.a() + shape.stroke.color.a() > 0);
+    assert!(!framed);
+}

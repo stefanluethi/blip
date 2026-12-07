@@ -337,7 +337,6 @@ fn view_shot_with(
                 paint_background(ui, tokens.canvas);
                 egui::Frame::NONE
                     .fill(tokens.card)
-                    .stroke(egui::Stroke::new(1.0, tokens.border))
                     .corner_radius(4)
                     .inner_margin(8)
                     .show(ui, |ui| {
@@ -688,8 +687,8 @@ fn screenshots_panels() {
         .wgpu()
         .build_ui_state(
             |ui, app: &mut App| {
-                // the panels are drawn on the card colour
-                paint_background(ui, ui.tokens().card);
+                // the panels are drawn on their own fill
+                paint_background(ui, ui.visuals().panel_fill);
                 app.traces_panel_ui(ui);
             },
             app,
@@ -731,7 +730,7 @@ fn screenshots_panels() {
             |ui, state: &mut State| {
                 let now = ui.input(|input| input.time);
                 state.time.update(&state.session.store, now);
-                paint_background(ui, ui.tokens().card);
+                paint_background(ui, ui.visuals().panel_fill);
                 state.bottom_ui(ui, true);
             },
             state,
@@ -776,7 +775,7 @@ fn screenshots_panels() {
             |ui, state: &mut State| {
                 let now = ui.input(|input| input.time);
                 state.time.update(&state.session.store, now);
-                paint_background(ui, ui.tokens().card);
+                paint_background(ui, ui.visuals().panel_fill);
                 state.bottom_ui(ui, true);
             },
             state,
@@ -797,7 +796,7 @@ fn screenshots_panels() {
         .wgpu()
         .build_ui_state(
             move |ui, layout: &mut layout::Layout| {
-                paint_background(ui, ui.tokens().card);
+                paint_background(ui, ui.visuals().panel_fill);
                 let connected = Default::default();
                 let context = view::PropertiesContext {
                     store: &model,
@@ -827,7 +826,7 @@ fn screenshots_panels() {
         .wgpu()
         .build_ui_state(
             move |ui, layout: &mut layout::Layout| {
-                paint_background(ui, ui.tokens().card);
+                paint_background(ui, ui.visuals().panel_fill);
                 let connected = Default::default();
                 let context = view::PropertiesContext {
                     store: &model,
@@ -857,7 +856,7 @@ fn screenshots_panels() {
         .wgpu()
         .build_ui_state(
             move |ui, layout: &mut layout::Layout| {
-                paint_background(ui, ui.tokens().card);
+                paint_background(ui, ui.visuals().panel_fill);
                 let connected = Default::default();
                 let context = view::PropertiesContext {
                     store: &model,
@@ -880,7 +879,7 @@ fn screenshots_panels() {
         .with_pixels_per_point(PIXELS_PER_POINT)
         .wgpu()
         .build_ui(move |ui| {
-            paint_background(ui, ui.tokens().canvas);
+            paint_background(ui, ui.tokens().band);
             ui.horizontal_centered(|ui| {
                 let status = connections::Status::Open { problem: true };
                 status_chip(ui, &open, &newer, status, Some(RATE), Shown::default());

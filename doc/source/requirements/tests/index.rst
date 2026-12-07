@@ -16,6 +16,7 @@ whose requirements the tests verify.
    selection
    layout
    highlight
+   surfaces
    time
    app
    connectivity

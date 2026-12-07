@@ -33,6 +33,13 @@ blip
      status colours carry the colour.
    * **Live** is inverted while it follows the newest data, as **Record** is while
      it could record.
+   * The areas are told apart by their fill, not by lines. The menu band is
+     darker than the centre and has no line under it; the side panes and the
+     bottom bar are one lighter surface with no line to the centre. A view
+     card has an edge only while it is selected, a tab row has no line under
+     it, a plot has no frame and the sections of the properties have no lines
+     between them. Menu entries on the band show hover with the grey of
+     everything chosen. Group frames, fields, buttons and popups keep their edges.
    * The search of *Traces, actions and logs* has one **scope** button inside
      its left end (**All**, **Showable**, **Checked**) in place of the funnel
      and the **checked only** buttons, and one **X** that clears the text and
@@ -45,6 +52,10 @@ blip
      connection opens.
 
 blip-kit
+   * New token ``theme::band`` for the top bar, darker than ``canvas``;
+     an application that paints its own top bar can fill it with it. The values
+     of the tokens changed in both themes, and the plots have no frame of their
+     own, so they show the fill of their card.
    * New tokens ``selected`` and ``pressed``, and the helpers
      ``theme::drop_stroke`` and ``theme::invert_buttons``. ``theme::install``
      paints a ring around the widget with the keyboard focus. The selection,

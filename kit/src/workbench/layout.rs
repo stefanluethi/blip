@@ -1049,7 +1049,7 @@ struct Behavior<'a, 'b> {
     actions: Vec<Action>,
 }
 
-/// Height of a tab bar, the line under it at its bottom.
+/// Height of a tab bar.
 const TAB_BAR_HEIGHT: f32 = theme::BAR_HEIGHT;
 
 /// Height of the title bar of a view, which moves it by drag and drop.
@@ -1112,13 +1112,9 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         }
         let tokens = ui.tokens();
         self.cards.push((tile_id, card));
-        ui.painter().rect(
-            card,
-            theme::CARD_RADIUS,
-            tokens.card,
-            egui::Stroke::new(1.0, tokens.border),
-            egui::StrokeKind::Inside,
-        );
+        // the fill tells the card from the canvas, only the selected one is edged
+        ui.painter()
+            .rect_filled(card, theme::CARD_RADIUS, tokens.card);
 
         // the title bar moves the view by drag and drop, it is registered before the
         // title so that clicks on the title still rename the view
@@ -1562,10 +1558,9 @@ fn padded(tab_groups: &[(TileId, egui::Rect)], rect: egui::Rect) -> egui::Rect {
     card_around(tab_groups, rect).map_or(rect, |card| rect.intersect(tab_content(card)))
 }
 
-/// The frame of a group shown as tabs: `row`, its tab row, a strip of the card colour
-/// with a line under it, alone or at the top of `body`, the whole group, which shows the
-/// canvas; edged a step stronger than the cards of the views in it. Painted before the
-/// tabs.
+/// The frame of a group shown as tabs: `row`, its tab row, a strip of the card colour,
+/// alone or at the top of `body`, the whole group, which shows the canvas; edged in
+/// `border_strong`. Painted before the tabs.
 fn paint_tab_frame(painter: &egui::Painter, row: egui::Rect, body: Option<egui::Rect>) {
     let tokens = painter.ctx().global_style().visuals.tokens();
     let frame = body.unwrap_or(row);
@@ -1573,8 +1568,6 @@ fn paint_tab_frame(painter: &egui::Painter, row: egui::Rect, body: Option<egui::
     painter.set_clip_rect(frame);
     painter.rect_filled(frame, theme::CARD_RADIUS, tokens.canvas);
     painter.rect_filled(row, TOP_CORNERS, tokens.card);
-    let line = egui::Rect::from_x_y_ranges(row.x_range(), row.bottom() - 1.0..=row.bottom());
-    painter.rect_filled(line, 0.0, tokens.border);
     let edge = egui::Stroke::new(1.0, tokens.border_strong);
     painter.rect_stroke(frame, theme::CARD_RADIUS, edge, egui::StrokeKind::Inside);
 }

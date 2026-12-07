@@ -271,7 +271,8 @@ Tests of the requirements in :doc:`/requirements/system/layout`.
    frame around the open tab, the view in it shows its title bar, the **+**
    follows the last tab and that no tab row spans the canvas; it asserts nothing.
    The shots that showed the top tab line are redone, with the outermost group as
-   a frame. The shots show it: in ``layout-nested-tabs`` the group "Pages" is a frame
+   a frame, and are rendered again in both themes without the line under the
+   tab row and without edges on the view cards but the selected one. The shots show it: in ``layout-nested-tabs`` the group "Pages" is a frame
    with its tabs *Overview* and *Sensors* in its title row, and the nested group
    a frame inside it, the views cards on the canvas; ``window`` and ``window-sensors`` show the demo layout's
    outermost group the same way, with no full-width tab line; the
@@ -449,10 +450,11 @@ Tests of the requirements in :doc:`/requirements/system/layout`.
    empty tab of "Group 3" opened: for the outermost group, "Group 1" in its open
    tab and "Group 3" in a row in it, the group is edged in ``border_strong``
    over a ``canvas`` fill of the same rect, its tab row is filled ``card`` with
-   a 1 px ``border`` line at its bottom, and no ``card`` fill lies behind the
+   no rect painted as its last pixel row, where the line was, and no ``card`` fill lies behind the
    part below the row, so the padding band and the empty tab with its picker
    show the canvas. The views "XY 1", "Table 1" and "Plot 1", at depth 2, 3 and
-   4, are filled ``card`` and edged in ``border``.
+   4, none of them selected, are filled ``card`` and no rect with an edge lies
+   on their cards.
 
 .. test:: The centre pane has the same gap on all sides
    :id: TEST_BLIP_CENTRE_MARGIN
@@ -463,7 +465,7 @@ Tests of the requirements in :doc:`/requirements/system/layout`.
    ``blip/src/app/tests.rs`` -- ``the_centre_pane_has_the_same_gap_on_all_sides``
    with ``egui_kittest`` on the whole app, for a layout of a plot alone and for
    one that is a group of tabs: the cards and frames of the layout (the rects
-   edged in ``border`` or ``border_strong`` inside the centre pane, its
+   filled ``card`` or edged in ``border_strong`` inside the centre pane, its
    ``canvas`` fill) span a rect that lies ``GAP`` from each of the four edges of
    the pane, the top included. The layouts of ``blip/src/app/screenshots.rs``
    take the same margin, ``CENTRE_MARGIN`` in ``blip/src/app.rs``.

@@ -267,14 +267,15 @@ Views, tabs and groups of the layout, and their properties.
 
    blip shall show every group shown as tabs, at any depth and the outermost one
    too, as a frame and not as a card. Its tabs shall lie in a title row that is a
-   card strip with a ``border`` line under it, joined to the open view or group
+   card strip with no line under it, joined to the open view or group
    below, with the **+** after the last tab; no tab row shall span the width of
    the canvas. The body of the frame shall be the canvas, and the frame shall be
    edged in ``border_strong``. The titles of tabs shall not be cut off. The
    content of the frame shall keep the padding of :need:`REQ_LAY_DROP_EDGE` from
    its edge, which shows as canvas. Only views shall be cards, and a view shall
    lie on the canvas at every depth, with its title bar, also when it is the
-   only view of a tab. An empty tab shall show the view types
+   only view of a tab, and without an edge unless it is the selected view
+   (:need:`REQ_APP_HL_CHOSEN`). An empty tab shall show the view types
    (:need:`REQ_LAY_EMPTY`) on the canvas, as the empty layout does. The look
    shall be the same in the light and the dark theme.
 

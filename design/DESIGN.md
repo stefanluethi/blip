@@ -16,13 +16,20 @@ oscilloscope, not like a web app.
 ## Theme: Control Room
 
 - Light and dark themes, both first-class. Every change is checked in both.
-- The views are cards (radius `CARD_RADIUS` 4, 1 px `border`) on a darker `canvas`, with
-  `GAP` 8 between and around them. Panels are bordered.
+- The areas are told apart by their fills, not by lines. From low to high: the menu
+  `band` at the top, the `canvas` in the centre, `panel` for the side panes and the
+  bottom bar (one surface around the centre), `card` for the views. Each step is at
+  least 1.12:1; panels, the band and the bottom bar have no edge. `text` and
+  `text_weak` reach 4.5:1 on every surface and on `hover` and `selected`.
+- The views are cards (radius `CARD_RADIUS` 4, no edge but on the selected one) on the
+  darker `canvas`, with `GAP` 8 between and around them. Plots have no frame of their
+  own; property sections have no line between them.
 - Graphite: no hue in the chrome. The traces and the status colours carry the colour,
   so colour in a view means data. The states are greys on their own channels
   (`blip-highlight.html`, option A):
   - Hover: the `hover` fill, no edge. Framed controls keep their frame, in
-    `border_strong`.
+    `border_strong`. On the band, menu entries take `selected` under the pointer and
+    `pressed` when pressed. No control shows a bare hover fill on `canvas`.
   - Chosen (the selected view, the open tab, a toggled button, a chosen row): the
     `selected` fill, a step stronger than `hover`, in a 1 px `text_faint` edge
     (`theme::selectable`, `HoverFrame::selected`); the edge turns `text_weak` under the
@@ -30,8 +37,8 @@ oscilloscope, not like a web app.
     like a selected button, with no underline.
   - Pressed: the deeper `pressed` fill.
   - Keyboard focus: a 2 px ring in `text`, 1 px outside the control, painted by the
-    theme on top of egui's look; at least 3:1 against `canvas`, `panel`, `card` and the
-    three fills.
+    theme on top of egui's look; at least 3:1 against `band`, `canvas`, `panel`, `card`
+    and the three fills.
   - Drop targets: the line and the frame in `text` (`theme::drop_stroke`), no hatch.
   - Live while following is inverted like Record (`theme::invert_buttons`); the two are
     never inverted at once, as Record is inverted only while not recording.
@@ -124,7 +131,7 @@ oscilloscope, not like a web app.
 - There is no root tab group: the layout is nothing (the picker), a view, a split or a tab
   group, and the first view sits bare on the canvas. Every tab group, the outermost too,
   has its tabs in its title row, also when a tab is empty. A tab group is a frame, not a
-  card: its tab row a `card` strip with a `border` line under it, its body the `canvas`,
+  card: its tab row a `card` strip with no line under it, its body the `canvas`,
   edged in `border_strong`. Only views are cards; an empty tab shows the picker on the
   canvas. Every tab bar has a + after its tabs, which adds an empty tab. A tab is always a
   group and every view card shows its title bar. A drop on a tab row gives a dragged view a
