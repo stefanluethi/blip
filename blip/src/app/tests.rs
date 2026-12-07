@@ -968,3 +968,43 @@ fn blip_names_no_accent() {
         }
     }
 }
+
+#[test]
+fn the_centre_pane_has_the_same_gap_on_all_sides() {
+    let mut alone = layout::Layout::default();
+    alone.add_view(view::ViewType::Plot);
+    // a view alone, a card, and a group of tabs, a frame
+    for layout in [alone, layout::Layout::with_plot_and_logs()] {
+        let mut harness = whole(App {
+            layout,
+            ..App::default()
+        });
+        harness.run();
+        let tokens = harness.ctx.global_style().visuals.tokens();
+        let rects: Vec<_> = (harness.output().shapes.iter())
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(shape) => Some(shape),
+                _ => None,
+            })
+            .collect();
+        let centre = (rects.iter())
+            .filter(|shape| shape.fill == tokens.canvas)
+            .map(|shape| shape.rect)
+            .max_by(|a, b| a.area().total_cmp(&b.area()))
+            .expect("the centre pane");
+        let edges = [tokens.border, tokens.border_strong].map(|edge| egui::Stroke::new(1.0, edge));
+        let layout = (rects.iter())
+            .filter(|shape| edges.contains(&shape.stroke) && centre.contains_rect(shape.rect))
+            .fold(egui::Rect::NOTHING, |around, shape| {
+                around.union(shape.rect)
+            });
+        let gaps = [
+            layout.top() - centre.top(),
+            layout.left() - centre.left(),
+            centre.bottom() - layout.bottom(),
+            centre.right() - layout.right(),
+        ];
+        let equal = gaps.iter().all(|gap| (gap - theme::GAP).abs() < 0.5);
+        assert!(equal, "{gaps:?}");
+    }
+}

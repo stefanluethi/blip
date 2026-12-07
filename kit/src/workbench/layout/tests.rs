@@ -2363,6 +2363,63 @@ fn the_selected_view_has_the_chosen_fill_on_its_title_bar_and_the_edge_on_its_ca
 }
 
 #[test]
+fn a_tab_group_is_a_frame_on_the_canvas_and_only_views_are_cards() {
+    for (theme, tokens) in [
+        (egui::Theme::Light, &theme::LIGHT),
+        (egui::Theme::Dark, &theme::DARK),
+    ] {
+        let (layout, n, mut harness) = nested_harness(default_builder().with_theme(theme));
+        // the empty tab of the group nested deepest, open
+        harness.get_by_label("Tab 3").click();
+        harness.run();
+        let shapes = &harness.output().shapes;
+        let rects = theme::tests::painted_rects(shapes);
+        let painted = |rect: egui::Rect, fill: egui::Color32| {
+            rects
+                .iter()
+                .any(|shape| shape.rect == rect && shape.fill == fill)
+        };
+        // the outermost group, one in its open tab and one nested in a row in it
+        for group in [root(&layout.borrow()), n.tabs2, n.tabs3] {
+            let tile = rect_of(&layout, group);
+            let case = format!("{theme:?}, {group:?}");
+            let frame = (rects.iter())
+                .find(|shape| {
+                    shape.stroke == egui::Stroke::new(1.0, tokens.border_strong)
+                        && shape.fill == egui::Color32::TRANSPARENT
+                        && (shape.rect.top() - tile.top()).abs() < 0.5
+                        && tile.expand(0.5).contains_rect(shape.rect)
+                })
+                .unwrap_or_else(|| panic!("{case}: no edge"))
+                .rect;
+            assert!(painted(frame, tokens.canvas), "{case}");
+            let row = frame.with_max_y(frame.top() + TAB_BAR_HEIGHT);
+            assert!(painted(row, tokens.card), "{case}");
+            let line =
+                egui::Rect::from_x_y_ranges(row.x_range(), row.bottom() - 1.0..=row.bottom());
+            assert!(painted(line, tokens.border), "{case}");
+            // no card behind the body, which shows in the padding around the open tab
+            let body = frame.with_min_y(row.bottom());
+            let behind = |shape: &&egui::epaint::RectShape| {
+                shape.fill == tokens.card && shape.rect.contains_rect(body)
+            };
+            assert!(!rects.iter().any(behind), "{case}");
+        }
+        // the views at depth 2, 3 and 4 are cards
+        for view in [n.xy, n.table, n.plot] {
+            let tile = rect_of(&layout, view);
+            assert!(
+                rects.iter().any(|shape| shape.fill == tokens.card
+                    && shape.stroke == egui::Stroke::new(1.0, tokens.border)
+                    && (shape.rect.top() - tile.top()).abs() < 0.5
+                    && tile.contains_rect(shape.rect)),
+                "{theme:?}, {view:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn groups_of_tabs_are_made_only_by_the_user() {
     // a row of a plot and a column of two views, without groups of tabs
     let bare = || {
