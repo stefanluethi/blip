@@ -38,6 +38,10 @@ const SHORTCUTS: [(&str, KeyboardShortcut); 9] = [
 /// The question asked before an unsaved recording is dropped.
 const DISCARD_QUESTION: &str = "Discard the unsaved recording?";
 
+/// The room around the views and groups of the layout, the same on every side: the views
+/// are cards on the canvas, with a gap around them.
+const CENTRE_MARGIN: egui::Margin = egui::Margin::same(theme::GAP as i8);
+
 /// What native blip is asked to show at start, by its options.
 #[derive(Default)]
 pub struct Start {
@@ -1031,14 +1035,9 @@ impl eframe::App for App {
 
         let central = egui::CentralPanel::default()
             .frame(
-                // the views are cards on the canvas, with a gap around them, the tab bar
-                // on top brings its own room above the tabs
                 egui::Frame::central_panel(ui.style())
                     .fill(ui.tokens().canvas)
-                    .inner_margin(egui::Margin {
-                        top: theme::GAP_TIGHT as i8,
-                        ..egui::Margin::same(theme::GAP as i8)
-                    }),
+                    .inner_margin(CENTRE_MARGIN),
             )
             .show(ui, |ui| {
                 let mut context = ViewContext::new(

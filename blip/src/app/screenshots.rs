@@ -616,10 +616,7 @@ fn layout_shot(name: &str, size: egui::Vec2, json: &str) {
                 shot.time.update(&shot.model, now);
                 paint_background(ui, ui.tokens().canvas);
                 egui::Frame::NONE
-                    .inner_margin(egui::Margin {
-                        top: 2,
-                        ..egui::Margin::same(theme::GAP as i8)
-                    })
+                    .inner_margin(CENTRE_MARGIN)
                     .show(ui, |ui| {
                         let mut context =
                             ViewContext::new(&shot.model, &mut shot.time, &mut shot.invoker);

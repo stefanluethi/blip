@@ -21,6 +21,10 @@ Unreleased
 ----------
 
 blip
+   * The centre pane has the same gap of 8 on all four sides; the top one was 2.
+   * A tab group is a frame, not a card: a canvas body with the tabs in a strip
+     on top and a strong edge. Only views are cards; an empty tab shows its view
+     types on the canvas.
    * One grey look for everything chosen: the selected view, the open tab, a
      toggled button and a chosen row take the ``selected`` fill with a faint edge;
      the open tab has no underline. Hover is a lighter fill, pressed a deeper one,
