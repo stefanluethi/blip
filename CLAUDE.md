@@ -43,10 +43,8 @@ database that the sonde configure above writes to `sonde/build`.
 cargo calls rustc through `.cargo/rustc-wrapper.sh`, which uses
 [sccache](https://github.com/mozilla/sccache) when it is installed: the dependencies
 are then compiled once for all checkouts and worktrees, and a new worktree does not
-start with a build of many minutes. Before the first build of a session, run
-`command -v sccache`. If it prints nothing, warn the user that sccache is not
-installed, that builds work but every worktree compiles the dependencies again, and
-that `cargo install sccache --locked` installs it; then go on.
+start with a build of many minutes. A hook says so at the start of a session when
+sccache is not installed: pass that on to the user, then go on.
 
 The release profile is incremental (`Cargo.toml`): after an edit, cargo recompiles the
 changed parts of a workspace crate only. The web profile is not.
@@ -61,8 +59,8 @@ changed parts of a workspace crate only. The web profile is not.
   and read its end: `log=$(mktemp); ./check.sh --fast > "$log" 2>&1; echo "exit=$?"; tail -n 40 "$log"`.
 - Use the LSP tool (rust-analyzer) for the diagnostics of a file you edited and to find
   a definition or the references of an item, before `cargo check` and `grep`.
-- A hook (`.claude/hooks/rustfmt.py`) formats each Rust file you edit: do not run
-  `cargo fmt` yourself.
+- A hook (`.claude/hooks/rustfmt.py`) formats each Rust file you edit, also from a
+  script or `sed` in Bash: do not run `cargo fmt` yourself.
 
 ## Checks
 
@@ -73,8 +71,16 @@ changes. `./check.sh --fast` stops after the tests: it leaves out the API docs, 
 packaging and the Trunk build, and is the check to run when a change is complete.
 
 - outpost: `cd outpost && uv run pytest`
-- docs: `cd doc && make html` (warnings are errors)
-- screenshots in the docs: `cd doc && make screenshots`
+- docs: `cd doc && make html` (warnings are errors). It ends with `doc/trace.py`,
+  which fails on a requirement without test, stakeholder need or architecture
+  element, a test case that names a test the code does not have, and a status that
+  runs ahead; `doc/trace-baseline.txt` holds the gaps known today.
+- status of requirements: `doc/trace.py set <status> <ID>...`, not by hand
+- screenshots in the docs: `doc/shots.sh` renders them into a scratch directory and
+  lists the ones that differ from the committed ones; `--update` copies those
+- a review: `.claude/scripts/review-facts.sh <base> [REQ_ID...]` runs the checks of
+  the parts a change touches and prints the exit codes, the size, the tests touched,
+  the traceability and the screenshots that differ
 
 ## Conventions
 
@@ -117,16 +123,42 @@ what is already there; the full rules and the patterns are in
 with tokei, against a ref if given. `/lean-review` checks a change for size before it
 is committed; `/slim [part]` shrinks existing code in checked batches.
 
+## Working from a brief
+
+For the specialist agents, which get their task from a lead:
+
+- **The working tree is shared.** Do not run `git stash`, `git checkout`, `git reset`,
+  `git restore`, `git clean` or `git worktree add`: other agents may be editing next
+  to you. To compare with the state before, use `git diff` and `git show HEAD:<file>`.
+- Stay inside the files your brief names. If you must touch other parts, report it
+  instead.
+- Read large files in parts: find the place with `grep -n`, then read that range. Put
+  the reads and searches you can foresee into one turn: each turn rereads all you have
+  read so far.
+- Existing tests are the proof that a change broke nothing. Change or remove one only
+  when the behaviour it checks changed by a requirement in your brief, or when the
+  signature it calls changed; then keep what it checks. Never loosen a test to make it
+  pass. List each test you changed or removed in your report, with the reason.
+- If your brief names a spec in `.claude/specs`, build the slice it names as written.
+  If the spec does not fit the code, stop and report where and why instead of choosing
+  another way.
+- If your brief names a log file, append your full report to it under a heading of
+  your own and return ten short lines at most: done or not, the exit code of each
+  check, what is open. Write to the log what is done and what is left as soon as the
+  code builds, before the long checks: an agent that stops at its turn limit has
+  reported nothing otherwise. The lead rereads your answer on every later turn; the
+  reviewers read the log.
+
 ## Agents
 
 `.claude/agents` holds the specialist agents: `designer`, `architect`, `requirements-engineer`,
 `blip-dev`, `sonde-dev`, `outpost-dev`, `docs-writer`, `reviewer` and
 `design-reviewer`. `/orchestrate <change>` (`.claude/skills/orchestrate`) leads a change
-through them: clarify with the user, pick a design for UI changes and an architecture
-for changes to an API or the structure, write the requirements and check them against what was agreed, for a large change spec the code on Opus (`.claude/specs`) and implement it in slices on Sonnet,
-document, then review until every requirement in scope is implemented, tested, traced
-and documented, and the UI looks right. A small change in one part takes a light path:
-one specialist and one review on Sonnet.
+through them: clarify with the user, pick a design for UI changes, write the
+requirements and check them against what was agreed, build, document, then review
+until every requirement in scope is implemented, tested, traced and documented, and
+the UI looks right. A large change (`LARGE.md` beside the skill) adds an architecture,
+a spec of the code on Opus and its build in slices on Sonnet.
 
 `/release [version] [parts]` (`.claude/skills/release`) prepares a release of the crates,
 the outpost and sonde: it agrees the versions, closes the release notes, runs the checks

@@ -5,13 +5,19 @@ SOURCEDIR   = source
 BUILDDIR    = _build
 SPHINX      = uv run sphinx-build
 
+# Sphinx fails in a locale without UTF-8.
+export LC_ALL ?= C.UTF-8
+
 .PHONY: help html linkcheck serve clean screenshots
 
 help:
 	@$(SPHINX) -M help "$(SOURCEDIR)" "$(BUILDDIR)" $(SPHINXOPTS)
 
+# trace.py checks the links and statuses of the requirements, from the needs.json
+# of the build.
 html:
 	@$(SPHINX) -M html "$(SOURCEDIR)" "$(BUILDDIR)" $(SPHINXOPTS)
+	@python3 trace.py
 
 # Check the links to other sites; needs the internet. Run it before each release.
 # It fails on broken links; without -W, as needflow warns for builders other than

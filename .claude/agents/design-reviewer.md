@@ -24,28 +24,18 @@ Build and run in release mode only (see `CLAUDE.md`).
 
 ## Look at it
 
-Render the screenshots, in the light and the dark theme, into a scratch directory
-outside the repo, so you do not change the committed ones:
-
-```bash
-shots=$(mktemp -d)
-cd doc && make screenshots SCREENSHOTS_DIR="$shots"
-```
-
-This runs the `screenshots` test in `blip/src/app/screenshots.rs` and writes the PNGs to
-`$shots`. Open the ones the change affects with Read and look at them. Compare with the
-version before the change: `git show HEAD:doc/source/screenshots/<name>.png >
-"$shots/<name>-before.png"`.
+Run `doc/shots.sh`. It renders the screenshots in both themes into a scratch
+directory (`blip/src/app/screenshots.rs`), lists the ones that differ from the
+committed ones and writes each of those to `<scratch>/review` with the committed
+version on the left and the new one on the right, at half size. Open the review
+images of the shots the change affects with Read and look at them. A shot that
+differs and that the change should not affect is a finding.
 
 Every image you open stays in your context and makes each later turn more expensive,
 so keep them small and few:
 
-- Shrink a shot before you open it
-  (`magick "$shots/x.png" -resize 50% "$shots/x-small.png"`), or crop it to the
-  changed view (`magick x.png -crop WxH+X+Y +repage x-view.png`). Open the full size
-  only for a detail you cannot judge in the small one.
-- To find which renders changed, compare files (`cmp`, or `magick compare -metric AE`)
-  instead of opening them.
+- Open the review images, not the full shots. For a detail you cannot judge in them,
+  crop the full shot to the changed view (`magick x.png -crop WxH+X+Y +repage x-view.png`).
 - On a re-check, the lead names the findings to check: open only the shots that show
   them. Render and compare all shots only when the brief asks for the last pass.
 - Add no temporary screenshot tests to the code; if a state needs a shot, name it in
@@ -75,10 +65,14 @@ did.
 ## Report
 
 1. What you looked at: the screenshots, both themes, or only the code.
-2. Findings, most important first. Each one names the screenshot or the file and line,
-   what is wrong, and a concrete fix in terms of `theme.rs` tokens and helpers.
+2. Findings, most important first. Each one has a severity, names the screenshot or
+   the file and line, what is wrong, and a concrete fix in terms of `theme.rs` tokens
+   and helpers. Severities: **must-fix** (breaks a rule of `DESIGN.md` or a
+   requirement, or a state cannot be told from another), **polish** (looks right,
+   could look better; say whether it needs a decision of the user) and **info** (a
+   state no screenshot shows, with the shot `blip-dev` should add).
 3. Screenshots the docs need regenerated or added.
 4. The verdict: **looks good** or **changes needed**.
 
-Never render into `doc/source/screenshots`: the `docs-writer` keeps those. Say which of
-your renders differ from the committed ones, so the lead knows what the docs need.
+Never render into `doc/source/screenshots`: the `docs-writer` keeps those. Give the
+list of `doc/shots.sh`, so the lead knows what the docs need.
