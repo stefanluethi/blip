@@ -65,4 +65,4 @@ blip-kit = { workspace = true, features = ["test-util"] }
 serde_cbor_2 = "0.13.0"
 serde_json = "1.0.154"
 egui_kittest = "0.36.2"
-tungstenite = "0.24.0" # a WebSocket server to connect to, as ewebsock uses natively
+tungstenite = "0.30.0" # a WebSocket server to connect to, as ewebsock uses natively
