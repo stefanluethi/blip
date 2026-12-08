@@ -287,12 +287,12 @@ part or by hand.
    the store, that the table has its button column and that a click on a
    button drains the tank of its row.
 
-   Planned and not done: a job of the continuous integration that runs
-   ``check.sh``.
+   The job ``rust`` of ``.github/workflows/ci.yml`` runs ``check.sh --fast``
+   for each change.
 
 .. test:: The crates pass a publish dry run
    :id: TEST_LIB_PUBLISH
-   :status: draft
+   :status: implemented
    :component: blip-kit, blip-proto
    :tags: phase6
    :verifies: REQ_LIB_PUBLISH
@@ -302,4 +302,5 @@ part or by hand.
    ``dry-run`` of the workflow runs ``cargo publish --dry-run`` for
    ``blip-proto`` and ``blip-kit`` on each change to them, which builds
    ``blip-kit`` against the packed ``blip-proto``. Its job ``publish`` publishes
-   both for a tag ``v<version>``. Nothing is published yet.
+   both for a tag ``v<version>``. The first release, 1.0.0, was published by
+   hand: crates.io trusts a workflow only for a crate that exists.
