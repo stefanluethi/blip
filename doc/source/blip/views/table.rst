@@ -12,6 +12,14 @@ more, and hovering a value shows all its digits. Right-click a cell for **Copy
 value** or **Copy row**, the row tab separated. Values with labels show them, and hovering the name of a trace shows its
 path, type and description.
 
+A trace the target declared with metadata and that has no sample yet has a row
+with a dashed circle in place of its type icon and an empty value.
+
+.. figure:: /screenshots/view-table-declared.png
+   :target: ../../_images/view-table-declared.png
+   :class: screenshot
+   :alt: A table with a row of a declared trace: a dashed circle and no value.
+
 Properties, **Rows**:
 
 * **Layout** -- *Traces*: a row per trace. *Records*: a row per record and a

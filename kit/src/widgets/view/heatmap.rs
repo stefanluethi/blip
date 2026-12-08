@@ -576,7 +576,9 @@ impl Viewable for Heatmap {
             return;
         };
         let window = Window::of(context.time.timestamps());
-        let Some(trace) = store.trace(path, window).data else {
+        // a declared trace without samples is not received either
+        let trace = store.trace(path, window).data;
+        let Some(trace) = trace.filter(|trace| !trace.is_declared()) else {
             theme::hint(ui, &format!("{path} has not been received"));
             return;
         };

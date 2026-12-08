@@ -419,7 +419,8 @@ fn kept_recordings_show_the_same_data() {
     let cases = [
         ("demo", demo, 9341, 63, 0x755a_72fb_4606_06f8),
         ("v2", v2, 9341, 63, 0x326e_c437_23e5_7236),
-        ("sonde", sonde, 17, 17, 0x1434_7cd8_c16d_7e95),
+        // its metadata declares motor/current and motor/state, which have no samples
+        ("sonde", sonde, 17, 20, 0x837d_6e5c_8ff1_aadb),
         ("outpost", outpost_file(), 3, 5, 0xa42c_2bce_4800_5b56),
     ];
     for (name, file, messages, lines, hash) in cases {

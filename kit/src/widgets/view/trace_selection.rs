@@ -1,11 +1,11 @@
-use crate::store::traces::{Samples, Trace, element_path};
+use crate::store::traces::{Samples, Trace, element_path, parse_element_path};
 use crate::store::{Store, Version, Window};
 use crate::widgets::theme::{self, TokensExt};
 use crate::widgets::view::{Selectable, ViewType};
 use egui::{RichText, Ui};
 use egui_phosphor::regular::{
-    BRACKETS_CURLY, BRACKETS_SQUARE, CARET_DOWN, DOTS_THREE, HASH, LIGHTNING, LIST_BULLETS, PLUS,
-    TEXT_AA, X,
+    BRACKETS_CURLY, BRACKETS_SQUARE, CARET_DOWN, CIRCLE_DASHED, DOTS_THREE, HASH, LIGHTNING,
+    LIST_BULLETS, PLUS, TEXT_AA, WARNING, X,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -18,6 +18,13 @@ pub const ACTION_ICON: &str = LIGHTNING;
 
 /// The icon marking the log records of a path in the tree, that of the log views.
 pub const LOG_ICON: &str = LIST_BULLETS;
+
+/// The icon of a trace declared by metadata without samples, in place of its type.
+const DECLARED_ICON: &str = CIRCLE_DASHED;
+
+/// The icon of a checked trace that is neither received nor declared, in place of its
+/// type, in the colour of warnings.
+const STALE_ICON: &str = WARNING;
 
 /// The key of the root of the tree, a wildcard of which picks all a view can show, see
 /// [`ViewSelection::wildcards`].
@@ -64,6 +71,8 @@ pub(crate) struct TraceTree<'a> {
     pub unannounced: bool,
     /// The path of the log records at this node, if any arrived.
     pub log: Option<&'a str>,
+    /// The path of a trace a view checks that is neither received nor declared.
+    pub stale: Option<&'a str>,
     /// Children by path segment, record fields with their leading ".", e.g. ".acc".
     pub children: BTreeMap<&'a str, TraceTree<'a>>,
 }
@@ -94,6 +103,15 @@ impl<'a> TraceTree<'a> {
             let node = self.node_mut(segments(path));
             node.action = Some(path);
             node.unannounced = true;
+        }
+    }
+
+    /// Adds the traces at `paths` that a view checks but that are neither received nor
+    /// declared, e.g. of a stale preset, so they can be unchecked. They branch at each
+    /// "/" only.
+    fn add_stale_traces(&mut self, paths: impl Iterator<Item = &'a str>) {
+        for path in paths {
+            self.node_mut(segments(path)).stale = Some(path);
         }
     }
 
@@ -145,12 +163,18 @@ impl<'a> TraceTree<'a> {
         self.log = self.log.filter(|_| picks.view_type.shows_logs());
         self.children.retain(|_, child| {
             child.retain_selectable(picks);
-            child.trace.is_some()
-                || child.record.is_some()
-                || child.action.is_some()
-                || child.log.is_some()
-                || !child.children.is_empty()
+            child.has_rows()
         });
+    }
+
+    /// Whether a row ends at this node or below it.
+    fn has_rows(&self) -> bool {
+        self.trace.is_some()
+            || self.record.is_some()
+            || self.action.is_some()
+            || self.log.is_some()
+            || self.stale.is_some()
+            || !self.children.is_empty()
     }
 
     pub(crate) fn is_record(&self) -> bool {
@@ -169,6 +193,7 @@ impl<'a> TraceTree<'a> {
                     .and_then(|path| action_path(path, picks.view_type)),
             )
             .chain(self.log.and_then(|path| log_path(path, picks.view_type)))
+            .chain(self.stale.map(str::to_owned))
             .chain(self.children.values().flat_map(|child| child.paths(picks)))
             .collect()
     }
@@ -219,9 +244,12 @@ pub(crate) fn expand_wildcards(store: &dyn Store, selection: ViewSelection<'_>) 
     }
 }
 
-/// The icon of the type of `samples`.
-pub(crate) fn type_icon(samples: &Samples) -> &'static str {
-    match samples {
+/// The icon of the type of `trace`, or of a trace declared without samples.
+pub(crate) fn type_icon(trace: Trace<'_>) -> &'static str {
+    if trace.is_declared() {
+        return DECLARED_ICON;
+    }
+    match trace.samples {
         Samples::Empty(_) | Samples::Numbers { .. } => HASH,
         Samples::Strings(_) => TEXT_AA,
         Samples::Arrays { .. } => BRACKETS_SQUARE,
@@ -399,10 +427,14 @@ fn with_icons<R>(
     add: impl FnOnce(&mut Ui) -> R,
 ) -> (R, Option<egui::Response>) {
     let color = ui.tokens().text_faint;
+    let icon_color = match icon {
+        Some(STALE_ICON) => ui.visuals().warn_fg_color,
+        _ => color,
+    };
     let layout = egui::Layout::right_to_left(egui::Align::Center);
     ui.with_layout(layout, |ui| {
         ui.add_space(theme::GAP_SMALL);
-        let mut icons = icon.map(|icon| ui.label(RichText::new(icon).color(color)));
+        let mut icons = icon.map(|icon| ui.label(RichText::new(icon).color(icon_color)));
         if wildcard {
             let mark = ui.label(RichText::new(WILDCARD_MARK).color(color).small());
             icons = Some(match icons {
@@ -461,6 +493,11 @@ fn trace_picks(trace: Trace<'_>, picks: Picks) -> Vec<String> {
     }
 }
 
+/// Whether a view picking `picks` picks traces, not records, actions or logs.
+fn picks_traces(picks: Picks) -> bool {
+    !picks.records && !picks.view_type.shows_actions() && !picks.view_type.shows_logs()
+}
+
 /// The path of the action at `path` if a view of `view_type` can show it.
 fn action_path(path: &str, view_type: ViewType) -> Option<String> {
     view_type.shows_actions().then(|| path.to_owned())
@@ -499,6 +536,8 @@ enum RowKind {
     },
     /// The log records at the path.
     Log(Box<str>),
+    /// A checked trace that is neither received nor declared.
+    Stale(Box<str>),
 }
 
 /// A row of the tree: a branch, a trace, an element of an array, a record, an action or
@@ -574,6 +613,9 @@ fn leaf_rows(
     }
     if let Some(path) = node.log {
         rows.push(row(RowKind::Log(path.into())));
+    }
+    if let Some(path) = node.stale {
+        rows.push(row(RowKind::Stale(path.into())));
     }
 }
 
@@ -802,8 +844,8 @@ fn row_ui(ui: &mut Ui, store: &dyn Store, row: &Row, selection: &mut Selection<'
                 if let Some(apart) = apart_hint(selection, &paths) {
                     hover.push_str(&format!("\n{apart}"));
                 }
-                let icon = Some(type_icon(trace.samples));
-                show_checkbox(ui, label, icon, &paths, key, false, selection)
+                let icon = type_icon(trace);
+                show_checkbox(ui, label, Some(icon), &paths, key, false, selection)
                     .on_hover_text(&hover)
                     .on_disabled_hover_text(hover)
             }
@@ -866,6 +908,13 @@ fn row_ui(ui: &mut Ui, store: &dyn Store, row: &Row, selection: &mut Selection<'
                     hover.push_str("\nOnly log views show log records");
                 }
                 show_checkbox(ui, label, Some(LOG_ICON), &paths, key, false, selection)
+                    .on_hover_text(&hover)
+                    .on_disabled_hover_text(hover)
+            }
+            RowKind::Stale(path) => {
+                let paths = [path.to_string()];
+                let hover = format!("{path}\nNot received or declared");
+                show_checkbox(ui, label, Some(STALE_ICON), &paths, key, false, selection)
                     .on_hover_text(&hover)
                     .on_disabled_hover_text(hover)
             }
@@ -1096,6 +1145,8 @@ struct RowsKey {
     unannounced: Vec<String>,
     /// The shown logs of paths without records, see [`show`].
     unreceived_logs: Vec<String>,
+    /// The checked traces that are neither received nor declared, see [`show`].
+    stale: BTreeSet<String>,
     toggles: u64,
 }
 
@@ -1136,6 +1187,11 @@ impl<'a> TraceTree<'a> {
                 .filter(|path| matches(path, search)),
         );
         tree.add_logs(key.unreceived_logs.iter().map(String::as_str));
+        tree.add_stale_traces(
+            (key.stale.iter())
+                .map(String::as_str)
+                .filter(|path| matches(path, search)),
+        );
         if key.picks.records {
             tree.fold_records();
         }
@@ -1163,11 +1219,7 @@ impl<'a> TraceTree<'a> {
         }
         self.children.retain(|_, child| {
             child.retain_checked(checked);
-            child.trace.is_some()
-                || child.record.is_some()
-                || child.action.is_some()
-                || child.log.is_some()
-                || !child.children.is_empty()
+            child.has_rows()
         });
     }
 
@@ -1341,6 +1393,22 @@ pub fn show(
             None
         }
     };
+    // the same for the checked traces that are neither received nor declared, also
+    // those kept under Checked; a received record and an element of a known array
+    // are no such traces
+    let known = |path: &str| store.trace(path, Window::NONE).data.is_some();
+    let stale = match &selection {
+        Some(selection) if picks_traces(selection.picks) => (selection.paths.iter())
+            .chain(checked.iter().flatten())
+            .filter(|path| {
+                !(known(path)
+                    || store.field_paths(path).next().is_some()
+                    || parse_element_path(path).is_some_and(|(array, _)| known(array)))
+            })
+            .cloned()
+            .collect(),
+        _ => BTreeSet::new(),
+    };
     let key = RowsKey {
         paths: store.paths_version(),
         kinds: store.kinds(),
@@ -1350,6 +1418,7 @@ pub fn show(
         checked,
         unannounced,
         unreceived_logs,
+        stale,
         toggles: ui.data(|data| data.get_temp::<u64>(toggles_id()).unwrap_or(0)),
     };
     let rows = rows(ui, store, key);

@@ -21,6 +21,10 @@ of the helpers of the feature ``test-util``, which may change in any release.
 ------------------------
 
 blip
+   * A trace a target declared with metadata shows in the tree before its first
+     sample, with a dashed circle and the hover *No samples yet*, and can be
+     checked into views. A checked trace that is neither received nor declared
+     has a warning row (*Not received or declared*) to uncheck it.
    * **Presets › New preset…** opens a dialog that asks what to start from,
      *Empty* or a preset to copy, and for the name. **Duplicate preset** is
      gone: choose the preset to copy in this dialog.
@@ -69,6 +73,11 @@ blip
      30 seconds, no longer each time the tab is hidden.
 
 blip-kit
+   * ``all_traces`` and ``trace`` of the in-memory store also give a trace
+     declared by metadata, with ``Samples::Empty(0)``; ``paths_version`` changes
+     when a declaration is added or removed. The MCP ``list`` gives such a trace
+     ``samples: 0`` and no ``kind``, and ``read_trace`` answers a trace without
+     values with no samples instead of *No trace*.
    * ``theme::control``, ``hover``, ``selected`` and ``pressed`` are the text
      colour at a fixed opacity (translucent), and ``text_weak`` has new values.
    * Breaking: ``theme::field(visuals, text)`` and ``theme::wide_field(visuals,

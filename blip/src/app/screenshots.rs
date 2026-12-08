@@ -147,6 +147,26 @@ fn long_description_model() -> model::MemoryStore {
     model
 }
 
+/// The demo model with the metadata of `motor/current`, a trace the target declared
+/// that has no samples.
+fn declared_model() -> model::MemoryStore {
+    let mut model = demo_model();
+    send(
+        &mut model,
+        &proto::Message::TraceMetadata(proto::TraceMetadata {
+            path: "motor/current".to_owned(),
+            unit: "A".to_owned(),
+            description: "Current of the motor winding".to_owned(),
+            range: Some(proto::ExpectedRange {
+                min: 0.0,
+                max: 10.0,
+            }),
+            ..Default::default()
+        }),
+    );
+    model
+}
+
 fn demo_layout() -> layout::Layout {
     let mut presets = presets::read("demo-presets.json", PRESETS).expect("the demo presets read");
     layout::Layout::from_saved(presets.remove(0).layout)
@@ -443,6 +463,21 @@ fn screenshots_views() {
         None,
     );
 
+    // a plot of a declared trace without samples: its legend and its expected range
+    view_shot_of(
+        "view-plot-declared",
+        declared_model(),
+        r#"{"name": "Motor", "kind": {"Plot": {"traces": ["motor/current"]}}}"#,
+        None,
+    );
+    // a table with a declared trace, marked as in the tree
+    view_shot_of(
+        "view-table-declared",
+        declared_model(),
+        r#"{"name": "Values", "kind": {"Table": {"traces": ["motor.speed_rpm", "motor.state", "motor/current"]}}}"#,
+        None,
+    );
+
     // boxes of loop timings at their edge cases: many outliers, a long name, no
     // samples in the window, all samples equal, and a fixed value range that one box
     // lies beyond and one whisker is cut at
@@ -498,6 +533,34 @@ fn screenshots_views() {
             harness.run_steps(4);
         },
     );
+}
+
+/// Renders the traces panel of [`declared_model`] with the view `view` of the demo
+/// layout selected and `checked` checked for it besides its own traces.
+fn declared_panel_shot(name: &str, view: &str, checked: &[&str]) {
+    let mut app = App::default();
+    app.state.session.store = declared_model();
+    app.layout = demo_layout();
+    app.layout.select_named(view);
+    let view = app.layout.selected_view_mut().expect("a selected view");
+    let selection = view.selection_mut().expect("the view picks traces");
+    selection
+        .paths
+        .extend(checked.iter().map(|path| path.to_string()));
+    let mut harness = Harness::builder()
+        .with_context_setup(blip_kit::widgets::theme::install)
+        .with_size(egui::vec2(300.0, 640.0))
+        .with_pixels_per_point(PIXELS_PER_POINT)
+        .wgpu()
+        .build_ui_state(
+            |ui, app: &mut App| {
+                paint_background(ui, ui.visuals().panel_fill);
+                app.traces_panel_ui(ui);
+            },
+            app,
+        );
+    harness.run_steps(4);
+    save_both(&mut harness, name);
 }
 
 /// A model of 30 s of loop timings in µs at 100 Hz, made up for the edge cases of the
@@ -717,6 +780,16 @@ fn screenshots_panels() {
     harness.state_mut().layout = demo_layout();
     harness.run_steps(4);
     save_both(&mut harness, "panel-traces-no-view");
+
+    // a trace the target declared without samples, and a checked one that is neither
+    // received nor declared
+    declared_panel_shot(
+        "panel-traces-declared",
+        "Acceleration",
+        &["motor/current", "motor/torque"],
+    );
+    // a heatmap can show no declared trace before its samples tell it is an array
+    declared_panel_shot("heatmap-declared", "Thermal camera", &[]);
 
     // the bottom panel while recording, live
     let mut state = State::default();

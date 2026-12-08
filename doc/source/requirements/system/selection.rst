@@ -79,12 +79,85 @@ what the selected view shows.
 
    When the tree has no rows, it shall say why in one of five sentences, and
    none of them names the scope: "No traces, actions or logs received" when the store
-   holds none, "Nothing is checked for the selected view" when the scope is
+   holds none (a trace declared by metadata counts as held, so the sentence is not
+   shown when only metadata has arrived), "Nothing is checked for the selected view" when the scope is
    Checked and nothing is checked (only then), "Nothing checked has arrived yet"
-   when the scope is Checked, there is no search text, traces are checked but
-   none of them has arrived, "Nothing matches the search" when the search
+   when the scope is Checked, there is no search text, records of a table are
+   checked but the table has not arrived (a checked trace that is neither received
+   nor declared has a row of its own, :need:`REQ_SEL_STALE`), "Nothing matches the search" when the search
    hides all, and "The selected view can show none of these" when the scope
    is Showable and the view can show nothing of what there is.
+
+.. req:: Traces the target declared in the tree
+   :id: REQ_SEL_DECLARED
+   :status: implemented
+   :component: blip, blip-kit
+   :satisfies: STK_LIVE_OBSERVE
+   :rationale: A target that declares the unit, range or labels of a trace says
+      that the trace exists; the user should be able to check it into a view
+      before its first sample, as an announced action can be used on connect.
+
+   A trace that a target declared with trace metadata (:need:`REQ_PROTO_METADATA`)
+   shall appear in the tree as soon as blip has the metadata, before its first
+   sample, in the folder of its path like any trace, and shall go on being shown
+   once samples arrive. A trace without metadata shall still appear with its first
+   sample. Metadata that has only a path shall remove a declared trace that has no
+   samples from the tree. After Clear the traces that have metadata shall be in the
+   tree, declared again. The same shall hold for the traces of an opened recording
+   whose metadata has no samples. The rules of what is declared are those of
+   :need:`REQ_LIB_STORE_DECLARED`; the tree adds nothing to the protocol, the
+   outpost or sonde.
+
+.. req:: Row of a declared trace
+   :id: REQ_SEL_DECLARED_ROW
+   :status: implemented
+   :component: blip
+   :satisfies: STK_LIVE_OBSERVE
+   :rationale: Greyed out means that the view cannot show a row, and a declared
+      trace can be checked; the type column, which the user reads for what blip
+      knows of a trace, is where the mark belongs.
+
+   The row of a declared trace shall be a normal, checkable trace row, not greyed
+   out, with a faint dashed circle in the type column in place of the type icon,
+   and "No samples yet" in its hover in place of the type, after the path and
+   before the description. On the first sample the row shall get its type icon,
+   and a caret for an array, in its place. While the session does not record and
+   keeps only the latest value of a trace, the trace shall keep "No samples yet".
+   The name rows of the table view shall show the same mark in their type column.
+
+.. req:: Declared traces in the views
+   :id: REQ_SEL_DECLARED_PICK
+   :status: implemented
+   :component: blip
+   :satisfies: STK_LIVE_OBSERVE
+
+   A declared trace shall be checkable in each view of numbers (plot, states,
+   table, XY, histogram and distribution), which shall show it empty until data
+   arrives; the check shall stay when it does. A check on a folder that picks the
+   traces below it shall include its declared traces. A Heatmap, which needs an
+   array whose kind a declared trace does not tell, shall grey a declared row out
+   until the first sample shows an array. A declared trace checked in a plot that
+   turns out to be an array shall stay checked as the whole array, as a trace
+   that was an array from the start does.
+
+.. req:: A checked trace that is neither received nor declared
+   :id: REQ_SEL_STALE
+   :status: implemented
+   :component: blip
+   :satisfies: STK_LIVE_OBSERVE
+   :rationale: A preset with a trace that no target sends, or a typo, would
+      otherwise stay checked without a row to uncheck it by; announced actions
+      that no outpost announces are shown in the tree for the same reason.
+
+   A trace that a view checks but that blip neither received nor has declared
+   shall be added to the tree for that view, in the folder of its path. Its type
+   column shall show a warning sign in the warning colour of the theme, and its hover
+   shall say "Not received or declared". It shall be uncheckable there, and a row
+   unchecked under the scope Checked shall stay as :need:`REQ_SEL_STAY` says. A
+   checked path that is a received record, or an element of a declared array, is
+   not stale. When
+   the trace is declared or received later, the row shall turn into the row of a
+   declared or of a received trace in place.
 
 .. req:: The traces tree without a selected view
    :id: REQ_SEL_NO_VIEW

@@ -128,7 +128,7 @@ pub const LIGHT: Tokens = Tokens {
     on_accent: Color32::WHITE,
     accent_text: Color32::from_rgb(0x1f, 0x62, 0xe0),
     ok: Color32::from_rgb(0x1f, 0x9d, 0x55),
-    warn: Color32::from_rgb(0xc2, 0x7c, 0x0e),
+    warn: Color32::from_rgb(0xb1, 0x71, 0x0d),
     error: Color32::from_rgb(0xd9, 0x3a, 0x3a),
     debug: Color32::from_rgb(0x7b, 0x61, 0xd9),
     trace: Color32::from_rgb(0x8e, 0x91, 0x99),

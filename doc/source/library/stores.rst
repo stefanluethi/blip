@@ -12,10 +12,13 @@ The Store trait
 The widgets hold a ``&dyn Store``. It tells them:
 
 * what there is: ``all_traces`` (every trace, with its path, kind and shape),
-  ``paths_version`` (changes when a trace, a log path or a list of actions
-  arrives, so widgets list the paths again only then), ``kinds``, the
+  ``paths_version`` (changes when a trace, a trace declared by metadata, a log
+  path or a list of actions arrives or goes, so widgets list the paths again only then), ``kinds``, the
   ``origin``, ``time_base`` and ``time_span`` of the data and the ``activity``
   of the timeline;
+* A trace that the target declared with metadata and that has no sample yet is
+  a ``Trace`` with no samples (``Samples::Empty(0)``) in ``all_traces`` and
+  ``trace``. It is a normal trace from its first sample on;
 * the samples of a trace in a window: ``trace``, ``series`` (the numbers of a
   numeric trace or of an element of an array, e.g. ``imu.acc[0]``) and
   ``samples_version``, which changes when more arrives or was loaded;

@@ -518,10 +518,9 @@ fn the_hint_of_an_end_is_the_end_in_use() {
     assert_eq!(super::super::end_hint(None), "auto");
 }
 
-/// Whether the Y axis properties of a plot showing `paths` offer "Fit to".
-fn offers_fit(paths: &[&str]) -> bool {
+/// Whether the Y axis properties of `plot` of `model` offer "Fit to".
+fn offers_fit((plot, model): (Plot, MemoryStore)) -> bool {
     use egui_kittest::kittest::Queryable;
-    let (plot, model) = fit_model(paths);
     let mut harness = egui_kittest::Harness::builder()
         .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(300.0, 300.0))
@@ -543,6 +542,75 @@ fn offers_fit(paths: &[&str]) -> bool {
 
 #[test]
 fn fit_to_is_offered_only_while_a_shown_trace_declares_a_range() {
-    assert!(offers_fit(&["a", "b"]));
-    assert!(!offers_fit(&["b"]));
+    assert!(offers_fit(fit_model(&["a", "b"])));
+    assert!(!offers_fit(fit_model(&["b"])));
+}
+
+/// A plot of `a`, declared with the range 0 to 100, and `b`, declared with a
+/// description, neither with samples.
+fn declared_model() -> (Plot, MemoryStore) {
+    let mut model = MemoryStore::default();
+    model.traces.set_metadata(&proto::TraceMetadata {
+        path: "a".into(),
+        range: Some(proto::ExpectedRange {
+            min: 0.0,
+            max: 100.0,
+        }),
+        ..Default::default()
+    });
+    model.traces.set_metadata(&proto::TraceMetadata {
+        path: "b".into(),
+        description: "Pressure".into(),
+        ..Default::default()
+    });
+    let plot = Plot {
+        traces: ["a".to_owned(), "b".to_owned()].into(),
+        ..Plot::default()
+    };
+    (plot, model)
+}
+
+#[test]
+fn a_plot_of_declared_traces_is_empty_with_its_legend_and_range() {
+    use egui_kittest::kittest::{NodeT, Queryable};
+    let (plot, model) = declared_model();
+    assert_eq!(plot.shown_y(&model), Some((0.0, 100.0)));
+    assert!(offers_fit(declared_model()));
+    // the legend names the traces, with no value
+    let harness = view_harness(plot, model, egui::vec2(400.0, 40.0), true);
+    let labels: Vec<String> = (harness.query_all_by_role(egui::accesskit::Role::Label))
+        .filter_map(|label| label.accesskit_node().value())
+        .collect();
+    assert_eq!(labels, ["a", "b"]);
+
+    // no curve and no hint until samples arrive
+    let (plot, model) = declared_model();
+    let mut harness = view_harness(plot, model, egui::vec2(400.0, 300.0), false);
+    harness.run();
+    let curves = |harness: &egui_kittest::Harness<'_, ViewState<Plot>>| {
+        let color = theme::trace_color(&harness.ctx.global_style().visuals, 0);
+        (harness.output().shapes.iter())
+            .filter(|clipped| {
+                matches!(&clipped.shape, egui::Shape::Path(path)
+                    if path.stroke.color == egui::epaint::ColorMode::Solid(color))
+            })
+            .count()
+    };
+    assert_eq!(curves(&harness), 0);
+    assert!(
+        harness
+            .query_by_label_contains(super::super::CHECK_TRACES)
+            .is_none()
+    );
+    for second in 0..=10 {
+        let timestamp = second * 1_000_000_000;
+        append(
+            &mut harness.state_mut().model.traces,
+            timestamp,
+            "a",
+            proto::Data::Float(50.0),
+        );
+    }
+    harness.run();
+    assert!(curves(&harness) > 0);
 }

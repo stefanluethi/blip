@@ -43,6 +43,20 @@ filled in by the developer.
    one per page without a repeat, and a pattern that is not an expression is
    refused.
 
+.. test:: The tools list and read a declared trace
+   :id: TEST_LIB_MCP_DECLARED
+   :status: implemented
+   :component: blip-kit
+   :verifies: REQ_LIB_MCP_LIST, REQ_LIB_MCP_READ_TRACE
+
+   ``kit/src/mcp`` unit test ``the_tools_list_and_read_a_declared_trace`` checks on
+   a session that got metadata for a trace and no sample that ``list`` has the
+   entry ``{path, samples: 0, unit}`` for it, without ``kind``, on the first of two
+   pages and under a prefix, and the next page goes on after it; that
+   ``read_trace`` of it answers with 0 samples and no changes, and with ``at`` the
+   error "b has no samples yet."; and that after the
+   first sample ``list`` gives its kind and ``read_trace`` its sample.
+
 .. test:: The tools say that a recording is needed
    :id: TEST_LIB_MCP_NEEDS_RECORDING
    :status: implemented

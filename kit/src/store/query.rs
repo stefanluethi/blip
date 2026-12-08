@@ -108,7 +108,8 @@ impl<T> Loaded<T> {
 /// for the samples and [`Logs`] for the log records.
 pub trait Store {
     /// Changes whenever a trace, the first log record of a path or a list of actions
-    /// arrives, so widgets list the paths again only then.
+    /// arrives, or a trace is declared by metadata or its declaration removed, so
+    /// widgets list the paths again only then.
     fn paths_version(&self) -> Version;
 
     /// Changes whenever a sample or a log record arrives, or more of what was asked
@@ -136,14 +137,17 @@ pub trait Store {
 
     /// All traces, sorted by path so the fields of a record follow each other, each
     /// with the samples the store has at hand: what a trace is counts, its path, kind
-    /// and shape.
+    /// and shape. Also the traces a target declared by metadata that have no samples
+    /// yet, as `Samples::Empty(0)` without timestamps; a store that leaves them out
+    /// lists no declared traces.
     fn all_traces(&self) -> Box<dyn Iterator<Item = Trace<'_>> + '_>;
 
     /// Changes whenever the kind of a trace changes, e.g. with its first value, which
     /// changes what views can show of it.
     fn kinds(&self) -> u64;
 
-    /// The trace at `path` with its samples in `window`.
+    /// The trace at `path` with its samples in `window`, also a declared one without
+    /// samples, as [`Self::all_traces`] lists it.
     fn trace(&self, path: &str, window: Window) -> Loaded<Option<Trace<'_>>>;
 
     /// The numbers in `window` of the numeric trace at `path`, or of the element of an

@@ -206,9 +206,12 @@ fn trace_entry(store: &dyn Store, trace: &Trace<'_>) -> Value {
     let path = trace.path;
     let mut entry = json!({
         "path": path,
-        "kind": trace.samples.type_label(),
         "samples": trace.samples.len(),
     });
+    // a declared trace without samples has no kind yet
+    if !trace.is_declared() {
+        entry["kind"] = json!(trace.samples.type_label());
+    }
     if let Some(unit) = store.unit(path) {
         entry["unit"] = json!(unit);
     }
@@ -248,23 +251,36 @@ struct Column<'a> {
 fn column<'a>(store: &'a dyn Store, path: &str, range: (u64, u64)) -> Result<Column<'a>, String> {
     let window = Window::between(range.0, range.1);
     if let Some(trace) = store.trace(path, window).data {
-        match trace.samples {
+        let value: Box<dyn Fn(usize) -> Value + 'a> = match trace.samples {
             Samples::Arrays { .. } => {
                 return Err(format!(
                     "{path} is an array: read one element, e.g. {path}[0]."
                 ));
             }
             Samples::Strings(strings) => {
-                return Ok(Column {
-                    timestamps: trace.timestamps,
-                    value: Box::new(|index| strings.get(index).map_or(Value::Null, Value::from)),
-                    within: trace.within(range),
-                    plain: None,
-                });
+                Box::new(|index| strings.get(index).map_or(Value::Null, Value::from))
             }
-            _ => {}
-        }
+            // declared without samples, or only nulls so far
+            Samples::Empty(_) => Box::new(|_| Value::Null),
+            Samples::Numbers(_) => return numbers_column(store, path, window, range),
+        };
+        return Ok(Column {
+            timestamps: trace.timestamps,
+            value,
+            within: trace.within(range),
+            plain: None,
+        });
     }
+    numbers_column(store, path, window, range)
+}
+
+/// The column of the numeric trace or the array element at `path`.
+fn numbers_column<'a>(
+    store: &'a dyn Store,
+    path: &str,
+    window: Window,
+    range: (u64, u64),
+) -> Result<Column<'a>, String> {
     let series = store
         .series(path, window)
         .data
@@ -340,9 +356,14 @@ pub(super) fn read_trace(store: &dyn Store, args: ReadTrace) -> Result<Value, St
         let t = timestamp_at(origin, at);
         let column = column(store, path, (t, t))?;
         let index = column.timestamps.partition_point(|&time| time <= t);
-        let index = index.checked_sub(1).ok_or_else(|| {
-            format!("{path} has no value at {at} s: it starts later, see `status` for the span.")
-        })?;
+        let index = index
+            .checked_sub(1)
+            .ok_or_else(|| match column.timestamps {
+                [] => format!("{path} has no samples yet."),
+                _ => format!(
+                    "{path} has no value at {at} s: it starts later, see `status` for the span."
+                ),
+            })?;
         return Ok(json!({
             "path": path,
             "t": seconds_since(origin, column.timestamps[index]),

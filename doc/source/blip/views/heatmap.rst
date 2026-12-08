@@ -27,6 +27,18 @@ of element ``[i]``; a grid shows ``[r][c]`` and the value of the cell; the
 line at the cursor shows ``[i]`` and the value, with the trace's dot and name.
 Below a rule it gives the trace's description, if the target sent one.
 
+While a heatmap is selected, any declared trace (metadata, no sample yet) is
+greyed out in the traces tree, because its type is unknown until the first
+sample. Once that sample shows an array, you can pick it. A heatmap that already shows a declared trace, for example
+after you switched the view type, says "*<path>* has not been received" until
+its first sample.
+
+.. figure:: /screenshots/heatmap-declared.png
+   :target: ../../_images/heatmap-declared.png
+   :class: screenshot
+   :width: 300px
+   :alt: The traces tree with a declared trace greyed out for a heatmap.
+
 Hover values show 4 digits. The heatmap takes one trace, so the tree has radio
 buttons for it.
 
