@@ -58,6 +58,8 @@ blip
      Without a selected view the tree has no checkboxes and no hint. The scope
      is not saved: it is **All** at start, when a file is opened and when a
      connection opens.
+   * On the web the state is saved when the page is left, by eframe, and every
+     30 seconds, no longer each time the tab is hidden.
 
 blip-kit
    * ``theme::control``, ``hover``, ``selected`` and ``pressed`` are the text
