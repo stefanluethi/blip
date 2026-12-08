@@ -26,6 +26,7 @@ whose requirements the tests verify.
    platforms
    files
    library
+   memory
    workbench
    ingest
    triggers

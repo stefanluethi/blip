@@ -109,6 +109,78 @@ Help menu
 The version of blip, **Keyboard shortcuts**, see :doc:`/blip/controls`, and a
 link to this documentation, which opens in a new tab.
 
+.. _memory-limit:
+
+The memory limit
+----------------
+
+blip keeps the samples and log entries it received in memory, up to a limit:
+4 GB natively and 2 GB in the browser, where 1 GB is 2\ :sup:`30` bytes. The chip
+left of the connections in the menu bar shows what they take, a bar and the text
+``0.6 / 2 GB``.
+
+.. figure:: /screenshots/memory-gauge.png
+   :target: ../_images/memory-gauge.png
+   :class: screenshot
+   :width: 330px
+   :alt: The memory chip with a bar and 0.6 / 2 GB, and its popup with the bar and the limit choice 1, 2, 4, 8 and 16 GB.
+
+   The memory chip and its popup.
+
+In a narrow menu bar the chip shows the bar only; the text is in its hover text.
+
+.. figure:: /screenshots/memory-gauge-narrow.png
+   :target: ../_images/memory-gauge-narrow.png
+   :class: screenshot
+   :width: 330px
+   :alt: The memory chip in a narrow menu bar: the bar only.
+
+   The chip in a narrow menu bar.
+
+When the limit is reached, blip drops the oldest data, by time and from all
+traces and logs at once, down to 90 % of the limit, so that every view covers
+the same window. The traces, their metadata and the actions stay, also those
+that have no sample left. The chip then adds *Kept since* and the oldest time
+kept, and its hover text names the time before which data was dropped.
+
+.. figure:: /screenshots/memory-gauge-dropped.png
+   :target: ../_images/memory-gauge-dropped.png
+   :class: screenshot
+   :width: 330px
+   :alt: The memory chip after data was dropped: 1.9 / 2 GB, Kept since 17:12:03, and its popup with the hint that data before 17:12:03.412 was dropped.
+
+   After data was dropped.
+
+Click the chip to choose another limit under **Limit**: 1, 2, 4, 8 or 16 GB, in
+the browser 1, 2 or 4 GB, which a page cannot address more of. The choice
+applies at once.
+
+.. figure:: /screenshots/memory-gauge-sizes.png
+   :target: ../_images/memory-gauge-sizes.png
+   :class: screenshot
+   :width: 330px
+   :alt: The popup of the memory chip with the sizes 1, 2, 4, 8 and 16 GB.
+
+   The sizes of the limit.
+
+A lower one drops at once what does not fit, without
+asking. A sample that arrives later with a time before the window is dropped
+without a notice. The limit is saved with the settings, not with a preset.
+
+What is dropped is dropped from the views only. A recording keeps everything it
+received, so saving it after data was dropped writes all of it. Opening a
+recording larger than the limit reads the whole file and shows its newest part;
+a notice says *Only the newest part fits the memory limit: shown from 12:03:04.*,
+and saving it again writes the whole file.
+
+.. figure:: /screenshots/memory-toast.png
+   :target: ../_images/memory-toast.png
+   :class: screenshot
+   :width: 330px
+   :alt: The notice Only the newest part fits the memory limit: shown from a time.
+
+   The notice on opening a recording larger than the limit.
+
 What blip remembers
 -------------------
 
@@ -118,6 +190,7 @@ blip keeps, across restarts:
   connections, their names and addresses,
 * which preset is active,
 * the length of the window,
+* the memory limit,
 * the zoom, the theme and whether the side panels are hidden.
 
 The native window starts at 1280 × 800 points and cannot be made smaller than

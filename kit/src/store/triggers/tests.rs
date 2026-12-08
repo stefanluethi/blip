@@ -246,3 +246,16 @@ fn a_new_log_path_is_scanned_from_its_start_without_a_path() {
     feed(&mut store, &[record(30, "b", INFO, "temp high")]);
     assert_eq!(trigger.check(&store), Some(30));
 }
+
+#[test]
+fn a_trigger_goes_on_after_a_drop() {
+    let mut store = fed(&floats("x", &[(10, 1.0), (20, 5.0), (30, 5.0)]));
+    let mut trigger = Trigger::new(crosses("x", 6.0, Edge::Rising), 10);
+    assert_eq!(trigger.check(&store), None);
+    // drops what is before the newest time
+    store.set_memory_limit(1);
+    assert_eq!(store.dropped_before(), Some(30));
+    assert_eq!(trigger.check(&store), None);
+    feed(&mut store, &floats("x", &[(40, 7.0)]));
+    assert_eq!(trigger.check(&store), Some(40));
+}

@@ -1695,3 +1695,21 @@ fn a_kept_recording_takes_no_logs_of_a_new_connection() {
     assert!(session.store.logs.get("log/sim").is_none());
     assert_eq!(session.store.time_span(), Some((1_000, 1_000)));
 }
+
+#[test]
+fn the_recording_holds_what_the_store_dropped() {
+    let mut session = Session::recording_from_start();
+    session.store.set_memory_limit(1 << 18);
+    for i in 0..50_000u64 {
+        let frame = serde_cbor_2::to_vec(&sample(i * 1_000_000, "a", i as f64)).unwrap();
+        session.inbox("t", 0.0).frame(&frame);
+    }
+    assert!(session.store.dropped_before().is_some());
+    assert!(session.store.memory_used() <= 1 << 18);
+    assert!(session.is_unsaved());
+    let mut store = MemoryStore::default();
+    store.set_memory_limit(u64::MAX);
+    let mut reader = crate::store::recording::FileReader::new(session.recorder.to_file()).unwrap();
+    assert!(reader.read(|| true, &mut store));
+    assert_eq!(store.traces.get("a").unwrap().timestamps.len(), 50_000);
+}

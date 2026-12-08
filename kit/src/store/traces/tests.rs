@@ -585,3 +585,72 @@ fn only_the_metadata_of_a_plain_trace_declares_it_before_data() {
     assert_eq!(traces.description("imu"), Some("About imu"));
     assert_eq!(traces.description("imu.acc[0]"), Some("About imu.acc[0]"));
 }
+
+#[test]
+fn a_dropped_text_is_freed_and_its_id_reused() {
+    let mut strings = Strings::default();
+    for text in ["a", "b", "a"] {
+        strings.push(Some(text));
+    }
+    strings.drop_front(2);
+    assert_eq!((strings.held(), strings.text_bytes()), (1, 98));
+    strings.push(Some("c"));
+    assert_eq!((strings.get(0), strings.get(1)), (Some("a"), Some("c")));
+    assert_eq!((strings.held(), strings.text_bytes()), (2, 196));
+}
+
+#[test]
+fn drop_before_cuts_every_table_at_one_time() {
+    let mut traces = Traces::default();
+    for t in 0..10u64 {
+        let record = record(&[
+            ("a", Data::Int(t as i64)),
+            ("s", Data::String(format!("t{}", t % 3))),
+        ]);
+        for (path, value) in [("x", Data::Float(t as f64)), ("r", record)] {
+            let path = path.to_string();
+            traces.append(&proto::Sample {
+                timestamp: t,
+                path,
+                value,
+            });
+        }
+    }
+    traces.drop_before(5);
+    fn times(traces: &Traces, path: &str) -> Vec<u64> {
+        traces.get(path).unwrap().timestamps.to_vec()
+    }
+    assert_eq!(times(&traces, "x"), [5, 6, 7, 8, 9]);
+    assert_eq!(times(&traces, "r.a"), [5, 6, 7, 8, 9]);
+    assert_eq!(traces.series("x").unwrap().range, Some((5.0, 9.0)));
+    let strings = traces.get("r.s").unwrap().samples;
+    assert_eq!(
+        strings.format(0, 1, None, DisplayFormat::default(), None),
+        "t2"
+    );
+    assert_eq!(
+        (traces.time_span(), traces.text_bytes()),
+        (Some((5, 9)), 300)
+    );
+
+    traces.drop_before(10);
+    assert_eq!(times(&traces, "x"), [0u64; 0]);
+    assert_eq!((traces.time_span(), traces.text_bytes()), (None, 0));
+}
+
+#[test]
+fn a_full_table_takes_no_row_until_recounted() {
+    let insert = |traces: &mut Traces, t: u64| {
+        let tape = crate::store::value::Value::from(&Data::Float(0.0));
+        let mut flat = Flat::default();
+        flat.fill(tape.as_ref());
+        traces.insert("x", t, &flat, tape.texts())
+    };
+    let mut traces = Traces::default();
+    assert_eq!(insert(&mut traces, 0), Inserted::Done);
+    assert_eq!(insert(&mut traces, 1), Inserted::Full);
+    assert_eq!(traces.series("x").unwrap().len(), 1);
+    assert_eq!(traces.recount().rows, 3);
+    assert_eq!(insert(&mut traces, 1), Inserted::Done);
+    assert_eq!(traces.series("x").unwrap().len(), 2);
+}

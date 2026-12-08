@@ -91,6 +91,32 @@ fn logs_of_two_paths() -> Logs {
 }
 
 #[test]
+fn entries_gone_from_the_store_leave_the_table() {
+    let mut store = crate::store::MemoryStore::default();
+    for time in 1..=5 {
+        let record = proto::LogRecord {
+            timestamp: time,
+            path: String::new(),
+            level: 2,
+            message: format!("message {time}"),
+        };
+        let message = proto::Message::Log(record);
+        crate::store::testing::receive(&mut store, "a", &message);
+    }
+    let mut table = table();
+    table.update_shown(&store.logs);
+    assert_eq!(shown_indices(&table), [0, 1, 2, 3, 4]);
+    // keeps the entries at the newest time only
+    store.set_memory_limit(1);
+    table.update_shown(&store.logs);
+    assert_eq!(shown_indices(&table), [0]);
+    assert_eq!(
+        store.logs.get(DEFAULT_PATH).unwrap().entries[0].message,
+        "message 5"
+    );
+}
+
+#[test]
 fn only_the_logs_of_the_picked_paths_are_shown() {
     let logs = logs_of_two_paths();
     let mut table = LogTable {

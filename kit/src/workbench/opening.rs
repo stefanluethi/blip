@@ -30,6 +30,12 @@ impl Opening {
         })
     }
 
+    /// Sets the memory limit of the store the recording is read into, see
+    /// [`MemoryStore::set_memory_limit`].
+    pub fn set_memory_limit(&mut self, bytes: u64) {
+        self.store.set_memory_limit(bytes);
+    }
+
     /// Reads the next part of the recording for about `BUDGET`. Returns whether all
     /// is read.
     pub fn step(&mut self) -> bool {

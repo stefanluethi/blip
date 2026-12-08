@@ -134,3 +134,43 @@ fn records_at_0_are_placed_and_levels_above_4_are_errors() {
         assert_eq!(LogEntry::new(1, level, "x", None).level, LogLevel::Error);
     }
 }
+
+#[test]
+fn drop_before_drains_each_path_and_bumps_its_order() {
+    let mut logs = Logs::default();
+    for (path, time, message) in [
+        ("p", 1, "aa"),
+        ("p", 2, "bbb"),
+        ("p", 3, "c"),
+        ("q", 5, "dd"),
+    ] {
+        logs.push(path, at(time, message));
+    }
+    let (p_order, q_order) = (
+        logs.get("p").unwrap().order(),
+        logs.get("q").unwrap().order(),
+    );
+    logs.drop_before(3);
+    let times: Vec<u64> = logs
+        .get("p")
+        .unwrap()
+        .entries
+        .iter()
+        .map(|e| e.time)
+        .collect();
+    assert_eq!(times, [3]);
+    assert_ne!(logs.get("p").unwrap().order(), p_order);
+    assert_eq!(logs.get("q").unwrap().order(), q_order);
+    assert_eq!(logs.time_span(), Some((3, 5)));
+    let capacities: usize = ["p", "q"]
+        .iter()
+        .map(|p| logs.get(p).unwrap().entries.capacity())
+        .sum();
+    assert_eq!(
+        logs.count(None).heap,
+        (capacities * size_of::<LogEntry>() + 3) as u64
+    );
+    assert_eq!(logs.growth("p", 4, None), (4, 4));
+    let new = (4 * size_of::<LogEntry>() + 4) as u64;
+    assert_eq!(logs.growth("new", 4, None), (new, new));
+}

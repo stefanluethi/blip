@@ -288,6 +288,46 @@ pub fn panel_hint(ui: &mut egui::Ui, text: &str) {
     ui.add(egui::Label::new(text).wrap());
 }
 
+/// The width of a popup that opens from a chip, e.g. the list of connections.
+pub const POPUP_WIDTH: f32 = 300.0;
+
+/// A chip of a bar: a button without an edge in the `control` fill, `hover` under the
+/// pointer and `selected` while what it opens is open. Returns its click response.
+pub fn chip(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    selected: bool,
+    add_contents: impl FnOnce(&mut egui::Ui),
+) -> egui::Response {
+    let t = ui.tokens();
+    // the frame shows the state of the previous frame, as it is drawn before the click
+    // is sensed on it
+    let hovered = (ui.ctx().read_response(id)).is_some_and(|chip| chip.hovered());
+    let fill = if selected {
+        t.selected
+    } else if hovered {
+        t.hover
+    } else {
+        t.control
+    };
+    // a point more margin than a field, as the chip has no stroke, so that it is as high
+    let margin = egui::Margin::symmetric(GAP as i8, FIELD_MARGIN.top) + 1;
+    let frame = egui::Frame::NONE
+        .fill(fill)
+        .corner_radius(CONTROL_RADIUS)
+        .inner_margin(margin);
+    let rect = frame
+        .show(ui, |ui| {
+            // a row of the chip is as high as its margins leave of a control
+            ui.spacing_mut().interact_size.y = CONTROL_HEIGHT - margin.sum().y;
+            add_contents(ui);
+        })
+        .response
+        .rect;
+    ui.interact(rect, id, egui::Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
 /// Installs the fonts, their sizes and the light and the dark theme.
 pub fn install(ctx: &egui::Context) {
     ctx.set_fonts(fonts());

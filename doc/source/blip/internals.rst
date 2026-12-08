@@ -128,7 +128,7 @@ Structure
        parts: ``cbor`` (the CBOR reader and writer), ``protocol`` (the parser
        of the messages, the only one in front of the store), ``said`` (what
        the parser makes of a message), ``flatten`` (a value into the leaves
-       the traces hold) and ``growing`` (the columns); ``sorted`` holds the
+       the traces hold) and ``growing`` (the columns, which count their heap); ``sorted`` holds the
        searches of ascending timestamps and is private to the crate.
    * - ``store/query.rs``
      - The ``Store`` trait all widgets read through (as ``&dyn Store``), the
@@ -422,6 +422,36 @@ copied. The ``Session`` holds it and feeds it through ``Ingest``.
   path only. The timeline counts the records of all paths.
 * ``Actions``: the latest list of actions of each source.
 * The **latest value** of each path, also while not recording.
+
+.. _memory-limit-internals:
+
+**The memory limit.** The store counts the heap of its columns and logs and
+keeps it under ``limit`` (``set_memory_limit``). A ``Growing`` column is a
+vector that grows by blocks without copying all its items at once; it counts
+its whole buffers, and while one is copied, both. A log buffer that moves
+counts the new buffer in full, so old and new together, until the old one is
+freed. Before a sample or log record
+is put in, the store checks that the counted heap, with what the buffers keep
+for their next copy, stays under the limit. If not, it cuts: ``cut_off`` finds
+the one time, by the searches of ``sorted``, before which everything may go so
+that what is left is 90 % of the limit (``step``), across all traces and logs,
+and ``drop_before`` removes it from every column and log, frees the dropped
+front (``compact``) and sets ``dropped_before``. ``make_room`` takes what a push adds as a function
+of the cut, so the target sees the buffer after the compaction. A lower limit
+(``set_memory_limit``) and ``make_room`` share ``shrink()``: with no cut that
+lowers the count, it drops down to the compacted size under ``step`` and
+compacts. That a drop frees the front
+only in whole blocks is why the count includes the buffers and not the items.
+A sample or record older than ``dropped_before`` is not put in. Each ``Numbers``
+column drops its blocks of minimum and maximum along with the rows, ``Strings``
+drops the texts that no sample holds any more, and the order ``Version`` of the
+logs changes so that the log table reads again. Metadata, declared traces,
+actions, clocks and the latest values are not dropped. The ``Recorder`` is not
+counted and not trimmed. ``Store::memory`` hands ``used``, ``limit`` and
+``dropped_before`` to the gauge of ``widgets/memory.rs``; the default of the
+trait is ``None``. ``Opening`` passes the limit to the fresh store it reads a
+file into, so a recording larger than it ends with its newest part in the
+store, and blip warns once with the time kept.
 
 The ``Recorder`` is not in the store: the session holds it beside the store and
 gives it each message as it routes it. It encodes the message as it arrives

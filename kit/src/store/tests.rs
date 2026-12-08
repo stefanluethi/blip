@@ -2,6 +2,7 @@ use super::*;
 use crate::store::actions::{ActionId, Outcome};
 use crate::store::session::Session;
 use crate::store::testing::{receive, receive_unrecorded};
+use crate::store::traces::Samples;
 
 fn frame(message: &proto::Message) -> Vec<u8> {
     serde_cbor_2::to_vec(message).unwrap()
@@ -886,4 +887,328 @@ fn metadata_declares_a_trace_until_its_first_sample() {
     // a reset drops it
     Ingest::reset(&mut model);
     assert_eq!(listed(&model), []);
+}
+
+fn put(model: &mut MemoryStore, timestamp: u64, path: &str, data: impl Into<proto::Data>) {
+    receive(model, "a", &value(timestamp, path, data.into()));
+}
+
+fn log_to(model: &mut MemoryStore, timestamp: u64, path: &str, message: &str) {
+    let log = proto::Message::Log(proto::LogRecord {
+        timestamp,
+        path: path.to_owned(),
+        level: 2,
+        message: message.to_owned(),
+    });
+    receive(model, "a", &log);
+}
+
+fn record_of(fields: &[(&str, f64)]) -> proto::Data {
+    let fields = fields
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), (*value).into()));
+    proto::Data::Record(fields.collect())
+}
+
+const MS: u64 = 1_000_000;
+
+#[test]
+fn a_new_store_has_the_default_limit() {
+    // the wasm value is checked by the wasm build and the review only
+    let expected: u64 = if cfg!(target_arch = "wasm32") {
+        1 << 31
+    } else {
+        1 << 32
+    };
+    assert_eq!(MemoryStore::DEFAULT_MEMORY_LIMIT, expected);
+    assert_eq!(MemoryStore::default().memory_limit(), expected);
+}
+
+#[test]
+fn a_store_stays_within_its_limit_and_drops_in_steps() {
+    const LIMIT: u64 = 4_194_304;
+    const STEP: u64 = 3_774_874;
+    let mut model = MemoryStore::default();
+    model.set_memory_limit(LIMIT);
+    let (mut trims, mut last, mut new_data) = (0, None, 0u64);
+    let mut check = |model: &MemoryStore| {
+        assert!(model.memory_used() <= LIMIT, "{}", model.memory_used());
+        if model.dropped_before() != last {
+            last = model.dropped_before();
+            trims += 1;
+            assert!(model.committed() <= STEP, "{}", model.committed());
+        }
+    };
+    for i in 0..1_000_000u64 {
+        let time = i * MS;
+        put(&mut model, time, "f", i as f64);
+        check(&model);
+        put(&mut model, time, "r", record_of(&[("x", i as f64)]));
+        check(&model);
+        new_data += 16 + 24;
+        if i % 100 == 0 {
+            let values =
+                (0..100).map(|k| proto::Data::Int(if i + k == 0 { 1 << 60 } else { k as i64 }));
+            let times = proto::SampleTimes::Period {
+                timestamp: time,
+                period: MS,
+            };
+            let block = block("n", values.collect(), times);
+            receive(&mut model, "a", &proto::Message::Samples(block));
+            check(&model);
+            new_data += 1600;
+        }
+        if i % 10 == 0 {
+            put(&mut model, time, "s", format!("mode{}", i % 7).as_str());
+            check(&model);
+            new_data += 12;
+        }
+        if i % 20 == 0 {
+            let message = format!("tick {i}");
+            new_data += (size_of::<LogEntry>() + message.len()) as u64;
+            log_to(&mut model, time, "log/app", &message);
+            check(&model);
+        }
+    }
+    println!("{trims} trims of {new_data} bytes");
+    assert!((2..=new_data / (LIMIT / 10)).contains(&trims), "{trims}");
+}
+
+#[test]
+fn the_oldest_data_goes_by_time_from_every_trace_and_log() {
+    let mut model = MemoryStore::default();
+    model.set_memory_limit(1 << 20);
+    receive(&mut model, "a", &hello(Some(proto::Clock::Boot)));
+    let metadata = |path: &str, unit: &str| {
+        proto::Message::TraceMetadata(proto::TraceMetadata {
+            path: path.to_owned(),
+            unit: unit.to_owned(),
+            ..Default::default()
+        })
+    };
+    receive(&mut model, "a", &metadata("slow", "V"));
+    receive(&mut model, "a", &metadata("declared", "A"));
+    receive(&mut model, "a", &announce("slow"));
+    let mut sent: HashMap<&str, Vec<u64>> = HashMap::new();
+    for i in 0..200_000u64 {
+        let time = i * MS;
+        let mut send = |model: &mut MemoryStore, path: &'static str, data: proto::Data| {
+            put(model, time, path, data);
+            sent.entry(path).or_default().push(time);
+        };
+        send(&mut model, "fast", (i as f64).into());
+        if i % 1000 == 0 {
+            send(&mut model, "slow", (i as f64).into());
+        }
+        if i % 10 == 0 {
+            send(&mut model, "mode", format!("m{}", i % 5).as_str().into());
+        }
+        if i % 2 == 0 {
+            send(&mut model, "imu", record_of(&[("x", 1.0), ("y", 2.0)]));
+        }
+        if i < 100 {
+            send(&mut model, "early", 1.0.into());
+        }
+        if i % 50 == 0 {
+            log_to(&mut model, time, "log/app", "tick");
+            sent.entry("log/app").or_default().push(time);
+        }
+    }
+    let t = model.dropped_before().unwrap();
+    let check = |kept: &[u64], sent: &[u64]| {
+        let expected: Vec<u64> = sent.iter().copied().filter(|&time| time >= t).collect();
+        assert_eq!(kept, expected);
+    };
+    for path in ["fast", "slow", "mode", "early"] {
+        check(model.traces.get(path).unwrap().timestamps, &sent[path]);
+    }
+    check(model.traces.get("imu.x").unwrap().timestamps, &sent["imu"]);
+    let times: Vec<u64> = model
+        .logs
+        .get("log/app")
+        .unwrap()
+        .entries
+        .iter()
+        .map(|e| e.time)
+        .collect();
+    check(&times, &sent["log/app"]);
+    assert!(model.traces.get("slow").unwrap().timestamps.len() < 200);
+    assert_eq!(model.traces.get("early").unwrap().timestamps.len(), 0);
+    assert_eq!(model.unit("slow"), Some("V"));
+    assert!(model.all_traces().any(|trace| trace.path == "declared"));
+    let set = model.actions.announced("a", "set").unwrap();
+    assert_eq!(set.readback.as_deref(), Some("slow"));
+    assert_eq!(model.time_base(), Some(TimeBase::SinceBoot));
+    assert_eq!(readback_value(&model, "slow").as_deref(), Some("199000"));
+    assert_eq!(model.readback_samples(Some("slow")), 200);
+}
+
+#[test]
+fn ranges_count_the_kept_samples_only() {
+    let mut model = MemoryStore::default();
+    for i in 0..1000u64 {
+        put(
+            &mut model,
+            i * MS,
+            "a",
+            if i < 300 { 1e6 } else { i as f64 },
+        );
+    }
+    let (paths, samples) = (model.paths_version(), model.samples_version());
+    model.drop_before(300 * MS);
+    assert_eq!(
+        model.traces.get("a").unwrap().value_range(),
+        Some((300.0, 999.0))
+    );
+    assert_ne!(model.samples_version(), samples);
+    assert_eq!(model.paths_version(), paths);
+    assert_eq!(model.origin(), Some(0));
+}
+
+#[test]
+fn ever_new_texts_stay_within_the_limit() {
+    const LIMIT: u64 = 1 << 18;
+    let mut model = MemoryStore::default();
+    model.set_memory_limit(LIMIT);
+    for i in 0..200_000u64 {
+        put(&mut model, i * MS, "s", format!("id {i}").as_str());
+        assert!(model.memory_used() <= LIMIT, "{i}");
+    }
+    let trace = model.traces.get("s").unwrap();
+    let Samples::Strings(strings) = trace.samples else {
+        panic!("not strings");
+    };
+    assert!(strings.held() <= trace.timestamps.len());
+}
+
+#[test]
+fn a_sample_older_than_the_window_is_dropped_silently() {
+    let mut model = MemoryStore::default();
+    model.set_memory_limit(1 << 18);
+    let mut i = 0;
+    while model.dropped_before().is_none() {
+        put(&mut model, i * MS, "a", 1.0);
+        i += 1;
+    }
+    for _ in 0..10 {
+        put(&mut model, i * MS, "a", 1.0);
+        i += 1;
+    }
+    let t = model.dropped_before().unwrap();
+    model.take_notices();
+    let (count, first, used) = {
+        let a = model.traces.get("a").unwrap();
+        (a.timestamps.len(), a.timestamps[0], model.memory_used())
+    };
+    put(&mut model, t - 1, "a", 2.0);
+    log_to(&mut model, t - 1, "log/a", "late");
+    let a = model.traces.get("a").unwrap();
+    assert_eq!((a.timestamps.len(), a.timestamps[0]), (count, first));
+    assert!(!model.logs.has_path("log/a"));
+    assert_eq!(model.memory_used(), used);
+    assert!(model.take_notices().is_empty());
+    put(&mut model, i * MS, "a", 2.0);
+    log_to(&mut model, i * MS, "log/a", "now");
+    assert_eq!(model.traces.get("a").unwrap().timestamps.len(), count + 1);
+    assert_eq!(model.logs.get("log/a").unwrap().entries.len(), 1);
+}
+
+#[test]
+fn the_limit_is_set_read_and_lowered() {
+    let mut model = MemoryStore::default();
+    for i in 0..100_000u64 {
+        put(&mut model, i * MS, "a", i as f64);
+    }
+    assert_eq!(model.dropped_before(), None);
+    assert!(model.memory_used() >= 1_600_000);
+    model.set_memory_limit(1 << 19);
+    assert_eq!(model.memory_limit(), 524_288);
+    assert!(model.dropped_before().is_some());
+    assert!(model.memory_used() <= 524_288);
+    assert_eq!(
+        model.traces.get("a").unwrap().timestamps.last(),
+        Some(&(99_999 * MS))
+    );
+    assert_eq!(
+        Store::memory(&model),
+        Some(Memory {
+            used: model.memory_used(),
+            limit: 524_288,
+            dropped_before: model.dropped_before(),
+        })
+    );
+    model.clear();
+    assert_eq!(model.memory_used(), 0);
+    assert_eq!(model.dropped_before(), None);
+    assert_eq!(model.memory_limit(), 524_288);
+    put(&mut model, 1, "a", 1.0);
+    Ingest::reset(&mut model);
+    assert_eq!(model.memory_limit(), 524_288);
+}
+
+#[test]
+fn a_store_full_of_logs_gets_under_the_step() {
+    const LIMIT: u64 = 1 << 20;
+    let mut model = MemoryStore::default();
+    model.set_memory_limit(LIMIT);
+    let (mut trims, mut last) = (0, None);
+    for i in 0..100_000u64 {
+        log_to(&mut model, i * MS, "log/app", "a message of some length");
+        assert!(model.memory_used() <= LIMIT, "{i}");
+        if model.dropped_before() != last {
+            last = model.dropped_before();
+            trims += 1;
+            assert!(model.memory_used() <= LIMIT - LIMIT / 10, "{i}");
+        }
+    }
+    assert!(trims >= 2, "{trims}");
+}
+
+#[test]
+fn a_late_text_after_a_trim_is_dropped() {
+    let mut model = MemoryStore::default();
+    model.set_memory_limit(1 << 20);
+    put(&mut model, 50 * MS, "t", "first");
+    for i in 0..6000u64 {
+        log_to(&mut model, i * MS, "log/a", "a message of some length");
+    }
+    assert_eq!(model.dropped_before(), None);
+    // the room for the text drops the data at its time
+    put(&mut model, 100 * MS, "t", "x".repeat(300_000).as_str());
+    assert!(model.dropped_before().is_some_and(|t| t > 100 * MS));
+    assert_eq!(model.traces.get("t").unwrap().timestamps.len(), 0);
+}
+
+#[test]
+fn a_copy_that_no_cut_lowers_keeps_a_window() {
+    const LIMIT: u64 = 5 << 20;
+    let mut model = MemoryStore::default();
+    model.set_memory_limit(LIMIT);
+    let n = 60_000u64;
+    for i in 0..n {
+        let record = proto::Data::Record(vec![
+            ("x".to_owned(), 1.0.into()),
+            ("y".to_owned(), proto::Data::Null),
+        ]);
+        put(&mut model, i * MS, "r", record);
+    }
+    // the column y gets its first value: a copy of all rows at once
+    let record = record_of(&[("x", 1.0), ("y", 1.0)]);
+    put(&mut model, n * MS, "r", record);
+    assert!(model.memory_used() <= LIMIT, "{}", model.memory_used());
+    let trace = model.traces.get("r.x").unwrap();
+    assert!(trace.timestamps.len() > 1000, "{}", trace.timestamps.len());
+}
+
+#[test]
+fn a_log_buffer_that_moves_counts_the_old_and_the_new_one() {
+    const LIMIT: u64 = 3 << 20;
+    let mut model = MemoryStore::default();
+    model.set_memory_limit(LIMIT);
+    let message = "x".repeat(10);
+    for i in 0..40_000u64 {
+        log_to(&mut model, i * MS, "log/a", &message);
+        assert!(model.memory_used() <= LIMIT, "{i}");
+    }
+    assert!(model.dropped_before().is_some());
 }

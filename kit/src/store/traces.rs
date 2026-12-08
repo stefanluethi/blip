@@ -3,9 +3,9 @@
 //! timestamps of the table. A column is a trace.
 
 use super::flatten::{Flat, Leaf};
-use super::growing::Growing;
+use super::growing::{Count, Growing, share};
 use super::numbers::{DisplayFormat, Extent, Labels, Number, NumberKind, Numbers};
-use super::sorted::{self, upper_bound};
+use super::sorted::{self, lower_bound, upper_bound};
 use super::time_base::seconds_since;
 use std::collections::{BTreeMap, HashMap};
 use std::ops::Range;
@@ -21,13 +21,24 @@ const NULL_TEXT: u32 = u32::MAX;
 /// The samples of a trace declared by metadata that has none yet: its kind is not known.
 static DECLARED: Samples = Samples::Empty(0);
 
+/// What a text held in a [`Strings`] costs beside its bytes: the slots of `texts` and
+/// `known`, counted as a model as the allocator does not tell.
+const TEXT_OVERHEAD: u64 = 96;
+
 /// The texts of a string trace, each different text kept once.
 #[derive(Debug, Default, PartialEq)]
 pub struct Strings {
     /// The index of the text of each sample in `texts`, [`NULL_TEXT`] for null.
     ids: Growing<u32>,
+    /// The text of an id, held twice with `known`; empty for an id in `free`.
     texts: Vec<Box<str>>,
     known: HashMap<Box<str>, u32>,
+    /// How many samples have the text of each id.
+    counts: Vec<u32>,
+    /// The ids of texts no sample has, for the next new text.
+    free: Vec<u32>,
+    /// What the texts held cost, see [`Self::text_bytes`].
+    bytes: u64,
 }
 
 impl Strings {
@@ -42,16 +53,60 @@ impl Strings {
         let id = match text {
             None => NULL_TEXT,
             Some(text) => match self.known.get(text) {
-                Some(&id) => id,
+                Some(&id) => {
+                    self.counts[id as usize] += 1;
+                    id
+                }
                 None => {
-                    let id = self.texts.len() as u32;
-                    self.texts.push(text.into());
+                    let id = match self.free.pop() {
+                        Some(id) => {
+                            self.texts[id as usize] = text.into();
+                            self.counts[id as usize] = 1;
+                            id
+                        }
+                        None => {
+                            self.texts.push(text.into());
+                            self.counts.push(1);
+                            self.texts.len() as u32 - 1
+                        }
+                    };
                     self.known.insert(text.into(), id);
+                    self.bytes += 2 * text.len() as u64 + TEXT_OVERHEAD;
                     id
                 }
             },
         };
         self.ids.push(id);
+    }
+
+    /// Drops the first `rows` samples, and the texts that no sample has then.
+    fn drop_front(&mut self, rows: usize) {
+        for &id in &self.ids[..rows] {
+            if id == NULL_TEXT {
+                continue;
+            }
+            let count = &mut self.counts[id as usize];
+            *count -= 1;
+            if *count == 0 {
+                let text = std::mem::take(&mut self.texts[id as usize]);
+                self.known.remove(&*text);
+                self.free.push(id);
+                self.bytes -= 2 * text.len() as u64 + TEXT_OVERHEAD;
+            }
+        }
+        self.ids.drop_front(rows);
+    }
+
+    /// What the texts held cost: twice their bytes, as `known` has them too, and a
+    /// fixed amount for each.
+    fn text_bytes(&self) -> u64 {
+        self.bytes
+    }
+
+    /// How many texts are held.
+    #[cfg(test)]
+    pub(crate) fn held(&self) -> usize {
+        self.known.len()
     }
 
     /// The text of the `index`th sample, `None` for null.
@@ -186,6 +241,62 @@ impl Samples {
             }
         }
         Ok(())
+    }
+
+    /// Drops the first `rows` samples.
+    fn drop_front(&mut self, rows: usize) {
+        match self {
+            Self::Empty(count) => *count -= rows,
+            Self::Numbers(numbers)
+            | Self::Arrays {
+                elements: numbers, ..
+            } => numbers.drop_front(rows),
+            Self::Strings(strings) => strings.drop_front(rows),
+        }
+    }
+
+    /// Moves the samples to buffers just large enough for them.
+    fn compact(&mut self) {
+        match self {
+            Self::Empty(_) => {}
+            Self::Numbers(numbers)
+            | Self::Arrays {
+                elements: numbers, ..
+            } => numbers.compact(),
+            Self::Strings(strings) => strings.ids.compact(),
+        }
+    }
+
+    /// What the samples count with `dropped_rows` more samples dropped, the texts in
+    /// proportion to the samples left.
+    fn count(&self, dropped_rows: usize) -> Count {
+        match self {
+            Self::Empty(_) => Count::NONE,
+            Self::Numbers(numbers)
+            | Self::Arrays {
+                elements: numbers, ..
+            } => numbers.count(dropped_rows),
+            Self::Strings(strings) => {
+                let len = strings.ids.len();
+                let texts = share(strings.bytes, len.saturating_sub(dropped_rows), len);
+                let count = strings.ids.count(1, dropped_rows);
+                count.plus(Count {
+                    heap: texts,
+                    committed: texts,
+                    next: texts,
+                    compacted: texts,
+                    ..Count::NONE
+                })
+            }
+        }
+    }
+
+    /// What the texts of a string trace cost, see [`Strings::text_bytes`].
+    fn text_bytes(&self) -> u64 {
+        match self {
+            Self::Strings(strings) => strings.text_bytes(),
+            _ => 0,
+        }
     }
 
     /// Moves the last sample to `index`, after the samples before it.
@@ -492,6 +603,9 @@ struct Table {
     path: Box<str>,
     timestamps: Growing<u64>,
     columns: Vec<usize>,
+    /// How many rows can be appended before a buffer of the table reaches a fill point,
+    /// see [`Count::rows`]: at 0 the next value waits for the store to check its memory.
+    until_fill: usize,
     /// Whether a value was dropped as it did not fit the columns.
     warned: bool,
     /// Whether a value was dropped as it was too late, warned apart from the rest, as a
@@ -529,6 +643,18 @@ pub struct Traces {
     generation: u64,
     /// Changes when the kind of a trace changes, see [`Self::kinds`].
     kinds: u64,
+    /// What the texts of all string traces cost, see [`Strings::text_bytes`].
+    text_bytes: u64,
+}
+
+/// Whether [`Traces::insert`] took a value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[must_use]
+pub(crate) enum Inserted {
+    Done,
+    /// A buffer of the table is at a fill point: the value waits until the store has
+    /// checked its memory and counted the traces anew.
+    Full,
 }
 
 impl Traces {
@@ -605,11 +731,15 @@ impl Traces {
         flat: &Flat,
         texts: &str,
     ) -> Result<(), String> {
-        let samples = &mut self.columns[id].samples;
-        let kind = samples.kind();
-        let pushed = samples.push(leaf, flat, texts);
-        if samples.kind() != kind {
+        let column = &mut self.columns[id];
+        let kind = column.samples.kind();
+        let text_bytes = column.samples.text_bytes();
+        let pushed = column.samples.push(leaf, flat, texts);
+        self.text_bytes += column.samples.text_bytes() - text_bytes;
+        if column.samples.kind() != kind {
             self.kinds += 1;
+            // the numbers of a column that changes kind are copied
+            self.tables[column.table].until_fill = 0;
         }
         pushed
     }
@@ -754,7 +884,71 @@ impl Traces {
         let tape = super::value::Value::from(&value.value);
         let mut flat = Flat::default();
         flat.fill(tape.as_ref());
-        self.insert(&value.path, value.timestamp, &flat, tape.texts());
+        while self.insert(&value.path, value.timestamp, &flat, tape.texts()) == Inserted::Full {
+            self.recount();
+        }
+    }
+
+    /// Drops the samples older than `t`, from all traces, and the texts they held.
+    pub(crate) fn drop_before(&mut self, t: u64) {
+        for table in &mut self.tables {
+            let rows = lower_bound(&table.timestamps, t);
+            table.timestamps.drop_front(rows);
+            for &id in &table.columns {
+                let samples = &mut self.columns[id].samples;
+                let text_bytes = samples.text_bytes();
+                samples.drop_front(rows);
+                self.text_bytes -= text_bytes - samples.text_bytes();
+            }
+        }
+        self.span = (self.tables.iter())
+            .filter_map(|table| Some((*table.timestamps.first()?, *table.timestamps.last()?)))
+            .reduce(|(first, last), (other_first, other_last)| {
+                (first.min(other_first), last.max(other_last))
+            });
+    }
+
+    /// What the buffers of `table` count, with the samples older than `cut` dropped.
+    fn table_count(&self, table: &Table, cut: Option<u64>) -> Count {
+        let dropped = cut.map_or(0, |t| lower_bound(&table.timestamps, t));
+        let timestamps = table.timestamps.count(1, dropped);
+        (table.columns.iter()).fold(timestamps, |count, &id| {
+            count.plus(self.columns[id].samples.count(dropped))
+        })
+    }
+
+    /// What the buffers of all traces count, with the samples older than `cut` dropped.
+    pub(crate) fn count(&self, cut: Option<u64>) -> Count {
+        (self.tables.iter()).fold(Count::NONE, |count, table| {
+            count.plus(self.table_count(table, cut))
+        })
+    }
+
+    /// Counts the buffers of all traces and lets each table take the rows up to its next
+    /// fill point.
+    pub(crate) fn recount(&mut self) -> Count {
+        let mut total = Count::NONE;
+        for index in 0..self.tables.len() {
+            let count = self.table_count(&self.tables[index], None);
+            self.tables[index].until_fill = count.rows.max(1);
+            total = total.plus(count);
+        }
+        total
+    }
+
+    /// Moves the samples of all traces to buffers just large enough for them.
+    pub(crate) fn compact(&mut self) {
+        for table in &mut self.tables {
+            table.timestamps.compact();
+            for &id in &table.columns {
+                self.columns[id].samples.compact();
+            }
+        }
+    }
+
+    /// What the texts of all string traces cost.
+    pub(crate) fn text_bytes(&self) -> u64 {
+        self.text_bytes
     }
 
     /// Adds a column for the leaf `field` of `table`, e.g. `.acc`, with nulls for the
@@ -780,6 +974,8 @@ impl Traces {
             removed: false,
         });
         self.tables[table].columns.push(id);
+        // the nulls of the rows so far are allocated at once
+        self.tables[table].until_fill = 0;
         self.generation += 1;
         Some(id)
     }
@@ -810,10 +1006,20 @@ impl Traces {
     /// `texts`: a sample to the trace of each of its leaves. The first record at a path
     /// sets its fields: a record with other fields is dropped, a field whose value does
     /// not fit its trace is null. A value that does not fit the trace at `path` is
-    /// dropped, as is a value older than `MAX_LATE` values of its path.
-    pub(crate) fn insert(&mut self, path: &str, timestamp: u64, flat: &Flat, texts: &str) {
+    /// dropped, as is a value older than `MAX_LATE` values of its path. Takes nothing
+    /// while a buffer of the table is at a fill point, see [`Inserted::Full`].
+    pub(crate) fn insert(
+        &mut self,
+        path: &str,
+        timestamp: u64,
+        flat: &Flat,
+        texts: &str,
+    ) -> Inserted {
         let table = match self.tables_by_path.get(path) {
             Some(&table) => {
+                if self.tables[table].until_fill == 0 {
+                    return Inserted::Full;
+                }
                 let table_ref = &mut self.tables[table];
                 let timestamps = &table_ref.timestamps;
                 let newer = timestamps.len() - upper_bound(timestamps, timestamp);
@@ -827,17 +1033,19 @@ impl Traces {
                             table_ref.path
                         );
                     }
-                    return;
+                    return Inserted::Done;
                 }
                 table
             }
             // nothing to keep, or another trace has a path of the value
-            None if flat.leaves.is_empty() || self.is_taken(path, flat) => return,
+            None if flat.leaves.is_empty() || self.is_taken(path, flat) => return Inserted::Done,
             None => {
                 self.tables.push(Table {
                     path: path.into(),
                     timestamps: Growing::default(),
                     columns: vec![],
+                    // the first row allocates a few items, which needs no check
+                    until_fill: 1,
                     warned: false,
                     warned_late: false,
                 });
@@ -853,7 +1061,7 @@ impl Traces {
             self.insert_scalar(table, flat, texts)
         };
         if !kept {
-            return;
+            return Inserted::Done;
         }
         // the traces without a sample, e.g. of a missing record or a field that did not
         // fit
@@ -868,6 +1076,7 @@ impl Traces {
         // searched before the new timestamp is appended, which would leave them unsorted
         let at = upper_bound(&table.timestamps, timestamp);
         table.timestamps.push(timestamp);
+        table.until_fill = table.until_fill.saturating_sub(1);
         if at + 1 < table.timestamps.len() {
             table.timestamps.rotate_tail(at, 1);
             for &id in &table.columns {
@@ -877,6 +1086,7 @@ impl Traces {
         self.span = Some(self.span.map_or((timestamp, timestamp), |(first, last)| {
             (first.min(timestamp), last.max(timestamp))
         }));
+        Inserted::Done
     }
 
     /// Whether another trace has the path of the value in `flat` at `path`, or of one

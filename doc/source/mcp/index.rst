@@ -6,7 +6,8 @@ blip-mcp
 agent, connects to it and calls its tools to connect to an outpost, record, carry
 out the target's actions, wait for something to happen in the data and read just
 the part of it that it needs. There is no window: ``blip-mcp`` is a command, and
-the data stays in its memory.
+the data stays in its memory, up to the default memory limit of 4 GB, after which
+the oldest data goes.
 
 .. admonition:: Before you begin
 

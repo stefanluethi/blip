@@ -94,6 +94,19 @@ impl<T> Loaded<T> {
     }
 }
 
+/// The memory a store takes for its samples and log records, see [`Store::memory`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Memory {
+    /// Bytes on the heap now.
+    pub used: u64,
+    /// Bytes the store keeps itself under, dropping its oldest data when it would take
+    /// more.
+    pub limit: u64,
+    /// The time in nanoseconds before which the store dropped its data, `None` while it
+    /// dropped none.
+    pub dropped_before: Option<u64>,
+}
+
 /// A store of what the targets sent, as the widgets read it. The in-memory store,
 /// [`MemoryStore`](super::MemoryStore), is one; another may keep the data elsewhere,
 /// e.g. in a database, and load what the widgets ask for.
@@ -186,4 +199,10 @@ pub trait Store {
     /// How many values were received at the path holding the readback trace at
     /// `readback`, 0 if there is none. It only grows.
     fn readback_samples(&self, readback: Option<&str>) -> usize;
+
+    /// The memory the store takes for its samples and log records against its limit,
+    /// `None` for a store that does not count it.
+    fn memory(&self) -> Option<Memory> {
+        None
+    }
 }

@@ -29,14 +29,15 @@ pub mod value;
 pub mod websocket;
 
 use crate::store::actions::Actions;
+use crate::store::growing::Count;
 use crate::store::logs::{LogEntry, Logs};
 use crate::store::sorted::lower_bound;
 use crate::store::time_base::TimeBase;
-use crate::store::traces::Traces;
+use crate::store::traces::{Inserted, Traces};
 use std::collections::HashMap;
 
 pub use ingest::{Ingest, Input, Times};
-pub use query::{Loaded, Store, Window};
+pub use query::{Loaded, Memory, Store, Window};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Identifies a state of a part of a model, e.g. the paths of its traces: a new one
@@ -60,8 +61,18 @@ pub enum Level {
     Error,
 }
 
-/// A store that keeps everything it receives in memory: it takes input through
-/// [`Ingest`] and answers the queries of [`Store`].
+/// A store that keeps what it receives in memory, within a limit: it takes input
+/// through [`Ingest`] and answers the queries of [`Store`].
+///
+/// The limit counts the heap of the samples and log records (not the metadata, paths,
+/// actions or the recorder), which is read in one walk over the traces and log paths.
+/// When the data would pass the limit, the store drops what is older than a time it
+/// picks, the same for all traces and logs, so that it holds at most 90 % of the limit
+/// afterwards, and drops what arrives older than that time, see
+/// [`Self::dropped_before`]. A trace that gets a column or changes its kind while it
+/// has samples allocates before the store can check, and a log record or text takes
+/// the last 10 % until the next check: the heap may pass 90 %. The store then drops
+/// and compacts to the step, so that the heap stays under the limit.
 #[derive(Default)]
 pub struct MemoryStore {
     /// The traces with their samples.
@@ -96,6 +107,22 @@ pub struct MemoryStore {
     /// What went wrong or needs telling since the last `take_notices`, without repeats.
     /// Kept when the data is cleared.
     notices: Vec<(Level, String)>,
+    /// The bytes the samples and logs may take, see [`Self::set_memory_limit`].
+    limit: Limit,
+    /// What the buffers keep for their next copy and the logs and texts took since the
+    /// last check, which bounds the heap until the next one.
+    committed: u64,
+    /// The data older than this was dropped, and what arrives older is.
+    dropped_before: Option<u64>,
+}
+
+/// The memory limit, which starts as [`MemoryStore::DEFAULT_MEMORY_LIMIT`].
+struct Limit(u64);
+
+impl Default for Limit {
+    fn default() -> Self {
+        Self(MemoryStore::DEFAULT_MEMORY_LIMIT)
+    }
 }
 
 /// The latest value of a path.
@@ -113,6 +140,156 @@ struct Latest {
 }
 
 impl MemoryStore {
+    /// The memory limit of a new store: 4 GiB.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub const DEFAULT_MEMORY_LIMIT: u64 = 4 << 30;
+    /// The memory limit of a new store: 2 GiB, as a browser gives a page little more.
+    #[cfg(target_arch = "wasm32")]
+    pub const DEFAULT_MEMORY_LIMIT: u64 = 2 << 30;
+
+    /// Sets the bytes the samples and log records may take, see [`MemoryStore`]. A lower
+    /// limit than the data takes drops the oldest at once and compacts what is kept, so
+    /// that the heap is under it when this returns. A higher one changes nothing else.
+    pub fn set_memory_limit(&mut self, bytes: u64) {
+        self.limit = Limit(bytes);
+        let count = self.traces.count(None).plus(self.logs.count(None));
+        if count.committed > bytes {
+            self.shrink();
+        }
+        self.recount();
+    }
+
+    /// The bytes the samples and log records may take.
+    pub fn memory_limit(&self) -> u64 {
+        self.limit.0
+    }
+
+    /// The bytes the samples and log records take on the heap now.
+    pub fn memory_used(&self) -> u64 {
+        self.traces.count(None).plus(self.logs.count(None)).heap
+    }
+
+    /// The time in nanoseconds before which the oldest data was dropped to keep the
+    /// limit, `None` while none was.
+    pub fn dropped_before(&self) -> Option<u64> {
+        self.dropped_before
+    }
+
+    /// What the store is trimmed to: 90 % of the limit.
+    fn step(&self) -> u64 {
+        self.limit.0 - self.limit.0 / 10
+    }
+
+    /// Counts the buffers anew, which lets the tables take rows up to their next fill
+    /// point, and returns the count.
+    fn recount(&mut self) -> Count {
+        let count = self.traces.recount().plus(self.logs.count(None));
+        self.committed = count.peak();
+        count
+    }
+
+    /// Drops the oldest data until the compacted buffers fit the step, and compacts
+    /// them: the way down to the limit that needs no room for a copy.
+    fn shrink(&mut self) {
+        let step = self.step();
+        if self
+            .traces
+            .count(None)
+            .plus(self.logs.count(None))
+            .compacted
+            > step
+        {
+            let cut = self.cut_off(|count, _| count.compacted <= step);
+            let newest = self.time_span().map_or(0, |(_, newest)| newest);
+            self.drop_before(cut.unwrap_or(newest));
+        }
+        self.traces.compact();
+        self.logs.compact();
+    }
+
+    /// Drops the oldest data until the buffers fit the step and `extra` more bytes fit
+    /// the limit, or only the newest time is left.
+    ///
+    /// `extra` is the bytes needed for the new data in the state after a cut at the
+    /// time given, which is `None` for now: a log buffer that moves is as large after a
+    /// cut as the compacted one.
+    fn make_room(&mut self, extra: impl Fn(&Self, Option<u64>) -> u64) {
+        let step = self.step();
+        let limit = self.limit.0;
+        loop {
+            let count = self.recount();
+            if count.peak() <= step && count.peak() + extra(self, None) <= limit {
+                return;
+            }
+            let cut = self
+                .cut_off(|count, cut| count.peak() + extra(self, Some(cut)) <= step)
+                .or_else(|| {
+                    self.cut_off(|count, cut| count.peak() + extra(self, Some(cut)) <= limit)
+                });
+            let Some((oldest, _)) = self.time_span() else {
+                return;
+            };
+            // a copy under way that no cut can lower: drop to what compacted fits
+            let Some(cut) = cut else {
+                self.shrink();
+                self.recount();
+                return;
+            };
+            if cut <= oldest {
+                return;
+            }
+            self.drop_before(cut);
+        }
+    }
+
+    /// The oldest time after the oldest data for which the buffers, with what is older
+    /// dropped, meet `target`, `None` if even the newest time does not. The counts only
+    /// fall with the time, so it is searched for in halves.
+    fn cut_off(&self, target: impl Fn(Count, u64) -> bool) -> Option<u64> {
+        let (oldest, newest) = self.time_span()?;
+        let meets = |cut| {
+            target(
+                self.traces
+                    .count(Some(cut))
+                    .plus(self.logs.count(Some(cut))),
+                cut,
+            )
+        };
+        if !meets(newest) {
+            return None;
+        }
+        let (mut low, mut high) = (oldest.saturating_add(1).min(newest), newest);
+        while low < high {
+            let middle = low + (high - low) / 2;
+            if meets(middle) {
+                high = middle;
+            } else {
+                low = middle + 1;
+            }
+        }
+        Some(high)
+    }
+
+    /// Drops the samples and log records older than `t`.
+    fn drop_before(&mut self, t: u64) {
+        self.traces.drop_before(t);
+        self.logs.drop_before(t);
+        self.logs.compact();
+        self.dropped_before = Some(t);
+        self.samples_version = Version::default();
+    }
+
+    /// Whether `timestamp` is older than what was dropped.
+    fn is_late(&self, timestamp: u64) -> bool {
+        self.dropped_before.is_some_and(|t| timestamp < t)
+    }
+
+    /// What the store counts as committed, for tests.
+    #[cfg(test)]
+    pub(crate) fn committed(&self) -> u64 {
+        self.committed
+    }
+
     /// Removes the received data but what describes the targets: their units, actions
     /// and clocks, with which the recording starts again.
     pub fn clear(&mut self) {
@@ -175,6 +352,8 @@ impl MemoryStore {
         self.traces.clear_samples();
         self.logs = Logs::default();
         self.origin = None;
+        self.dropped_before = None;
+        self.committed = 0;
         self.paths_version = Version::default();
         self.samples_version = Version::default();
     }
@@ -187,25 +366,59 @@ impl MemoryStore {
 
     /// Applies the sample at `path`.
     fn sample(&mut self, source: &str, timestamp: u64, path: &str, value: value::ValueRef<'_>) {
-        if !self.fits_time_base(source, timestamp, path) {
+        if self.is_late(timestamp) || !self.fits_time_base(source, timestamp, path) {
             return;
         }
         self.set_origin(timestamp);
-        let generation = self.traces.generation();
+        let (generation, kinds) = (self.traces.generation(), self.traces.kinds());
         self.flat.fill(value);
-        self.traces
-            .insert(path, timestamp, &self.flat, value.texts());
+        let texts = value.texts();
+        if !texts.is_empty() {
+            let extra = 2 * texts.len() as u64 + 96 * self.flat.leaves.len() as u64;
+            if self.committed + extra > self.limit.0 {
+                self.make_room(|_, _| extra);
+                if self.is_late(timestamp) {
+                    return;
+                }
+            }
+        }
+        // read again after a check, which also counted the texts it dropped
+        let text_bytes = loop {
+            let text_bytes = self.traces.text_bytes();
+            if let Inserted::Done = self.traces.insert(path, timestamp, &self.flat, texts) {
+                break text_bytes;
+            }
+            self.make_room(|_, _| 0);
+            if self.is_late(timestamp) {
+                return;
+            }
+        };
+        self.committed += self.traces.text_bytes() - text_bytes;
         if self.traces.generation() != generation {
             self.paths_version = Version::default();
+        }
+        if (self.traces.generation(), self.traces.kinds()) != (generation, kinds) {
+            // the columns the value added or changed were allocated unchecked
+            self.make_room(|_, _| 0);
         }
         self.samples_version = Version::default();
     }
 
     /// Adds the log record, unless its time does not fit the time base of the model.
     fn log(&mut self, source: &str, timestamp: u64, path: &str, level: u8, message: &str) {
-        if timestamp > 0 && !self.fits_time_base(source, timestamp, path) {
+        if timestamp > 0
+            && (self.is_late(timestamp) || !self.fits_time_base(source, timestamp, path))
+        {
             return;
         }
+        let growth = |logs: &Logs, cut| logs.growth(path, message.len(), cut);
+        if self.committed + growth(&self.logs, None).0 > self.limit.0 {
+            self.make_room(|store, cut| growth(&store.logs, cut).0);
+            if timestamp > 0 && self.is_late(timestamp) {
+                return;
+            }
+        }
+        self.committed += growth(&self.logs, None).1;
         // a log without a timestamp happened about when the newest data did, in the time
         // domain of the device
         let now = self.time_span().map(|(_, newest)| newest);
@@ -452,6 +665,14 @@ impl Store for MemoryStore {
     fn readback_samples(&self, readback: Option<&str>) -> usize {
         MemoryStore::readback_samples(self, readback)
     }
+
+    fn memory(&self) -> Option<Memory> {
+        Some(Memory {
+            used: self.memory_used(),
+            limit: self.limit.0,
+            dropped_before: self.dropped_before,
+        })
+    }
 }
 
 /// What arrived in a stretch of time, see [`MemoryStore::activity`].
@@ -473,7 +694,8 @@ impl Activity {
 fn latest_traces(path: &str, latest: &Latest, flat: &mut flatten::Flat) -> Traces {
     let mut traces = Traces::default();
     flat.fill(latest.value.as_ref());
-    traces.insert(path, latest.timestamp, flat, latest.value.texts());
+    // one row never fills a table
+    let _ = traces.insert(path, latest.timestamp, flat, latest.value.texts());
     traces
 }
 
@@ -551,7 +773,10 @@ impl Ingest for MemoryStore {
     }
 
     fn reset(&mut self) {
-        *self = Self::default();
+        *self = Self {
+            limit: Limit(self.limit.0),
+            ..Self::default()
+        };
     }
 
     fn take_notices(&mut self) -> Vec<(Level, String)> {

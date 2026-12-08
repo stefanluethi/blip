@@ -1004,6 +1004,12 @@ fn record_and_open_recording() {
     );
     let x = read(&mut server, &mut fresh, "read_trace", json!({"path": "x"}));
     assert_eq!(x["samples"], 3);
+    let default = crate::store::MemoryStore::DEFAULT_MEMORY_LIMIT;
+    let idle: Session = Session::default();
+    assert_eq!(
+        (fresh.store.memory_limit(), idle.store.memory_limit()),
+        (default, default)
+    );
 
     read(
         &mut server,
