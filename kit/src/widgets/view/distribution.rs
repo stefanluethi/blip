@@ -1577,6 +1577,8 @@ impl Distribution {
                     egui_plot::Line::new(&trace.name, egui_plot::PlotPoints::from(points))
                         .color(color)
                         .width(OUTLINE_WIDTH)
+                        // a band joins the edges of the bins by diagonals
+                        .allow_band(false)
                         .allow_hover(false),
                 );
             }
