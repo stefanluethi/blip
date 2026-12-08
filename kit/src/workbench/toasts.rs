@@ -175,7 +175,7 @@ impl Toasts {
         let mut cancelled = false;
         let width = WIDTH.min(rect.width() - 2.0 * MARGIN).max(0.0);
         let mut closed = vec![];
-        egui::Area::new(egui::Id::new("toasts"))
+        egui::Area::new(egui::Id::unique("toasts"))
             .order(egui::Order::Foreground)
             .pivot(egui::Align2::RIGHT_BOTTOM)
             .fixed_pos(rect.right_bottom() - egui::Vec2::splat(MARGIN))

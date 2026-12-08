@@ -959,13 +959,13 @@ fn edit_ui(
     note: Option<(&str, bool)>,
     actions: &mut Vec<Action>,
 ) {
-    let hint = match editing.field {
-        Field::Name => "No name: traces are not put below it",
-        Field::Address => DEFAULT_ADDRESS,
+    let (name, hint) = match editing.field {
+        Field::Name => ("Name", "No name: traces are not put below it"),
+        Field::Address => ("Address", DEFAULT_ADDRESS),
     };
     ui.vertical(|ui| {
         let field = theme::wide_field(ui.visuals(), &mut editing.text).hint_text(hint);
-        match theme::focused_edit(ui, field) {
+        match theme::focused_edit(ui, field, name) {
             Some(true) => {
                 let entered = ui.input(|input| input.key_pressed(egui::Key::Enter));
                 actions.push(Action::FinishEdit { entered });

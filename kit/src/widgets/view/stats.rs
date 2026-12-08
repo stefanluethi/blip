@@ -277,7 +277,7 @@ pub(crate) fn measurements_ui(
                 // kept from frame to frame while the samples and the window stay the
                 // same, e.g. while paused
                 let window = window?;
-                let id = ui.id().with(("stats of", path));
+                let id = ui.scope_id().with(("stats of", path));
                 super::cached(ui, id, (samples, window, edges), || {
                     Stats::of_series(&series, window, edges)
                 })
@@ -338,7 +338,7 @@ fn chip_ui(
     );
     let slot = format!("{} {:?} {format:?}", label.text(), measurement.stat);
     let id = ui
-        .id()
+        .scope_id()
         .with(("stat width", &measurement.trace, measurement.stat));
     let value_width = super::sticky_width(ui.ctx(), id, slot, value.size().x);
     let inner = egui::vec2(

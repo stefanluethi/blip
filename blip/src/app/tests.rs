@@ -76,6 +76,7 @@ fn the_record_button_is_disabled_until_connected() {
     use egui_kittest::kittest::Queryable;
 
     let mut harness = Harness::builder()
+        .with_context_setup(blip_kit::widgets::theme::install)
         .with_size(egui::vec2(600.0, 60.0))
         .build_ui_state(
             |ui, (state, connected): &mut (State, bool)| {
@@ -110,6 +111,7 @@ fn record_and_live_are_never_inverted_at_once() {
         let mut state = State::default();
         state.session.recording = recording;
         let harness = Harness::builder()
+            .with_context_setup(blip_kit::widgets::theme::install)
             .with_size(egui::vec2(600.0, 60.0))
             .build_ui_state(
                 |ui, (state, connected): &mut (State, bool)| {
@@ -206,6 +208,7 @@ fn starting_afresh_opens_the_branches_of_the_traces_again() {
         .inbox("a", 0.0)
         .message(&value_of("motor/rpm", 1));
     let mut harness = Harness::builder()
+        .with_context_setup(blip_kit::widgets::theme::install)
         .with_size(egui::vec2(300.0, 400.0))
         .build_ui_state(|ui, app: &mut App| app.traces_panel_ui(ui), app);
     harness.run();
@@ -247,6 +250,7 @@ fn the_scope_stays_with_another_view_and_is_not_saved() {
         .inbox("a", 0.0)
         .message(&value_of("motor/rpm", 1));
     let mut harness = Harness::builder()
+        .with_context_setup(blip_kit::widgets::theme::install)
         .with_size(egui::vec2(300.0, 400.0))
         .build_ui_state(|ui, app: &mut App| app.traces_panel_ui(ui), app);
     harness.run();
@@ -286,6 +290,7 @@ fn a_linked_histogram_shows_the_traces_of_the_plot_greyed() {
         .inbox("a", 0.0)
         .message(&value_of("motor/rpm", 1));
     let mut harness = Harness::builder()
+        .with_context_setup(blip_kit::widgets::theme::install)
         .with_size(egui::vec2(300.0, 400.0))
         .build_ui_state(
             |ui, app: &mut App| {
@@ -313,6 +318,7 @@ fn the_connections_open_from_the_chip_and_stay_open_in_their_menus() {
     use egui_kittest::kittest::Queryable;
 
     let mut harness = Harness::builder()
+        .with_context_setup(blip_kit::widgets::theme::install)
         .with_size(egui::vec2(900.0, 500.0))
         .build_ui_state(|ui, app: &mut App| app.menu_ui(ui), App::default());
     harness.run();
@@ -392,6 +398,7 @@ fn a_recording_is_opened_across_frames_and_can_be_cancelled() {
     app.open(file()).unwrap();
     assert!(app.opening.is_none());
     let mut harness = Harness::builder()
+        .with_context_setup(blip_kit::widgets::theme::install)
         .with_size(egui::vec2(900.0, 500.0))
         .build_ui_state(
             |ui, app: &mut App| eframe::App::ui(app, ui, &mut Frame::_new_kittest()),
@@ -425,6 +432,7 @@ fn unsaved() -> App {
 /// A harness showing all of `app`.
 fn whole(app: App) -> egui_kittest::Harness<'static, App> {
     egui_kittest::Harness::builder()
+        .with_context_setup(blip_kit::widgets::theme::install)
         .with_size(egui::vec2(1000.0, 600.0))
         .build_ui_state(
             |ui, app: &mut App| eframe::App::ui(app, ui, &mut Frame::_new_kittest()),
@@ -542,6 +550,7 @@ fn an_opened_recording_is_named_in_the_chip_until_other_data_replaces_it() {
 /// A harness showing the menu bar of `app`.
 fn menu_bar(app: App) -> egui_kittest::Harness<'static, App> {
     egui_kittest::Harness::builder()
+        .with_context_setup(blip_kit::widgets::theme::install)
         .with_size(egui::vec2(1000.0, 60.0))
         .build_ui_state(|ui, app: &mut App| app.menu_ui(ui), app)
 }
@@ -620,6 +629,7 @@ fn add_view_in_the_view_menu_lists_the_view_types_and_adds_the_one_chosen() {
     use egui_kittest::kittest::Queryable;
 
     let mut harness = Harness::builder()
+        .with_context_setup(blip_kit::widgets::theme::install)
         .with_size(egui::vec2(900.0, 500.0))
         .build_ui_state(|ui, app: &mut App| app.menu_ui(ui), App::default());
     harness.run();
@@ -666,6 +676,7 @@ fn a_presets_file_is_imported_as_chosen_in_its_dialog() {
     };
     app.open(file).unwrap();
     let mut harness = Harness::builder()
+        .with_context_setup(blip_kit::widgets::theme::install)
         .with_size(egui::vec2(900.0, 500.0))
         .build_ui_state(
             |ui, app: &mut App| eframe::App::ui(app, ui, &mut Frame::_new_kittest()),
@@ -695,6 +706,7 @@ fn presets_are_not_switched_while_recording() {
     app.apply_preset(presets::Action::New, &Context::default());
     app.state.session.recording = true;
     let mut harness = Harness::builder()
+        .with_context_setup(blip_kit::widgets::theme::install)
         .with_size(egui::vec2(900.0, 500.0))
         .build_ui_state(|ui, app: &mut App| app.menu_ui(ui), app);
     harness.run();
@@ -1070,7 +1082,6 @@ fn the_bars_and_panes_are_told_apart_by_their_fills_without_lines() {
                 right_collapsed: collapsed,
                 ..App::default()
             });
-            theme::install(&harness.ctx);
             harness.ctx.set_theme(theme);
             harness.run();
             let case = format!("{theme:?}, collapsed {collapsed}");
@@ -1145,7 +1156,6 @@ fn menu_entries_on_the_band_take_the_hover_fill_and_the_pressed_one() {
     use egui_kittest::kittest::Queryable;
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
         let mut harness = whole(App::default());
-        theme::install(&harness.ctx);
         harness.ctx.set_theme(theme);
         harness.run();
         let tokens = harness.ctx.global_style().visuals.tokens();
@@ -1176,7 +1186,6 @@ fn an_open_menu_on_the_band_takes_the_chosen_fill_without_an_edge() {
     use egui_kittest::kittest::Queryable;
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
         let mut harness = whole(App::default());
-        theme::install(&harness.ctx);
         harness.ctx.set_theme(theme);
         harness.run();
         let tokens = harness.ctx.global_style().visuals.tokens();
@@ -1200,7 +1209,6 @@ fn the_controls_of_the_band_and_record_are_fills_without_an_edge() {
     use egui_phosphor::regular::{MOON, SUN};
     for (theme, icon) in [(egui::Theme::Light, SUN), (egui::Theme::Dark, MOON)] {
         let mut harness = whole(App::default());
-        theme::install(&harness.ctx);
         harness.ctx.set_theme(theme);
         harness.run();
         let tokens = harness.ctx.global_style().visuals.tokens();

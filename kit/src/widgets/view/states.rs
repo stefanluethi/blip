@@ -395,7 +395,7 @@ impl Viewable for States {
         let rows = names.len();
         // the first trace is the top row
         let row_y = move |row: usize| (rows - 1 - row) as f64;
-        let id = ui.id().with("states");
+        let id = ui.scope_id().with("states");
         let plot = time_axis::plot(id, time, ui.visuals())
             .show_grid([true, false])
             // the rows are set every frame, so the y axis offers no zoom

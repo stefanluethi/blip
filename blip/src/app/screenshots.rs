@@ -224,6 +224,7 @@ fn screenshots_window() {
     std::thread::spawn(move || serve(listener, messages, wait));
 
     let mut harness = Harness::builder()
+        .with_context_setup(blip_kit::widgets::theme::install)
         .with_size(WINDOW)
         .with_pixels_per_point(PIXELS_PER_POINT)
         .wgpu()
@@ -325,6 +326,7 @@ fn view_shot_with(
     };
 
     let mut harness = Harness::builder()
+        .with_context_setup(blip_kit::widgets::theme::install)
         .with_size(VIEW)
         .with_pixels_per_point(PIXELS_PER_POINT)
         .wgpu()
@@ -348,7 +350,6 @@ fn view_shot_with(
             },
             shot,
         );
-    theme::install(&harness.ctx);
     harness.run_steps(4);
     act(&mut harness);
     save_both(&mut harness, name);
@@ -606,6 +607,7 @@ fn layout_shot(name: &str, size: egui::Vec2, json: &str) {
         layout: layout::Layout::from_saved(saved),
     };
     let mut harness = Harness::builder()
+        .with_context_setup(blip_kit::widgets::theme::install)
         .with_size(size)
         .with_pixels_per_point(PIXELS_PER_POINT)
         .wgpu()
@@ -624,7 +626,6 @@ fn layout_shot(name: &str, size: egui::Vec2, json: &str) {
             },
             shot,
         );
-    theme::install(&harness.ctx);
     harness.run_steps(4);
     save_both(&mut harness, name);
 }
@@ -682,6 +683,7 @@ fn screenshots_panels() {
     app.layout = demo_layout();
     app.layout.select_named("Acceleration");
     let mut harness = Harness::builder()
+        .with_context_setup(blip_kit::widgets::theme::install)
         .with_size(egui::vec2(300.0, 520.0))
         .with_pixels_per_point(PIXELS_PER_POINT)
         .wgpu()
@@ -693,7 +695,6 @@ fn screenshots_panels() {
             },
             app,
         );
-    theme::install(&harness.ctx);
     harness.run_steps(4);
     save_both(&mut harness, "panel-traces");
     // the search in what the view can show, with the count of the checked ones it hides
@@ -723,6 +724,7 @@ fn screenshots_panels() {
     state.session.recording = true;
     state.time.update(&state.session.store, 0.0);
     let mut harness = Harness::builder()
+        .with_context_setup(blip_kit::widgets::theme::install)
         .with_size(egui::vec2(1200.0, 76.0))
         .with_pixels_per_point(PIXELS_PER_POINT)
         .wgpu()
@@ -735,7 +737,6 @@ fn screenshots_panels() {
             },
             state,
         );
-    theme::install(&harness.ctx);
     harness.run_steps(4);
     save_both(&mut harness, "panel-time");
 
@@ -757,6 +758,7 @@ fn screenshots_panels() {
         delta: egui::vec2(0.0, 180.0),
         phase: egui::TouchPhase::Move,
         modifiers: egui::Modifiers::NONE,
+        source: egui::MouseWheelSource::Wheel,
     });
     time::take_wheel(&ctx, input);
     harness.run_steps(4);
@@ -768,6 +770,7 @@ fn screenshots_panels() {
     let mut state = State::default();
     state.session.invoker.connected.insert(String::new());
     let mut harness = Harness::builder()
+        .with_context_setup(blip_kit::widgets::theme::install)
         .with_size(egui::vec2(1200.0, 76.0))
         .with_pixels_per_point(PIXELS_PER_POINT)
         .wgpu()
@@ -780,7 +783,6 @@ fn screenshots_panels() {
             },
             state,
         );
-    theme::install(&harness.ctx);
     harness.run_steps(4);
     save_both(&mut harness, "panel-time-connected");
 
@@ -791,6 +793,7 @@ fn screenshots_panels() {
     layout.select_named("Speed spread");
     let model = demo_model();
     let mut harness = Harness::builder()
+        .with_context_setup(blip_kit::widgets::theme::install)
         .with_size(egui::vec2(300.0, 560.0))
         .with_pixels_per_point(PIXELS_PER_POINT)
         .wgpu()
@@ -807,7 +810,6 @@ fn screenshots_panels() {
             },
             layout,
         );
-    theme::install(&harness.ctx);
     harness.run_steps(4);
     save_both(&mut harness, "panel-properties-distribution");
 
@@ -821,6 +823,7 @@ fn screenshots_panels() {
     layout.select_named("Motor");
     let model = metadata_model();
     let mut harness = Harness::builder()
+        .with_context_setup(blip_kit::widgets::theme::install)
         .with_size(egui::vec2(300.0, 900.0))
         .with_pixels_per_point(PIXELS_PER_POINT)
         .wgpu()
@@ -837,7 +840,6 @@ fn screenshots_panels() {
             },
             layout,
         );
-    theme::install(&harness.ctx);
     harness.run_steps(4);
     save_both(&mut harness, "panel-properties-traces");
 
@@ -851,6 +853,7 @@ fn screenshots_panels() {
     layout.select_named("Motor");
     let model = metadata_model();
     let mut harness = Harness::builder()
+        .with_context_setup(blip_kit::widgets::theme::install)
         .with_size(egui::vec2(300.0, 420.0))
         .with_pixels_per_point(PIXELS_PER_POINT)
         .wgpu()
@@ -867,7 +870,6 @@ fn screenshots_panels() {
             },
             layout,
         );
-    theme::install(&harness.ctx);
     harness.run_steps(4);
     save_both(&mut harness, "panel-properties-records-facts");
 
@@ -875,6 +877,7 @@ fn screenshots_panels() {
     let open: HashSet<String> = ["lab".to_owned()].into();
     let newer = vec!["lab: protocol 2 is newer than blip".to_owned()];
     let mut harness = Harness::builder()
+        .with_context_setup(blip_kit::widgets::theme::install)
         .with_size(egui::vec2(260.0, 36.0))
         .with_pixels_per_point(PIXELS_PER_POINT)
         .wgpu()
@@ -885,7 +888,6 @@ fn screenshots_panels() {
                 status_chip(ui, &open, &newer, status, Some(RATE), Shown::default());
             });
         });
-    theme::install(&harness.ctx);
     harness.run_steps(4);
     save_both(&mut harness, "chip-connections-newer");
 }
@@ -939,6 +941,7 @@ fn screenshots_connections() {
         &mut session,
     );
     let mut harness = Harness::builder()
+        .with_context_setup(blip_kit::widgets::theme::install)
         .with_size(egui::vec2(330.0, 260.0))
         .with_pixels_per_point(PIXELS_PER_POINT)
         .wgpu()
@@ -954,7 +957,6 @@ fn screenshots_connections() {
             },
             (connections, session),
         );
-    theme::install(&harness.ctx);
     harness.run_steps(2);
     harness.get_by_label_contains("bench").click();
     harness.run_steps(2);

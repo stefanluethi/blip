@@ -100,7 +100,7 @@ fn rename_field(ui: &mut egui::Ui, name: &mut String, min_size: egui::Vec2) -> O
     let field = theme::field(ui.visuals(), name)
         .min_size(min_size)
         .desired_width(min_size.x);
-    theme::focused_edit(ui, field)
+    theme::focused_edit(ui, field, "Name")
 }
 
 pub struct Layout {
@@ -1127,7 +1127,7 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         let bar = ui
             .interact(
                 bar,
-                ui.id().with("title_bar"),
+                ui.scope_id().with("title_bar"),
                 egui::Sense::click_and_drag(),
             )
             .on_hover_cursor(egui::CursorIcon::Grab);
@@ -1258,7 +1258,7 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         let response = ui.interact(rect, id, egui::Sense::click());
         response.widget_info(|| {
             egui::WidgetInfo::selected(
-                egui::WidgetType::Button,
+                egui::Role::Button,
                 ui.is_enabled(),
                 state.active,
                 galley.text(),
@@ -1381,14 +1381,16 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
 
     fn resize_stroke(
         &self,
-        style: &egui::Style,
-        resize_state: egui_tiles::ResizeState,
+        ui: &egui::Ui,
+        _resize_id: egui::Id,
+        resize_state: egui::HighlightState,
     ) -> egui::Stroke {
+        let widgets = &ui.visuals().widgets;
         match resize_state {
             // the gap between the cards shows the canvas
-            egui_tiles::ResizeState::Idle => egui::Stroke::NONE,
-            egui_tiles::ResizeState::Hovering => style.visuals.widgets.hovered.fg_stroke,
-            egui_tiles::ResizeState::Dragging => style.visuals.widgets.active.fg_stroke,
+            egui::HighlightState::Idle => egui::Stroke::NONE,
+            egui::HighlightState::Hovered => widgets.hovered.fg_stroke,
+            egui::HighlightState::Active => widgets.active.fg_stroke,
         }
     }
 
