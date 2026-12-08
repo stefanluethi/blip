@@ -36,7 +36,8 @@ origin of the store (:need:`REQ_LIB_MCP_TIME`).
 
    The tool ``list`` shall list what the store holds, by kind and by a prefix of
    the path: traces with their path, kind, unit, labels, expected range and
-   number of samples; logs with their path and number of records; and actions
+   number of samples, where a trace that a target declared with metadata and
+   that has no samples yet is listed with 0 samples and without a kind; logs with their path and number of records; and actions
    with their source, path, description, parameters, readback trace, whether
    they need confirmation and whether they are enabled. It shall give 100
    entries by default and at most 500, and a cursor for the next ones.
@@ -56,7 +57,8 @@ origin of the store (:need:`REQ_LIB_MCP_TIME`).
    changes of the value instead, at most ``max_points`` of them, and say whether
    there are more. With a time instead of a range it shall give only the value
    of the trace at that time. A trace of an array shall be read by the path of
-   one element.
+   one element. A declared trace with no samples yet shall be answered as a trace
+   with no samples, not as an unknown one.
 
 .. req:: Tool read_logs
    :id: REQ_LIB_MCP_READ_LOGS

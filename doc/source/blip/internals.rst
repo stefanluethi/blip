@@ -357,6 +357,14 @@ What happens to a message on its way into the store:
   of a path replaces all of the earlier one. Lookups of the unit, the
   description, the labels and the expected range fall back from the path of an
   array element (``imu.acc[0]``) to its array trace (``imu.acc``).
+  A path with metadata and no column, table or received field below it is a
+  **declared trace**: ``Traces`` yields it as a trace with ``Samples::Empty(0)``
+  and no times, so ``all_traces`` and ``trace`` include it. The metadata of a
+  field of a record that has not arrived declares the field as a root-level
+  path (``imu.t``) until the record arrives, and the metadata of ``imu`` alone
+  declares ``imu`` itself. The panel shows it with a dashed circle, and a view
+  can check it. A checked trace that is neither received nor declared is a row
+  with a warning, so it can be unchecked.
 * **Log records** are kept, all of them, by path, in the order of their
   timestamps. A
   record with the timestamp 0 gets the newest time of the data received so
@@ -430,7 +438,8 @@ saving writes the members one after another as they are. It also keeps the
 which a recording that starts later begins.
 
 Two ``Version`` counters let views and the timeline cache work: the
-``paths_version`` changes when a trace, the first log record of a path or a
+``paths_version`` changes when a trace, a declaration of a trace (added or
+removed), the first log record of a path or a
 list of actions arrives (views
 expand their wildcards only then), the ``samples_version`` when a value or log
 record arrives.

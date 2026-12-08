@@ -20,6 +20,11 @@ The tree
   type at the end of its row, and on hover its path, its type, e.g. ``float``,
   ``int[8×8]`` or ``string``, and the description the target sent, if any; each announced action shows a lightning, and
   the logs of a path a list.
+* A trace the target declared with metadata shows in the tree before its first
+  sample, with a faint dashed circle in place of its type icon; hover says *No
+  samples yet*. It can be checked into the views of numbers, a plot shows its
+  legend and range with no line, and a heatmap greys it out. With its first
+  sample it becomes a normal row. **Clear** keeps it.
 * The fields of a record are separate traces joined to its path with ``.``,
   e.g. ``imu.acc``, listed below the record as ``.acc``.
 * Arrays list their elements, e.g. ``imu.acc[0]``, if they have at most 16;
@@ -38,6 +43,14 @@ The tree
 * The **⋯** menu in the title row of the panel has **Expand all** and
   **Collapse all**.
 
+.. figure:: /screenshots/panel-traces-declared.png
+   :target: ../_images/panel-traces-declared.png
+   :class: screenshot
+   :width: 300px
+   :alt: The traces tree with declared traces, shown with a dashed circle.
+
+   Declared traces have a dashed circle until their first sample.
+
 Checking traces
 ---------------
 
@@ -45,6 +58,9 @@ Checking traces
   view or the logs of a log view. A new log view shows all logs. The checked
   logs of paths without records yet, e.g. of an opened layout, are listed too,
   so they can be unchecked.
+* A checked trace that was neither received nor declared, e.g. in an opened
+  layout, has a warning icon; hover says *Not received or declared*. Uncheck it
+  there.
 * In a plot or an XY view, the box of a checked trace takes the colour of its
   line, so the tree also tells the lines apart.
 * **Checking a branch also checks what is added below it later**, e.g. a trace

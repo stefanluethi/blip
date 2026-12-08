@@ -53,7 +53,7 @@ shows what the simulator sends below ``motor`` and the actions announced there
     "notes": ["Nothing is recorded: call `record` with `on: true` first, ..."]}
 
 The traces have no samples yet and the note says why: the data is kept only while
-recording. The exact spelling of ``kind`` and of the fields of an action is that
+recording. A trace that the target only declared with metadata has no ``kind``. The exact spelling of ``kind`` and of the fields of an action is that
 of blip's protocol, see :doc:`/reference/protocol`.
 
 3. Record

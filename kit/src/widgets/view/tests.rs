@@ -390,6 +390,19 @@ fn the_hover_of_a_trace_has_its_path_type_and_description() {
     let model = facts_model(false);
     let trace = model.traces.get("m").expect("the trace");
     assert_eq!(trace_hover(&model, trace), "m\nint");
+    // a declared trace without samples has none yet in place of its type
+    let mut model = MemoryStore::default();
+    for (path, description) in [("v", "Supply"), ("w", "")] {
+        model.traces.set_metadata(&proto::TraceMetadata {
+            path: path.to_owned(),
+            unit: "V".to_owned(),
+            description: description.to_owned(),
+            ..Default::default()
+        });
+    }
+    let hover = |path| trace_hover(&model, model.traces.get(path).expect("declared"));
+    assert_eq!(hover("v"), "v\nNo samples yet\nSupply");
+    assert_eq!(hover("w"), "w\nNo samples yet");
 }
 
 #[test]

@@ -80,6 +80,13 @@ Tests of the requirements in :doc:`/requirements/system/metadata`.
    ``the_tree_row_of_a_described_trace_has_its_description_on_hover`` hovers a row
    of the tree and finds the description.
 
+   The same unit test checks that ``trace_hover`` of a declared trace with no
+   samples says "No samples yet" in place of the type, with and without a
+   description, and ``kit/src/widgets/view/table``
+   ``the_name_of_a_declared_trace_says_it_has_no_samples_yet`` hovers the name of a
+   declared trace in a table and finds it. A declared trace is never the field of
+   a record, so the header of a column in the Records layout does not show it.
+
 .. test:: The plot axis fits the expected range
    :id: TEST_BLIP_FIT_PLOT
    :status: implemented
@@ -97,6 +104,19 @@ Tests of the requirements in :doc:`/requirements/system/metadata`.
    as hints, typing overrides one end and clearing returns to the fit; and
    that the range of ``shown_y``, which a linked Distribution takes, is the
    resulting one.
+
+.. test:: A plot of declared traces is empty with its legend and range
+   :id: TEST_BLIP_META_DECLARED_PLOT
+   :status: implemented
+   :component: blip
+   :verifies: REQ_META_DECLARED_PLOT
+
+   ``kit/src/widgets/view/plot`` unit test
+   ``a_plot_of_declared_traces_is_empty_with_its_legend_and_range`` checks that a
+   plot of two declared traces, one with an expected range, offers Fit to and
+   shows the declared range on the Y axis, has a title legend of the two names and
+   no value, and paints no line in the colour of the first trace and no hint to
+   check traces; and that after samples of it arrive it paints its line.
 
 .. test:: The XY axes fit the expected ranges
    :id: TEST_BLIP_FIT_XY

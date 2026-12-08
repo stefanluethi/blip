@@ -167,6 +167,29 @@ part or by hand.
    says that more data is pending until the late store has answered. The views
    are built on a store that is not the in-memory one and show its data.
 
+.. test:: Traces declared by metadata are listed by the store
+   :id: TEST_LIB_STORE_DECLARED
+   :status: implemented
+   :component: blip-kit
+   :verifies: REQ_LIB_STORE_DECLARED
+
+   ``kit/src/store`` unit test ``metadata_declares_a_trace_until_its_first_sample``
+   checks that metadata for a path with no samples adds a trace to the listing of
+   the store, in the order of the paths, with no samples, no times and no series and
+   the unit of its metadata; that the version of the paths changes when a trace is
+   declared or removed and not when its metadata is repeated or changed; that the
+   first sample makes it an ordinary trace, listed once; that metadata with only a
+   path removes a declared trace but not one that has samples; that Clear and an
+   epoch clock after a boot clock, which drops the data, keep the metadata and list
+   the trace as declared again; and that a reset drops it.
+   ``kit/src/store/traces`` unit test
+   ``only_the_metadata_of_a_plain_trace_declares_it_before_data`` checks that the
+   metadata of a record path (``imu``) whose field (``imu.t``) has metadata, and of
+   an element path (``imu.acc[0]``), adds no trace before data, and that once a
+   record arrives its metadata applies and a nested record path with metadata
+   (``imu.pos``) adds no trace either. The existing counts of the traces in
+   ``kit/src/store/tests.rs`` and ``traces/tests.rs`` stay as they are.
+
 .. test:: The in-memory store is as fast as before
    :id: TEST_LIB_STORE_MEMORY
    :status: implemented

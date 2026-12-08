@@ -812,3 +812,78 @@ fn clearing_keeps_what_describes_the_sources() {
     assert_eq!(model.time_base(), Some(TimeBase::Unix));
     assert_eq!(readback_value(&model, "rpm").as_deref(), Some("5"));
 }
+
+/// The paths of the traces `model` lists, each with whether it is declared.
+fn listed(model: &MemoryStore) -> Vec<(&str, bool)> {
+    (model.all_traces())
+        .map(|trace| (trace.path, trace.is_declared()))
+        .collect()
+}
+
+#[test]
+fn metadata_declares_a_trace_until_its_first_sample() {
+    let metadata = |path: &str, unit: &str| proto::TraceMetadata {
+        path: path.to_owned(),
+        unit: unit.to_owned(),
+        ..Default::default()
+    };
+    let sample = |model: &mut MemoryStore, timestamp, path| {
+        let one = value::Value::from(&proto::Data::Float(1.0));
+        let value = one.as_ref();
+        (model).ingest(
+            "a",
+            Input::Sample {
+                timestamp,
+                path,
+                value,
+            },
+        );
+    };
+    let mut model = MemoryStore::default();
+    model.ingest("a", Input::Clock(Some(TimeBase::SinceBoot)));
+    sample(&mut model, 1, "motor/amp");
+    let version = model.paths_version();
+    model.ingest("a", Input::Metadata(&metadata("motor/volt", "V")));
+    assert_ne!(model.paths_version(), version);
+    // in the order of the paths, with no samples and no times, and its metadata
+    assert_eq!(listed(&model), [("motor/amp", false), ("motor/volt", true)]);
+    let volt = model.trace("motor/volt", Window::NONE).data.unwrap();
+    assert_eq!((volt.timestamps.len(), volt.samples.len()), (0, 0));
+    assert!(model.series("motor/volt", Window::NONE).data.is_none());
+    assert_eq!(model.unit("motor/volt"), Some("V"));
+    // repeated or updated metadata leaves the paths as they are
+    let version = model.paths_version();
+    model.ingest("a", Input::Metadata(&metadata("motor/volt", "V")));
+    model.ingest("a", Input::Metadata(&metadata("motor/volt", "mV")));
+    assert_eq!(model.paths_version(), version);
+
+    // the first sample makes it an ordinary trace, listed once
+    sample(&mut model, 2, "motor/volt");
+    assert_eq!(
+        listed(&model),
+        [("motor/amp", false), ("motor/volt", false)]
+    );
+    // metadata with only a path removes a declared trace, not one with samples
+    model.ingest("a", Input::Metadata(&metadata("motor/temp", "°C")));
+    let version = model.paths_version();
+    for path in ["motor/temp", "motor/volt"] {
+        model.ingest("a", Input::Metadata(&metadata(path, "")));
+    }
+    assert_ne!(model.paths_version(), version);
+    assert_eq!(
+        listed(&model),
+        [("motor/amp", false), ("motor/volt", false)]
+    );
+
+    // Clear and an epoch Hello keep the metadata, which declares the traces again
+    model.ingest("a", Input::Metadata(&metadata("motor/amp", "A")));
+    model.clear();
+    assert_eq!(listed(&model), [("motor/amp", true)]);
+    sample(&mut model, 3, "motor/amp");
+    model.ingest("b", Input::Clock(Some(TimeBase::Unix)));
+    assert_eq!(model.time_span(), None);
+    assert_eq!(listed(&model), [("motor/amp", true)]);
+    // a reset drops it
+    Ingest::reset(&mut model);
+    assert_eq!(listed(&model), []);
+}

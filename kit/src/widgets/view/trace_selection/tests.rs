@@ -5,13 +5,13 @@ use egui::accesskit::{Role, Toggled};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
-/// What is picked for a view of `view_type` as `paths`, without wildcards.
-fn selection(paths: &mut BTreeSet<String>, view_type: ViewType) -> ViewSelection<'_> {
+/// What is picked for a view picking `picks` as `paths`, without wildcards.
+fn selection(paths: &mut BTreeSet<String>, picks: impl Into<Picks>) -> ViewSelection<'_> {
     // a wildcard is never set by these tests, so leaking an empty set is fine
     ViewSelection {
         paths,
         wildcards: Box::leak(Box::default()),
-        picks: view_type.into(),
+        picks: picks.into(),
     }
 }
 
@@ -817,9 +817,9 @@ fn scope_model() -> MemoryStore {
     model
 }
 
-/// The search, its scope, the type of the view named "Motor speed" if one is selected,
+/// The search, its scope, what the view named "Motor speed" picks if one is selected,
 /// and what is checked for it.
-type ScopeState = (String, Scope, Option<ViewType>, BTreeSet<String>);
+type ScopeState = (String, Scope, Option<Picks>, BTreeSet<String>);
 
 /// A harness `width` wide showing the search field and the tree of `model` for a plot
 /// with "motor/rpm" checked.
@@ -828,15 +828,15 @@ fn scope_harness(model: MemoryStore, width: f32) -> Harness<'static, ScopeState>
         .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(width, 400.0))
         .build_ui_state(
-            move |ui, (search, scope, view_type, paths): &mut ScopeState| {
-                search_ui(ui, search, scope, view_type.map(|_| "Motor speed"));
-                let selection = view_type.map(|view_type| selection(paths, view_type));
+            move |ui, (search, scope, picks, paths): &mut ScopeState| {
+                search_ui(ui, search, scope, picks.map(|_| "Motor speed"));
+                let selection = picks.map(|picks| selection(paths, picks));
                 show(ui, &model, filter(search, *scope), selection, &[], true);
             },
             (
                 String::new(),
                 Scope::All,
-                Some(ViewType::Plot),
+                Some(ViewType::Plot.into()),
                 set(&["motor/rpm"]),
             ),
         );
@@ -944,7 +944,12 @@ fn the_field_counts_the_checked_ones_the_search_hides() {
         ),
     ] {
         let mut harness = scope_harness(scope_model(), width);
-        *harness.state_mut() = (search.to_owned(), Scope::All, Some(view_type), set(checked));
+        *harness.state_mut() = (
+            search.to_owned(),
+            Scope::All,
+            Some(view_type.into()),
+            set(checked),
+        );
         harness.run();
         let field = harness.get_by_role(Role::TextInput).rect();
         let label = harness.get_by_label(count);
@@ -1028,6 +1033,8 @@ fn a_row_unchecked_under_checked_stays_until_the_pointer_leaves() {
 
 #[test]
 fn the_empty_tree_says_why_in_five_sentences() {
+    let mut declared = MemoryStore::default();
+    declare(&mut declared, "motor/volt", "V");
     let sentences = [
         "No traces, actions or logs received",
         "Nothing is checked for the selected view",
@@ -1035,67 +1042,57 @@ fn the_empty_tree_says_why_in_five_sentences() {
         "Nothing matches the search",
         "The selected view can show none of these",
     ];
-    for (model, scope, view_type, checked, search, sentence) in [
+    let plot = Picks::from(ViewType::Plot);
+    let heatmap = Picks::from(ViewType::Heatmap);
+    let records = Picks {
+        view_type: ViewType::Table,
+        records: true,
+    };
+    for (model, scope, picks, checked, search, sentence) in [
         (
             MemoryStore::default(),
             Scope::All,
-            ViewType::Plot,
+            plot,
             &[][..],
             "",
-            0,
+            Some(0),
         ),
-        (scope_model(), Scope::Checked, ViewType::Plot, &[], "", 1),
-        // checked, but not in the store
+        // a declared trace is held, and a row
+        (declared, Scope::All, plot, &[], "", None),
+        (scope_model(), Scope::Checked, plot, &[], "", Some(1)),
+        // checked, but not in the store: a trace has a row to uncheck it by, a record not
         (
             scope_model(),
             Scope::Checked,
-            ViewType::Plot,
-            &["gone/x"],
+            records,
+            &["gone/imu"],
             "",
-            2,
+            Some(2),
         ),
-        (
-            scope_model(),
-            Scope::All,
-            ViewType::Plot,
-            &[],
-            "pressure",
-            3,
-        ),
+        (scope_model(), Scope::All, plot, &[], "pressure", Some(3)),
         // not "Nothing checked matches the search"
         (
             scope_model(),
             Scope::Checked,
-            ViewType::Plot,
+            plot,
             &["motor/rpm"],
             "temp",
-            3,
+            Some(3),
         ),
-        (
-            scope_model(),
-            Scope::Showable,
-            ViewType::Heatmap,
-            &[],
-            "rpm",
-            3,
-        ),
+        (scope_model(), Scope::Showable, heatmap, &[], "rpm", Some(3)),
         // heatmaps show arrays only
-        (
-            scope_model(),
-            Scope::Showable,
-            ViewType::Heatmap,
-            &[],
-            "",
-            4,
-        ),
+        (scope_model(), Scope::Showable, heatmap, &[], "", Some(4)),
     ] {
         let mut harness = scope_harness(model, 300.0);
-        *harness.state_mut() = (search.to_owned(), scope, Some(view_type), set(checked));
+        *harness.state_mut() = (search.to_owned(), scope, Some(picks), set(checked));
         harness.run();
         let said: Vec<_> = (sentences.iter())
             .filter(|sentence| harness.query_by_label(sentence).is_some())
             .collect();
-        assert_eq!(said, [&sentences[sentence]]);
+        assert_eq!(
+            said,
+            Vec::from_iter(sentence.map(|index| &sentences[index]))
+        );
     }
 }
 
@@ -1116,4 +1113,260 @@ fn without_a_view_the_folders_still_open_and_close() {
     caret.click();
     harness.run();
     assert!(harness.query_by_label_contains("rpm").is_none());
+}
+
+/// Hands the metadata of `path` with `unit` to `model`; without a unit it removes it.
+fn declare(model: &mut MemoryStore, path: &str, unit: &str) {
+    use crate::store::{Ingest, Input};
+    let metadata = proto::TraceMetadata {
+        path: path.to_owned(),
+        unit: unit.to_owned(),
+        description: match unit {
+            "" => String::new(),
+            unit => format!("{unit} of {path}"),
+        },
+        ..Default::default()
+    };
+    model.ingest("a", Input::Metadata(&metadata));
+}
+
+/// Hands a sample of `value` at `path` to `model` as recording.
+fn receive_sample(model: &mut MemoryStore, path: &str, value: proto::Data) {
+    let sample = proto::Sample {
+        timestamp: 1,
+        path: path.to_owned(),
+        value,
+    };
+    crate::store::testing::receive(model, "a", &proto::Message::Sample(sample));
+}
+
+/// How many rows of the tree in `harness` show `icon` in their type column.
+fn icons<S>(harness: &Harness<'_, S>, icon: &str) -> usize {
+    harness.query_all_by_label(icon).count()
+}
+
+#[test]
+fn declared_traces_are_rows_from_their_metadata_on() {
+    let mut model = MemoryStore::default();
+    for path in ["motor/volt", "motor/temp"] {
+        declare(&mut model, path, "V");
+    }
+    let mut harness = pick_harness(model, ViewType::Plot.into());
+    assert_eq!(
+        shown(&harness, &["motor", "volt", "temp", "amp"]),
+        ["motor", "volt", "temp"]
+    );
+    // a sample keeps the row, a path without metadata gets one with its first sample
+    let model = &mut harness.state_mut().0;
+    receive_sample(model, "motor/volt", proto::Data::Float(1.0));
+    receive_sample(model, "motor/amp", proto::Data::Float(1.0));
+    harness.run();
+    assert_eq!(
+        shown(&harness, &["volt", "temp", "amp"]),
+        ["volt", "temp", "amp"]
+    );
+    // metadata with only a path removes a declared trace
+    declare(&mut harness.state_mut().0, "motor/temp", "");
+    harness.run();
+    assert_eq!(shown(&harness, &["volt", "temp", "amp"]), ["volt", "amp"]);
+    // after Clear the traces with metadata are declared again
+    harness.state_mut().0.clear();
+    harness.run();
+    assert_eq!(shown(&harness, &["volt", "amp"]), ["volt"]);
+    assert_eq!(icons(&harness, DECLARED_ICON), 1);
+
+    // the metadata of a recording without samples
+    let metadata = proto::Message::TraceMetadata(proto::TraceMetadata {
+        path: "pump/flow".to_owned(),
+        unit: "l/min".to_owned(),
+        ..Default::default()
+    });
+    let mut recorder = crate::store::recording::Recorder::default();
+    recorder.push("", &serde_cbor_2::to_vec(&metadata).unwrap());
+    let mut session = crate::store::session::Session::recording_from_start();
+    let file = recorder.to_file();
+    crate::store::recording::read_file(&file, |source, frame| {
+        session.inbox(source, 0.0).frame(frame);
+    })
+    .unwrap();
+    let harness = pick_harness(session.store, ViewType::Plot.into());
+    assert_eq!(shown(&harness, &["pump", "flow"]), ["pump", "flow"]);
+    assert_eq!(icons(&harness, DECLARED_ICON), 1);
+}
+
+#[test]
+fn the_row_of_a_declared_trace_has_a_dashed_circle_until_its_first_sample() {
+    let mut model = MemoryStore::default();
+    for path in ["motor/volt", "motor/acc", "motor/rpm"] {
+        declare(&mut model, path, "V");
+    }
+    // not recording, only the latest value is kept
+    let latest = proto::Message::Sample(proto::Sample {
+        timestamp: 1,
+        path: "motor/rpm".to_owned(),
+        value: proto::Data::Float(1.0),
+    });
+    crate::store::testing::receive_unrecorded(&mut model, "a", &latest);
+    let mut harness = pick_harness(model, ViewType::Plot.into());
+    assert_eq!(icons(&harness, DECLARED_ICON), 3);
+    assert_eq!(icons(&harness, HASH), 0);
+    let volt = harness.get_by_label("volt");
+    assert!(!volt.accesskit_node().is_disabled());
+    volt.click();
+    harness.run();
+    assert_eq!(harness.state().1, set(&["motor/volt"]));
+    // the hover says what blip knows in place of the type
+    let rows = harness
+        .query_all_by_label(DECLARED_ICON)
+        .collect::<Vec<_>>();
+    rows[2].hover();
+    harness.run();
+    assert!(
+        harness
+            .query_by_label("motor/volt\nNo samples yet\nV of motor/volt")
+            .is_some()
+    );
+
+    let model = &mut harness.state_mut().0;
+    receive_sample(model, "motor/volt", proto::Data::Float(1.0));
+    let acc = proto::Data::Array(vec![proto::Data::Float(1.0), proto::Data::Float(2.0)]);
+    receive_sample(model, "motor/acc", acc);
+    harness.run();
+    assert_eq!(icons(&harness, DECLARED_ICON), 1);
+    assert_eq!(icons(&harness, HASH), 1);
+    assert_eq!(icons(&harness, BRACKETS_SQUARE), 1);
+    // the array lists its elements
+    assert!(harness.query_by_label("Expand").is_some());
+    harness.get_by_label(HASH).hover();
+    harness.run();
+    assert!(
+        harness
+            .query_by_label("motor/volt\nfloat\nV of motor/volt")
+            .is_some()
+    );
+    let model = &harness.state().0;
+    let rpm = model.trace("motor/rpm", Window::NONE).data.unwrap();
+    assert_eq!(
+        super::super::trace_hover(model, rpm),
+        "motor/rpm\nNo samples yet\nV of motor/rpm"
+    );
+}
+
+#[test]
+fn declared_traces_can_be_checked_into_the_views_of_numbers() {
+    for view_type in [
+        ViewType::Plot,
+        ViewType::States,
+        ViewType::Table,
+        ViewType::Xy,
+        ViewType::Distribution,
+    ] {
+        let mut model = MemoryStore::default();
+        declare(&mut model, "motor/volt", "V");
+        let mut harness = pick_harness(model, view_type.into());
+        click(&mut harness, "volt");
+        receive_sample(
+            &mut harness.state_mut().0,
+            "motor/volt",
+            proto::Data::Uint(1),
+        );
+        harness.run();
+        assert_eq!(
+            harness.state().1,
+            set(&["motor/volt"]),
+            "{}",
+            view_type.name()
+        );
+        assert_eq!(icons(&harness, HASH), 1, "{}", view_type.name());
+    }
+
+    // a folder picks its declared traces, also those declared later
+    let mut model = MemoryStore::default();
+    declare(&mut model, "motor/volt", "V");
+    let mut harness = pick_harness(model, ViewType::Plot.into());
+    click(&mut harness, "motor");
+    declare(&mut harness.state_mut().0, "motor/temp", "°C");
+    harness.run();
+    assert_eq!(harness.state().1, set(&["motor/temp", "motor/volt"]));
+    // checked in a plot, a trace that turns out to be an array stays checked whole
+    let acc = proto::Data::Array(vec![proto::Data::Float(1.0), proto::Data::Float(2.0)]);
+    receive_sample(&mut harness.state_mut().0, "motor/volt", acc);
+    harness.run();
+    assert!(harness.state().1.contains("motor/volt"));
+
+    // a heatmap can check it only once its samples are arrays
+    let mut model = MemoryStore::default();
+    declare(&mut model, "motor/map", "V");
+    let mut harness = pick_harness(model, ViewType::Heatmap.into());
+    assert!(harness.get_by_label("map").accesskit_node().is_disabled());
+    let map = proto::Data::Array(vec![proto::Data::Float(1.0), proto::Data::Float(2.0)]);
+    receive_sample(&mut harness.state_mut().0, "motor/map", map);
+    harness.run();
+    assert!(!harness.get_by_label("map").accesskit_node().is_disabled());
+}
+
+#[test]
+fn a_checked_trace_neither_received_nor_declared_has_a_row_to_uncheck() {
+    let mut harness = scope_harness(scope_model(), 300.0);
+    harness.state_mut().1 = Scope::Checked;
+    harness.state_mut().3 = set(&["gone/x"]);
+    harness.run();
+    assert_eq!(shown(&harness, &["gone", "x"]), ["gone", "x"]);
+    harness.get_by_label(STALE_ICON).hover();
+    harness.run();
+    assert!(
+        harness
+            .query_by_label("gone/x\nNot received or declared")
+            .is_some()
+    );
+    // unchecked under Checked, it stays until the pointer leaves the tree
+    harness.get_by_label("x").click();
+    harness.run();
+    assert!(harness.state().3.is_empty());
+    let x = harness.get_by_label("x");
+    assert_eq!(x.accesskit_node().toggled(), Some(Toggled::False));
+    let field = harness.get_by_role(Role::TextInput).rect();
+    harness.hover_at(field.center());
+    harness.run();
+    harness.run();
+    assert!(harness.query_by_label("x").is_none());
+
+    // declared, then received, it is the row of either in its place
+    let mut harness = pick_harness(MemoryStore::default(), ViewType::Plot.into());
+    harness.state_mut().1 = set(&["gone/x"]);
+    harness.run();
+    assert_eq!(icons(&harness, STALE_ICON), 1);
+    declare(&mut harness.state_mut().0, "gone/x", "V");
+    harness.run();
+    assert_eq!(
+        (icons(&harness, STALE_ICON), icons(&harness, DECLARED_ICON)),
+        (0, 1)
+    );
+    receive_sample(
+        &mut harness.state_mut().0,
+        "gone/x",
+        proto::Data::Float(1.0),
+    );
+    harness.run();
+    assert_eq!(
+        (icons(&harness, DECLARED_ICON), icons(&harness, HASH)),
+        (0, 1)
+    );
+    assert_eq!(shown(&harness, &["gone", "x"]), ["gone", "x"]);
+
+    // a record declared by its own metadata and an element of a declared array are no
+    // stale rows, neither before nor after their data arrives
+    let record = proto::Data::Record(vec![("x".to_owned(), proto::Data::Float(1.0))]);
+    let array = proto::Data::Array(vec![proto::Data::Float(1.0), proto::Data::Float(2.0)]);
+    for (declared, checked, value) in [("imu", "imu", record), ("adc", "adc[0]", array)] {
+        let mut model = MemoryStore::default();
+        declare(&mut model, declared, "V");
+        let mut harness = pick_harness(model, ViewType::Plot.into());
+        harness.state_mut().1 = set(&[checked]);
+        harness.run();
+        assert_eq!(icons(&harness, STALE_ICON), 0, "{checked}");
+        receive_sample(&mut harness.state_mut().0, declared, value);
+        harness.run();
+        assert_eq!(icons(&harness, STALE_ICON), 0, "{checked}");
+    }
 }

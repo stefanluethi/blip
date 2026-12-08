@@ -9,7 +9,7 @@ use crate::store::numbers::{Labels, SHOWN_DIGITS};
 use crate::store::sorted::index_at;
 use crate::store::traces::{Samples, Trace};
 use crate::store::{Store, Window};
-use crate::widgets::theme;
+use crate::widgets::theme::{self, TokensExt};
 use egui_extras::Column;
 use egui_phosphor::regular::{BRACKETS_CURLY, DOTS_SIX_VERTICAL};
 use std::collections::{BTreeMap, BTreeSet};
@@ -230,12 +230,13 @@ impl Table {
             ui.add_space(ui.spacing().icon_width);
         }
         let icon = match row.trace {
-            Some(trace) => Some(type_icon(trace.samples)),
+            Some(trace) => Some(type_icon(trace)),
             None => row.is_record.then_some(BRACKETS_CURLY),
         };
         let response = ui.label(row.label);
         if let Some(icon) = icon {
-            ui.weak(icon);
+            // faint, as in the tree
+            ui.label(egui::RichText::new(icon).color(ui.tokens().text_faint));
         }
         if let Some(trace) = row.trace {
             response.on_hover_text(super::trace_hover(store, trace));

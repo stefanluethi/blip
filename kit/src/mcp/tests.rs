@@ -323,6 +323,61 @@ fn list_gives_kinds_prefixes_and_pages() {
 }
 
 #[test]
+fn the_tools_list_and_read_a_declared_trace() {
+    let mut server = server();
+    let mut session = Session::recording_from_start();
+    let mut inbox = session.inbox("sim", 0.0);
+    inbox.sample(0, "a", 1.0);
+    inbox.sample(0, "c", 1.0);
+    inbox.metadata(&proto::TraceMetadata {
+        path: "b".to_owned(),
+        unit: "V".to_owned(),
+        ..Default::default()
+    });
+    let declared = json!({"path": "b", "samples": 0, "unit": "V"});
+    let first = read(
+        &mut server,
+        &mut session,
+        "list",
+        json!({"kind": "traces", "limit": 2}),
+    );
+    assert_eq!(first["traces"][1], declared);
+    let args = json!({"kind": "traces", "limit": 2, "cursor": first["next_cursor"]});
+    let next = read(&mut server, &mut session, "list", args);
+    assert_eq!(next["traces"][0]["path"], "c");
+    let prefixed = read(&mut server, &mut session, "list", json!({"prefix": "b"}));
+    assert_eq!(prefixed["traces"], json!([declared]));
+    let empty = json!({"path": "b", "samples": 0, "changes": [], "more": false});
+    assert_eq!(
+        read(
+            &mut server,
+            &mut session,
+            "read_trace",
+            json!({"path": "b"})
+        ),
+        empty
+    );
+    let at = error(
+        &mut server,
+        &mut session,
+        "read_trace",
+        json!({"path": "b", "at": 0.0}),
+    );
+    assert_eq!(at, "b has no samples yet.");
+
+    session.inbox("sim", 0.0).sample(1, "b", 2.0);
+    let listed = read(&mut server, &mut session, "list", json!({"prefix": "b"}));
+    assert_eq!(listed["traces"][0]["kind"], "float");
+    let read_b = read(
+        &mut server,
+        &mut session,
+        "read_trace",
+        json!({"path": "b"}),
+    );
+    assert_eq!(read_b["samples"], 1);
+}
+
+#[test]
 fn read_trace_thins_reads_changes_and_values() {
     let mut server = server();
     let mut session = Session::recording_from_start();

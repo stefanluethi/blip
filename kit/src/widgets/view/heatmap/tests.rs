@@ -358,3 +358,23 @@ fn the_y_axis_at_the_cursor_stays_where_zoomed_until_a_double_click() {
     double_click(&mut harness, egui::pos2(200.0, 150.0));
     assert!(harness.state().view.y_view.is_none());
 }
+
+#[test]
+fn a_heatmap_of_a_declared_trace_says_it_has_not_been_received() {
+    let mut model = crate::store::MemoryStore::default();
+    model.traces.set_metadata(&proto::TraceMetadata {
+        path: "frame".into(),
+        unit: "V".into(),
+        ..Default::default()
+    });
+    let heatmap = Heatmap {
+        traces: ["frame".to_owned()].into(),
+        ..Heatmap::default()
+    };
+    let harness = view_harness(heatmap, model, egui::vec2(400.0, 300.0), false);
+    assert!(
+        harness
+            .query_by_label("frame has not been received")
+            .is_some()
+    );
+}

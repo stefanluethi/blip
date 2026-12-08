@@ -146,7 +146,8 @@ Result: ``traces`` (``path``, ``kind``, ``samples``, and ``unit``, ``labels`` an
 ``expected`` when the target gave them), ``logs`` (``path``, ``records``) and
 ``actions`` (the descriptor as announced, see :doc:`/reference/protocol`, with
 the ``source`` that announced it), the lists of the kinds asked for;
-``next_cursor`` when there are more; ``notes``.
+``next_cursor`` when there are more; ``notes``. A trace that the target declared
+with metadata and that has no sample yet has ``samples`` 0 and no ``kind``.
 
 read_trace
 ----------
@@ -179,7 +180,8 @@ lowest and highest value of each part, as the plot does. For a **bool, a trace
 with labels or a text**: ``changes`` (``[t, value]`` where the value differs from
 the one before, a label for a labelled number), at most ``max_points``, ``more``
 and, when true, ``next_from``, the time to read on from. With ``at``: ``path``,
-``t`` of the sample and its ``value``; refused if the trace starts later.
+``t`` of the sample and its ``value``; refused if the trace starts later. A trace without values, e.g. a declared one,
+answers with no samples, not with an error.
 
 read_logs
 ---------

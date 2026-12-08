@@ -70,7 +70,8 @@ pub struct MemoryStore {
     pub logs: Logs,
     /// The actions the targets announced.
     pub actions: Actions,
-    /// Changes whenever a trace, a log path or an announcement of actions arrives.
+    /// Changes whenever a trace, a log path or an announcement of actions arrives, or a
+    /// trace is declared by metadata or its declaration removed.
     paths_version: Version,
     /// Changes whenever a value or log record arrives.
     samples_version: Version,
@@ -516,7 +517,11 @@ impl Ingest for MemoryStore {
                 level,
                 message,
             } => self.log(source, timestamp, path, level, message),
-            Input::Metadata(metadata) => self.traces.set_metadata(metadata),
+            Input::Metadata(metadata) => {
+                if self.traces.set_metadata(metadata) {
+                    self.paths_version = Version::default();
+                }
+            }
             Input::Actions(actions) => {
                 self.actions.set(source, actions.to_vec());
                 self.paths_version = Version::default();

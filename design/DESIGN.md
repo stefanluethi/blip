@@ -123,7 +123,10 @@ oscilloscope, not like a web app.
   are Phosphor.
 - Left panel: the traces tree of the selected view, with a search field. Checked traces
   of plots, XY plots and histograms fill their checkbox with the trace colour; type icons sit in a
-  faint right column. A check on a folder is a wildcard for new traces, marked by a faint
+  faint right column. That column shows what blip knows of a trace: its type icon once
+  a sample arrived, a faint dashed circle when the target declared it but sent no sample
+  yet, a warning in `warn` when a view checks it but it was neither received nor
+  declared; the hover says which. A check on a folder is a wildcard for new traces, marked by a faint
   "+" at the end of its row, and its hover tells the state. Views that show one trace
   (Heatmap) use radio buttons, not checkboxes. Without a selected view the tree is a
   plain list to browse: no checkboxes and no sentence about choosing, folders still open,

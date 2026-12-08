@@ -10,6 +10,14 @@ A time-series plot of the checked number and bool traces. Numbers are drawn
 as lines and bools as steps between 0 and 1, both with gaps where a ``null``
 was received.
 
+A checked trace that is declared and has no sample yet shows its legend entry
+and, if it declares a range, its axis, with no line.
+
+.. figure:: /screenshots/view-plot-declared.png
+   :target: ../../_images/view-plot-declared.png
+   :class: screenshot
+   :alt: A plot of a declared trace with its legend and range and no line.
+
 .. figure:: /screenshots/view-plot-tooltip.png
    :target: ../../_images/view-plot-tooltip.png
    :class: screenshot

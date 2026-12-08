@@ -18,6 +18,9 @@ const MAX_LATE: usize = 1 << 16;
 /// The value of a string trace that is null.
 const NULL_TEXT: u32 = u32::MAX;
 
+/// The samples of a trace declared by metadata that has none yet: its kind is not known.
+static DECLARED: Samples = Samples::Empty(0);
+
 /// The texts of a string trace, each different text kept once.
 #[derive(Debug, Default, PartialEq)]
 pub struct Strings {
@@ -328,6 +331,11 @@ impl<'a> Trace<'a> {
         sorted::within(self.timestamps, range)
     }
 
+    /// Whether the trace was declared by metadata and has no samples yet.
+    pub(crate) fn is_declared(&self) -> bool {
+        matches!(self.samples, Samples::Empty(0))
+    }
+
     /// The numbers of a numeric trace.
     fn series(self) -> Option<Series<'a>> {
         let Samples::Numbers(numbers) = self.samples else {
@@ -534,9 +542,39 @@ impl Traces {
         }
     }
 
-    /// The traces, sorted by path.
+    /// The traces, sorted by path, also those declared by metadata that have no samples
+    /// yet, as [`Samples::Empty`] of none without timestamps.
     pub fn iter(&self) -> impl Iterator<Item = Trace<'_>> {
-        self.sorted.iter().map(|&id| self.trace(id))
+        let mut received = self.sorted.iter().map(|&id| self.trace(id)).peekable();
+        let mut declared = self.declared().map(declared_trace).peekable();
+        std::iter::from_fn(move || match (received.peek(), declared.peek()) {
+            (Some(trace), Some(other)) if other.path < trace.path => declared.next(),
+            (Some(_), _) => received.next(),
+            (None, _) => declared.next(),
+        })
+    }
+
+    /// The paths of the traces declared by metadata without samples, sorted.
+    fn declared(&self) -> impl Iterator<Item = &str> {
+        (self.metadata.keys())
+            .map(String::as_str)
+            .filter(|path| self.declares(path))
+    }
+
+    /// Whether the metadata at `path` declares a trace without samples: not one that
+    /// has samples, nor a record or an element of an array, which are no traces.
+    fn declares(&self, path: &str) -> bool {
+        if self.by_path.contains_key(path)
+            || self.tables_by_path.contains_key(path)
+            || parse_element_path(path).is_some()
+        {
+            return false;
+        }
+        // before data a record is known by the metadata of its fields
+        let fields = format!("{path}.");
+        let has_declared_field = (self.metadata.range::<String, _>(&fields..).next())
+            .is_some_and(|(other, _)| other.starts_with(&fields));
+        !has_declared_field && self.field_paths(path).next().is_none()
     }
 
     /// The paths values were sent to with the timestamps of their values, e.g. a
@@ -585,8 +623,9 @@ impl Traces {
 
     /// Keeps the metadata of the trace at its path, replacing the older: an expected
     /// range that is not finite or not ascending is dropped, metadata with only a path
-    /// removes the entry.
-    pub fn set_metadata(&mut self, metadata: &proto::TraceMetadata) {
+    /// removes the entry. Returns whether a path got or lost its metadata, which may
+    /// declare a trace or remove one, see [`Self::iter`].
+    pub fn set_metadata(&mut self, metadata: &proto::TraceMetadata) -> bool {
         let mut metadata = metadata.clone();
         if let Some(range) = &metadata.range
             && !(range.min.is_finite() && range.max.is_finite() && range.min < range.max)
@@ -602,9 +641,11 @@ impl Traces {
             && metadata.labels.is_empty()
             && metadata.range.is_none()
         {
-            self.metadata.remove(&metadata.path);
+            self.metadata.remove(&metadata.path).is_some()
         } else {
-            self.metadata.insert(metadata.path.clone(), metadata);
+            (self.metadata)
+                .insert(metadata.path.clone(), metadata)
+                .is_none()
         }
     }
 
@@ -644,8 +685,15 @@ impl Traces {
         Some((range.min, range.max))
     }
 
+    /// The trace at `path`, also one declared by metadata without samples, see
+    /// [`Self::iter`].
     pub fn get(&self, path: &str) -> Option<Trace<'_>> {
-        self.by_path.get(path).map(|&id| self.trace(id))
+        match self.by_path.get(path) {
+            Some(&id) => Some(self.trace(id)),
+            None => (self.metadata.get_key_value(path))
+                .filter(|_| self.declares(path))
+                .map(|(path, _)| declared_trace(path)),
+        }
     }
 
     /// The numbers shown for `path`: a numeric trace, or an element of an array
@@ -1015,8 +1063,18 @@ pub fn element_path(path: &str, indices: &[usize]) -> String {
         .fold(path.to_owned(), |path, index| format!("{path}[{index}]"))
 }
 
+/// The trace at `path` declared by metadata, without samples.
+fn declared_trace(path: &str) -> Trace<'_> {
+    Trace {
+        path,
+        timestamps: &[],
+        samples: &DECLARED,
+        fields_start: None,
+    }
+}
+
 /// The trace path and the indices of an element path written by [`element_path`].
-fn parse_element_path(path: &str) -> Option<(&str, Vec<usize>)> {
+pub(crate) fn parse_element_path(path: &str) -> Option<(&str, Vec<usize>)> {
     let segment_start = path.rfind('/').map_or(0, |slash| slash + 1);
     let open = segment_start + path[segment_start..].find('[')?;
     let indices = path[open..].strip_prefix('[')?.strip_suffix(']')?;

@@ -552,3 +552,36 @@ fn thin_limits_points_keeps_extremes_and_gaps() {
         assert!(points.iter().any(|p| p[1] == 6.0));
     }
 }
+
+#[test]
+fn only_the_metadata_of_a_plain_trace_declares_it_before_data() {
+    let mut traces = Traces::default();
+    for path in ["imu", "imu.t", "imu.acc[0]", "v"] {
+        traces.set_metadata(&proto::TraceMetadata {
+            path: path.into(),
+            description: format!("About {path}"),
+            ..Default::default()
+        });
+    }
+    let paths = |traces: &Traces| -> Vec<String> {
+        traces.iter().map(|trace| trace.path.to_owned()).collect()
+    };
+    // a record is known by the metadata of its fields, an element is no trace
+    assert_eq!(paths(&traces), ["imu.t", "v"]);
+    let pos = record(&[("x", Data::Float(1.0))]);
+    let imu = record(&[
+        ("t", Data::Float(1.0)),
+        ("acc", array(&[1.0, 2.0])),
+        ("pos", pos),
+    ]);
+    crate::store::testing::append(&mut traces, 0, "imu", imu);
+    traces.set_metadata(&proto::TraceMetadata {
+        path: "imu.pos".into(),
+        unit: "m".into(),
+        ..Default::default()
+    });
+    // once data arrived, the metadata applies, and a nested record is no trace either
+    assert_eq!(paths(&traces), ["imu.acc", "imu.pos.x", "imu.t", "v"]);
+    assert_eq!(traces.description("imu"), Some("About imu"));
+    assert_eq!(traces.description("imu.acc[0]"), Some("About imu.acc[0]"));
+}

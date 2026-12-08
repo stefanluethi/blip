@@ -221,6 +221,31 @@ are on :doc:`ingest`.
    be synchronous and shall not block, and each answer shall tell whether more
    data is pending.
 
+.. req:: Traces declared by metadata are in the store
+   :id: REQ_LIB_STORE_DECLARED
+   :status: implemented
+   :component: blip-kit
+   :satisfies: STK_LIVE_OBSERVE
+   :rationale: A target declares what it will send before it sends it; the
+      application that lists the traces of a store, a tree or a tool, should see
+      them without each store and each consumer knowing the rule.
+
+   The in-memory store shall list a trace for which a target sent metadata, and no
+   sample has arrived yet, with the traces it holds, with no samples and no times,
+   so that an application lists it, reads it as empty and can ask the store for
+   the metadata. From its first sample it shall be the trace as any other. A record
+   is known before data only by the metadata of its fields: metadata on the path
+   of the record itself declares a row until the record arrives, and metadata on
+   the path of an element adds none. Metadata
+   that has only a path shall remove the trace while it has no samples. Clearing
+   the data and an epoch change that drops the data of the time before it shall
+   leave the metadata, so that the traces with metadata are declared again.
+   Metadata for the path of a record or of an element of an array shall not add a
+   trace before data. The paths the store lists shall change, and tell so, when a
+   trace is declared or its declaration removed, and not when metadata of a
+   declared trace is repeated or updated. A store of an application that does not
+   do this shall keep working: it lists no declared traces.
+
 .. req:: Views read through the store
    :id: REQ_LIB_STORE_ONLY
    :status: implemented

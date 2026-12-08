@@ -1080,9 +1080,14 @@ fn labels_text(labels: &Labels) -> (String, String) {
     (line.join(", "), line.join("\n"))
 }
 
-/// The hover text of a trace: its path, its type and its description if any.
+/// The hover text of a trace: its path, its type, or that it has no samples yet if it
+/// was declared by metadata only, and its description if any.
 pub fn trace_hover(store: &dyn Store, trace: Trace<'_>) -> String {
-    let mut hover = format!("{}\n{}", trace.path, trace.samples.type_label());
+    let kind = match trace.is_declared() {
+        true => "No samples yet".to_owned(),
+        false => trace.samples.type_label(),
+    };
+    let mut hover = format!("{}\n{kind}", trace.path);
     if let Some(description) = store.description(trace.path) {
         hover.push('\n');
         hover.push_str(description);

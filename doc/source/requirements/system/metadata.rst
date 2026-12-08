@@ -59,7 +59,9 @@ description, the labels of integer values and the expected range
 
    Hovering a trace in the tree of the traces, the name of a trace in a table
    and the header of a column in the Records layout of a table shall show its
-   path, its type and its description.
+   path, its type and its description. For a declared trace that has no samples
+   yet (:need:`REQ_LIB_STORE_DECLARED`) it shall say "No samples yet" in place of
+   the type.
 
 .. req:: Fit the plot axis to the expected range
    :id: REQ_META_FIT_PLOT
@@ -79,6 +81,20 @@ description, the labels of integer values and the expected range
    in use as faint hints; typing in a field shall override that end and
    clearing it return to the fit (:need:`REQ_VIS_RANGE`). A Distribution
    linked to the plot shall take the range of its axis as it does today.
+
+.. req:: A plot of declared traces
+   :id: REQ_META_DECLARED_PLOT
+   :status: implemented
+   :component: blip
+   :satisfies: STK_LIVE_OBSERVE
+   :rationale: The user sets up a plot before the target sends data and sees at
+      once what it will show; no hint text, as an empty plot says nothing else
+      today.
+
+   A plot whose checked traces are declared and have no samples yet shall show
+   empty axes and, in its legend, an entry for each trace with its dot and name
+   and no value, and no hint text. Its Y axis shall fit the declared range under Fit
+   to (:need:`REQ_META_FIT_PLOT`). When samples arrive the plot shall draw them.
 
 .. req:: Fit the XY axes to the expected ranges
    :id: REQ_META_FIT_XY

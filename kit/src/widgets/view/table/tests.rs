@@ -297,3 +297,40 @@ fn the_columns_of_the_application_are_not_saved() {
     assert!(saved.get("custom").is_none());
     assert_eq!(table.clone().custom.len(), 1);
 }
+
+#[test]
+fn the_name_of_a_declared_trace_says_it_has_no_samples_yet() {
+    use crate::widgets::view::tests::view_harness;
+    use egui_kittest::kittest::Queryable;
+    let mut model = MemoryStore::default();
+    model.traces.set_metadata(&proto::TraceMetadata {
+        path: "volt".to_owned(),
+        description: "Supply".to_owned(),
+        ..Default::default()
+    });
+    let table = Table {
+        traces: BTreeSet::from(["volt".to_owned()]),
+        ..Table::default()
+    };
+    let mut harness = view_harness(table, model, egui::vec2(400.0, 200.0), false);
+    harness.run();
+    // the mark of the tree in place of the type
+    assert!(
+        harness
+            .query_by_label(egui_phosphor::regular::CIRCLE_DASHED)
+            .is_some()
+    );
+    assert!(
+        harness
+            .query_by_label(egui_phosphor::regular::HASH)
+            .is_none()
+    );
+    harness.get_by_label("volt").hover();
+    // the tooltip waits for the pointer to rest
+    harness.run_steps(40);
+    assert!(
+        harness
+            .query_by_label("volt\nNo samples yet\nSupply")
+            .is_some()
+    );
+}
