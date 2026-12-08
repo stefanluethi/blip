@@ -340,7 +340,7 @@ are on :doc:`ingest`.
 
 .. req:: Published on crates.io
    :id: REQ_LIB_PUBLISH
-   :status: draft
+   :status: implemented
    :component: blip-kit, blip-proto
    :priority: medium
    :tags: phase6

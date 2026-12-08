@@ -61,7 +61,7 @@ Stakeholder Requirements
 
 .. stk:: Build my own tracing UI
    :id: STK_OWN_UI
-   :status: approved
+   :status: implemented
    :priority: medium
 
    As a Rust developer I want to build my own tracing UI from blip's parts,
