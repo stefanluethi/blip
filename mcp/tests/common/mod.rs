@@ -61,7 +61,7 @@ fn serve(socket: &mut Socket, invocations: &Mutex<Vec<proto::Invocation>>) -> Re
     let send = |socket: &mut Socket, message: Message| {
         let bytes = serde_cbor_2::to_vec(&message).unwrap();
         socket
-            .send(tungstenite::Message::Binary(bytes))
+            .send(tungstenite::Message::Binary(bytes.into()))
             .map_err(|_| ())
     };
     let speed = proto::Param {

@@ -90,7 +90,7 @@ serde_json = { version = "1.0.154", optional = true } # layout files, views of c
 
 # workbench and mcp, native:
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-rfd = { version = "0.17.2", optional = true } # file dialogs
+rfd = { version = "0.18.0", optional = true } # file dialogs
 rmcp = { version = "3.12", default-features = false, features = [
     "server",
     "transport-io",
@@ -144,7 +144,7 @@ eframe = { version = "0.36.1", default-features = false, features = [
 ] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
-tungstenite = "0.24.0" # a WebSocket server to connect to, as ewebsock uses natively
+tungstenite = "0.30.0" # a WebSocket server to connect to, as ewebsock uses natively
 
 # the example in the browser
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
