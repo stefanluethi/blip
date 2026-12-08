@@ -45,8 +45,8 @@ centre canvas and the view cards. The tokens are those of the theme of
    :satisfies: STK_LIVE_OBSERVE
    :rationale: The areas are told apart by fills; the controls in them follow the same rule, so the window reads as one style: a fill is for what you click, a line for where you type.
 
-   Buttons, combo boxes, number (drag) fields, the connections chip, the theme
-   and panel buttons of the band, the view picker in its list and its icon
+   Buttons, combo boxes, number (drag) fields, the connections chip on the
+   band, the view picker in its list and its icon
    form, the track of a segmented choice and the Record button at rest shall
    have no frame: not at rest, not under the pointer, not pressed, and no edge
    when chosen. Each shall stay recognisable as a control by its fill

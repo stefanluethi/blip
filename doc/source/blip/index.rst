@@ -28,10 +28,10 @@ The window
    The **File**, **View**, **Presets** and **Help** menus (see :doc:`/blip/files`
    and :doc:`/blip/presets`), a chip with
    the open connections and the messages received per second, which opens the
-   connections to the outposts and targets (see :doc:`/blip/connecting`), buttons to hide
-   or show the traces and the properties, and the theme button, which
-   switches between the light, dark and system theme and says what a click
-   does. The **Presets** button shows the active preset.
+   connections to the outposts and targets (see :doc:`/blip/connecting`).
+   **View** also hides or shows the traces and the properties panels and
+   chooses the light, dark or system theme. The **Presets** button shows the
+   active preset.
 
 ② Traces, actions and logs
    The traces and actions received, as a tree, with a checkbox for each to

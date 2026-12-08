@@ -650,6 +650,38 @@ fn add_view_in_the_view_menu_lists_the_view_types_and_adds_the_one_chosen() {
 }
 
 #[test]
+fn the_view_menu_hides_the_panels_and_chooses_the_theme() {
+    use egui_kittest::kittest::Queryable;
+    use egui_phosphor::regular::MOON;
+
+    let mut harness = menu_bar(App::default());
+    harness.set_size(egui::vec2(900.0, 500.0));
+    for (item, left, right) in [
+        ("Traces panel", true, false),
+        ("Properties panel", true, true),
+        ("Traces panel", false, true),
+    ] {
+        harness.run();
+        harness.get_by_label("View").click();
+        harness.run();
+        harness.get_by_label(item).click();
+        harness.run();
+        let app = harness.state();
+        assert_eq!(
+            (app.left_collapsed, app.right_collapsed),
+            (left, right),
+            "{item}"
+        );
+    }
+    harness.get_by_label("View").click();
+    harness.run();
+    harness.get_by_label(&format!("{MOON} Dark theme")).click();
+    harness.run();
+    let preference = harness.ctx.options(|options| options.theme_preference);
+    assert_eq!(preference, egui::ThemePreference::Dark);
+}
+
+#[test]
 fn a_presets_file_is_imported_as_chosen_in_its_dialog() {
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable;
@@ -1206,14 +1238,12 @@ fn an_open_menu_on_the_band_takes_the_chosen_fill_without_an_edge() {
 #[test]
 fn the_controls_of_the_band_and_record_are_fills_without_an_edge() {
     use egui_kittest::kittest::Queryable;
-    use egui_phosphor::regular::{MOON, SUN};
-    for (theme, icon) in [(egui::Theme::Light, SUN), (egui::Theme::Dark, MOON)] {
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
         let mut harness = whole(App::default());
         harness.ctx.set_theme(theme);
         harness.run();
         let tokens = harness.ctx.global_style().visuals.tokens();
-        // no frame on the band has an edge: the chip, the theme and panel buttons, but
-        // the icons of the panel buttons are drawn in lines
+        // no frame on the band has an edge
         let rects = painted_rects(&harness);
         let band = (rects.iter())
             .find(|shape| shape.fill == tokens.band)
@@ -1242,18 +1272,5 @@ fn the_controls_of_the_band_and_record_are_fills_without_an_edge() {
             record.iter().all(|shape| shape.stroke.is_empty()),
             "{theme:?}"
         );
-        // a button of the band is filled `control` at rest and `hover` under the pointer
-        let button = harness.get_by_label(icon);
-        let center = button.rect().center();
-        let fill = |harness: &egui_kittest::Harness<'_, App>| {
-            (painted_rects(harness).into_iter())
-                .filter(|shape| shape.rect.contains(center) && shape.rect.width() < 40.0)
-                .map(|shape| shape.fill)
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(fill(&harness), [tokens.control], "{theme:?}");
-        button.hover();
-        harness.run();
-        assert_eq!(fill(&harness), [tokens.hover], "{theme:?}");
     }
 }

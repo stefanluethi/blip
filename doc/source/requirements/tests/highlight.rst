@@ -50,11 +50,7 @@ Tests of the requirements in :doc:`/requirements/system/highlight`.
    ``an_open_menu_on_the_band_takes_the_chosen_fill_without_an_edge`` (same
    file) -- an open menu on the band is painted in ``selected`` without an edge
    (:need:`TEST_BLIP_SF_BAND_OPEN`).
-   ``the_controls_of_the_band_and_record_are_fills_without_an_edge`` (same
-   file) -- the theme button of the band is filled ``control`` at rest and
-   ``hover`` while hovered, in both themes. The
-   drop targets (line and frame in
-   the strong text colour of ``theme::drop_stroke``, no hatch) and the five
+   The drop targets (line and frame in the strong text colour of ``theme::drop_stroke``, no hatch) and the five
    states side by side are checked by eye; no test asserts them.
 
 .. test:: Focus ring and its contrast

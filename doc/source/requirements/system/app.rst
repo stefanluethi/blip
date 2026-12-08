@@ -42,10 +42,10 @@ the native application.
    :satisfies: STK_CONFIDENCE
 
    The button of the Presets menu shall show "Presets: " and the name of the
-   active preset. The buttons of the panels shall say "Hide the traces", "Show
-   the traces", "Hide the properties" or "Show the properties", and the theme
-   button shall name the theme a click switches to. Help › Documentation shall
-   open in a new tab.
+   active preset. The View menu shall have the entries "Traces panel" and
+   "Properties panel", each checked while its panel is shown, and "Light
+   theme", "Dark theme" and "System theme", the one in use chosen. Help ›
+   Documentation shall open in a new tab.
 
 .. req:: Start with a layout and a recording
    :id: REQ_APP_ARGS
