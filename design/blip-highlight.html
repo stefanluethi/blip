@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>blip highlight study</title>
+<link rel="stylesheet" href="https://unpkg.com/@phosphor-icons/web@2.1.1/src/regular/style.css">
+<style>
+/* Fira Sans Book and Fira Code, the faces blip ships (kit/assets/fonts). */
+@font-face { font-family: "Fira Book"; src: local("Fira Sans Book"), local("FiraSans-Book"), url("../kit/assets/fonts/FiraSans-Book.ttf"); }
+@font-face { font-family: "Fira Mono"; src: local("Fira Code"), local("FiraCode-Regular"), url("../kit/assets/fonts/FiraCode-Regular.ttf"); }
+
+/* ---- the tokens of kit/src/widgets/theme.rs, plus the new ones of the options ---- */
+.th-dark {
+  --canvas:#111217; --panel:#181b1f; --card:#181b1f; --control:#22252b; --hover:#2a2d34; --popup:#22252b;
+  --border:#2a2d33; --border-strong:#3a3e46; --text:#ccccdc; --text-weak:#9a9aab; --text-faint:#6e6e80;
+  --accent:#3d71d9; --accent-text:#6e9fff; --on-accent:#fff; --cursor:#ececf4; --on-trace:#121318;
+  --ok:#3fbf72; --warn:#e3a93a; --error:#f2615b; --debug:#a68bfa; --trace:#80838b;
+  --t0:#648fff; --t1:#fe6100; --t2:#dc267f; --t3:#ffb000; --t4:#785ef0; --t5:#9aa0a6;
+  --shadow: 0 4px 12px rgb(0 0 0 / .47);
+  /* now: selection.bg_fill = panel lerp accent 0.35; widgets.active.weak_bg_fill = hover lerp text 0.06 */
+  --sel-now: color-mix(in srgb, var(--accent) 35%, var(--panel));
+  --press-now: color-mix(in srgb, var(--text) 6%, var(--hover));
+  /* new */
+  --selected:#353943; --pressed:#40444e;
+  --signal:#c2e24e;
+  color-scheme: dark;
+}
+.th-light {
+  --canvas:#f4f5f5; --panel:#fff; --card:#fff; --control:#f4f5f5; --hover:#eceef0; --popup:#fff;
+  --border:#dcdee1; --border-strong:#c7cacf; --text:#24292e; --text-weak:#5b6168; --text-faint:#878d95;
+  --accent:#3871dc; --accent-text:#1f62e0; --on-accent:#fff; --cursor:#3a3f46; --on-trace:#121318;
+  --ok:#1f9d55; --warn:#c27c0e; --error:#d93a3a; --debug:#7b61d9; --trace:#8e9199;
+  --t0:#648fff; --t1:#fe6100; --t2:#dc267f; --t3:#ffb000; --t4:#785ef0; --t5:#6b7280;
+  --shadow: 0 4px 12px rgb(0 0 0 / .11);
+  --sel-now: color-mix(in srgb, var(--accent) 18%, var(--panel));
+  --press-now: color-mix(in srgb, var(--text) 6%, var(--hover));
+  --selected:#dfe2e7; --pressed:#d0d4da;
+  --signal:#5f8500;
+  color-scheme: light;
+}
+
+/* ---- the states of each option, as roles ----
+   h = hover, s = selected (toggled, open, chosen), sh = selected under the pointer,
+   p = pressed, f = keyboard focus, live = the Live button while following */
+.o-now {
+  --h-fill: var(--hover); --h-frame: var(--border-strong);
+  --s-fill: var(--sel-now); --s-frame: var(--border); --s-text: var(--accent-text);
+  --sh-fill: var(--sel-now); --sh-frame: var(--border-strong);
+  --p-fill: var(--press-now); --p-frame: var(--accent);
+  --live-fill: var(--accent); --live-text: var(--on-accent); --live-frame: var(--accent);
+  --bar: var(--accent); --tsel-bg: var(--sel-now); --tsel-fg: var(--accent-text);
+}
+.o-a, .o-c {
+  --h-fill: var(--hover); --h-frame: transparent;
+  --s-fill: var(--selected); --s-frame: var(--text-faint); --s-text: var(--text);
+  --sh-fill: var(--selected); --sh-frame: var(--text-weak);
+  --p-fill: var(--pressed); --p-frame: transparent;
+  --ring: var(--text); --ring-gap: 1px;
+  --live-fill: var(--text); --live-text: var(--card); --live-frame: var(--text);
+  --bar: var(--text-weak); --tsel-bg: var(--selected); --tsel-fg: var(--text);
+}
+.o-c { --ring: var(--signal); --live-fill: var(--selected); --live-text: var(--text); --live-frame: var(--text-faint); }
+.o-b {
+  --h-fill: var(--hover); --h-frame: transparent;
+  --s-fill: var(--text); --s-frame: var(--text); --s-text: var(--card);
+  --sh-fill: color-mix(in srgb, var(--text) 86%, var(--card)); --sh-frame: transparent;
+  --p-fill: var(--pressed); --p-frame: transparent;
+  --sp-fill: color-mix(in srgb, var(--text) 74%, var(--card));
+  --ring: var(--text); --ring-gap: 2px;
+  --live-fill: var(--text); --live-text: var(--card); --live-frame: var(--text);
+  --bar: var(--text); --tsel-bg: var(--text); --tsel-fg: var(--card);
+}
+
+/* ---- the page ---- */
+* { box-sizing: border-box; }
+body { margin: 0; background: #e9eaec; color: #24292e; font: 400 15px/1.5 "Fira Book", "Fira Sans", system-ui, sans-serif; }
+.page { max-width: 1400px; margin: 0 auto; padding: 32px 24px 80px; }
+.page > header { margin-bottom: 36px; max-width: 86ch; }
+h1 { font-size: 26px; font-weight: 500; margin: 0 0 8px; letter-spacing: -.01em; }
+.page > header p { margin: 0 0 8px; color: #5b6168; }
+section.opt { margin: 0 0 72px; }
+section.opt > h2 { font-size: 21px; font-weight: 500; margin: 0 0 4px; display: flex; gap: 12px; align-items: baseline; }
+section.opt > h2 .n { color: #878d95; font-weight: 400; }
+section.opt > h2 .pick { font-size: 13px; color: #24292e; border: 1px solid #24292e; border-radius: 3px; padding: 0 6px; }
+section.opt > p.idea { margin: 0 0 18px; max-width: 86ch; color: #3f454c; }
+.duo { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 640px), 1fr)); gap: 16px; align-items: start; }
+.duo + .duo { margin-top: 16px; }
+figure { margin: 0; min-width: 0; }
+figcaption { font-size: 13px; color: #5b6168; margin: 0 0 6px; }
+figcaption b { color: #24292e; font-weight: 500; }
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 8px 32px; margin-top: 20px; font-size: 14px; }
+.notes h3 { font-size: 14px; font-weight: 500; margin: 12px 0 4px; }
+.notes ul { margin: 0; padding-left: 18px; color: #3f454c; }
+.notes li { margin: 2px 0; }
+.mono { font-family: "Fira Mono", "Fira Code", ui-monospace, monospace; font-size: 12.5px; }
+table.tok { border-collapse: collapse; font-size: 13px; width: 100%; }
+table.tok td, table.tok th { text-align: left; padding: 3px 10px 3px 0; border-bottom: 1px solid #d5d8dc; vertical-align: middle; }
+table.tok th { font-weight: 500; color: #5b6168; }
+.sw { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: -1px; border: 1px solid rgb(0 0 0 / .15); margin-right: 4px; }
+.hues { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.hues span { font-size: 12.5px; display: inline-flex; gap: 6px; align-items: center; border: 1px solid #d5d8dc; border-radius: 3px; padding: 1px 8px 1px 4px; background: #fff; }
+.hues i { width: 12px; height: 12px; border-radius: 2px; display: inline-block; }
+.hues s { color: #878d95; }
+
+/* ---- the mockup: egui points are CSS pixels ---- */
+.stage { background: var(--canvas); color: var(--text); border: 1px solid rgb(0 0 0 / .14); border-radius: 6px; overflow: hidden;
+  font: 400 13px/1 "Fira Book", "Fira Sans", sans-serif; font-variant-numeric: tabular-nums; }
+.stage .mono { font-size: 12px; color: var(--text); }
+.stage i.ph { font-size: 14px; line-height: 1; }
+
+.menubar { height: 32px; background: var(--panel); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 12px; padding: 0 8px; }
+.menubar .logo { width: 16px; height: 16px; border-radius: 4px; background: var(--text); }
+.menubar .chip { margin-left: auto; height: 24px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border: 1px solid var(--border); border-radius: 3px; color: var(--text-weak); }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+
+.win { display: grid; grid-template-columns: 178px 1fr; }
+.side { background: var(--panel); border-right: 1px solid var(--border); padding: 6px 0 6px; min-width: 0; }
+.ptitle { height: 24px; display: flex; align-items: center; padding: 0 10px; font-size: 11px; color: var(--text-weak); }
+.searchrow { display: flex; gap: 2px; align-items: center; padding: 0 6px 4px 10px; }
+.field { height: 24px; flex: 1; min-width: 0; border: 1px solid var(--border); background: var(--canvas); border-radius: 3px; display: flex; align-items: center; gap: 5px; padding: 0 6px; color: var(--text-faint); white-space: nowrap; overflow: hidden; }
+.field.typed { color: var(--text); }
+.field .caretbar { width: 1px; height: 14px; background: var(--text); margin-left: -4px; }
+.field .tsel { background: var(--tsel-bg); color: var(--tsel-fg); padding: 2px 0; }
+
+/* a button framed only while hovered, pressed or selected (theme::icon_button, hover_frame) */
+.ib { height: 24px; min-width: 24px; padding: 0 5px; display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  border-radius: 3px; border: 1px solid transparent; color: var(--text); white-space: nowrap; position: relative; }
+.btn { height: 24px; padding: 0 9px; display: inline-flex; align-items: center; gap: 6px; border-radius: 3px; border: 1px solid var(--border);
+  background: var(--control); color: var(--text); white-space: nowrap; position: relative; }
+/* the states of controls and rows; .stage lifts them over the rules of the parts */
+.stage .hov { background: var(--h-fill); border-color: var(--h-frame); }
+.stage .btn.hov { border-color: var(--border-strong); }
+.stage .sel { background: var(--s-fill); border-color: var(--s-frame); color: var(--s-text); }
+.stage .sel.hov { background: var(--sh-fill); border-color: var(--sh-frame); }
+.stage .prs { background: var(--p-fill); border-color: var(--p-frame); }
+.stage .sel.prs { background: var(--sp-fill, var(--p-fill)); border-color: var(--s-frame); }
+.stage .foc { outline: 2px solid var(--ring); outline-offset: var(--ring-gap); z-index: 1; }
+/* now: egui gives a focused widget the pressed look, and a focused field a 1 px frame */
+.o-now .foc { outline: none; background: var(--p-fill); border-color: var(--p-frame); }
+.o-now .field.foc { background: var(--canvas); border-color: var(--accent-text); }
+
+.tree { padding: 2px 0; }
+.row { height: 24px; display: flex; align-items: center; padding: 0 8px 0 0; white-space: nowrap; border: 1px solid transparent; border-radius: 3px; margin: 0 4px; position: relative; }
+.row .caret { width: 16px; flex: none; text-align: center; color: var(--text-weak); font-size: 10px; }
+.row .box { width: 14px; height: 14px; flex: none; margin-right: 7px; border-radius: 3px; background: var(--control); border: 1px solid var(--border-strong);
+  display: inline-flex; align-items: center; justify-content: center; font-size: 10px; }
+.row .box.on { border-color: transparent; color: var(--on-trace); }
+.row .ty { margin-left: auto; color: var(--text-faint); font-size: 11px; padding-left: 8px; }
+.row.off .nm { color: var(--text-faint); }
+.row .nm { overflow: hidden; text-overflow: ellipsis; }
+.ind { width: 16px; flex: none; }
+
+.center { padding: 8px; min-width: 0; display: grid; gap: 8px; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; min-width: 0; position: relative; }
+.title { height: 28px; display: flex; align-items: center; gap: 7px; padding: 0 6px 0 9px; white-space: nowrap; min-width: 0; }
+.title > .ph { color: var(--text-weak); }
+.title .nm { flex: none; }
+.title .more { margin-left: auto; color: var(--text-weak); flex: none; padding-left: 6px; }
+.lg { display: flex; gap: 10px; min-width: 0; flex: 1 1 0; overflow: hidden; margin-left: 6px; }
+.lg span { display: inline-flex; gap: 5px; align-items: center; color: var(--text-weak); white-space: nowrap; }
+.lg .v { color: var(--text); font-family: "Fira Mono", monospace; font-size: 12px; }
+.lg .u { color: var(--text-faint); }
+.lg .cut { color: var(--text-faint); }
+.card svg { display: block; width: 100%; }
+.card.chosen { border-color: var(--text-faint); }
+.o-now .card.chosen .title, .o-a .card.chosen .title, .o-c .card.chosen .title { background: var(--s-fill); }
+.o-now .card.chosen .title { background: var(--hover); }
+/* soft key: the name of the selected view is inverted, like the open tab */
+.o-b .card.chosen .title { background: none; }
+.o-b .card.chosen .title .key { background: var(--text); color: var(--card); border-radius: 3px; padding: 0 7px 0 6px; height: 20px; margin-left: -4px; display: inline-flex; gap: 7px; align-items: center; }
+.o-b .card.chosen .title .key .ph { color: var(--card); }
+.key { display: inline-flex; gap: 7px; align-items: center; flex: none; }
+.hint { color: var(--text-weak); text-align: center; padding: 28px 16px 34px; line-height: 1.35; }
+
+/* tab rows: the tabs sit in the title row of the group's card */
+.tabcard { background: var(--card); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+.tabrow { height: 28px; display: flex; align-items: stretch; gap: 0; border-bottom: 1px solid var(--border); padding: 0 2px; position: relative; }
+.tab { display: flex; align-items: center; padding: 0 12px; color: var(--text-weak); position: relative; white-space: nowrap; min-width: 0; max-width: 104px; }
+.tab > span { overflow: hidden; text-overflow: ellipsis; display: block; }
+.tab.on { color: var(--text); }
+.tab .x { margin-left: 8px; color: var(--text-weak); font-size: 11px; }
+.tab-add { display: flex; align-items: center; padding: 0 10px; color: var(--text-weak); }
+.tabbody { padding: 12px; display: grid; gap: 8px; }
+/* now: the open tab is raised like a selected title bar, with an underline in the accent */
+.o-now .tab.on { background: var(--hover); border-radius: 4px 4px 0 0; }
+.o-now .tab.on::after { content: ""; position: absolute; left: 4px; right: 4px; bottom: -1px; height: 2px; border-radius: 1px; background: var(--accent); }
+/* graphite: the open tab looks like a toggled button: the selected fill in a faint frame */
+.o-a .tab, .o-c .tab, .o-b .tab { padding: 0 3px; }
+.o-a .tab > .k, .o-c .tab > .k, .o-b .tab > .k { display: flex; align-items: center; height: 22px; padding: 0 9px; border: 1px solid transparent; border-radius: 3px; min-width: 0; }
+.o-a .tab.on > .k, .o-c .tab.on > .k { background: var(--selected); border-color: var(--text-faint); }
+.o-a .tab.thov > .k, .o-c .tab.thov > .k, .o-b .tab.thov > .k { background: var(--hover); }
+.o-b .tab.on > .k { background: var(--text); color: var(--card); }
+.tab .k > span { overflow: hidden; text-overflow: ellipsis; }
+.o-now .tab > .k { display: contents; }
+
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+
+/* log view rows and its toolbar */
+.logrow { display: grid; grid-template-columns: 84px 48px 1fr; gap: 8px; align-items: center; height: 24px; padding: 0 9px; border-top: 1px solid var(--border); white-space: nowrap; overflow: hidden; }
+.logrow .mono { overflow: hidden; text-overflow: ellipsis; }
+.logrow .tm { color: var(--text-faint); }
+.lvl { font-family: "Fira Mono", monospace; font-size: 11px; padding: 1px 4px; border-radius: 4px; justify-self: start; }
+.lvl.w { color: var(--warn); background: color-mix(in srgb, var(--warn) 16%, var(--card)); }
+.lvl.e { color: var(--error); background: color-mix(in srgb, var(--error) 16%, var(--card)); }
+.lvl.d { color: var(--debug); background: color-mix(in srgb, var(--debug) 16%, var(--card)); }
+.loghead { display: grid; grid-template-columns: 84px 64px 1fr; gap: 8px; align-items: center; height: 26px; padding: 0 4px 0 9px; color: var(--text); }
+.loghead .ib { justify-self: start; margin-left: -6px; }
+.o-now .loghead .ib.sel { background: none; border-color: transparent; }
+.logfoot { display: flex; align-items: center; gap: 8px; padding: 4px 6px 6px; color: var(--text-weak); border-top: 1px solid var(--border); }
+
+/* bottom bar and timeline */
+.bottom { background: var(--panel); border-top: 1px solid var(--border); padding: 8px; display: flex; align-items: center; gap: 8px; min-width: 0; }
+.rec { color: var(--error); background: color-mix(in srgb, var(--error) 12%, var(--card)); border-color: color-mix(in srgb, var(--error) 60%, var(--card)); }
+.rec .dot { background: var(--error); }
+.rec.armed { background: var(--text); border-color: var(--text); color: var(--card); }
+.rec.armed .dot { background: var(--card); }
+.btn.live.on { background: var(--live-fill); border-color: var(--live-frame); color: var(--live-text); }
+.btn.live.off { color: var(--text-weak); }
+/* pilot light: a lamp in place of the broadcast icon, lit while following, as Record has its dot */
+.lamp { display: none; width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.o-c .btn.live .ph { display: none; }
+.o-c .lamp { display: inline-block; box-shadow: inset 0 0 0 1.5px var(--text-faint); }
+.o-c .btn.live.on .lamp { background: var(--signal); box-shadow: none; }
+.o-c .btn.live.off { color: var(--text); }
+.combo .ph { color: var(--text-weak); font-size: 11px; margin-left: 4px; }
+.timeline { position: relative; flex: 1; height: 30px; background: var(--canvas); border: 1px solid var(--border); border-radius: 3px; overflow: hidden; min-width: 60px; }
+.timeline .bins { position: absolute; inset: 7px 0 3px 0; }
+.timeline .range { position: absolute; top: 2px; bottom: 2px; border-radius: 3px; }
+.o-now .range { background: color-mix(in srgb, var(--sel-now) 35%, transparent); border: 1px solid var(--accent); }
+.o-a .range, .o-c .range { background: color-mix(in srgb, var(--text) 7%, transparent); border: 1px solid var(--text-faint); }
+.o-a .range.active, .o-c .range.active { border: 1.5px solid var(--text-weak); }
+.o-b .range { border: 1px solid var(--text-weak); }
+.o-b .range::before, .o-b .range::after { content: ""; position: absolute; top: 5px; bottom: 5px; width: 3px; border-radius: 1px; background: var(--text); }
+.o-b .range::before { left: 2px; } .o-b .range::after { right: 2px; }
+.timeline .cur { position: absolute; top: 0; bottom: 0; width: 1.5px; background: var(--cursor); opacity: .35; }
+
+/* parts */
+.parts { padding: 12px; display: grid; gap: 14px; }
+.lbl { font-size: 11px; color: var(--text-faint); margin-bottom: 6px; }
+.matrix { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.cell { display: grid; gap: 6px; justify-items: center; }
+.cell .lbl { margin: 2px 0 0; text-align: center; line-height: 1.2; }
+.cell .row { margin: 0; width: 100%; padding: 0 6px; }
+.surface { background: var(--panel); border: 1px solid var(--border); border-radius: 4px; padding: 8px 6px; display: grid; gap: 6px; justify-items: center; width: 100%; }
+.droparea { width: 100%; height: 24px; border-radius: 4px; }
+.partsgrid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+.popup { background: var(--popup); border: 1px solid var(--border); border-radius: 4px; box-shadow: var(--shadow); padding: 6px; display: grid; gap: 2px; }
+.popup .row { margin: 0; padding-left: 8px; }
+.combofield { width: 100%; justify-content: space-between; margin-bottom: 4px; }
+.toast { background: var(--popup); border: 1px solid var(--border); border-radius: 4px; box-shadow: var(--shadow); padding: 10px; display: grid; gap: 8px; }
+.toast .t { display: flex; gap: 8px; align-items: center; }
+.toast .t .ph { color: var(--text-weak); }
+.prog { height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; }
+.prog i { display: block; height: 100%; width: 62%; background: var(--bar); border-radius: 2px; }
+.bar2 { display: flex; gap: 8px; align-items: center; padding: 8px; background: var(--panel); border: 1px solid var(--border); border-radius: 4px; flex-wrap: wrap; }
+
+/* drop targets: now in the accent, in the options a hatch in a dashed frame */
+.dropzone { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding: 8px; background: var(--canvas); border: 1px solid var(--border); border-radius: 4px; }
+.dropzone .card { height: 92px; }
+.dropzone .ghost { opacity: .45; }
+.mark { position: absolute; border-radius: 4px; pointer-events: none; }
+.o-now .mark, .o-now .droparea { background: color-mix(in srgb, var(--accent) 15%, transparent); border: 1px solid var(--accent); }
+/* the hatch: 1 pt lines of text at 35 %, 6 pt apart, under a dashed text_weak frame */
+.o-a .mark, .o-a .droparea, .o-b .mark, .o-b .droparea, .o-c .mark, .o-c .droparea { border: 1px dashed var(--text-weak); }
+.droparea { display: block; position: relative; }
+.o-a .mark::before, .o-a .droparea::before, .o-b .mark::before, .o-b .droparea::before, .o-c .mark::before, .o-c .droparea::before {
+  content: ""; position: absolute; inset: 0; background: var(--text); opacity: .35; border-radius: 3px;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='6'%3E%3Cpath d='M-1 7 L7 -1 M-1 1 L1 -1 M5 7 L7 5' stroke='black' stroke-width='1'/%3E%3C/svg%3E");
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='6'%3E%3Cpath d='M-1 7 L7 -1 M-1 1 L1 -1 M5 7 L7 5' stroke='black' stroke-width='1'/%3E%3C/svg%3E"); }
+.dslot { position: relative; width: 0; }
+.dline { position: absolute; width: 2px; border-radius: 1px; left: -1px; top: 4px; bottom: 4px; }
+.o-now .dline { width: 3px; background: var(--accent); }
+.o-a .dline, .o-b .dline, .o-c .dline { width: 3px; left: -1.5px; top: 2px; bottom: 2px; background: var(--text); }
+
+/* the hero matrix */
+.hero { background: var(--panel); padding: 10px 10px 12px; }
+.hrow { display: grid; grid-template-columns: 22px repeat(6, minmax(0, 1fr)) minmax(0, .8fr) 70px; gap: 6px; align-items: center; padding: 6px 0; background: var(--panel); color: var(--text); }
+.hrow + .hrow { border-top: 1px solid var(--border); }
+.hrow .cell .row { width: 100%; }
+.hname { font-size: 14px; color: var(--text-weak); }
+.hhead { font-size: 11px; color: var(--text-faint); text-align: center; line-height: 1.2; }
+.narrow { width: 300px; max-width: 100%; }
+.narrowwrap { display: flex; gap: 14px; align-items: start; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+<div class="page">
+  <header>
+    <h1>Highlights without blue</h1>
+    <p>Hover, selected, pressed, keyboard focus and drop target in blip's chrome, made one family. Today the selected view is grey and everything else that is chosen or active is blue. Each option is drawn on the same piece of the window, the light theme beside the dark one, with the tokens of <span class="mono">theme.rs</span> at the app's size (egui points are CSS pixels).</p>
+    <p>In every option the traces and the status colours (<span class="mono">ok</span>, <span class="mono">warn</span>, <span class="mono">error</span>, <span class="mono">debug</span>) are the only hues of the chrome, except the one signal hue of C. The drop target is the same in A, B and C: it is the only hatched, dashed thing in blip.</p>
+  </header>
+
+  <section class="opt" id="states">
+    <h2>The states side by side</h2>
+    <p class="idea">The same icon button and list row in each state, on the panel, then Live while following. This row decides between the options: each state must read apart from the others at a glance, in both themes.</p>
+    <div class="duo" data-hero></div>
+  </section>
+
+  <section class="opt" id="now">
+    <h2>Now</h2>
+    <p class="idea">For reference. The selected view is neutral; the toggled buttons, the open tab's underline, the range, Live, the drop target and the toast bar are blue. egui gives a focused button the pressed look (<span class="mono">widgets.active</span>), so keyboard focus and pressed cannot be told apart, and a toggled button's icon turns blue through <span class="mono">selection.stroke</span>.</p>
+    <div class="duo" data-option="now"></div>
+  </section>
+
+  <section class="opt" id="a">
+    <h2>A <span class="n">Graphite</span> <span class="pick">recommended</span></h2>
+    <p class="idea"><b>The selected view's look becomes the rule.</b> Whatever is chosen (the selected view, the open tab, a toggled button, the chosen row of a list) takes one step-up grey fill edged in <span class="mono">text_faint</span>. Hover is the lighter fill with no edge, pressed the deeper fill, focus a ring in the text colour, the drop target a hatch. Live, the one state of the instrument rather than a choice, is inverted like the Record button.</p>
+    <div class="duo" data-option="a"></div>
+    <div class="notes">
+      <div>
+        <h3>Behaviour</h3>
+        <ul>
+          <li>Pointer over a frameless control or row: <span class="mono">hover</span> fill, no edge (icon buttons lose today's <span class="mono">border_strong</span> frame on hover). Framed buttons keep their frame and turn it <span class="mono">border_strong</span>.</li>
+          <li>Click a toggle, a tab, a row of a list or a view: <span class="mono">selected</span> fill and a 1 px <span class="mono">text_faint</span> edge; the label stays in <span class="mono">text</span>. Under the pointer the edge turns <span class="mono">text_weak</span>.</li>
+          <li>While the button is held: <span class="mono">pressed</span> fill. A selected item keeps its edge while pressed.</li>
+          <li>Tab or arrow keys: a 2 px ring in <span class="mono">text</span>, 1 px outside the control, on any control, tree row or field. Pressed never draws it.</li>
+          <li>Following the newest data: Live is filled with <span class="mono">text</span>, label in <span class="mono">card</span>. Record is inverted only while connected and not recording, Live only while recording, so they are never inverted at once.</li>
+          <li>Timeline range: a 7 % wash of <span class="mono">text</span> in a <span class="mono">text_faint</span> frame, 1.5 pt <span class="mono">text_weak</span> while hovered or dragged.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Tokens</h3>
+        <table class="tok">
+          <tr><th>Token</th><th>Light</th><th>Dark</th><th>Use</th></tr>
+          <tr><td class="mono">selected</td><td><i class="sw" style="background:#dfe2e7"></i><span class="mono">#dfe2e7</span></td><td><i class="sw" style="background:#353943"></i><span class="mono">#353943</span></td><td>new; <span class="mono">selection.bg_fill</span>, title bar, open tab</td></tr>
+          <tr><td class="mono">pressed</td><td><i class="sw" style="background:#d0d4da"></i><span class="mono">#d0d4da</span></td><td><i class="sw" style="background:#40444e"></i><span class="mono">#40444e</span></td><td>new; <span class="mono">widgets.active.(weak_)bg_fill</span></td></tr>
+          <tr><td class="mono">selection.stroke</td><td colspan="2">1 pt <span class="mono">text</span></td><td>label of a selected button, selected text</td></tr>
+          <tr><td class="mono">widgets.active.bg_stroke</td><td colspan="2"><span class="mono">border_strong</span></td><td>was <span class="mono">accent</span></td></tr>
+          <tr><td class="mono">hyperlink_color</td><td colspan="2"><span class="mono">text</span>, underlined</td><td>was <span class="mono">accent_text</span></td></tr>
+          <tr><td><span class="mono">accent</span>, <span class="mono">accent_text</span>, <span class="mono">on_accent</span></td><td colspan="2">removed</td><td></td></tr>
+        </table>
+        <h3>Helpers</h3>
+        <ul>
+          <li>One <span class="mono">theme::focus_ring(painter, rect)</span> for the ring, painted for the widget with the keyboard focus, as egui itself paints focus with <span class="mono">widgets.active</span>.</li>
+          <li>One <span class="mono">theme::drop_mark(painter, area | line)</span> for the hatch in a dashed frame and the 3 pt line between tabs, used by <span class="mono">drag.rs</span>, the file drop in <span class="mono">app.rs</span> and the column drag in <span class="mono">table.rs</span>.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="notes">
+      <div><h3>Many traces, long names, empty, narrow</h3><ul>
+        <li>The title bar fill sits under the legend dots without changing them, so a selected view with six traces reads as well as one with one.</li>
+        <li>A long tab name is cut with "…" inside the edged tab; the edge always closes, so the open tab still reads when cut.</li>
+        <li>An empty selected view keeps the fill and the edge; the hint is unchanged.</li></ul></div>
+      <div><h3>Trade-offs</h3><ul>
+        <li>Closest to what the user liked and the calmest. Selected and hover differ in a fill step and an edge; in the light theme the step is small, so the edge does most of the work.</li>
+        <li>The title bar of the selected view gets one step darker than today's <span class="mono">hover</span>.</li>
+        <li>Live, inverted, is the loudest thing in the chrome while recording, as Record is while armed.</li></ul></div>
+    </div>
+  </section>
+
+  <section class="opt" id="b">
+    <h2>B <span class="n">Soft key</span></h2>
+    <p class="idea"><b>The chosen thing is inverted, like the soft-key menu of an oscilloscope.</b> The open tab, a toggled button, the chosen row and the name of the selected view are printed in <span class="mono">card</span> on a <span class="mono">text</span> key. Hover and pressed stay grey fills, focus a ring with a wider gap. Live is simply a toggled button, so it inverts too.</p>
+    <div class="duo" data-option="b"></div>
+    <div class="notes">
+      <div>
+        <h3>Behaviour</h3>
+        <ul>
+          <li>Hover: <span class="mono">hover</span> fill. A key under the pointer mixes 14 % toward <span class="mono">card</span>, pressed 26 %, as the Record button does today.</li>
+          <li>Selected view: its card frame in <span class="mono">text_faint</span> as now, and its icon and name on a key in the title row; the bar itself is not filled, so the legend keeps the card behind it.</li>
+          <li>Focus: 2 px ring in <span class="mono">text</span>, 2 px outside, so a ring around a key keeps a gap.</li>
+          <li>Selected text in a field is inverted too, like a terminal.</li>
+          <li>Range: a <span class="mono">text_weak</span> frame, no fill, with a 3 pt key at each handle.</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Tokens</h3>
+        <table class="tok">
+          <tr><th>Token</th><th>Light</th><th>Dark</th><th>Use</th></tr>
+          <tr><td class="mono">selection.bg_fill</td><td colspan="2"><span class="mono">text</span></td><td>keys, selected text</td></tr>
+          <tr><td class="mono">selection.stroke</td><td colspan="2">1 pt <span class="mono">card</span></td><td>label on a key</td></tr>
+          <tr><td class="mono">pressed</td><td><span class="mono">#d0d4da</span></td><td><span class="mono">#40444e</span></td><td>new, as in A</td></tr>
+          <tr><td><span class="mono">accent</span>…</td><td colspan="2">removed</td><td></td></tr>
+        </table>
+        <h3>Helpers</h3>
+        <ul><li><span class="mono">focus_ring</span> and <span class="mono">drop_mark</span> as in A. egui frames a focused field with <span class="mono">selection.stroke</span>, which would be <span class="mono">card</span> here, so fields need the ring.</li></ul>
+      </div>
+    </div>
+    <div class="notes">
+      <div><h3>Many traces, long names, empty, narrow</h3><ul>
+        <li>The key holds the view's name only; a long name is cut inside it before the legend loses its entries.</li>
+        <li>An empty selected view: the key in the title and the frame, nothing else.</li>
+        <li>In a narrow tab row a cut name on a key still reads as the open tab at once.</li></ul></div>
+      <div><h3>Trade-offs</h3><ul>
+        <li>The boldest and least generic: hover and selected cannot be confused in either theme.</li>
+        <li>Loud in the dark theme: four light keys on one screen (open tab, view name, toggle, Live) pull the eye from the traces.</li>
+        <li>Inversion today means "Record is armed, data is dropped"; here it also means "chosen", which weakens that call.</li>
+        <li>Drops the title bar fill the user liked.</li></ul></div>
+    </div>
+  </section>
+
+  <section class="opt" id="c">
+    <h2>C <span class="n">Pilot light</span></h2>
+    <p class="idea"><b>A, with one hue in two small places: the lamp of the Live button and the focus ring.</b> Live trades its broadcast icon for a lamp, as Record has its dot: unlit while not following, lit yellow-green while it is. The button itself is a graphite toggle like any other. The hue never fills an area, so the dark theme does not turn into near-black with an acid accent.</p>
+    <div class="duo" data-option="c"></div>
+    <div class="notes">
+      <div>
+        <h3>Behaviour and tokens</h3>
+        <ul>
+          <li>As A, except: Live is a toggle in the graphite look (<span class="mono">selected</span> fill, <span class="mono">text_faint</span> edge) with an 8 pt lamp filled with <span class="mono">signal</span> while following, a 1.5 pt <span class="mono">text_faint</span> ring while not; the focus ring is 2 pt <span class="mono">signal</span>.</li>
+          <li>Record keeps its inverted armed look, which Live no longer shares.</li>
+        </ul>
+        <table class="tok" style="margin-top:8px">
+          <tr><th>Token</th><th>Light</th><th>Dark</th><th>Use</th></tr>
+          <tr><td class="mono">signal</td><td><i class="sw" style="background:#5f8500"></i><span class="mono">#5f8500</span></td><td><i class="sw" style="background:#c2e24e"></i><span class="mono">#c2e24e</span></td><td>new; Live's lamp, focus ring</td></tr>
+          <tr><td colspan="4">Ring contrast: light 4.3:1 on <span class="mono">card</span>, 4.0:1 on <span class="mono">canvas</span>, 3.3:1 on <span class="mono">selected</span>; dark 12:1 on <span class="mono">card</span>. In A and B the <span class="mono">text</span> ring gives 15:1 light, 11:1 dark, and the <span class="mono">text_faint</span> edge of a selected thing 3.4:1 on <span class="mono">card</span> in both.</td></tr>
+        </table>
+        <div class="hues">
+          <span><i style="background:#c2e24e"></i>yellow-green, the one free band</span>
+          <span><i style="background:#3fbf72"></i><s>green</s> is <span class="mono">ok</span>, and a green ring reads as valid</span>
+          <span><i style="background:#e3a93a"></i><s>amber</s> is <span class="mono">warn</span>, trace 4</span>
+          <span><i style="background:#f2615b"></i><s>red</s> is Record, <span class="mono">error</span></span>
+          <span><i style="background:#fe6100"></i><s>orange</s> is trace 2</span>
+          <span><i style="background:#dc267f"></i><s>magenta</s> is trace 3</span>
+          <span><i style="background:#a68bfa"></i><s>violet</s> is <span class="mono">debug</span>, trace 5</span>
+          <span><i style="background:#14a0a0"></i><s>cyan, teal</s> rejected</span>
+        </div>
+      </div>
+      <div>
+        <h3>Trade-offs</h3>
+        <ul>
+          <li>Live is told by a lit lamp, the way an instrument's Run key is, and the bottom bar gets a pair: Record's red dot, Live's lamp.</li>
+          <li>The ring stands out on a dense screen, where a <span class="mono">text</span> ring can pass for an edge.</li>
+          <li>A lamp is smaller than an inverted button: Live reads at a glance but does not shout.</li>
+          <li>In the light theme the hue has to be a dark olive to keep 3:1, which looks less like a lamp.</li>
+          <li>To red-green colour-blind users it sits near the amber trace and <span class="mono">ok</span>; the lamp's fill and the ring's shape carry the state, the hue only adds to them.</li>
+          <li>A hue with a job tempts later changes to spread it; DESIGN.md would say "Live and focus only".</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="opt" id="rule">
+    <h2>Recommendation</h2>
+    <p class="idea"><b>A, Graphite.</b> It takes the look the user picked and makes it the rule for every chosen thing, so the selected view, the open tab, a toggled button and the chosen row are visibly one idea; hover, selected, pressed, focus and drop target each own a separate channel (fill, fill and edge, deeper fill, ring, hatch). It is the calmest, which DESIGN.md asks for, and it costs two tokens and two helpers. B is bolder but loud in the dark theme and gives inversion a second meaning. If the user wants one hue back for Live and focus, C's lamp and ring drop onto A without touching anything else.</p>
+  </section>
+</div>
+
+<script>
+// ---- plots ----------------------------------------------------------------
+function rand(seed) { let s = seed; return () => (s = (s * 16807) % 2147483647) / 2147483647; }
+function poly(points, color, w = 1.25) {
+  return `<polyline fill="none" style="stroke:var(${color})" stroke-width="${w}" stroke-linejoin="round" points="${points.map(p => p.map(v => v.toFixed(1)).join(',')).join(' ')}"/>`;
+}
+function grid(w, h) {
+  let g = '';
+  for (let i = 1; i < 4; i++) g += `<line x1="0" x2="${w}" y1="${(h * i / 4).toFixed(1)}" y2="${(h * i / 4).toFixed(1)}" style="stroke:var(--border)" stroke-width="1"/>`;
+  return g;
+}
+function accPlot(w = 220, h = 78) {
+  const r = rand(7); const a = [], b = [];
+  for (let x = 0; x <= w; x += 2) { a.push([x, 14 + (r() - .5) * 5]); b.push([x, h - 14 + (r() - .5) * 5]); }
+  return `<svg viewBox="0 0 ${w} ${h}" height="${h}" preserveAspectRatio="none">${grid(w, h)}${poly(a, '--t2')}${poly(b, '--t1')}</svg>`;
+}
+function motorPlot(w = 220, h = 78) {
+  const r = rand(3); const p = [];
+  for (let x = 0; x <= w; x += 2) {
+    const t = x / w; let y;
+    if (t < .3) y = .15; else if (t < .55) y = .15 + .65 * (1 - Math.exp(-(t - .3) * 18)); else y = .8 - .45 * (1 - Math.exp(-(t - .55) * 14));
+    p.push([x, 6 + y * (h - 12) + (r() - .5) * 1.5]);
+  }
+  return `<svg viewBox="0 0 ${w} ${h}" height="${h}" preserveAspectRatio="none">${grid(w, h)}${poly(p, '--t0')}</svg>`;
+}
+function bins() {
+  const r = rand(11); let s = '';
+  for (let i = 0; i < 90; i++) {
+    const hgt = 30 + r() * 55;
+    s += `<rect x="${i * 4 + 0.5}" y="${100 - hgt}" width="2.6" height="${hgt}" style="fill:var(--text-faint)" opacity=".45"/>`;
+  }
+  return `<svg class="bins" viewBox="0 0 360 100" preserveAspectRatio="none" style="width:100%;height:calc(100% - 10px)">${s}</svg>`;
+}
+
+// ---- parts ----------------------------------------------------------------
+const icon = n => `<i class="ph ph-${n}"></i>`;
+const dot = c => `<i class="dot" style="background:var(${c})"></i>`;
+function card({ ic = 'chart-line', name, legend = '', body, sel = false, cls = '' }) {
+  const head = `${icon(ic)}<span class="nm">${name}</span>`;
+  return `<div class="card ${sel ? 'chosen' : ''} ${cls}"><div class="title"><span class="key">${head}</span><span class="lg">${legend}</span><span class="more">${icon('dots-three')}</span></div>${body}</div>`;
+}
+const lg = (c, n, v) => `<span>${dot(c)}${n}${v ? ` <span class="v">${v}</span>` : ''}</span>`;
+function row({ depth = 0, caret = '', box = '', name, ty = '', cls = '' }) {
+  const ind = '<span class="ind"></span>'.repeat(depth);
+  const car = caret ? `<span class="caret">${icon(caret === 'open' ? 'caret-down' : 'caret-right')}</span>` : '<span class="caret"></span>';
+  const bx = box === 'none' ? '' : box ? `<span class="box on" style="background:var(${box})">${icon('check')}</span>` : '<span class="box"></span>';
+  return `<div class="row ${cls}">${ind}${car}${bx}<span class="nm">${name}</span>${ty ? `<span class="ty">${ty}</span>` : ''}</div>`;
+}
+function tree() {
+  return `<div class="ptitle">Traces, actions and logs</div>
+  <div class="searchrow"><span class="field">${icon('magnifying-glass')}Search paths</span><span class="ib sel">${icon('funnel')}</span><span class="ib">${icon('check-square')}</span></div>
+  <div class="tree">
+    ${row({ caret: 'open', name: 'imu', ty: '{ }' })}
+    ${row({ depth: 1, caret: 'closed', name: 'acc', ty: '[ ]' })}
+    ${row({ caret: 'open', name: 'motor', ty: '{ }' })}
+    ${row({ depth: 1, name: 'enabled', ty: '#' })}
+    ${row({ depth: 1, box: '--t0', name: 'speed_rpm', ty: '#', cls: 'hov' })}
+    ${row({ depth: 1, name: 'state', ty: 'Aa' })}
+    ${row({ depth: 1, name: 'current_mA', ty: '#', cls: 'foc' })}
+    ${row({ caret: 'open', name: 'robot', ty: '{ }' })}
+    ${row({ depth: 1, caret: 'closed', name: 'pose', ty: '{ }' })}
+    ${row({ caret: 'closed', name: 'sysinfo', ty: '{ }' })}
+  </div>`;
+}
+function tabs(list, open, hov, line = -1) {
+  return `<div class="tabrow">${list.map((t, i) => `${i === line ? '<span class="dslot"><span class="dline"></span></span>' : ''}<div class="tab ${i === open ? 'on' : ''} ${i === hov ? 'thov' : ''}"><span class="k"><span>${t}</span></span></div>`).join('')}<div class="tab-add">${icon('plus')}</div></div>`;
+}
+function logView() {
+  return `<div class="card"><div class="title"><span class="key">${icon('list')}<span class="nm">Log</span></span><span class="more">${icon('dots-three')}</span></div>
+    <div class="loghead"><span>Time</span><span class="ib sel">Level ${icon('funnel')}</span><span>Message</span></div>
+    <div class="logrow"><span class="mono tm">17:15:44.524</span><span class="lvl w">WARN</span><span class="mono">packet retransmit (seq=67)</span></div>
+    <div class="logrow"><span class="mono tm">17:15:45.065</span><span class="lvl e">ERROR</span><span class="mono">I2C read timeout (addr=0x19)</span></div>
+    <div class="logfoot"><span class="ib sel">${icon('arrow-line-down')}</span><span class="ib">Aa</span><span>86 entries</span></div></div>`;
+}
+function bottom({ live = 'on', rec = 'rec', range = true, hovRange = false }) {
+  const r = rec === 'armed' ? `<span class="btn rec armed"><i class="dot"></i>Record</span>` : `<span class="btn rec"><i class="dot"></i>Record</span>`;
+  return `<div class="bottom">${r}<span class="ib">${icon(live === 'on' ? 'pause' : 'play')}</span>
+    <span class="btn live ${live}"><i class="lamp"></i>${icon('broadcast')}Live</span>
+    <span class="btn combo">20.0 s${icon('caret-down')}</span>
+    <div class="timeline">${bins()}${range ? `<div class="range ${hovRange ? 'active' : ''}" style="left:58%;right:3%"></div>` : ''}<div class="cur" style="right:3%"></div></div></div>`;
+}
+function windowMock() {
+  return `<div class="menubar"><span class="logo"></span><span>File</span><span>View</span><span>Presets: Default</span><span class="chip">${dot('--ok')}<span class="mono" style="color:var(--text-weak)">outpost 312 msg/s</span></span></div>
+  <div class="win"><aside class="side">${tree()}</aside>
+    <div class="center"><div class="tabcard">${tabs(['Overview', 'Sensors', 'Control'], 0, 1)}
+      <div class="tabbody">
+        <div class="pair">
+          ${card({ name: 'Acceleration', legend: lg('--t2', 'acc[2]') + lg('--t1', 'acc[1]'), body: accPlot() })}
+          ${card({ name: 'Motor speed', sel: true, legend: lg('--t0', 'speed_rpm', '1806'), body: motorPlot() })}
+        </div>
+        ${logView()}
+      </div></div></div></div>
+  ${bottom({ live: 'on' })}`;
+}
+function matrix() {
+  const cells = [
+    ['Rest', ''], ['Hover', 'hov'], ['Selected', 'sel'], ['Selected, hover', 'sel hov'],
+    ['Pressed', 'prs'], ['Keyboard focus', 'foc'],
+  ];
+  const c = cells.map(([l, s]) => `<div class="cell"><div class="surface"><span class="ib ${s}">${icon('funnel')}</span>${row({ box: 'none', name: 'acc[0]', cls: s })}</div><div class="lbl">${l}</div></div>`).join('');
+  return `<div><div class="lbl">States, each on the panel</div><div class="matrix">${c}<div class="cell"><div class="surface" style="height:100%"><span class="droparea"></span><span class="droparea" style="height:22px"></span></div><div class="lbl">Drop target</div></div></div></div>`;
+}
+function menu() {
+  return `<div><div class="lbl">X trace, open: chosen row and hovered row</div>
+    <span class="btn combofield">imu.acc[0]${icon('caret-down')}</span>
+    <div class="popup">
+      ${row({ box: 'none', name: 'imu.acc[0]', cls: 'sel' })}
+      ${row({ box: 'none', name: 'imu.acc[1]', cls: 'hov' })}
+      ${row({ box: 'none', name: 'imu.acc[2]' })}
+      ${row({ box: 'none', name: 'motor.speed_rpm' })}
+    </div></div>`;
+}
+function focusAndToast() {
+  return `<div style="display:grid;gap:14px">
+    <div><div class="lbl">Search field with the focus and selected text</div>
+      <div class="field typed foc"><i class="ph ph-magnifying-glass" style="color:var(--text-faint)"></i><span><span class="tsel">speed</span></span><span class="caretbar"></span></div></div>
+    <div class="toast"><div class="t">${icon('floppy-disk')}<span>Saving the recording</span></div><div class="prog"><i></i></div></div>
+  </div>`;
+}
+function bars() {
+  return `<div><div class="lbl">Bottom bar: connected, not recording (Record armed, Live off) and following with the range hovered</div>
+    <div class="bar2" style="margin-bottom:6px"><span class="btn rec armed"><i class="dot"></i>Record</span><span class="ib">${icon('play')}</span><span class="btn live off"><i class="lamp"></i>${icon('broadcast')}Live</span><span class="btn foc">20.0 s<i class="ph ph-caret-down" style="color:var(--text-weak);font-size:11px"></i></span></div>
+    ${bottom({ live: 'on', hovRange: true }).replace('class="bottom"', 'class="bottom" style="border:1px solid var(--border);border-radius:4px"')}</div>`;
+}
+function drop() {
+  return `<div><div class="lbl">Dragging Acceleration onto the right half of Motor speed, and onto a tab row</div>
+    <div class="dropzone">
+      ${card({ name: 'Acceleration', body: '', cls: 'ghost' })}
+      ${card({ name: 'Motor speed', legend: lg('--t0', 'speed_rpm'), body: '<span class="mark" style="left:50%;right:4px;top:4px;bottom:4px"></span>' })}
+    </div>
+    <div class="tabcard" style="margin-top:8px;position:relative">${tabs(['Overview', 'Sensors', 'Control'], 0, -1, 2)}</div>
+  </div>`;
+}
+function narrow() {
+  const many = lg('--t0', 'phase_a', '1.20') + lg('--t1', 'phase_b', '−0.61') + lg('--t2', 'phase_c', '−0.59') + lg('--t3', 'bus') + lg('--t4', 'ref') + '<span class="cut">…</span>';
+  return `<div class="narrow"><div class="lbl">Narrow: long tab names, six traces, an empty view</div>
+    <div class="tabcard">${tabs(['Accelerometer calibration', 'Motor current and voltage', 'Log'], 1, -1)}
+      <div class="tabbody" style="padding:8px">
+        ${card({ name: 'Motor current', sel: true, legend: many, body: '<div class="hint">Check traces in the panel to plot them.</div>' })}
+      </div></div></div>`;
+}
+function partsMock() {
+  return `<div class="parts">${matrix()}
+    <div class="partsgrid">${menu()}${focusAndToast()}</div>
+    ${bars()}
+    <div class="partsgrid" style="grid-template-columns:minmax(0,1fr) auto">${drop()}${narrow()}</div></div>`;
+}
+
+function heroRow(o, name) {
+  const cells = [['Rest', ''], ['Hover', 'hov'], ['Selected', 'sel'], ['Selected, hover', 'sel hov'], ['Pressed', 'prs'], ['Focus', 'foc']];
+  const c = cells.map(([l, s]) => `<div class="cell"><span class="ib ${s}">${icon('funnel')}</span>${row({ box: 'none', name: 'acc[0]', cls: s })}</div>`).join('');
+  return `<div class="hrow o-${o}"><div class="hname">${name}</div>${c}<div class="cell"><span class="droparea"></span></div><div class="cell"><span class="btn live on"><i class="lamp"></i>${icon('broadcast')}Live</span></div></div>`;
+}
+document.querySelectorAll('[data-hero]').forEach(el => {
+  const head = ['Rest', 'Hover', 'Selected', 'Selected, hover', 'Pressed', 'Focus', 'Drop target', 'Live on'].map(h => `<div class="hhead">${h}</div>`).join('');
+  el.innerHTML = ['light', 'dark'].map(t => `<figure><figcaption><b>${t === 'light' ? 'Light' : 'Dark'}</b></figcaption>
+    <div class="stage hero th-${t}"><div class="hrow"><div></div>${head}</div>
+    ${[['now', 'Now'], ['a', 'A'], ['b', 'B'], ['c', 'C']].map(([o, n]) => `<div class="th-${t} o-${o}" style="display:contents">${heroRow(o, n)}</div>`).join('')}</div></figure>`).join('');
+});
+document.querySelectorAll('[data-option]').forEach(el => {
+  const o = el.dataset.option;
+  el.innerHTML = ['light', 'dark'].map(t => `<figure><figcaption><b>${t === 'light' ? 'Light' : 'Dark'}</b></figcaption>
+    <div class="stage th-${t} o-${o}">${windowMock()}</div>
+    <div class="stage th-${t} o-${o}" style="margin-top:12px">${partsMock()}</div></figure>`).join('');
+});
+</script>
+</body>
+</html>

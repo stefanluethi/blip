@@ -3,7 +3,8 @@
 The look and the UI rules of blip, for anyone who designs or reviews its UI. The colour,
 size, spacing and font values live in `kit/src/widgets/theme.rs`; this file says what
 they are for and which choices were made on purpose. Studies of past choices are in this folder
-(`blip-ideas.html`, `blip-actions.html`).
+(`blip-ideas.html`, `blip-actions.html`, `blip-highlight.html`,
+`blip-control-outlines.html`).
 
 ## Subject
 
@@ -16,13 +17,48 @@ oscilloscope, not like a web app.
 ## Theme: Control Room
 
 - Light and dark themes, both first-class. Every change is checked in both.
-- The views are cards (radius `CARD_RADIUS` 4, 1 px `border`) on a darker `canvas`, with
-  `GAP` 8 between and around them. Panels are bordered.
-- One accent, blue (`accent`, `accent_text` on surfaces). It marks Live, the open tab,
-  focus and the traces. Teal and gradients were rejected; the open tab has a solid blue
-  underline.
-- The selected view gets a neutral frame (`text_faint`) and a title bar filled with
-  `hover`, not the accent.
+- The areas are told apart by their fills, not by lines. From low to high: the menu
+  `band` at the top, the `canvas` in the centre, `panel` for the side panes and the
+  bottom bar (one surface around the centre), `card` for the views. Each step is at
+  least 1.12:1; panels, the band and the bottom bar have no edge. `text` and
+  `text_weak` reach 4.5:1 on every surface and on `control`, `hover` and `selected` over canvas,
+  panel and card; on a chosen entry of the band or of a popup, text is drawn in `text`.
+- A text field's frame does not change under the pointer (egui fixes it before the field
+  knows its state; the I-beam is the cue). In dark a text field is a darker inset, a
+  number field a click fill.
+- The views are cards (radius `CARD_RADIUS` 4, no edge but on the selected one) on the
+  darker `canvas`, with `GAP` 8 between and around them. Plots have no frame of their
+  own; property sections have no line between them.
+- Graphite: no hue in the chrome. The traces and the status colours carry the colour,
+  so colour in a view means data. The states are greys on their own channels
+  (`blip-highlight.html`, option A):
+  - Controls you click are fills without a frame: buttons, combo boxes, number
+    (drag) fields, the connections chip, the view picker, the segmented track, Record
+    at rest and the checkboxes (a filled grey box). Fields you type into, the text and
+    search fields, keep their frame (`theme::field`), as do error and warning marks
+    (`view::mark`), the tab groups and the selected view's card. The handle of a slider
+    keeps its outline too: it is the one click control on a track of its own tone. Study
+    `blip-control-outlines.html`, level L2.
+  - The fills are layers: `control`, `hover`, `selected` and `pressed` are the text
+    colour at a fixed opacity (light 6.5, 12, 20, 28 %; dark 7.5, 13, 17.5, 23.5 %), so
+    a control shows on every surface.
+  - Hover: the `hover` fill, no edge. On the band there is no hover of its own: hover
+    is `hover` and an open menu is `selected`. The picker on the canvas takes
+    `selected` under the pointer. No control shows a bare hover fill on `canvas`.
+  - Chosen (the open tab, a toggled button, a chosen row, the selected view): the
+    `selected` fill, a step stronger than `hover`, without an edge (`theme::selectable`,
+    `HoverFrame::selected`), also under the pointer. Only the selected view's card is
+    edged, its title bar filled. The open tab looks like a selected button, with no
+    underline.
+  - Pressed: the deeper `pressed` fill.
+  - Keyboard focus: a 2 px ring in `text`, 1 px outside the control, painted by the
+    theme on top of egui's look; at least 3:1 against `band`, `canvas`, `panel`, `card`
+    and the three fills.
+  - Drop targets: the line and the frame in `text` (`theme::drop_stroke`), no hatch.
+  - Live while following is inverted like Record (`theme::invert_buttons`); the two are
+    never inverted at once, as Record is inverted only while not recording.
+- `accent`, `accent_text` and `on_accent` stay in the tokens for an application's own
+  UI; blip-kit and blip do not use them.
 - New UI takes its colours from `ui.tokens()` and the helpers in
   `theme.rs`. No colour literals in views.
 
@@ -89,8 +125,17 @@ oscilloscope, not like a web app.
   of plots, XY plots and histograms fill their checkbox with the trace colour; type icons sit in a
   faint right column. A check on a folder is a wildcard for new traces, marked by a faint
   "+" at the end of its row, and its hover tells the state. Views that show one trace
-  (Heatmap) use radio buttons, not checkboxes. Without a selected view only the checkboxes
-  are disabled; folders still open.
+  (Heatmap) use radio buttons, not checkboxes. Without a selected view the tree is a
+  plain list to browse: no checkboxes and no sentence about choosing, folders still open,
+  and the scope is disabled and reads All. Expand all and Collapse all are in a
+  horizontal ⋯ in the panel's title row.
+- A filter of a list is a scope of its search: a word set into the left end of the
+  field (All, Showable, Checked), quiet at All and in the chosen look when it narrows,
+  with one X that clears the text and the scope. No icon-only filter toggles beside a
+  field.
+- A row the user changes under a filter stays in place until the pointer leaves the list.
+- A panel shows at most one sentence at a time; counts go inside the control they
+  concern ("+2 checked" in the search field), with the details on hover.
 - Right panel: the properties of the selected view or group. Controls live there, not in
   the views; only the Logs view keeps its own search, filter and autoscroll.
 - Bottom: the one time range of all views, with the timeline. Top: the menu bar with
@@ -100,14 +145,17 @@ oscilloscope, not like a web app.
   group, a tab group with one empty tab), and arranged by dragging. There is no layout panel.
 - There is no root tab group: the layout is nothing (the picker), a view, a split or a tab
   group, and the first view sits bare on the canvas. Every tab group, the outermost too,
-  is a tabbed card, its tabs in the card's title row, also when a tab is empty. Every tab
-  bar has a + after its tabs, which adds an empty tab. A tab is always a group and every
-  card shows its title bar. A drop on a tab row gives a dragged view a tab named after it,
-  on the middle of a view makes a tab group with a tab for each, on a side places the
-  dragged view there. Every tab group keeps a padding (`DROP_BAND`, 12) between its card
-  and its content on all four sides, the top one below the tab row; the cards of the
-  views and of nested tab groups in it lie inside it, so a group nested at the edge of
-  another has its card a padding inside the outer one. The padding is the edge band: a
+  has its tabs in its title row, also when a tab is empty. A tab group is a frame, not a
+  card: its tab row a `card` strip with no line under it, its body the `canvas`,
+  edged in `border_strong`. Only views are cards; an empty tab shows the picker on the
+  canvas. Every tab bar has a + after its tabs, which adds an empty tab. A tab is always a
+  group and every view card shows its title bar. A drop on a tab row gives a dragged view a
+  tab named after it, on the middle of a view makes a tab group with a tab for each, on a
+  side places the dragged view there. Every tab group keeps a padding (`DROP_BAND`, 12)
+  between its frame and its content on all four sides, the top one below the tab row; the
+  cards of the views and the frames of nested tab groups in it lie inside it, so a group
+  nested at the edge of another has its frame a padding inside the outer one. The padding
+  shows as canvas. The padding is the edge band: a
   drop on it splits the whole group and puts the dragged item beside it, also for the
   group it came from. The bands of nested groups lie side by side and no band lies over a
   view. A split left with one child is replaced by it. A tab emptied by a move or a
@@ -181,4 +229,6 @@ the flow.
 
 User-set trace colours, display names or hiding; a separate layout panel; legends that
 hide traces on a click; egui_tiles' own
-docking; teal accent; gradients; noisy, per-pixel timelines; 14 px text.
+docking; a blue accent for the states of the chrome (toggles, rows, tab underline,
+focus); teal accent; gradients; a dashed hatch on drop targets; noisy, per-pixel
+timelines; 14 px text.

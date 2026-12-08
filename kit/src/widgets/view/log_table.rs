@@ -589,7 +589,7 @@ impl LogTable {
         filter_header(ui, "Message", !filter.message_regex.is_empty(), |ui| {
             ui.horizontal(|ui| {
                 let search = ui.add(
-                    theme::field(&mut filter.message_regex)
+                    theme::field(ui.visuals(), &mut filter.message_regex)
                         .hint_text(format!("{} Search (regex)", regular::MAGNIFYING_GLASS))
                         .font(egui::TextStyle::Monospace)
                         .desired_width(220.0),
@@ -599,8 +599,8 @@ impl LogTable {
                     search.request_focus();
                 }
 
-                let case = egui::Button::new(egui::RichText::new("Aa").monospace())
-                    .selected(filter.case_sensitive);
+                let case =
+                    theme::selectable(filter.case_sensitive, egui::RichText::new("Aa").monospace());
                 if ui.add(case).on_hover_text("Match case").clicked() {
                     filter.case_sensitive = !filter.case_sensitive;
                 }
@@ -724,7 +724,7 @@ fn header_title(ui: &mut egui::Ui, title: &str) {
 }
 
 /// The title of a column with a filter: a button that opens `content`, the filter, in a
-/// popup. The title shows in the accent color while the filter is `active`.
+/// popup. The title looks chosen while the filter is `active`.
 fn filter_header(
     ui: &mut egui::Ui,
     title: &str,
@@ -732,11 +732,6 @@ fn filter_header(
     content: impl FnOnce(&mut egui::Ui),
 ) {
     ui.style_mut().override_text_style = None;
-    let color = if active {
-        ui.tokens().accent_text
-    } else {
-        ui.visuals().strong_text_color()
-    };
     let icon = if active {
         regular::FUNNEL
     } else {
@@ -744,8 +739,8 @@ fn filter_header(
     };
     let text = egui::RichText::new(format!("{title} {icon}"))
         .strong()
-        .color(color);
-    let button = theme::hover_frame(egui::Button::new(text).small());
+        .color(ui.visuals().strong_text_color());
+    let button = theme::hover_frame(egui::Button::new(text).small()).selected(active);
     let response = ui.add(button);
     egui::Popup::menu(&response)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)

@@ -63,8 +63,8 @@ Go down this list and stop at the first step that does the job.
 
 ## Budget
 
-A change says how large it will be before it is built: the spec (or the brief, on the
-light path) gives the expected net lines of code and of tests per slice. After the
+A change says how large it will be before it is built: the spec (or the brief, without
+a spec) gives the expected net lines of code and of tests per slice. After the
 build, `loc.sh <base>` gives what it was.
 
 - Code more than about half again over the estimate needs a reason in the report, or a

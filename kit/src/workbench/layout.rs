@@ -97,7 +97,7 @@ const ALL_VIEWS: &str = "all views";
 /// Shows a field of at least `min_size` to edit `name`, which ends with Enter or a click
 /// elsewhere, or with Escape to cancel. Returns whether to keep the name once it ended.
 fn rename_field(ui: &mut egui::Ui, name: &mut String, min_size: egui::Vec2) -> Option<bool> {
-    let field = theme::field(name)
+    let field = theme::field(ui.visuals(), name)
         .min_size(min_size)
         .desired_width(min_size.x);
     theme::focused_edit(ui, field)
@@ -869,7 +869,7 @@ impl Layout {
                 _ => None,
             })
             .collect();
-        // the open tabs that are empty, which share one card with their tab row
+        // the open tabs that are empty, which share the frame of their group with its row
         let joined_cards = tab_groups
             .iter()
             .filter_map(|(_, tabs)| tabs.next_active(&self.tree.tiles))
@@ -1026,7 +1026,7 @@ struct Behavior<'a, 'b> {
     context: &'a mut ViewContext<'b>,
     group_names: &'a HashMap<TileId, String>,
     selected: &'a mut Option<TileId>,
-    /// The open tabs that are empty, whose body lies in the same card as the tab row.
+    /// The open tabs that are empty, whose body is the frame of their group below its row.
     joined_cards: HashSet<TileId>,
     /// The tabs shown in their group.
     open_tabs: HashSet<TileId>,
@@ -1042,18 +1042,26 @@ struct Behavior<'a, 'b> {
     tab_buttons: Vec<(TileId, egui::Rect)>,
     /// The empty parts of the tab rows, after the last tab, to drop on.
     tab_rows: Vec<(TileId, egui::Rect)>,
-    /// The cards of the groups shown as tabs, outer ones first, to keep their padding
+    /// The frames of the groups shown as tabs, outer ones first, to keep their padding
     /// and to drop on it.
     tab_groups: Vec<(TileId, egui::Rect)>,
     /// The changes chosen in the menus of the views and tabs.
     actions: Vec<Action>,
 }
 
-/// Height of a tab bar, the line under it at its bottom.
+/// Height of a tab bar.
 const TAB_BAR_HEIGHT: f32 = theme::BAR_HEIGHT;
 
 /// Height of the title bar of a view, which moves it by drag and drop.
 const TITLE_BAR_HEIGHT: f32 = theme::BAR_HEIGHT;
+
+/// The corners of a bar at the top of a card or frame, rounded as the card.
+const TOP_CORNERS: egui::CornerRadius = egui::CornerRadius {
+    nw: theme::CARD_RADIUS,
+    ne: theme::CARD_RADIUS,
+    sw: 0,
+    se: 0,
+};
 
 /// Size of the menu button at the right end of the title bar of a view.
 const MENU_BUTTON_SIZE: f32 = 22.0;
@@ -1104,27 +1112,17 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         }
         let tokens = ui.tokens();
         self.cards.push((tile_id, card));
-        ui.painter().rect(
-            card,
-            theme::CARD_RADIUS,
-            tokens.card,
-            egui::Stroke::new(1.0, tokens.border),
-            egui::StrokeKind::Inside,
-        );
+        // the fill tells the card from the canvas, only the selected one is edged
+        ui.painter()
+            .rect_filled(card, theme::CARD_RADIUS, tokens.card);
 
         // the title bar moves the view by drag and drop, it is registered before the
         // title so that clicks on the title still rename the view
         let bar = card.with_max_y(card.top() + TITLE_BAR_HEIGHT);
-        // the title bar of the selected view is raised, so that the selection does not
-        // take the blue of the accent and the first trace
+        // the title bar of the selected view takes the fill of what is chosen, its card
+        // the edge, see `paint_on_top_of_tile`
         if *self.selected == Some(tile_id) {
-            let radius = egui::CornerRadius {
-                nw: theme::CARD_RADIUS,
-                ne: theme::CARD_RADIUS,
-                sw: 0,
-                se: 0,
-            };
-            ui.painter().rect_filled(bar, radius, tokens.hover);
+            ui.painter().rect_filled(bar, TOP_CORNERS, tokens.selected);
         }
         let bar = ui
             .interact(
@@ -1268,16 +1266,14 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         });
         if ui.is_rect_visible(rect) {
             let color = self.tab_text_color(ui.visuals(), tiles, tile_id, state);
-            if state.active {
-                // the open tab is raised, as a selected title bar
-                let radius = egui::CornerRadius {
-                    nw: theme::CARD_RADIUS,
-                    ne: theme::CARD_RADIUS,
-                    sw: 0,
-                    se: 0,
-                };
-                let hover = ui.visuals().tokens().hover;
-                ui.painter().rect_filled(rect, radius, hover);
+            // the open tab looks chosen, as a selected button; by `open_tabs`, which
+            // also holds in the frame the open tab is dragged out, unlike `state.active`
+            if self.open_tabs.contains(&tile_id) {
+                let margin = (TAB_BAR_HEIGHT - theme::CONTROL_HEIGHT) / 2.0;
+                let chosen = rect.shrink2(egui::vec2(theme::GAP_TIGHT, margin));
+                let fill = ui.visuals().tokens().selected;
+                ui.painter()
+                    .rect_filled(chosen, theme::CONTROL_RADIUS, fill);
             }
             let title = rect.with_min_x(rect.left() + margin);
             let pos = egui::Align2::LEFT_CENTER
@@ -1323,12 +1319,6 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         // egui_tiles takes a drag of its tab button as a drag of its own, so the tab is
         // moved by a button of blip on top of it
         let response = drag::tab_drag_button(&response, tile_id);
-        if self.open_tabs.contains(&tile_id) {
-            paint_tab_underline(
-                &response.ctx.layer_painter(response.layer_id),
-                response.rect,
-            );
-        }
 
         // a click on an inactive tab opens it and keeps the selection, a click on the open
         // tab selects it, a double click renames it
@@ -1375,8 +1365,9 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
             painter.rect_filled(shown, theme::CARD_RADIUS, veil);
         }
         if *self.selected == Some(tile_id) {
+            // the one chosen thing with an edge
             let stroke = egui::Stroke::new(1.0, style.visuals.tokens().text_faint);
-            // the frame of an empty open tab spans the whole card, tab row included
+            // the edge of an empty open tab spans the frame of its group, tab row included
             let rect = card
                 .filter(|_| self.joined_cards.contains(&tile_id))
                 .unwrap_or(shown);
@@ -1402,7 +1393,7 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
     }
 
     fn tab_bar_height(&self, _style: &egui::Style) -> f32 {
-        // the row, then the padding: a tabbed card starts at its row, as high as the card
+        // the row, then the padding: a tab frame starts at its row, as high as the card
         // of a view beside it
         TAB_BAR_HEIGHT + theme::DROP_BAND
     }
@@ -1429,8 +1420,8 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         tabs: &egui_tiles::Tabs,
         _scroll_offset: &mut f32,
     ) {
-        // a tabbed card: the row and the body of the open tab, if it is a view or empty,
-        // in one card, else the row alone; it keeps the padding of the groups around it
+        // the frame of the group around its row and the open tab, else the row alone; it
+        // keeps the padding of the groups around it
         let Some(group) = tiles.rect(tile_id) else {
             return;
         };
@@ -1438,12 +1429,9 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         self.tab_groups.push((tile_id, card));
         ui.add_space(group.right() - card.right());
         let row = card.with_max_y(card.top() + TAB_BAR_HEIGHT);
-        // what the open tab holds lies in the same card, inside its padding
+        // what the open tab holds lies in the frame, inside its padding
         let body = tabs.next_active(tiles).map(|_| card);
-        let joined = tabs
-            .next_active(tiles)
-            .is_some_and(|open| self.joined_cards.contains(&open));
-        paint_tabbed_card(ui.painter(), row, body, joined);
+        paint_tab_frame(ui.painter(), row, body);
     }
 
     fn tab_bar_trailing_ui(
@@ -1484,7 +1472,7 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
     }
 
     fn tab_bar_color(&self, _visuals: &egui::Visuals) -> egui::Color32 {
-        // the bar of a nested group reaches into the padding of the card around it
+        // the bar of a nested group reaches into the padding of the frame around it
         egui::Color32::TRANSPARENT
     }
 
@@ -1495,7 +1483,7 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         _tile_id: TileId,
         _state: &egui_tiles::TabState,
     ) -> egui::Color32 {
-        // the open tab is marked by its underline, see `on_tab_button`
+        // the open tab is marked by the look of what is chosen, see `tab_ui`
         egui::Color32::TRANSPARENT
     }
 
@@ -1534,7 +1522,7 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
     }
 }
 
-/// What lies inside the padding of `card`, the card of a group shown as tabs, below its
+/// What lies inside the padding of `card`, the frame of a group shown as tabs, below its
 /// tab row. egui_tiles lays out the open tab below the top padding but over the others,
 /// so the views and groups in it keep to this rect when they are painted, see [`padded`].
 fn tab_content(card: egui::Rect) -> egui::Rect {
@@ -1545,7 +1533,7 @@ fn tab_content(card: egui::Rect) -> egui::Rect {
     )
 }
 
-/// The card of the innermost of `tab_groups`, the cards of the groups shown as tabs so far,
+/// The frame of the innermost of `tab_groups`, the frames of the groups shown as tabs so far,
 /// outer ones first, that the tile laid out at `rect` lies in. The groups around a tile
 /// are those it starts below the tab row and padding of; a group inside it starts lower.
 fn card_around(tab_groups: &[(TileId, egui::Rect)], rect: egui::Rect) -> Option<egui::Rect> {
@@ -1565,42 +1553,18 @@ fn padded(tab_groups: &[(TileId, egui::Rect)], rect: egui::Rect) -> egui::Rect {
     card_around(tab_groups, rect).map_or(rect, |card| rect.intersect(tab_content(card)))
 }
 
-/// The card of a tabbed card: `row` alone, or with `body`, the card of the whole group,
-/// below it, then with a line under the row if the body is `joined` to it, else the open
-/// tab holds a group, which lies inside the padding. Painted before the tabs.
-fn paint_tabbed_card(
-    painter: &egui::Painter,
-    row: egui::Rect,
-    body: Option<egui::Rect>,
-    joined: bool,
-) {
+/// The frame of a group shown as tabs: `row`, its tab row, a strip of the card colour,
+/// alone or at the top of `body`, the whole group, which shows the canvas; edged in
+/// `border_strong`. Painted before the tabs.
+fn paint_tab_frame(painter: &egui::Painter, row: egui::Rect, body: Option<egui::Rect>) {
     let tokens = painter.ctx().global_style().visuals.tokens();
-    let card = body.unwrap_or(row);
+    let frame = body.unwrap_or(row);
     let mut painter = painter.clone();
-    painter.set_clip_rect(card);
-    painter.rect(
-        card,
-        theme::CARD_RADIUS,
-        tokens.card,
-        egui::Stroke::new(1.0, tokens.border),
-        egui::StrokeKind::Inside,
-    );
-    if joined {
-        let line = egui::Rect::from_x_y_ranges(row.x_range(), row.bottom() - 1.0..=row.bottom());
-        painter.rect_filled(line, 0.0, tokens.border);
-    }
-}
-
-/// The underline of the open tab at the bottom of `rect`, in the accent and inset like
-/// its title.
-fn paint_tab_underline(painter: &egui::Painter, rect: egui::Rect) {
-    let accent = painter.ctx().global_style().visuals.tokens().accent;
-    let inset = 4.0;
-    let line = egui::Rect::from_x_y_ranges(
-        rect.left() + inset..=rect.right() - inset,
-        rect.bottom() - 2.0..=rect.bottom(),
-    );
-    painter.rect_filled(line, 1.0, accent);
+    painter.set_clip_rect(frame);
+    painter.rect_filled(frame, theme::CARD_RADIUS, tokens.canvas);
+    painter.rect_filled(row, TOP_CORNERS, tokens.card);
+    let edge = egui::Stroke::new(1.0, tokens.border_strong);
+    painter.rect_stroke(frame, theme::CARD_RADIUS, edge, egui::StrokeKind::Inside);
 }
 
 #[cfg(test)]

@@ -69,8 +69,10 @@ what you can, and list each open point in your report so the lead can ask the us
 
 ## Check
 
-Run `cd doc && make html` (warnings are errors) and fix what you broke. The
-traceability page lists requirements without tests; none of yours may be on it.
+Run `cd doc && make html` (warnings are errors) and fix what you broke. It ends with
+the trace check (`doc/trace.py`), which fails on a requirement without a test, a
+stakeholder need or an architecture element: fix the item, do not add it to
+`doc/trace-baseline.txt`.
 
 ## Report
 

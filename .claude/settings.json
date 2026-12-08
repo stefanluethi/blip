@@ -16,11 +16,21 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Edit|Write",
+        "matcher": "Edit|Write|Bash",
         "hooks": [
           {
             "type": "command",
             "command": "python3 -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/rustfmt.py\""
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "command -v sccache >/dev/null || echo 'sccache is not installed: builds work, but every worktree compiles the dependencies again. Tell the user that `cargo install sccache --locked` installs it.'"
           }
         ]
       }

@@ -464,7 +464,7 @@ impl Presets {
         }
         for (index, preset) in self.list.iter().enumerate() {
             let active = index == self.active;
-            let button = egui::Button::selectable(active, preset.name.as_str());
+            let button = theme::selectable(active, preset.name.as_str());
             let clicked = ui
                 .add_enabled(active || !recording, button)
                 .on_disabled_hover_text(RECORDING_HINT)
@@ -545,7 +545,7 @@ impl Presets {
     fn rename_ui(&mut self, ui: &mut egui::Ui, name: &mut String, focused: &mut bool) -> Outcome {
         ui.heading("Rename preset");
         ui.add_space(theme::GAP_SMALL);
-        let field = crate::widgets::theme::wide_field(name);
+        let field = crate::widgets::theme::wide_field(ui.visuals(), name);
         let response = ui.add(field);
         if !*focused {
             *focused = true;

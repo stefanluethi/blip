@@ -15,6 +15,8 @@ whose requirements the tests verify.
    distribution
    selection
    layout
+   highlight
+   surfaces
    time
    app
    connectivity

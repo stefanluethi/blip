@@ -371,6 +371,16 @@ fn the_traces_section_lists_the_facts() {
 }
 
 #[test]
+fn no_line_parts_the_sections_of_the_properties() {
+    let model = facts_model(true);
+    let view = View::new(ViewType::Plot, "Motor".to_owned());
+    let harness = properties_harness(model, view, Plots::default());
+    let lines = (harness.output().shapes.iter())
+        .filter(|clipped| matches!(clipped.shape, egui::Shape::LineSegment { .. }));
+    assert_eq!(lines.count(), 0);
+}
+
+#[test]
 fn the_hover_of_a_trace_has_its_path_type_and_description() {
     let model = facts_model(true);
     let trace = model.traces.get("m").expect("the trace");

@@ -165,7 +165,7 @@ Views, tabs and groups of the layout, and their properties.
    :satisfies: STK_LIVE_OBSERVE
    :rationale: Without it, a whole group of tabs cannot be split by a drop, and a view cannot be taken out of its group by one drag.
 
-   Every group shown as tabs shall keep a padding between the edge of its card
+   Every group shown as tabs shall keep a padding between the edge of its frame
    and its content, on all four sides, the top one between the tab row and the
    content. That padding is the band. While a view, or a group shown as a tab,
    is dragged over the band of a group, blip shall highlight the half of the group at the side
@@ -258,19 +258,36 @@ Views, tabs and groups of the layout, and their properties.
    is removed shall leave the empty layout (:need:`REQ_LAY_BARE`). A tab added empty is not removed until
    it holds a view (:need:`REQ_LAY_EMPTY`). This shall hold at any depth, the outermost group included.
 
-.. req:: Tabbed cards
+.. req:: Tab groups are frames
    :id: REQ_LAY_CARD
    :status: implemented
    :component: blip, blip-kit
    :satisfies: STK_LIVE_OBSERVE
+   :rationale: A group of tabs holds cards, it is not one; as a card too, groups inside groups pile up cards that are hard to tell apart.
 
-   blip shall show the tabs of every group shown as tabs in the title row of one
-   card, joined to the open view or group below them, with the **+** after the
-   last tab, at any depth and for the outermost group too: no tab row shall
-   span the width of the canvas. Every view shall show its title bar in its
-   card, also when it is the only view of a tab. The titles of tabs shall not be cut off. The content of the card of a group
-   shown as tabs shall keep the padding of :need:`REQ_LAY_DROP_EDGE` from the
-   card's edge. The look shall be the same in the light and the dark theme.
+   blip shall show every group shown as tabs, at any depth and the outermost one
+   too, as a frame and not as a card. Its tabs shall lie in a title row that is a
+   card strip with no line under it, joined to the open view or group
+   below, with the **+** after the last tab; no tab row shall span the width of
+   the canvas. The body of the frame shall be the canvas, and the frame shall be
+   edged in ``border_strong``. The titles of tabs shall not be cut off. The
+   content of the frame shall keep the padding of :need:`REQ_LAY_DROP_EDGE` from
+   its edge, which shows as canvas. Only views shall be cards, and a view shall
+   lie on the canvas at every depth, with its title bar, also when it is the
+   only view of a tab, and without an edge unless it is the selected view
+   (:need:`REQ_APP_HL_CHOSEN`). An empty tab shall show the view types
+   (:need:`REQ_LAY_EMPTY`) on the canvas, as the empty layout does. The look
+   shall be the same in the light and the dark theme.
+
+.. req:: Equal margin of the centre pane
+   :id: REQ_LAY_MARGIN
+   :status: implemented
+   :component: blip
+   :satisfies: STK_LIVE_OBSERVE
+   :rationale: A narrower gap at the top than at the other sides looks like a mistake.
+
+   The centre pane shall keep the same gap between its edge and the cards or
+   frames of the layout on all four sides, the top included.
 
 .. req:: The empty part of a nested tab row
    :id: REQ_LAY_NEST_ROW

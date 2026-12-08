@@ -821,7 +821,7 @@ impl Xy {
 /// empty for the `automatic` one, shown as its hint.
 fn label_row(ui: &mut egui::Ui, label: &mut String, automatic: String) {
     super::property_label(ui, "Label");
-    ui.add(theme::wide_field(label).hint_text(automatic))
+    ui.add(theme::wide_field(ui.visuals(), label).hint_text(automatic))
         .on_hover_text("The names and the unit of the traces on the axis if this is empty");
     ui.end_row();
 }

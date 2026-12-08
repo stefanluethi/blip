@@ -102,6 +102,41 @@ fn the_record_button_is_disabled_until_connected() {
 }
 
 #[test]
+fn record_and_live_are_never_inverted_at_once() {
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+
+    for (connected, recording) in [(false, false), (true, false), (true, true), (false, true)] {
+        let mut state = State::default();
+        state.session.recording = recording;
+        let harness = Harness::builder()
+            .with_size(egui::vec2(600.0, 60.0))
+            .build_ui_state(
+                |ui, (state, connected): &mut (State, bool)| {
+                    state.bottom_ui(ui, *connected);
+                },
+                (state, connected),
+            );
+        let strong = harness.ctx.global_style().visuals.strong_text_color();
+        let inverted = |label: &str| {
+            let button = harness.get_by_label_contains(label).rect();
+            harness
+                .output()
+                .shapes
+                .iter()
+                .any(|clipped| match &clipped.shape {
+                    egui::Shape::Rect(shape) => shape.rect == button && shape.fill == strong,
+                    _ => false,
+                })
+        };
+        let case = format!("connected {connected}, recording {recording}");
+        assert_eq!(inverted("Record"), connected && !recording, "{case}");
+        // live from the start, so it follows while recording
+        assert_eq!(inverted("Live"), recording, "{case}");
+    }
+}
+
+#[test]
 fn opening_a_recording_stops_recording_and_starts_afresh() {
     let mut recorded = Session::recording_from_start();
     recorded.inbox("a", 0.0).message(&value(1));
@@ -116,11 +151,13 @@ fn opening_a_recording_stops_recording_and_starts_afresh() {
         .message(&unit_of("temp"));
     app.state.session.recording = true;
     app.trace_search = "temp".to_owned();
+    app.trace_scope = view::trace_selection::Scope::Checked;
     let generation = app.traces_generation;
     app.open_all(file).unwrap();
     assert!(!app.state.session.recording);
     assert!(app.state.session.store.has_samples());
     assert!(app.trace_search.is_empty());
+    assert_eq!(app.trace_scope, view::trace_selection::Scope::All);
     assert_ne!(app.traces_generation, generation);
     // the unit before is gone: clearing the data, which keeps the units and
     // actions to record them again, has none of the recording file to keep
@@ -188,6 +225,42 @@ fn starting_afresh_opens_the_branches_of_the_traces_again() {
     harness.state_mut().reset_traces_panel();
     harness.run();
     assert!(harness.query_by_label_contains("rpm").is_some());
+}
+
+#[test]
+fn the_scope_stays_with_another_view_and_is_not_saved() {
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+    use view::trace_selection::Scope;
+
+    // the state of an earlier version, with its two toggles, starts at All
+    let app: App =
+        serde_json::from_str(r#"{"compatible_only": true, "checked_only": true}"#).unwrap();
+    assert_eq!(app.trace_scope, Scope::All);
+    let mut app = App {
+        layout: layout::Layout::with_plot_and_logs(),
+        ..app
+    };
+    app.state.set_recording(true, true);
+    app.state
+        .session
+        .inbox("a", 0.0)
+        .message(&value_of("motor/rpm", 1));
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(300.0, 400.0))
+        .build_ui_state(|ui, app: &mut App| app.traces_panel_ui(ui), app);
+    harness.run();
+    // without a view the panel says nothing about choosing
+    assert!(harness.query_by_label_contains("Select a view").is_none());
+    assert!(harness.query_by_label_contains("rpm").is_some());
+    harness.state_mut().trace_scope = Scope::Checked;
+    for view in ["Plot 1", "Logs 1"] {
+        assert!(harness.state_mut().layout.select_named(view));
+        harness.run();
+        assert_eq!(harness.state().trace_scope, Scope::Checked, "{view}");
+    }
+    harness.state_mut().reset_traces_panel();
+    assert_eq!(harness.state().trace_scope, Scope::All);
 }
 
 #[test]
@@ -914,5 +987,265 @@ fn starting_with_a_layout_and_a_recording_shows_it() {
             assert_eq!(app.opened.as_deref(), Some("sine.blip"));
         }
         assert_eq!(app.opened.is_some(), with_recording);
+    }
+}
+
+#[test]
+fn blip_names_no_accent() {
+    // the chrome is grey: the accent tokens of blip-kit are for other applications
+    let mut dirs = vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src")];
+    while let Some(dir) = dirs.pop() {
+        for entry in std::fs::read_dir(&dir).expect("sources") {
+            let path = entry.expect("entry").path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else if path.file_name().is_some_and(|name| name != "tests.rs") {
+                let source = std::fs::read_to_string(&path).expect("source");
+                assert!(!source.contains("accent"), "{}", path.display());
+            }
+        }
+    }
+}
+
+#[test]
+fn the_centre_pane_has_the_same_gap_on_all_sides() {
+    let mut alone = layout::Layout::default();
+    alone.add_view(view::ViewType::Plot);
+    // a view alone, a card, and a group of tabs, a frame
+    for layout in [alone, layout::Layout::with_plot_and_logs()] {
+        let mut harness = whole(App {
+            layout,
+            ..App::default()
+        });
+        harness.run();
+        let tokens = harness.ctx.global_style().visuals.tokens();
+        let rects: Vec<_> = (harness.output().shapes.iter())
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(shape) => Some(shape),
+                _ => None,
+            })
+            .collect();
+        let centre = (rects.iter())
+            .filter(|shape| shape.fill == tokens.canvas)
+            .map(|shape| shape.rect)
+            .max_by(|a, b| a.area().total_cmp(&b.area()))
+            .expect("the centre pane");
+        // the views by their fill, the frames of tab groups by their edge
+        let frame = egui::Stroke::new(1.0, tokens.border_strong);
+        let layout = (rects.iter())
+            .filter(|shape| shape.fill == tokens.card || shape.stroke == frame)
+            .filter(|shape| centre.contains_rect(shape.rect))
+            .fold(egui::Rect::NOTHING, |around, shape| {
+                around.union(shape.rect)
+            });
+        let gaps = [
+            layout.top() - centre.top(),
+            layout.left() - centre.left(),
+            centre.bottom() - layout.bottom(),
+            centre.right() - layout.right(),
+        ];
+        let equal = gaps.iter().all(|gap| (gap - theme::GAP).abs() < 0.5);
+        assert!(equal, "{gaps:?}");
+    }
+}
+
+/// The rects painted in the last frame of `harness`.
+fn painted_rects<State>(
+    harness: &egui_kittest::Harness<'_, State>,
+) -> Vec<egui::epaint::RectShape> {
+    (harness.output().shapes.iter())
+        .filter_map(|clipped| match &clipped.shape {
+            egui::Shape::Rect(shape) => Some(shape.clone()),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn the_bars_and_panes_are_told_apart_by_their_fills_without_lines() {
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        for collapsed in [false, true] {
+            let mut harness = whole(App {
+                left_collapsed: collapsed,
+                right_collapsed: collapsed,
+                ..App::default()
+            });
+            theme::install(&harness.ctx);
+            harness.ctx.set_theme(theme);
+            harness.run();
+            let case = format!("{theme:?}, collapsed {collapsed}");
+            let visuals = harness.ctx.global_style().visuals.clone();
+            let tokens = visuals.tokens();
+            let rects = painted_rects(&harness);
+            let filled = |fill: egui::Color32, at: &dyn Fn(egui::Rect) -> bool| {
+                (rects.iter())
+                    .filter(|shape| shape.fill == fill && at(shape.rect))
+                    .map(|shape| shape.rect)
+                    .collect::<Vec<_>>()
+            };
+            // the harness leaves a margin around the app
+            let app = (rects.iter())
+                .map(|shape| shape.rect)
+                .max_by(|a, b| a.area().total_cmp(&b.area()))
+                .expect("the app");
+            let band = filled(tokens.band, &|rect| {
+                rect.top() == app.top() && rect.x_range() == app.x_range()
+            });
+            let bottom = filled(visuals.panel_fill, &|rect| {
+                // the bar lies on the bottom of the app, give or take its rounding
+                rect != app
+                    && (rect.bottom() - app.bottom()).abs() < 1.0
+                    && rect.x_range() == app.x_range()
+            });
+            let (&[band], &[bottom]) = (&band[..], &bottom[..]) else {
+                panic!("{case}: the band {band:?} and the bottom bar {bottom:?}");
+            };
+            let panes = filled(visuals.panel_fill, &|rect| {
+                (rect.left() == app.left() || rect.right() == app.right())
+                    && rect.top() == band.bottom()
+                    && rect.bottom() == bottom.top()
+            });
+            assert_eq!(panes.len(), if collapsed { 0 } else { 2 }, "{case}");
+            let track = filled(tokens.canvas, &|rect| bottom.contains_rect(rect));
+            assert!(!track.is_empty(), "{case}");
+
+            // no line along the band, the bottom bar or a pane, as their separators were
+            let lines: Vec<_> = (harness.output().shapes.iter())
+                .filter_map(|clipped| match clipped.shape {
+                    egui::Shape::LineSegment { points, .. } => Some(points),
+                    _ => None,
+                })
+                .collect();
+            let along = |edge: [egui::Pos2; 2]| {
+                let length = edge[0].distance(edge[1]);
+                lines.iter().any(|line| {
+                    line.iter().all(|point| {
+                        let to_edge = egui::Rect::from_two_pos(edge[0], edge[1]).expand(1.0);
+                        to_edge.contains(*point)
+                    }) && line[0].distance(line[1]) > length / 2.0
+                })
+            };
+            let mut edges = vec![
+                [band.left_bottom(), band.right_bottom()],
+                [bottom.left_top(), bottom.right_top()],
+            ];
+            for pane in &panes {
+                edges.push([pane.left_top(), pane.left_bottom()]);
+                edges.push([pane.right_top(), pane.right_bottom()]);
+            }
+            for edge in edges {
+                assert!(!along(edge), "{case}: a line along {edge:?}");
+            }
+        }
+    }
+}
+
+#[test]
+fn menu_entries_on_the_band_take_the_hover_fill_and_the_pressed_one() {
+    use egui_kittest::kittest::Queryable;
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        let mut harness = whole(App::default());
+        theme::install(&harness.ctx);
+        harness.ctx.set_theme(theme);
+        harness.run();
+        let tokens = harness.ctx.global_style().visuals.tokens();
+        let file = harness.get_by_label("File");
+        let center = file.rect().center();
+        file.hover();
+        harness.run();
+        let fill_under = |harness: &egui_kittest::Harness<'_, App>| {
+            (painted_rects(harness).into_iter())
+                .filter(|shape| shape.rect.contains(center) && shape.rect.height() < 40.0)
+                .map(|shape| shape.fill)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(fill_under(&harness), [tokens.hover], "{theme:?}");
+        harness.event(egui::Event::PointerButton {
+            pos: center,
+            button: egui::PointerButton::Primary,
+            pressed: true,
+            modifiers: egui::Modifiers::NONE,
+        });
+        harness.run();
+        assert_eq!(fill_under(&harness), [tokens.pressed], "{theme:?}");
+    }
+}
+
+#[test]
+fn an_open_menu_on_the_band_takes_the_chosen_fill_without_an_edge() {
+    use egui_kittest::kittest::Queryable;
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        let mut harness = whole(App::default());
+        theme::install(&harness.ctx);
+        harness.ctx.set_theme(theme);
+        harness.run();
+        let tokens = harness.ctx.global_style().visuals.tokens();
+        let file = harness.get_by_label("File");
+        let center = file.rect().center();
+        file.click();
+        harness.run();
+        harness.event(egui::Event::PointerMoved(egui::pos2(500.0, 400.0)));
+        harness.run();
+        let under = (painted_rects(&harness).into_iter())
+            .filter(|shape| shape.rect.contains(center) && shape.rect.height() < 40.0)
+            .map(|shape| (shape.fill, shape.stroke.is_empty()))
+            .collect::<Vec<_>>();
+        assert_eq!(under, [(tokens.selected, true)], "{theme:?}");
+    }
+}
+
+#[test]
+fn the_controls_of_the_band_and_record_are_fills_without_an_edge() {
+    use egui_kittest::kittest::Queryable;
+    use egui_phosphor::regular::{MOON, SUN};
+    for (theme, icon) in [(egui::Theme::Light, SUN), (egui::Theme::Dark, MOON)] {
+        let mut harness = whole(App::default());
+        theme::install(&harness.ctx);
+        harness.ctx.set_theme(theme);
+        harness.run();
+        let tokens = harness.ctx.global_style().visuals.tokens();
+        // no frame on the band has an edge: the chip, the theme and panel buttons, but
+        // the icons of the panel buttons are drawn in lines
+        let rects = painted_rects(&harness);
+        let band = (rects.iter())
+            .find(|shape| shape.fill == tokens.band)
+            .expect("the band")
+            .rect;
+        let on = |within: egui::Rect| {
+            (rects.iter())
+                .filter(move |shape| shape.rect != band && within.contains_rect(shape.rect))
+                .collect::<Vec<_>>()
+        };
+        let edged: Vec<_> = (on(band).into_iter())
+            .filter(|shape| shape.rect.height() >= theme::CONTROL_HEIGHT - 1.0)
+            .filter(|shape| !shape.stroke.is_empty())
+            .collect();
+        assert!(edged.is_empty(), "{theme:?}: {edged:?}");
+        let chip = on(harness.get_by_label("Connections").rect().expand(1.0));
+        assert!(
+            chip.len() == 1 && chip[0].stroke.is_empty(),
+            "{theme:?}: {chip:?}"
+        );
+        // nor has Record at rest, in the bottom bar
+        let record = harness.get_by_label_contains("Record").rect();
+        let record = on(record.expand(1.0));
+        assert!(!record.is_empty(), "{theme:?}");
+        assert!(
+            record.iter().all(|shape| shape.stroke.is_empty()),
+            "{theme:?}"
+        );
+        // a button of the band is filled `control` at rest and `hover` under the pointer
+        let button = harness.get_by_label(icon);
+        let center = button.rect().center();
+        let fill = |harness: &egui_kittest::Harness<'_, App>| {
+            (painted_rects(harness).into_iter())
+                .filter(|shape| shape.rect.contains(center) && shape.rect.width() < 40.0)
+                .map(|shape| shape.fill)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(fill(&harness), [tokens.control], "{theme:?}");
+        button.hover();
+        harness.run();
+        assert_eq!(fill(&harness), [tokens.hover], "{theme:?}");
     }
 }

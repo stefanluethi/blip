@@ -5,7 +5,7 @@
 //! group shown as tabs to go beside the whole group, or into an empty group.
 
 use super::{Drop, Layout, Side, TAB_BAR_HEIGHT};
-use crate::widgets::theme::{self, TokensExt};
+use crate::widgets::theme;
 use egui_tiles::{Container, TileId};
 
 /// What the center pane showed in this frame, to drop on.
@@ -229,19 +229,20 @@ fn marked_line(target: &Target) -> Option<[egui::Pos2; 2]> {
 /// Marks where `target` would put the dropped view or group, see [`marked_area`] and
 /// [`marked_line`].
 fn paint_drop(ui: &egui::Ui, target: &Target) {
-    let accent = ui.tokens().accent;
     let painter = ui.painter();
     if let Some(area) = marked_area(target) {
+        let stroke = theme::drop_stroke(ui.visuals(), 1.0);
+        let fill = stroke.color.gamma_multiply(0.15);
         painter.rect(
             area,
             theme::CARD_RADIUS,
-            accent.gamma_multiply(0.15),
-            egui::Stroke::new(1.0, accent),
+            fill,
+            stroke,
             egui::StrokeKind::Inside,
         );
     }
     if let Some(line) = marked_line(target) {
-        painter.line_segment(line, egui::Stroke::new(3.0, accent));
+        painter.line_segment(line, theme::drop_stroke(ui.visuals(), 3.0));
     }
 }
 

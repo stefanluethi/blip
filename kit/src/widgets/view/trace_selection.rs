@@ -4,8 +4,8 @@ use crate::widgets::theme::{self, TokensExt};
 use crate::widgets::view::{Selectable, ViewType};
 use egui::{RichText, Ui};
 use egui_phosphor::regular::{
-    BRACKETS_CURLY, BRACKETS_SQUARE, CHECK_SQUARE, DOTS_THREE_VERTICAL, FUNNEL, HASH, LIGHTNING,
-    LIST_BULLETS, MAGNIFYING_GLASS, PLUS, TEXT_AA, X,
+    BRACKETS_CURLY, BRACKETS_SQUARE, CARET_DOWN, DOTS_THREE, HASH, LIGHTNING, LIST_BULLETS, PLUS,
+    TEXT_AA, X,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -243,6 +243,8 @@ struct Selection<'a> {
     colored: &'a [String],
     /// Whether the checks can be changed, else they only show what is picked.
     editable: bool,
+    /// Whether no view is selected, so that the rows are names to browse, without checks.
+    browsing: bool,
 }
 
 impl Selection<'_> {
@@ -276,8 +278,8 @@ fn branch_path(key: &str) -> String {
 /// box with the colour, so that the tree also shows which line is which. Checking a
 /// `branch` also picks what is added below it later, unless only the traces matching a
 /// search are shown; such a wildcard is marked at the end of the row. In views that show
-/// one trace, a radio button picks one in place of the others. A long label is cut off
-/// before the icon.
+/// one trace, a radio button picks one in place of the others. While browsing, the label
+/// stands alone. A long label is cut off before the icon.
 fn show_checkbox(
     ui: &mut Ui,
     label: &str,
@@ -296,7 +298,9 @@ fn show_checkbox(
     let radio = selection.picks.view_type.shows_one_trace() && paths.len() <= 1;
     let enabled = selection.editable && !paths.is_empty();
     let (mut response, icons) = with_icons(ui, icon, marked, |ui| {
-        let response = if radio {
+        let response = if selection.browsing {
+            ui.add(egui::Label::new(label).selectable(false))
+        } else if radio {
             ui.add_enabled(enabled, egui::RadioButton::new(all, label))
         } else {
             let mut checked = all;
@@ -739,6 +743,8 @@ const WHOLE_ARRAY_HINT: &str = "Plotted as a whole over the indices of its eleme
 fn row_ui(ui: &mut Ui, store: &dyn Store, row: &Row, selection: &mut Selection<'_>) {
     let (label, key) = (&*row.label, row.key.as_str());
     ui.horizontal(|ui| {
+        // as high as the rows with checkboxes, also those with a label alone
+        ui.set_min_height(ui.spacing().interact_size.y);
         let indent = ui.spacing().indent;
         ui.add_space(row.depth as f32 * indent);
         let toggle = match &row.kind {
@@ -893,97 +899,191 @@ pub fn request_search_focus(ctx: &egui::Context) {
     ctx.data_mut(|data| data.insert_temp(search_focus_id(), true));
 }
 
-/// Shows a field to search the traces, actions and logs by `search`, with a button to
-/// clear it, a toggle to show only those the selected view can show, `compatible_only`,
-/// and one to show only those checked for it, `checked_only`, both disabled and shown
-/// off unless the view is `filterable`, i.e. it shows any, and a menu to open or close
-/// all branches of the tree.
-pub fn search_ui(
-    ui: &mut Ui,
-    search: &mut String,
-    compatible_only: &mut bool,
-    checked_only: &mut bool,
-    filterable: bool,
-) {
-    ui.horizontal(|ui| {
-        // the buttons are squares as high as the field: the text, its margins and its
-        // stroke, and room is left for them
-        let margins = theme::FIELD_MARGIN.sum().y;
-        let side = ui.text_style_height(&egui::TextStyle::Body) + margins + 2.0;
-        let button_width = side + ui.spacing().item_spacing.x;
-        let buttons = if search.is_empty() { 3.0 } else { 4.0 };
-        // the id stays the same as the clear button comes and goes, to keep the focus
-        let field = ui
-            .add(
-                theme::field(search)
-                    .id_salt("trace_search")
-                    .hint_text(format!("{MAGNIFYING_GLASS} Search paths"))
-                    .desired_width(ui.available_width() - buttons * button_width),
-            )
-            .on_hover_text("Show only the traces, actions and logs whose path contains each word");
-        if ui.data_mut(|data| data.remove_temp::<bool>(search_focus_id())) == Some(true) {
-            field.request_focus();
+/// Where the tree searches, chosen in its search field: what the tree shows besides
+/// the paths that match the search.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub enum Scope {
+    /// All traces, actions and logs.
+    #[default]
+    All,
+    /// Only what the selected view can show.
+    Showable,
+    /// Only what is checked for the selected view.
+    Checked,
+}
+
+impl Scope {
+    /// The word on the button of the scope.
+    fn word(self) -> &'static str {
+        match self {
+            Self::All => "All",
+            Self::Showable => "Showable",
+            Self::Checked => "Checked",
         }
-        ui.spacing_mut().button_padding.x = 0.0;
-        let square = egui::Vec2::splat(field.rect.height());
-        if !search.is_empty()
-            && ui
-                .add(theme::hover_frame(egui::Button::new(X).min_size(square)))
-                .on_hover_text("Clear the search")
-                .clicked()
-        {
-            search.clear();
+    }
+}
+
+/// The checked paths the search hides and what the view calls them, kept by [`show`] for
+/// the count in the field of [`search_ui`].
+#[derive(Clone, Default, PartialEq)]
+struct Hidden {
+    paths: Vec<String>,
+    noun: &'static str,
+}
+
+/// Id of the [`Hidden`] paths of the tree in `ui`.
+fn hidden_id(ui: &Ui) -> egui::Id {
+    ui.id().with("trace tree hidden")
+}
+
+/// Below this width the field counts the hidden paths without saying what they are.
+const NARROW_FIELD: f32 = 220.0;
+
+/// Shows a field to search the traces, actions and logs by `search`, with the `scope`
+/// to search in set into its left end, disabled and at All without a selected `view`,
+/// whose name its menu shows. Before its end the field counts the checked paths the
+/// search hides, and an X clears the search and the scope.
+pub fn search_ui(ui: &mut Ui, search: &mut String, scope: &mut Scope, view: Option<&str>) {
+    let shown = view.map_or(Scope::All, |_| *scope);
+    let narrows = shown != Scope::All;
+    let hidden = ui
+        .data(|data| data.get_temp::<Hidden>(hidden_id(ui)))
+        .filter(|hidden| !hidden.paths.is_empty());
+    let count = hidden.as_ref().map(|hidden| match hidden.paths.len() {
+        count if ui.available_width() < NARROW_FIELD => format!("+{count}"),
+        count => format!("+{count} checked"),
+    });
+    // the field leaves room for its buttons, which are put over it
+    let word = format!("{} {CARET_DOWN}", shown.word());
+    let padding = theme::GAP_SMALL;
+    let scope_width = super::text_size(ui, &word, egui::TextStyle::Body).x + 2.0 * padding;
+    let side = theme::CONTROL_HEIGHT - 2.0 * theme::GAP_TIGHT;
+    let [scope_id, count_id, clear_id] = ["scope", "count", "clear"].map(|name| ui.id().with(name));
+    let mut suffix = egui::Atoms::default();
+    if let Some(count) = &count {
+        let width = super::text_size(ui, count, egui::TextStyle::Small).x;
+        suffix.push_right(egui::Atom::custom(count_id, egui::vec2(width, 0.0)));
+    }
+    if !search.is_empty() || narrows {
+        suffix.push_right(egui::Atom::custom(clear_id, egui::vec2(side, 0.0)));
+    }
+    let margin = egui::Margin {
+        left: theme::GAP_TIGHT as i8,
+        right: theme::GAP_TIGHT as i8,
+        ..theme::FIELD_MARGIN
+    };
+    // the id stays the same as the buttons come and go, to keep the focus
+    let output = egui::TextEdit::singleline(search)
+        .id_salt("trace_search")
+        .frame(theme::field_frame(ui.visuals(), margin))
+        .hint_text("Search paths")
+        .desired_width(f32::INFINITY)
+        .prefix(egui::Atom::custom(
+            scope_id,
+            egui::vec2(scope_width + theme::GAP_SMALL, 0.0),
+        ))
+        .suffix(suffix)
+        .show(ui);
+    let rects = [scope_id, count_id, clear_id].map(|id| output.response.rect(id));
+    let field = (output.response.response)
+        .on_hover_text("Show only the traces, actions and logs whose path contains each word");
+    if ui.data_mut(|data| data.remove_temp::<bool>(search_focus_id())) == Some(true) {
+        field.request_focus();
+    }
+    // the buttons are as high as the text, in the field
+    let inner = |atom: egui::Rect| {
+        let height = (field.rect.height() - 2.0 * theme::GAP_TIGHT).min(theme::CONTROL_HEIGHT);
+        let centre = field.rect.center().y;
+        let height = egui::Rangef::new(centre - height / 2.0, centre + height / 2.0);
+        egui::Rect::from_x_y_ranges(atom.x_range(), height)
+    };
+    let [scope_rect, count_rect, clear_rect] = rects.map(|rect| rect.map(inner));
+    if let Some(rect) = scope_rect {
+        let layout = egui::Layout::centered_and_justified(egui::Direction::TopDown);
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(layout));
+        if view.is_none() {
+            child.disable();
         }
-        let hint = if *compatible_only {
-            "Showing only what the selected view can show, click to show all"
-        } else {
-            "Click to show only what the selected view can show"
-        };
-        let filter = theme::hover_frame(egui::Button::new(FUNNEL).min_size(square));
-        let filter = filter.selected(*compatible_only && filterable);
-        if ui
-            .add_enabled(filterable, filter)
-            .on_hover_text(hint)
-            .on_disabled_hover_text("Select a view to show only what it can show")
-            .clicked()
-        {
-            *compatible_only = !*compatible_only;
+        child.spacing_mut().button_padding = egui::vec2(padding, 0.0);
+        child.spacing_mut().interact_size.y = 0.0;
+        // the edge of the chosen look would wrap the word
+        child.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+        // quiet at All, else in the text colour of what is chosen
+        let mut word = RichText::new(word).text_style(egui::TextStyle::Body);
+        if !narrows {
+            word = word.color(ui.visuals().weak_text_color());
         }
-        let hint = if *checked_only {
-            "Showing only what is checked for the selected view, click to show all"
-        } else {
-            "Click to show only what is checked for the selected view"
-        };
-        let checked = theme::hover_frame(egui::Button::new(CHECK_SQUARE).min_size(square));
-        let checked = checked.selected(*checked_only && filterable);
-        if ui
-            .add_enabled(filterable, checked)
-            .on_hover_text(hint)
-            .on_disabled_hover_text("Select a view to show only what is checked for it")
-            .clicked()
-        {
-            *checked_only = !*checked_only;
-        }
-        let menu = theme::hover_frame(egui::Button::new(DOTS_THREE_VERTICAL).min_size(square));
-        let menu = menu.button(ui);
-        egui::containers::menu::MenuButton::from_button(menu)
-            .ui(ui, |ui| {
-                if ui.button("Expand all").clicked() {
-                    request_subtree(ui.ctx(), ROOT_KEY, true);
-                }
-                if ui.button("Collapse all").clicked() {
-                    request_subtree(ui.ctx(), ROOT_KEY, false);
-                }
+        let button = theme::selectable(narrows, word).button(&child);
+        let name = view.unwrap_or_default();
+        egui::containers::menu::MenuButton::from_button(button)
+            .ui(&mut child, |ui| {
+                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+                ui.set_max_width(field.rect.width());
+                theme::selectable_value(ui, scope, Scope::All, "All");
+                let showable = format!("What {name} can show");
+                theme::selectable_value(ui, scope, Scope::Showable, showable);
+                let checked = format!("Checked for {name}");
+                theme::selectable_value(ui, scope, Scope::Checked, checked);
             })
             .0
-            .on_hover_text("Open or close all folders of the tree");
-    });
+            .on_hover_text("Where to search")
+            .on_disabled_hover_text("Select a view to search in what it can show or has checked");
+    }
+    if let (Some(rect), Some(count), Some(hidden)) = (count_rect, count, hidden) {
+        let label = egui::Label::new(RichText::new(count).small().weak())
+            .selectable(false)
+            // takes the hover from the field below it, without a stop for Tab
+            .sense(egui::Sense::CLICK);
+        let (s, verb) = if hidden.paths.len() == 1 {
+            ("", "doesn't")
+        } else {
+            ("s", "don't")
+        };
+        let paths = hidden.paths.join(", ");
+        let hover = format!(
+            "{} checked {}{s} {verb} match the search: {paths}",
+            hidden.paths.len(),
+            hidden.noun
+        );
+        ui.place(rect, label).on_hover_text(hover);
+    }
+    if let Some(rect) = clear_rect
+        && {
+            let layout = egui::Layout::centered_and_justified(egui::Direction::TopDown);
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect).layout(layout));
+            child.spacing_mut().button_padding = egui::vec2(0.0, 0.0);
+            child.spacing_mut().interact_size.y = 0.0;
+            child.add(theme::icon_button(X))
+        }
+        .on_hover_text("Clear the search and show all")
+        .clicked()
+    {
+        search.clear();
+        *scope = Scope::All;
+    }
+}
+
+/// Shows a menu ⋯ to open or close all folders of the tree, for the title row of its
+/// panel.
+pub fn folders_menu(ui: &mut Ui) {
+    let button = theme::icon_button(DOTS_THREE).button(ui);
+    egui::containers::menu::MenuButton::from_button(button)
+        .ui(ui, |ui| {
+            if ui.button("Expand all").clicked() {
+                request_subtree(ui.ctx(), ROOT_KEY, true);
+            }
+            if ui.button("Collapse all").clicked() {
+                request_subtree(ui.ctx(), ROOT_KEY, false);
+            }
+        })
+        .0
+        .on_hover_text("Open or close all folders of the tree");
 }
 
 /// What the rows of the tree were made from: the paths of the store and the kinds of
-/// its traces, the search, the filter, what the view picks, what is checked if only
-/// that is shown, the actions it shows that no outpost announces and the clicks on the
-/// toggles.
+/// its traces, the search, what the view picks and can show if only that is shown, what
+/// is checked if only that is shown, the actions it shows that no outpost announces and
+/// the clicks on the toggles.
 #[derive(Clone, PartialEq)]
 struct RowsKey {
     paths: Version,
@@ -991,7 +1091,7 @@ struct RowsKey {
     search: String,
     filter: Option<Picks>,
     picks: Picks,
-    /// The checked paths, if only they are shown.
+    /// The checked paths and the kept ones, if only they are shown, see [`Kept`].
     checked: Option<Vec<String>>,
     unannounced: Vec<String>,
     /// The shown logs of paths without records, see [`show`].
@@ -1120,25 +1220,21 @@ fn rows(ui: &Ui, store: &dyn Store, key: RowsKey) -> Rows {
     } else {
         BTreeSet::new()
     };
-    let empty = tree
-        .children
-        .is_empty()
-        .then(|| match (key.filter, searching) {
-            _ if store.all_traces().next().is_none()
-                && store.announced_actions().is_empty()
-                && store.logs_in(Window::NONE).data.paths().next().is_none() =>
-            {
-                "No traces, actions or logs received"
-            }
-            _ if checked.as_ref().is_some_and(BTreeSet::is_empty) => {
-                "Nothing is checked for the selected view"
-            }
-            _ if checked.is_some() && searching => "Nothing checked matches the search",
-            _ if checked.is_some() => "Nothing checked can be shown by the selected view",
-            (Some(_), true) => "Nothing the selected view can show matches the search",
-            (Some(_), false) => "The selected view can show none of the traces, actions and logs",
-            (None, _) => "Nothing matches the search",
-        });
+    // the scope is in sight beside them, so the sentences do not name it
+    let empty = tree.children.is_empty().then(|| match () {
+        _ if store.all_traces().next().is_none()
+            && store.announced_actions().is_empty()
+            && store.logs_in(Window::NONE).data.paths().next().is_none() =>
+        {
+            "No traces, actions or logs received"
+        }
+        _ if (checked.as_ref()).is_some_and(|checked| checked.is_empty()) => {
+            "Nothing is checked for the selected view"
+        }
+        _ if checked.is_some() && !searching => "Nothing checked has arrived yet",
+        _ if searching => "Nothing matches the search",
+        _ => "The selected view can show none of these",
+    });
     let request = ui.data_mut(|data| data.remove_temp::<SubtreeRequest>(subtree_request_id()));
     if let Some(request) = request {
         apply_subtree_request(ui, &tree, "", searching, &request);
@@ -1161,36 +1257,37 @@ fn rows(ui: &Ui, store: &dyn Store, key: RowsKey) -> Rows {
 }
 
 /// What the tree shows of the traces, actions and logs: those whose path matches
-/// `search`, and, with a view, only those it can show if `compatible_only`, and only
-/// those checked for it if `checked_only`.
+/// `search`, in the `scope` with a selected view.
 #[derive(Clone, Copy, Default, Debug)]
 pub struct TreeFilter<'a> {
     /// Words each shown path contains, ignoring case; all paths if empty.
     pub search: &'a str,
-    /// Whether only what the selected view can show is shown.
-    pub compatible_only: bool,
-    /// Whether only what is checked for the selected view is shown.
-    pub checked_only: bool,
+    /// Where to search, see [`search_ui`].
+    pub scope: Scope,
 }
 
-/// The hint of how many checked paths the search or the filters hide, if any.
-fn hidden_hint(count: usize) -> Option<String> {
-    match count {
-        0 => None,
-        1 => Some("1 checked trace is hidden by the search or the filter".to_owned()),
-        _ => Some(format!(
-            "{count} checked traces are hidden by the search or the filter"
-        )),
-    }
+/// The rows unchecked under [`Scope::Checked`], which stay until the pointer leaves the
+/// tree, and the search and the view they were unchecked in.
+#[derive(Clone, Default)]
+struct Kept {
+    search: String,
+    /// The address of the paths of the view, which tells the views apart.
+    view: usize,
+    paths: BTreeSet<String>,
+}
+
+/// Id of the [`Kept`] rows of the tree in `ui`.
+fn kept_id(ui: &Ui) -> egui::Id {
+    ui.id().with("trace tree kept")
 }
 
 /// Shows the traces, the announced actions and the logs of `store` that `filter` lets
 /// through, and what the view shows of them that did not arrive, in a scroll area as a
 /// tree with checkboxes for what is picked for a view, filled with the colours of the
 /// `colored` traces. The checkboxes are disabled unless the `selection` is `editable`;
-/// the folders still open and close. Above the tree, a hint counts the checked paths
-/// the filter hides. The rows are made anew only when what they show changed, and
-/// only the rows in sight are laid out.
+/// without a selection the rows have none and the folders still open and close. Keeps
+/// the checked paths the search hides for the count in [`search_ui`]. The rows are made
+/// anew only when what they show changed, and only the rows in sight are laid out.
 pub fn show(
     ui: &mut Ui,
     store: &dyn Store,
@@ -1225,14 +1322,30 @@ pub fn show(
         _ => vec![],
     };
     let checked = match &selection {
-        Some(selection) if filter.checked_only => Some(selection.paths.iter().cloned().collect()),
-        _ => None,
+        Some(selection) if filter.scope == Scope::Checked => {
+            let view = std::ptr::from_ref::<BTreeSet<String>>(selection.paths).addr();
+            Some(ui.data_mut(|data| {
+                let kept = data.get_temp_mut_or_default::<Kept>(kept_id(ui));
+                if kept.search != search || kept.view != view {
+                    *kept = Kept {
+                        search: search.to_owned(),
+                        view,
+                        paths: BTreeSet::new(),
+                    };
+                }
+                selection.paths.union(&kept.paths).cloned().collect()
+            }))
+        }
+        _ => {
+            ui.data_mut(|data| data.remove::<Kept>(kept_id(ui)));
+            None
+        }
     };
     let key = RowsKey {
         paths: store.paths_version(),
         kinds: store.kinds(),
         search: search.to_owned(),
-        filter: picks.filter(|_| filter.compatible_only),
+        filter: picks.filter(|_| filter.scope == Scope::Showable),
         picks: picks.unwrap_or(ViewType::Plot.into()),
         checked,
         unannounced,
@@ -1240,19 +1353,34 @@ pub fn show(
         toggles: ui.data(|data| data.get_temp::<u64>(toggles_id()).unwrap_or(0)),
     };
     let rows = rows(ui, store, key);
-    let hidden = selection.as_ref().map_or(0, |selection| {
-        (selection.paths.iter())
-            .filter(|path| rows.left_out.contains(*path))
-            .count()
-    });
-    if let Some(hint) = hidden_hint(hidden) {
-        theme::panel_hint(ui, &hint);
+    let noun = match picks {
+        Some(picks) if picks.view_type.shows_actions() => "action",
+        Some(picks) if picks.view_type.shows_logs() => "log",
+        _ => "trace",
+    };
+    let hidden = Hidden {
+        paths: selection.as_ref().map_or(vec![], |selection| {
+            (selection.paths.iter())
+                .filter(|path| rows.left_out.contains(*path))
+                .cloned()
+                .collect()
+        }),
+        noun,
+    };
+    // the field above shows the count in the next frame
+    if ui
+        .data(|data| data.get_temp::<Hidden>(hidden_id(ui)))
+        .as_ref()
+        != Some(&hidden)
+    {
+        ui.data_mut(|data| data.insert_temp(hidden_id(ui), hidden));
+        ui.ctx().request_repaint();
     }
     if let Some(empty) = rows.empty {
         theme::panel_hint(ui, empty);
         return;
     }
-    let editable = editable && selection.is_some();
+    let browsing = selection.is_none();
     let (mut no_paths, mut no_wildcards) = (BTreeSet::new(), BTreeSet::new());
     let view = selection.unwrap_or(ViewSelection {
         paths: &mut no_paths,
@@ -1266,10 +1394,11 @@ pub fn show(
         picks: view.picks,
         searching: !search.trim().is_empty(),
         colored,
-        editable,
+        editable: editable && !browsing,
+        browsing,
     };
     let row_height = ui.spacing().interact_size.y;
-    egui::ScrollArea::vertical()
+    let tree = egui::ScrollArea::vertical()
         .id_salt("traces")
         .auto_shrink([false, false])
         .show_rows(ui, row_height, rows.rows.len(), |ui, shown| {
@@ -1277,6 +1406,22 @@ pub fn show(
                 row_ui(ui, store, row, &mut selection);
             }
         });
+    if let Some(checked) = &rows.key.checked {
+        // a row unchecked under the pointer stays until the pointer leaves the tree
+        let pointer_in = ui.rect_contains_pointer(tree.inner_rect);
+        let left = ui.data_mut(|data| {
+            let kept = &mut data.get_temp_mut_or_default::<Kept>(kept_id(ui)).paths;
+            let left = !pointer_in && !kept.is_empty();
+            *kept = (checked.iter())
+                .filter(|path| pointer_in && !selection.paths.contains(*path))
+                .cloned()
+                .collect();
+            left
+        });
+        if left {
+            ui.ctx().request_repaint();
+        }
+    }
 }
 
 #[cfg(test)]

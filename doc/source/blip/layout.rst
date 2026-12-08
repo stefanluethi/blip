@@ -4,7 +4,7 @@ Layout and properties
 The views are arranged in the center as a tree of groups: a group holds views
 and groups, stacked vertically or side by side, or shown as tabs, to any
 depth. A tab is a group; a view is never a tab itself. Every group of tabs is a
-card with its tabs in the title row, the outermost too. There is no group of
+frame with its tabs in a strip on top, the outermost too; only the views are cards. There is no group of
 tabs you did not make: the layout is nothing, a view, a group of views or a
 group of tabs, like any place in it. blip starts with an empty layout that
 shows the view types (see :doc:`/blip/views/index`); click one to add a view of
@@ -19,7 +19,7 @@ Adding views and tabs
 .. figure:: /screenshots/layout-nested-tabs.png
    :target: ../_images/layout-nested-tabs.png
    :class: screenshot
-   :alt: A tab with a group of tabs inside, drawn as a card with its tabs in the title row; the open tab shows its view with a title bar.
+   :alt: A tab with a group of tabs inside, drawn as a frame with its tabs in a strip on top; the open tab shows its view as a card with a title bar.
 
 Every tab bar has a **+** after its tabs; click it to add an empty tab. Hover a tab for how to rename and move it. An
 empty tab shows the view types (see :doc:`/blip/views/index`); click one to add
@@ -40,7 +40,8 @@ It never makes a tab on its own.
 Selecting
 ---------
 
-Click a view to select it. The traces panel then chooses what the view shows
+Click a view to select it: only its card has an edge, a darker one, and its title bar the
+grey of everything chosen, as the open tab and a toggled button. The traces panel then chooses what the view shows
 and the properties panel shows its settings. Switching tabs keeps the selected
 view; clicking a tab selects it, and the properties panel shows the
 settings of its group.
@@ -66,7 +67,7 @@ the edge of a group of tabs. A highlight shows where it goes:
   selected.
   Dropping onto an empty tab moves into it. Hovering a tab while dragging
   opens it.
-* On the **edge** of a group of tabs, the padding between its card and its
+* On the **edge** of a group of tabs, the padding between its frame and its
   content, on all four sides (the top one below the tab row), the whole group
   is split and the dragged one goes beside it, whole. This holds at every
   level, for the outermost group too, and for the group the dragged view comes

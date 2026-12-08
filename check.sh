@@ -21,6 +21,8 @@ fi
 
 set -x
 
+# first, as it takes a second and the builds take minutes
+cargo fmt --all -- --check
 cargo check --quiet --release --workspace --all-targets
 cargo check --quiet --release --workspace --all-features --lib --target wasm32-unknown-unknown
 # the features of the library: the store alone, natively and for the web, then with the
@@ -50,7 +52,6 @@ if cargo tree -p blip-mcp -e normal | grep -E '\b(egui|eframe)'; then
     echo "blip-mcp depends on a GUI crate" >&2
     exit 1
 fi
-cargo fmt --all -- --check
 cargo clippy --quiet --release --workspace --all-targets --all-features --  -D warnings -W clippy::all
 cargo test --quiet --release --workspace --all-targets --all-features
 cargo test --quiet --release --workspace --doc

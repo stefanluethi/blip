@@ -165,8 +165,12 @@ Structure
        and ``CustomView``, the state of a view of such a type, saved by its
        name.
    * - ``widgets/theme.rs``
-     - The colours, fonts and shared widgets of the look. The fonts are in
-       ``kit/assets/fonts``.
+     - The colours, fonts and shared widgets of the look: the surfaces
+       ``band``, ``canvas``, ``panel`` and ``card``, which tell the areas apart
+       without lines, and the greys of the states (hover, chosen, pressed, the focus ring it paints at the end of
+       each pass, the drop marks). The state fills are the text colour at a fixed
+       opacity; buttons, combo boxes, number fields and checkboxes have no frame,
+       and ``field`` gives text fields theirs. The fonts are in ``kit/assets/fonts``.
    * - ``workbench/presets.rs``
      - The ``Presets``: the kept presets and which is active, their menu, the
        dialogs to rename, delete, export and import them, the versioned
@@ -498,13 +502,13 @@ what a drop does there. Groups nest to any depth.
   or a **tab row** (a tab button or the empty part of the row, at every level:
   a group goes in as it is, a view gets a tab through ``move_into``).
 * Every group of tabs keeps a padding of ``theme::DROP_BAND`` (12 px) between
-  its card and its content on all four sides, the top one below the tab row
+  its frame and its content on all four sides, the top one below the tab row
   (``tab_bar_height`` includes it). That padding is the edge band, so bands
   never lie over a view or over each other: a group nested in another has its
-  card a padding inside the outer one. ``drag::edge_band`` gives the side
+  frame a padding inside the outer one. ``drag::edge_band`` gives the side
   under the pointer. The target is a ``Drop::Side`` with the group of tabs, so
   the whole group is split; the group the dragged view comes from is a target
-  too. The order in ``drop_target`` is tab button, tab row, edge band, card.
+  too. The order in ``drop_target`` is tab button, tab row, edge band, view.
   The preview is the half of the group that the dropped item takes, the tab
   row included for the top band.
 * A tab that holds a single view, dropped outside a tab row, lands as that
@@ -520,9 +524,13 @@ what a drop does there. Groups nest to any depth.
 * ``picker.rs`` draws the view types of an empty tab, and of the empty layout.
   ``view_picker`` picks a form from the room it has: buttons with a name, a row
   of icon buttons, or one menu button.
-* Every group of tabs is drawn as a **tabbed card**: the tabs sit in the title
-  row of one card, also for an empty tab, the outermost group too. Every card
-  draws its frame and title bar, also a view alone in a tab.
+* Every group of tabs is drawn as a **tab frame** (``paint_tab_frame``): a
+  canvas body with the ``card`` tab strip on top, with no line under it, and a
+  ``border_strong`` edge, the outermost group too. Only a view is a card, filled
+  ``card`` with its title bar and edged only while it is selected, also a view
+  alone in a tab. An empty
+  tab shows its view picker on the canvas. The centre pane keeps ``GAP`` (8)
+  on all four sides (``CENTRE_MARGIN`` in ``app.rs``).
 * ``prune`` runs after a move or a delete, with the group a tile just left: it
   removes that group if it is left without children, then its parent if that
   is left empty too, tabs included, up to the root, which can become nothing.
@@ -777,8 +785,9 @@ behind the ``screenshots`` feature and ignored by default): they render the
 app with wgpu from the recording ``tests/data/demo.blip`` and the preset
 ``tests/data/demo-presets.json``, the window connected to a WebSocket server in
 the test as to an outpost. ``make screenshots`` in ``doc`` runs them;
-``make screenshots SCREENSHOTS_DIR=…`` writes them to another directory, so
-they can be compared with the committed ones.
+``make screenshots SCREENSHOTS_DIR=…`` writes them to another directory, and
+``doc/shots.sh`` does that and lists the ones that differ from the committed
+ones.
 
 The library has its own tests. ``kit/examples/dashboard.rs`` has a test that
 runs the application in a harness, receives from its simulator and clicks the

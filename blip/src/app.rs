@@ -38,6 +38,10 @@ const SHORTCUTS: [(&str, KeyboardShortcut); 9] = [
 /// The question asked before an unsaved recording is dropped.
 const DISCARD_QUESTION: &str = "Discard the unsaved recording?";
 
+/// The room around the views and groups of the layout, the same on every side: the views
+/// are cards on the canvas, with a gap around them.
+const CENTRE_MARGIN: egui::Margin = egui::Margin::same(theme::GAP as i8);
+
 /// What native blip is asked to show at start, by its options.
 #[derive(Default)]
 pub struct Start {
@@ -125,12 +129,10 @@ fn record_button(ui: &mut egui::Ui, recording: bool, connected: bool, waiting: b
     let tokens = ui.tokens();
     let red = tokens.error;
     let emphasised = connected && !recording;
-    let strong = ui.visuals().strong_text_color();
-    let background = ui.visuals().panel_fill;
     let color = if recording {
         red
     } else if emphasised {
-        background
+        ui.visuals().panel_fill
     } else {
         ui.visuals().text_color()
     };
@@ -138,13 +140,10 @@ fn record_button(ui: &mut egui::Ui, recording: bool, connected: bool, waiting: b
     let text = egui::RichText::new("Record").color(color);
     let mut button = egui::Button::new((egui::Atom::custom(dot, egui::vec2(9.0, 9.0)), text))
         .selected(recording);
-    if !emphasised {
-        let (fill, stroke) = if recording {
-            (tokens.control.lerp_to_gamma(red, 0.2), red)
-        } else {
-            (tokens.control, tokens.border)
-        };
-        button = button.fill(fill).stroke(egui::Stroke::new(1.0, stroke));
+    if recording {
+        // the red edge tells a state, not a control: it stays
+        let tint = ui.visuals().panel_fill.lerp_to_gamma(red, 0.2);
+        button = button.fill(tint).stroke(egui::Stroke::new(1.0, red));
     }
     let hint = if recording {
         "Recording the received samples, click to stop"
@@ -158,18 +157,7 @@ fn record_button(ui: &mut egui::Ui, recording: bool, connected: bool, waiting: b
     let shown = ui
         .add_enabled_ui(enabled, |ui| {
             if emphasised {
-                // filled with the strong text, mixed a little toward the background under
-                // the pointer and when pressed, as a fill of the button would hide both
-                let widgets = &mut ui.visuals_mut().widgets;
-                for (state, mix) in [
-                    (&mut widgets.inactive, 0.0),
-                    (&mut widgets.hovered, 0.12),
-                    (&mut widgets.active, 0.24),
-                ] {
-                    let fill = strong.lerp_to_gamma(background, mix);
-                    state.weak_bg_fill = fill;
-                    state.bg_stroke = egui::Stroke::new(1.0, fill);
-                }
+                theme::invert_buttons(ui);
             }
             button.atom_ui(ui)
         })
@@ -232,11 +220,9 @@ pub struct App {
     /// The search of the traces panel.
     #[serde(skip)]
     trace_search: String,
-    /// Whether the traces panel shows only the traces and actions the selected view can
-    /// show.
-    compatible_only: bool,
-    /// Whether the traces panel shows only what is checked for the selected view.
-    checked_only: bool,
+    /// Where the traces panel searches, kept like the search.
+    #[serde(skip)]
+    trace_scope: view::trace_selection::Scope,
     /// Counts the fresh starts of the traces panel. The state of its widgets, e.g.
     /// which branches of the tree are open, is kept apart per start, see
     /// [`Self::reset_traces_panel`].
@@ -404,7 +390,7 @@ impl App {
             logo_ui(ui);
             ui.label(egui::RichText::new("blip").size(15.0).strong());
             ui.add_space(theme::GAP_MEDIUM);
-            ui.menu_button("File", |ui| {
+            menu_entry(ui, "File", |ui| {
                 let ctx = ui.ctx().clone();
                 let shortcut = |text, shortcut| {
                     egui::Button::new(text).shortcut_text(ctx.format_shortcut(shortcut))
@@ -434,7 +420,7 @@ impl App {
                     self.ask(Asked::Clear);
                 }
             });
-            ui.menu_button("View", |ui| {
+            menu_entry(ui, "View", |ui| {
                 ui.menu_button("Add view", |ui| {
                     for view_type in view::ViewType::all() {
                         let text = format!("{} {}", view_type.icon(), view_type.name());
@@ -478,10 +464,11 @@ impl App {
                 })
                 .inner;
             presets.on_hover_text("The active preset: the layout and the connections");
-            ui.menu_button("Help", |ui| {
+            menu_entry(ui, "Help", |ui| {
                 ui.label(format!("blip {}", env!("CARGO_PKG_VERSION")));
+                // underlined, as links are in the text colour
                 let documentation = egui::Hyperlink::from_label_and_url(
-                    "Documentation",
+                    egui::RichText::new("Documentation").underline(),
                     "https://blip.embedded-systems.io/docs/",
                 )
                 .open_in_new_tab(true);
@@ -734,9 +721,11 @@ impl App {
     }
 
     /// Starts the traces panel anew for other traces, e.g. of an opened recording: the
-    /// search is cleared and the tree is scrolled to the top with its branches open.
+    /// search is cleared, its scope is All and the tree is scrolled to the top with its
+    /// branches open.
     fn reset_traces_panel(&mut self) {
         self.trace_search.clear();
+        self.trace_scope = view::trace_selection::Scope::All;
         self.traces_generation += 1;
     }
 
@@ -901,40 +890,32 @@ impl App {
 
     /// The tree of the traces and actions, to choose those of the selected view.
     fn traces_ui(&mut self, ui: &mut egui::Ui) {
-        theme::section_header(ui, "Traces, actions and logs", |_| {});
         // a distribution linked to a plot shows the traces of the plot
         let linked = (self.layout.selected_link())
             .map(|plot| format!("Shows the traces of the linked plot {plot}"));
         let view = self.layout.selected_view_mut();
-        let hint = match &view {
-            None => Some("Select a view to choose its traces, actions or logs"),
-            Some(view) if !view.has_selection() => {
-                Some("The selected view shows no traces, actions or logs")
+        // a custom view may show no traces, actions or logs, and has nothing to choose
+        let nothing = view.as_ref().is_some_and(|view| !view.has_selection());
+        theme::section_header(ui, "Traces, actions and logs", |ui| {
+            if !nothing {
+                view::trace_selection::folders_menu(ui);
             }
-            Some(_) => None,
-        };
-        if let Some(hint) = hint.or(linked.as_deref()) {
-            theme::panel_hint(ui, hint);
-        }
-        // a view without traces or actions, like the logs, has nothing to choose
-        if view.as_ref().is_some_and(|view| !view.has_selection()) {
+        });
+        if nothing {
+            theme::panel_hint(ui, "The selected view shows no traces, actions or logs");
             return;
         }
-        let filterable = view.as_ref().is_some_and(|view| view.has_selection());
-        view::trace_selection::search_ui(
-            ui,
-            &mut self.trace_search,
-            &mut self.compatible_only,
-            &mut self.checked_only,
-            filterable,
-        );
+        if let Some(linked) = &linked {
+            theme::panel_hint(ui, linked);
+        }
+        let name = view.as_ref().map(|view| view.name.as_str());
+        view::trace_selection::search_ui(ui, &mut self.trace_search, &mut self.trace_scope, name);
         let model = &self.state.session.store;
         let colored = (view.as_ref()).map_or_else(Vec::new, |view| view.colored_paths(model));
         let selection = view.and_then(|view| view.selection_mut());
         let filter = view::trace_selection::TreeFilter {
             search: &self.trace_search,
-            compatible_only: self.compatible_only,
-            checked_only: self.checked_only,
+            scope: self.trace_scope,
         };
         // a linked view shows its checks, which the user cannot change
         view::trace_selection::show(ui, model, filter, selection, &colored, linked.is_none());
@@ -983,12 +964,14 @@ impl eframe::App for App {
         self.shortcuts(ui.ctx());
         // before the traces panel shows what a linked distribution shows
         self.layout.take_linked_traces();
-        // the top and the bottom panel share their frame
+        // the areas are told apart by their fills, no panel has a line at its edge; the
+        // top and the bottom bar share their margins, the top one is the darker band
         let bar_frame = egui::Frame::side_top_panel(ui.style()).inner_margin(
             egui::Margin::symmetric(theme::PADDING as i8, theme::GAP as i8),
         );
         egui::Panel::top("top panel")
-            .frame(bar_frame)
+            .frame(bar_frame.fill(ui.tokens().band))
+            .show_separator_line(false)
             .show(ui, |ui| self.menu_ui(ui));
 
         let now = ui.input(|input| input.time);
@@ -996,6 +979,7 @@ impl eframe::App for App {
 
         egui::Panel::bottom("bottom panel")
             .frame(bar_frame)
+            .show_separator_line(false)
             .show(ui, |ui| {
                 let connected = self.connections.is_connected();
                 if self.state.bottom_ui(ui, connected) {
@@ -1004,7 +988,7 @@ impl eframe::App for App {
             });
 
         // the side panels leave the room at their sides to their sections, so that the
-        // lines between the sections go from edge to edge
+        // sections go from edge to edge
         let side_frame = egui::Frame::side_top_panel(ui.style())
             .inner_margin(egui::Margin::symmetric(0, theme::GAP_TIGHT as i8));
         let section_frame = egui::Frame::NONE.inner_margin(egui::Margin::symmetric(
@@ -1018,6 +1002,7 @@ impl eframe::App for App {
             .resizable(true)
             .default_size(220.0)
             .frame(side_frame)
+            .show_separator_line(false)
             .show_collapsible(ui, &mut left_open, |ui| {
                 section_frame.show(ui, |ui| self.traces_panel_ui(ui));
             });
@@ -1029,6 +1014,7 @@ impl eframe::App for App {
             .resizable(true)
             .default_size(264.0)
             .frame(side_frame)
+            .show_separator_line(false)
             .show_collapsible(ui, &mut right_open, |ui| {
                 ui.add_space(theme::GAP_SMALL);
                 let context = view::PropertiesContext {
@@ -1043,14 +1029,9 @@ impl eframe::App for App {
 
         let central = egui::CentralPanel::default()
             .frame(
-                // the views are cards on the canvas, with a gap around them, the tab bar
-                // on top brings its own room above the tabs
                 egui::Frame::central_panel(ui.style())
                     .fill(ui.tokens().canvas)
-                    .inner_margin(egui::Margin {
-                        top: theme::GAP_TIGHT as i8,
-                        ..egui::Margin::same(theme::GAP as i8)
-                    }),
+                    .inner_margin(CENTRE_MARGIN),
             )
             .show(ui, |ui| {
                 let mut context = ViewContext::new(
@@ -1114,7 +1095,7 @@ fn drop_overlay_ui(ctx: &Context) {
     let rect = ctx.content_rect();
     painter.rect_filled(rect, 0.0, tokens.canvas.gamma_multiply(0.9));
     let frame = rect.shrink(theme::GAP);
-    let stroke = egui::Stroke::new(2.0, tokens.accent);
+    let stroke = theme::drop_stroke(&ctx.global_style().visuals, 2.0);
     painter.rect_stroke(frame, theme::CARD_RADIUS, stroke, egui::StrokeKind::Inside);
     let font = egui::TextStyle::Heading.resolve(&ctx.global_style());
     let color = ctx.global_style().visuals.text_color();
@@ -1257,19 +1238,17 @@ fn status_chip(
         1 => open.iter().next().cloned().unwrap_or_default(),
         count => format!("{count} connections"),
     };
-    let (fill, stroke) = if hovered {
-        (tokens.hover, tokens.border_strong)
+    let fill = if hovered {
+        tokens.hover
     } else {
-        (tokens.control, tokens.border)
+        tokens.control
     };
+    // a point more margin than a field, as the chip has no stroke, so that it is as high
+    let margin = egui::Margin::symmetric(theme::GAP as i8, theme::FIELD_MARGIN.top) + 1;
     let frame = egui::Frame::NONE
         .fill(fill)
-        .stroke(egui::Stroke::new(1.0, stroke))
         .corner_radius(theme::CONTROL_RADIUS)
-        .inner_margin(egui::Margin::symmetric(
-            theme::GAP as i8,
-            theme::FIELD_MARGIN.top,
-        ));
+        .inner_margin(margin);
     let response = frame
         .show(ui, |ui| {
             // from the right, as it sits at the right end of the menu bar
@@ -1360,20 +1339,33 @@ fn theme_button(ui: &mut egui::Ui) {
         ),
     };
     let square = egui::Vec2::splat(ui.spacing().interact_size.y);
-    let tokens = ui.tokens();
-    if ui
-        .add(
-            // framed like the other controls, which the menu bar leaves unframed
-            egui::Button::new(icon)
-                .fill(tokens.control)
-                .stroke(egui::Stroke::new(1.0, tokens.border))
-                .min_size(square),
-        )
+    if filled(ui, egui::Button::new(icon).min_size(square))
         .on_hover_text(hint)
         .clicked()
     {
         ui.ctx().set_theme(next);
     }
+}
+
+/// A top-level menu button. While its menu is open it looks chosen, the `selected` fill
+/// without an edge, which egui does not do for the menu bar.
+fn menu_entry(ui: &mut egui::Ui, text: &str, content: impl FnOnce(&mut egui::Ui)) {
+    // whether its menu is open, from the previous frame, as the button comes first
+    let open = (ui.ctx().read_response(ui.next_auto_id())).is_some_and(|entry| {
+        egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&entry))
+    });
+    let button = egui::Button::new(text).selected(open);
+    egui::containers::menu::MenuButton::from_button(button).ui(ui, content);
+}
+
+/// `button` filled like the other controls at rest, which the menu bar leaves bare.
+fn filled(ui: &mut egui::Ui, button: egui::Button<'_>) -> egui::Response {
+    ui.scope(|ui| {
+        let control = ui.tokens().control;
+        ui.visuals_mut().widgets.inactive.weak_bg_fill = control;
+        ui.add(button)
+    })
+    .inner
 }
 
 /// A side of the window with a panel.
@@ -1394,15 +1386,7 @@ fn panel_button(ui: &mut egui::Ui, side: PanelSide, collapsed: &mut bool) {
         (PanelSide::Right, true) => "Show the properties",
     };
     let square = egui::Vec2::splat(ui.spacing().interact_size.y);
-    let tokens = ui.tokens();
-    let response = ui
-        .add(
-            egui::Button::new("")
-                .fill(tokens.control)
-                .stroke(egui::Stroke::new(1.0, tokens.border))
-                .min_size(square),
-        )
-        .on_hover_text(hint);
+    let response = filled(ui, egui::Button::new("").min_size(square)).on_hover_text(hint);
     if response.clicked() {
         *collapsed = !*collapsed;
     }

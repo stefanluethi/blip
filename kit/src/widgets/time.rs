@@ -448,18 +448,7 @@ impl TimeRange {
         {
             self.toggle_play_as(recording);
         }
-        // filled with the accent while following the newest data
-        let live = format!("{} Live", regular::BROADCAST);
         let following = recording && self.is_live();
-        let live_button = if following {
-            let tokens = ui.tokens();
-            egui::Button::new(egui::RichText::new(live).color(tokens.on_accent))
-                .fill(tokens.accent)
-                .stroke(egui::Stroke::NONE)
-        } else {
-            egui::Button::new(live)
-        }
-        .selected(following);
         let (hint, disabled_hint) = if recording {
             ("Follow the newest data", "")
         } else if self.span.is_some() {
@@ -471,7 +460,17 @@ impl TimeRange {
             ("", "Follows the newest data while recording")
         };
         let live = ui
-            .add_enabled(self.can_go_live(recording), live_button)
+            .scope(|ui| {
+                // inverted while following the newest data, as Record is while it could
+                // record; that is only while not recording, so the two never are at once
+                let mut text = egui::RichText::new(format!("{} Live", regular::BROADCAST));
+                if following {
+                    text = text.color(theme::invert_buttons(ui));
+                }
+                let button = egui::Button::new(text).selected(following);
+                ui.add_enabled(self.can_go_live(recording), button)
+            })
+            .inner
             .on_hover_text(hint)
             .on_disabled_hover_text(disabled_hint);
         if live.clicked() {
@@ -523,9 +522,9 @@ impl TimeRange {
         let rect = ui.allocate_exact_size(size, egui::Sense::hover()).0;
         let mut margin = theme::FIELD_MARGIN;
         margin.right += WINDOW_CARET_WIDTH as i8;
-        let field = theme::field(&mut text)
+        let field = egui::TextEdit::singleline(&mut text)
             .id(id.with("field"))
-            .margin(margin)
+            .frame(theme::field_frame(ui.visuals(), margin))
             .horizontal_align(egui::Align::Center)
             .vertical_align(egui::Align::Center);
         let response = ui.put(rect, field);
