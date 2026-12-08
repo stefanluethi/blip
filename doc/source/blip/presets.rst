@@ -19,13 +19,12 @@ lists the presets; the active one is highlighted. Click another to switch to
 it. While the kept presets are of a newer version of blip, which blip leaves
 as they are, the menu starts with *Changes to presets are not kept*.
 
-**New preset**
-   Adds a preset named *Preset 1* (or the next free number), with an empty
-   layout and the default connection, and switches to it.
-
-**Duplicate preset**
-   Adds a copy of the active preset, named after it with *copy*, and switches
-   to it, e.g. to try out a layout and keep the original.
+**New preset…**
+   Adds a preset and switches to it. The dialog asks what to start from:
+   *Empty*, an empty layout and the default connection, or one of the presets,
+   to copy it, e.g. to try out a layout and keep the original. It offers the
+   name *Preset 1* (or the next free number), or the name of the copied preset
+   with *copy*, selected to type over; the names of the presets differ.
 
 **Rename preset…**
    Renames the active preset; the dialog opens with the name selected. The
@@ -39,12 +38,12 @@ as they are, the menu starts with *Changes to presets are not kept*.
 **Import presets…**, **Export presets…**
    Import presets from a file and export them to one, see below.
 
-Switching to a preset, or adding one with **New** or **Duplicate**, keeps the
+Switching to a preset, or adding one with **New**, keeps the
 open connections that the new preset also has, with the same name and address,
 and disconnects the others; connect again from the connection chip (see
 :doc:`/blip/connecting`). The data received stays. While
-recording, the active preset stays: switching, adding, duplicating and
-deleting are disabled. Stop recording first.
+recording, the active preset stays: switching, adding and deleting are
+disabled. Stop recording first.
 
 Exporting and importing
 -----------------------

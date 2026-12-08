@@ -21,6 +21,9 @@ of the helpers of the feature ``test-util``, which may change in any release.
 ------------------------
 
 blip
+   * **Presets › New preset…** opens a dialog that asks what to start from,
+     *Empty* or a preset to copy, and for the name. **Duplicate preset** is
+     gone: choose the preset to copy in this dialog.
    * The buttons of the side panels and of the theme left the menu bar for the
      **View** menu: **Traces panel** and **Properties panel** hide or show the
      panels, **Light theme**, **Dark theme** and **System theme** choose the
@@ -94,6 +97,10 @@ blip-kit
      beside them for screen readers, and the fields that rename a view, a tab, a
      connection or a preset have a name too. ``theme::focused_edit(ui, field,
      name)`` takes that name.
+   * Breaking: ``presets::Action::New { name, from }`` adds a preset named
+     ``name``, a copy of the preset at index ``from`` or an empty one, and
+     ``Presets::add_new(name, from)`` does so; ``Action::Duplicate`` and
+     ``Presets::duplicate`` are gone.
 
 outpost
    * The simulator example stamps its vibration blocks by the clock again after
@@ -116,6 +123,10 @@ Upgrading
    both and puts ``folders_menu`` in its panel header. The saved fields
    ``compatible_only`` and ``checked_only`` of blip's state are ignored; the
    toggles are not migrated.
+
+   An application on ``blip-kit`` that applies the ``presets::Action`` of
+   ``menu_ui`` and ``dialog_ui`` passes ``name`` and ``from`` of
+   ``Action::New`` to ``Presets::add_new`` and drops ``Action::Duplicate``.
 
 1.0.0 (2026-12-02)
 ------------------

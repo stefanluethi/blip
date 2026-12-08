@@ -9,7 +9,7 @@ Tests of the requirements in :doc:`/requirements/system/platforms`.
    :component: blip
    :verifies: REQ_PRESETS, REQ_PERSIST_STATE
 
-   ``blip/src/app.rs`` tests -- switching, adding, duplicating and deleting
+   ``blip/src/app.rs`` tests -- switching, adding, copying and deleting
    presets shows the layout and connections of each, and the presets menu
    does not switch while recording. ``kit/src/workbench/presets.rs`` tests --
    the presets are kept with the active one, kept presets of a newer version
@@ -29,6 +29,9 @@ Tests of the requirements in :doc:`/requirements/system/platforms`.
    :verifies: REQ_PRESETS_DIALOGS
 
    ``kit/src/workbench/presets/tests.rs`` --
+   ``a_new_preset_starts_from_the_chosen_one_with_a_name_that_follows_it``
+   checks that the offered name follows the preset chosen to copy until it is
+   edited and Create asks for that copy;
    ``the_rename_field_takes_the_focus_once_with_the_name_selected`` checks that
    typing replaces the selected name and Tab moves on to the buttons;
    ``deleting_a_preset_is_confirmed_with_enter_or_kept_with_escape`` that the

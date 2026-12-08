@@ -182,10 +182,9 @@ pub fn read(name: &str, bytes: &[u8]) -> Result<Vec<Preset>, String> {
 pub enum Action {
     /// Makes the preset at this index the active one.
     Switch(usize),
-    /// Adds a preset with an empty layout and makes it the active one.
-    New,
-    /// Adds a copy of the active preset and makes it the active one.
-    Duplicate,
+    /// Adds a preset named `name`, a copy of the preset at index `from` or an empty
+    /// one, and makes it the active one.
+    New { name: String, from: Option<usize> },
     /// Deletes the active preset, a neighbour becomes the active one.
     Delete,
     /// Lets the user choose a presets file to import.
@@ -198,6 +197,13 @@ pub enum Action {
 
 /// The dialog being shown.
 enum Dialog {
+    New {
+        /// The index of the preset to copy, `None` for an empty one.
+        from: Option<usize>,
+        name: String,
+        /// Whether the field took the focus, see [`Dialog::Rename`].
+        focused: bool,
+    },
     Rename {
         name: String,
         /// Whether the field took the focus, which it does once, as the dialog opens.
@@ -373,25 +379,16 @@ impl Presets {
         }
     }
 
-    /// Adds a preset with an empty layout and the default connections and makes it the
-    /// active one.
-    pub fn add_new(&mut self) {
-        let name = self.unused_name("Preset", true);
-        self.add(Preset::new(name));
-    }
-
-    /// Adds a copy of the active preset and makes it the active one.
-    pub fn duplicate(&mut self) {
-        let active = self.active();
-        let name = self.unused_name(&format!("{} copy", active.name), false);
-        let copy = Preset {
-            name,
-            ..active.clone()
+    /// Adds a preset named `name`, a copy of the preset at index `from` or, without, one
+    /// with an empty layout and the default connections, and makes it the active one.
+    pub fn add_new(&mut self, name: String, from: Option<usize>) {
+        let preset = match from {
+            Some(index) => Preset {
+                name,
+                ..self.list[index].clone()
+            },
+            None => Preset::new(name),
         };
-        self.add(copy);
-    }
-
-    fn add(&mut self, preset: Preset) {
         self.list.push(preset);
         self.active = self.list.len() - 1;
     }
@@ -447,9 +444,16 @@ impl Presets {
         self.list.iter().position(|preset| preset.name == name)
     }
 
-    /// A name for a new preset that no preset has, see [`super::unused_name`].
-    fn unused_name(&self, base: &str, numbered: bool) -> String {
-        super::unused_name(base, numbered, |name| self.index_of(name).is_some())
+    /// The name a new preset copied from the preset at index `from`, or an empty one,
+    /// is offered, which no preset has, see [`super::unused_name`].
+    fn new_name(&self, from: Option<usize>) -> String {
+        let taken = |name: &str| self.index_of(name).is_some();
+        match from {
+            Some(index) => {
+                super::unused_name(&format!("{} copy", self.list[index].name), false, taken)
+            }
+            None => super::unused_name("Preset", true, taken),
+        }
     }
 
     /// Shows the presets to switch between and the menu items to manage them. While
@@ -479,11 +483,14 @@ impl Presets {
                 .on_disabled_hover_text(RECORDING_HINT)
                 .clicked()
         };
-        if changing(ui, "New preset") {
-            action = Some(Action::New);
-        }
-        if changing(ui, "Duplicate preset") {
-            action = Some(Action::Duplicate);
+        if changing(ui, "New preset…") {
+            let name = self.new_name(None);
+            let (from, focused) = (None, false);
+            self.dialog = Some(Dialog::New {
+                from,
+                name,
+                focused,
+            });
         }
         if ui.button("Rename preset…").clicked() {
             let name = self.active().name.clone();
@@ -519,6 +526,11 @@ impl Presets {
         let modal = egui::Modal::new(egui::Id::unique("presets dialog")).show(ctx, |ui| {
             ui.set_width(theme::DIALOG_WIDTH);
             match &mut dialog {
+                Dialog::New {
+                    from,
+                    name,
+                    focused,
+                } => self.new_ui(ui, from, name, focused),
                 Dialog::Rename { name, focused } => self.rename_ui(ui, name, focused),
                 Dialog::Delete { shown } => self.delete_ui(ui, recording, shown),
                 Dialog::Export { chosen } => self.export_ui(ui, chosen),
@@ -540,13 +552,74 @@ impl Presets {
         }
     }
 
-    /// The dialog to rename the active preset to `name`, whose field takes the focus
-    /// with its text selected unless it is `focused`, so Tab can move on.
+    /// The dialog to add a preset named `name`, a copy of the preset at index `from` or
+    /// an empty one. The offered name follows `from` until it is edited.
+    fn new_ui(
+        &self,
+        ui: &mut egui::Ui,
+        from: &mut Option<usize>,
+        name: &mut String,
+        focused: &mut bool,
+    ) -> Outcome {
+        ui.heading("New preset");
+        ui.add_space(theme::GAP_SMALL);
+        let before = *from;
+        ui.horizontal(|ui| {
+            let label = ui.label("Start from");
+            let shown = from.map_or("Empty", |index| self.list[index].name.as_str());
+            egui::ComboBox::from_id_salt("new preset from")
+                .selected_text(shown)
+                .show_ui(ui, |ui| {
+                    theme::selectable_value(ui, from, None, "Empty");
+                    for (index, preset) in self.list.iter().enumerate() {
+                        theme::selectable_value(ui, from, Some(index), preset.name.as_str());
+                    }
+                })
+                .response
+                .labelled_by(label.id);
+        });
+        if *from != before && *name == self.new_name(before) {
+            *name = self.new_name(*from);
+        }
+        ui.add_space(theme::GAP_SMALL);
+        let label = ui.label("Name");
+        let pressed = self.name_ui(ui, label.id, "Create", name, focused, None);
+        outcome(pressed, || Action::New {
+            name: name.trim().to_owned(),
+            from: *from,
+        })
+    }
+
+    /// The dialog to rename the active preset to `name`.
     fn rename_ui(&mut self, ui: &mut egui::Ui, name: &mut String, focused: &mut bool) -> Outcome {
         let heading = ui.heading("Rename preset");
         ui.add_space(theme::GAP_SMALL);
+        let pressed = self.name_ui(ui, heading.id, "Rename", name, focused, Some(self.active));
+        match pressed {
+            Pressed::Nothing => Outcome::Open,
+            Pressed::Cancel => Outcome::Close,
+            Pressed::Apply => {
+                self.list[self.active].name = name.trim().to_owned();
+                Outcome::Close
+            }
+        }
+    }
+
+    /// The field of the name of a preset, labelled by `label`, which tells why `name`
+    /// cannot be one, and the buttons, with `apply` enabled while it can. The preset at
+    /// index `own` may keep its name. The field takes the focus with its text selected
+    /// unless it is `focused`, so Tab can move on; Enter applies.
+    fn name_ui(
+        &self,
+        ui: &mut egui::Ui,
+        label: egui::Id,
+        apply: &str,
+        name: &mut String,
+        focused: &mut bool,
+        own: Option<usize>,
+    ) -> Pressed {
         let field = crate::widgets::theme::wide_field(ui.visuals(), name);
-        let response = ui.add(field).labelled_by(heading.id);
+        let response = ui.add(field).labelled_by(label);
         if !*focused {
             *focused = true;
             response.request_focus();
@@ -555,7 +628,7 @@ impl Presets {
         let trimmed = name.trim();
         let taken = self
             .index_of(trimmed)
-            .is_some_and(|index| index != self.active);
+            .is_some_and(|index| Some(index) != own);
         let problem = if trimmed.is_empty() {
             Some("A preset needs a name")
         } else if taken {
@@ -566,21 +639,14 @@ impl Presets {
         let problem_text = egui::RichText::new(problem.unwrap_or(" ")).color(ui.tokens().error);
         ui.label(problem_text);
         let entered = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-        let mut pressed = buttons_ui(ui, "Rename", problem.is_none());
+        let mut pressed = buttons_ui(ui, apply, problem.is_none());
         if entered && problem.is_none() {
             pressed = Pressed::Apply;
         } else if entered {
             // the name is to be fixed
             response.request_focus();
         }
-        match pressed {
-            Pressed::Nothing => Outcome::Open,
-            Pressed::Cancel => Outcome::Close,
-            Pressed::Apply => {
-                self.list[self.active].name = trimmed.to_owned();
-                Outcome::Close
-            }
-        }
+        pressed
     }
 
     /// The dialog to confirm deleting the active preset, with Enter too once it was
