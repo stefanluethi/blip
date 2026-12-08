@@ -197,7 +197,7 @@ fn serve(listener: TcpListener, messages: Vec<Vec<u8>>, go: mpsc::Receiver<()>) 
     go.recv().ok();
     for batch in messages.chunks(100) {
         if socket
-            .send(tungstenite::Message::Binary(batch.concat()))
+            .send(tungstenite::Message::Binary(batch.concat().into()))
             .is_err()
         {
             return;

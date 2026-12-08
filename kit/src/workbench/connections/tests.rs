@@ -285,7 +285,7 @@ fn serve(path: &str, frame: Vec<u8>) -> String {
                 continue;
             };
             socket
-                .send(tungstenite::Message::Binary(frame.clone()))
+                .send(tungstenite::Message::Binary(frame.clone().into()))
                 .unwrap();
             while socket.read().is_ok() {}
         }
@@ -541,7 +541,9 @@ fn serve_and_close(frame: Vec<u8>) -> String {
     std::thread::spawn(move || {
         let stream = listener.incoming().next().unwrap().unwrap();
         let mut socket = tungstenite::accept(stream).unwrap();
-        socket.send(tungstenite::Message::Binary(frame)).unwrap();
+        socket
+            .send(tungstenite::Message::Binary(frame.into()))
+            .unwrap();
         socket.close(None).unwrap();
         // ends the closing handshake
         while socket.read().is_ok() {}
@@ -559,7 +561,7 @@ fn serve_answering(path: &str, frame: Vec<u8>) -> String {
                 continue;
             };
             socket
-                .send(tungstenite::Message::Binary(frame.clone()))
+                .send(tungstenite::Message::Binary(frame.clone().into()))
                 .unwrap();
             while let Ok(message) = socket.read() {
                 let tungstenite::Message::Binary(bytes) = message else {
@@ -574,7 +576,9 @@ fn serve_answering(path: &str, frame: Vec<u8>) -> String {
                     result: Ok(()),
                 });
                 let answer = serde_cbor_2::to_vec(&result).unwrap();
-                socket.send(tungstenite::Message::Binary(answer)).unwrap();
+                socket
+                    .send(tungstenite::Message::Binary(answer.into()))
+                    .unwrap();
             }
         }
     });
