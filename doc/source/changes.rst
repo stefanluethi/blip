@@ -17,8 +17,8 @@ part of the API of ``blip-kit``, so a breaking release of egui raises its major
 version too. Raising the minimum Rust version is not breaking, nor is a change
 of the helpers of the feature ``test-util``, which may change in any release.
 
-Unreleased
-----------
+2.0.0 (not released yet)
+------------------------
 
 blip
    * The centre pane has the same gap of 8 on all four sides; the top one was 2.
@@ -336,8 +336,7 @@ blip-kit
      thins a range of samples to few points; the plot uses it instead of a
      function of its own, so its picture is unchanged. ``regex`` is now a
      dependency of every build. ``name_of`` of the WebSocket source is public.
-   * Not yet: a loading state in the widgets, publication on crates.io, a store
-     in a database.
+   * Not yet: a loading state in the widgets, a store in a database.
 
 blip-mcp
    * A headless MCP server for agents, a command ``blip-mcp`` on the library:
@@ -429,7 +428,7 @@ Upgrading
    instead. Nothing to do for old files: they open as before, and an opened file
    that is saved again is unchanged.
 
-   Applications built on ``blip-kit`` (not published yet, so there is no
+   Applications built on ``blip-kit`` before its first release (there is no
    compatibility layer):
 
    * A ``Source`` no longer returns events. ``poll(&mut self)`` is now
