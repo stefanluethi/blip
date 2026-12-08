@@ -1282,3 +1282,140 @@ fn the_controls_of_the_band_and_record_are_fills_without_an_edge() {
         );
     }
 }
+
+#[test]
+fn the_memory_limit_is_saved_with_the_state_and_not_in_presets() {
+    let default = model::MemoryStore::DEFAULT_MEMORY_LIMIT;
+    let mut app = App::default();
+    assert_eq!(app.memory_limit, MemoryLimit(default));
+    assert_eq!(app.state.session.store.memory_limit(), default);
+
+    app.set_memory_limit(8 << 30);
+    assert_eq!(app.state.session.store.memory_limit(), 8 << 30);
+    let json = serde_json::to_string(&app).unwrap();
+    let loaded: App = serde_json::from_str(&json).unwrap();
+    assert_eq!(loaded.memory_limit, MemoryLimit(8 << 30));
+    let old: App = serde_json::from_str("{}").unwrap();
+    assert_eq!(old.memory_limit, MemoryLimit(default));
+
+    assert!(!saved_layout(&app).contains("memory"));
+    let file = app.presets.export(&[0]);
+    assert!(!String::from_utf8(file).unwrap().contains("memory"));
+    let ctx = Context::default();
+    let new = presets::Action::New {
+        name: "Preset 1".to_owned(),
+        from: None,
+    };
+    app.apply_preset(new, &ctx);
+    app.apply_preset(presets::Action::Switch(0), &ctx);
+    assert_eq!(app.memory_limit, MemoryLimit(8 << 30));
+}
+
+#[test]
+fn a_lower_limit_drops_at_once_without_asking() {
+    #[cfg(not(target_arch = "wasm32"))]
+    assert_eq!(MEMORY_SIZES, [1 << 30, 2 << 30, 4 << 30, 8 << 30, 16 << 30]);
+    let mut app = App::default();
+    app.state.set_recording(true, true);
+    for i in 0..100_000 {
+        app.state
+            .session
+            .inbox("a", 0.0)
+            .message(&value(i * 1_000_000));
+    }
+    assert!(app.state.session.store.dropped_before().is_none());
+    app.set_memory_limit(1 << 20);
+    assert!(app.state.session.store.dropped_before().is_some());
+    assert!(app.state.session.store.memory_used() <= 1 << 20);
+    assert!(app.asked.is_none());
+}
+
+/// The rect of the chip with the label `label` in the menu bar of `harness`.
+fn chip_rect(harness: &egui_kittest::Harness<'_, App>, label: &str) -> egui::Rect {
+    use egui_kittest::kittest::Queryable;
+    harness.get_by_label(label).rect()
+}
+
+#[test]
+fn the_gauge_sits_left_of_the_connections_chip() {
+    use egui_kittest::kittest::Queryable;
+    let first = if cfg!(target_arch = "wasm32") {
+        "2"
+    } else {
+        "4"
+    };
+    for (app, text) in [
+        (App::default(), format!("0.0 / {first} GB")),
+        (recorded(), String::new()),
+    ] {
+        let mut harness = menu_bar(app);
+        harness.run();
+        if !text.is_empty() {
+            harness.get_by_label(&text);
+        }
+        let (memory, connections) = (
+            chip_rect(&harness, "Memory"),
+            chip_rect(&harness, "Connections"),
+        );
+        assert!((memory.right() + theme::GAP_MEDIUM - connections.left()).abs() <= 0.5);
+        assert!((memory.center().y - connections.center().y).abs() <= 0.5);
+    }
+    let mut harness = menu_bar(App::default());
+    harness.run();
+    harness.get_by_label("Memory").click();
+    harness.run();
+    harness.get_by_label("8 GB").click();
+    harness.run();
+    assert_eq!(harness.state().memory_limit, MemoryLimit(8 << 30));
+    assert_eq!(harness.state().state.session.store.memory_limit(), 8 << 30);
+}
+
+/// An app that opened a recording of 200 000 samples, 1 ms apart, with a limit far
+/// below its size, and the bytes of the file.
+fn opened_over_the_limit(samples: u64) -> (App, Vec<u8>) {
+    let mut recorded = Session::recording_from_start();
+    for i in 0..samples {
+        recorded.inbox("a", 0.0).message(&value(i * 1_000_000));
+    }
+    let bytes = recorded.recorder.to_file();
+    let mut app = App::default();
+    app.set_memory_limit(1 << 18);
+    let file = files::File {
+        name: "a.blip".to_owned(),
+        bytes: bytes.clone(),
+    };
+    app.open_all(file).unwrap();
+    (app, bytes)
+}
+
+#[test]
+fn a_recording_larger_than_the_limit_opens_with_its_end_and_warns_once() {
+    use egui_kittest::kittest::Queryable;
+    let (app, bytes) = opened_over_the_limit(200_000);
+    let store = &app.state.session.store;
+    assert!(store.dropped_before().is_some());
+    let (first, last) = store.time_span().unwrap();
+    assert_eq!(last, 199_999_000_000);
+    assert!(first > 0);
+    assert_eq!(app.state.session.recorder.messages(), 200_000);
+    assert_eq!(app.state.session.recorder.to_file(), bytes);
+    let from = store.time_base().unwrap_or_default().format(first, 0);
+    let text = format!("Only the newest part fits the memory limit: shown from {from}.");
+    let shown = |app: &App| {
+        (app.toasts.shown().iter())
+            .filter(|(level, _)| *level == toasts::Level::Warning)
+            .map(|(_, text)| text.to_string())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(shown(&app), std::slice::from_ref(&text));
+    let mut harness = menu_bar(app);
+    harness.run_steps(3);
+    assert_eq!(shown(harness.state()), [text]);
+    harness.get_by_label("Memory").click();
+    harness.run();
+    harness.get_by_label_contains("Kept since");
+
+    let (small, _) = opened_over_the_limit(1000);
+    assert!(small.state.session.store.dropped_before().is_none());
+    assert!(small.toasts.shown().is_empty());
+}

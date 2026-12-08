@@ -12,7 +12,7 @@ Stakeholder Requirements
 
 .. stk:: Zero-install access
    :id: STK_ZERO_INSTALL
-   :status: approved
+   :status: implemented
    :priority: medium
 
    As a developer I want to use the tool from a web browser without
@@ -100,3 +100,12 @@ Stakeholder Requirements
    the little it needs, so that tests and diagnoses run without me at the screen.
    What it collected I want to open in blip afterwards, as a recording with the
    views of it.
+
+.. stk:: Run for a long time
+   :id: STK_LONG_RUN
+   :status: implemented
+
+   As a developer I want to leave blip running against a target for hours or days
+   without it running out of memory, and to see how much memory it uses and how far
+   back its views reach, so that a long observation does not end with a crashed
+   browser tab or a slow machine, and what I recorded is still whole.

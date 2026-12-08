@@ -21,6 +21,14 @@ of the helpers of the feature ``test-util``, which may change in any release.
 ------------------------
 
 blip
+   * The store has a memory limit: 4 GB natively and 2 GB in the browser. When
+     it is reached, the oldest data goes from the views, by time and from all
+     traces and logs, down to 90 % of the limit. A memory chip left of the
+     connections chip shows the memory in use as a bar and ``0.6 / 2 GB``, adds
+     *Kept since* once data was dropped, and opens a popup to choose 1 to 16 GB
+     (1 to 4 GB in the browser). The limit is saved with the settings, not in
+     presets. The recording keeps everything; opening a recording larger than
+     the limit shows its newest part and warns once.
    * A trace a target declared with metadata shows in the tree before its first
      sample, with a dashed circle and the hover *No samples yet*, and can be
      checked into views. A checked trace that is neither received nor declared
@@ -75,6 +83,16 @@ blip
      30 seconds, no longer each time the tab is hidden.
 
 blip-kit
+   * New: the in-memory store has a memory limit, ``MemoryStore::DEFAULT_MEMORY_LIMIT``
+     (4 GiB, 2 GiB on ``wasm32``). ``set_memory_limit``, ``memory_limit``,
+     ``memory_used`` and ``dropped_before`` set and read it; the store drops its
+     oldest data by time, across traces and logs, to 90 % of the limit, and drops
+     later samples before that time silently. ``Store::memory()`` (default
+     ``None``) tells ``Memory { used, limit, dropped_before }``;
+     ``Opening::set_memory_limit`` applies the limit to a recording being opened.
+     The recording keeps everything. New widget ``memory::gauge(ui, store,
+     sizes)`` and ``theme::chip``. Not breaking. ``blip-mcp`` holds its data
+     within the default limit.
    * ``all_traces`` and ``trace`` of the in-memory store also give a trace
      declared by metadata, with ``Samples::Empty(0)``; ``paths_version`` changes
      when a declaration is added or removed. The MCP ``list`` gives such a trace

@@ -1,5 +1,6 @@
 use super::Version;
-use super::sorted::{between_by, upper_bound_by};
+use super::growing::{Count, share};
+use super::sorted::{between_by, lower_bound_by, upper_bound_by};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
@@ -93,6 +94,8 @@ impl LogEntry {
 #[derive(Default)]
 pub struct PathLogs {
     pub entries: Vec<LogEntry>,
+    /// The capacity of all messages of `entries`.
+    message_bytes: u64,
     /// Changes when an entry is put before others rather than appended, so views that
     /// keep what they made of the entries make it anew.
     order: Version,
@@ -119,12 +122,17 @@ pub struct Logs {
     span: Option<(u64, u64)>,
 }
 
+/// The path a record is kept under: [`DEFAULT_PATH`] if it has none.
+fn key(path: &str) -> &str {
+    if path.is_empty() { DEFAULT_PATH } else { path }
+}
+
 impl Logs {
     /// Adds `entry` at `path`, [`DEFAULT_PATH`] if it is empty, in the order of the
     /// times, after the entries of the same time, e.g. also when another outpost sends
     /// it late. Returns whether its path is new.
     pub fn push(&mut self, path: &str, entry: LogEntry) -> bool {
-        let path = if path.is_empty() { DEFAULT_PATH } else { path };
+        let path = key(path);
         self.span = Some(match self.span {
             Some((first, newest)) => (first.min(entry.time), newest.max(entry.time)),
             None => (entry.time, entry.time),
@@ -141,8 +149,85 @@ impl Logs {
         if at < logs.entries.len() {
             logs.order = Version::default();
         }
+        logs.message_bytes += entry.message.capacity() as u64;
         logs.entries.insert(at, entry);
         new_path
+    }
+
+    /// Drops the records older than `t`, keeping the paths.
+    pub(crate) fn drop_before(&mut self, t: u64) {
+        for logs in self.by_path.values_mut() {
+            let dropped = lower_bound_by(&logs.entries, t, |entry| entry.time);
+            if dropped == 0 {
+                continue;
+            }
+            for entry in logs.entries.drain(..dropped) {
+                logs.message_bytes -= entry.message.capacity() as u64;
+            }
+            logs.order = Version::default();
+        }
+        self.span = (self.by_path.values())
+            .filter_map(|logs| Some((logs.entries.first()?.time, logs.entries.last()?.time)))
+            .reduce(|(first, last), (other_first, other_last)| {
+                (first.min(other_first), last.max(other_last))
+            });
+    }
+
+    /// Gives back the capacity of the entries beyond twice their number, e.g. after
+    /// [`Self::drop_before`], which keeps it.
+    pub(crate) fn compact(&mut self) {
+        for logs in self.by_path.values_mut() {
+            let len = logs.entries.len();
+            if logs.entries.capacity() > 2 * len {
+                logs.entries.shrink_to(2 * len);
+            }
+        }
+    }
+
+    /// What the records count, with those older than `cut` dropped and the entries
+    /// compacted after it, their messages in proportion to those left.
+    pub(crate) fn count(&self, cut: Option<u64>) -> Count {
+        let (mut bytes, mut compacted) = (0, 0);
+        for logs in self.by_path.values() {
+            let len = logs.entries.len();
+            let dropped = cut.map_or(0, |t| lower_bound_by(&logs.entries, t, |e| e.time));
+            let capacity = logs.entries.capacity();
+            let messages = share(logs.message_bytes, len - dropped, len);
+            let entries = |capacity: usize| (capacity * size_of::<LogEntry>()) as u64 + messages;
+            let smaller = capacity.min(2 * (len - dropped));
+            bytes += entries(if cut.is_some() { smaller } else { capacity });
+            compacted += entries(smaller);
+        }
+        Count {
+            heap: bytes,
+            committed: bytes,
+            next: bytes,
+            compacted,
+            ..Count::NONE
+        }
+    }
+
+    /// The bytes that adding a record with a message of `message_len` bytes at `path`
+    /// needs while it is added, and the bytes it adds. They differ when the entries
+    /// move to a larger buffer, which holds the old and the new one at once. With `cut`
+    /// the entries are those after the data older than it was dropped and compacted.
+    pub(crate) fn growth(&self, path: &str, message_len: usize, cut: Option<u64>) -> (u64, u64) {
+        let (len, capacity) = (self.by_path.get(key(path))).map_or((0, 0), |logs| {
+            let len = logs.entries.len();
+            match cut {
+                None => (len, logs.entries.capacity()),
+                Some(t) => {
+                    let kept = len - lower_bound_by(&logs.entries, t, |e| e.time);
+                    (kept, kept)
+                }
+            }
+        });
+        let bytes = |entries: usize| (entries * size_of::<LogEntry>() + message_len) as u64;
+        if len < capacity {
+            return (bytes(0), bytes(0));
+        }
+        let grown = (capacity * 2).max(4);
+        (bytes(grown), bytes(grown - capacity))
     }
 
     /// Moves all entries to `time`, keeping their order.

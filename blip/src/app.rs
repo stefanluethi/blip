@@ -2,7 +2,7 @@
 mod screenshots;
 
 use blip_kit::store as model;
-use blip_kit::widgets::{theme, time, view};
+use blip_kit::widgets::{memory, theme, time, view};
 use blip_kit::workbench::{connections, files, layout, opening, presets, toasts};
 
 use eframe::Frame;
@@ -231,6 +231,9 @@ pub struct App {
     left_collapsed: bool,
     /// Whether the right panel, with the properties, is collapsed.
     right_collapsed: bool,
+    /// The bytes the data in memory may take. Saved with the app state, not in the
+    /// presets.
+    memory_limit: MemoryLimit,
     #[serde(skip)]
     files: files::Files,
     /// The recording being opened, read a part in each frame.
@@ -277,6 +280,25 @@ pub struct App {
     undo_toast: Option<u64>,
 }
 
+/// The memory limit as it is saved, `MemoryStore::DEFAULT_MEMORY_LIMIT` until the user
+/// chooses one.
+#[derive(Clone, Copy, PartialEq, Debug, serde::Deserialize, serde::Serialize)]
+#[serde(transparent)]
+struct MemoryLimit(u64);
+
+impl Default for MemoryLimit {
+    fn default() -> Self {
+        Self(model::MemoryStore::DEFAULT_MEMORY_LIMIT)
+    }
+}
+
+/// The limits the memory gauge offers.
+#[cfg(not(target_arch = "wasm32"))]
+const MEMORY_SIZES: [u64; 5] = [1 << 30, 2 << 30, 4 << 30, 8 << 30, 16 << 30];
+/// The browser has 32-bit addresses: 4 GiB is all it can take.
+#[cfg(target_arch = "wasm32")]
+const MEMORY_SIZES: [u64; 3] = [1 << 30, 2 << 30, 4 << 30];
+
 /// The number of messages received per second, measured second by second.
 #[derive(Default)]
 struct MessageRate {
@@ -321,8 +343,18 @@ impl App {
                 app
             }
         };
+        app.set_memory_limit(app.memory_limit.0);
         app.start(start);
         app
+    }
+
+    /// Applies the memory limit to the store, and to the recording being opened.
+    fn set_memory_limit(&mut self, bytes: u64) {
+        self.memory_limit = MemoryLimit(bytes);
+        self.state.session.store.set_memory_limit(bytes);
+        if let Some(opening) = &mut self.opening {
+            opening.set_memory_limit(bytes);
+        }
     }
 
     /// Shows what the options of the start ask for.
@@ -494,6 +526,10 @@ impl App {
                 if self.connections_shown {
                     self.connections_ui(ui, &chip);
                 }
+                ui.add_space(theme::GAP_MEDIUM - ui.spacing().item_spacing.x);
+                if let Some(bytes) = memory::gauge(ui, &self.state.session.store, &MEMORY_SIZES) {
+                    self.set_memory_limit(bytes);
+                }
                 egui::warn_if_debug_build(ui);
             });
         });
@@ -511,7 +547,7 @@ impl App {
             .fixed_pos(chip.rect.right_bottom() + egui::vec2(0.0, 4.0))
             .show(ui.ctx(), |ui| {
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    ui.set_width(CONNECTIONS_WIDTH);
+                    ui.set_width(theme::POPUP_WIDTH);
                     self.connections.ui(ui, &mut self.state.session);
                 });
             });
@@ -628,7 +664,8 @@ impl App {
                 self.state.clear_data();
                 self.opened = None;
             }
-            Asked::Open(opening) => {
+            Asked::Open(mut opening) => {
+                opening.set_memory_limit(self.memory_limit.0);
                 self.opening_connected = !self.connections.is_idle();
                 self.opening = Some(*opening);
             }
@@ -862,10 +899,22 @@ impl App {
         self.opened = Some(file_name(&name).to_owned());
         self.reset_traces_panel();
         self.state.time.fit(&self.state.session.store);
+        self.warn_if_trimmed();
         if let Some(problem) = loaded.problem {
             self.toasts.warning(format!(
                 "{name} was opened up to message {}, {problem}",
                 loaded.messages
+            ));
+        }
+    }
+
+    /// Warns that the store dropped the oldest data of what was opened.
+    fn warn_if_trimmed(&mut self) {
+        let store = &self.state.session.store;
+        if let (Some(_), Some((first, _))) = (store.dropped_before(), store.time_span()) {
+            let from = store.time_base().unwrap_or_default().format(first, 0);
+            self.toasts.warning(format!(
+                "Only the newest part fits the memory limit: shown from {from}."
             ));
         }
     }
@@ -1208,9 +1257,6 @@ fn logo_texture(ctx: &egui::Context) -> egui::TextureHandle {
     texture
 }
 
-/// Width of the list of connections that opens from the [`status_chip`].
-const CONNECTIONS_WIDTH: f32 = 300.0;
-
 /// What the [`status_chip`] tells while no connection is open.
 #[derive(Clone, Copy, Default)]
 struct Shown<'a> {
@@ -1247,12 +1293,6 @@ fn status_chip(
 ) -> egui::Response {
     let tokens = ui.tokens();
     let id = ui.scope_id().with("status chip");
-    // the frame shows the state of the previous frame, as it is drawn before the click
-    // is sensed on it
-    let hovered = ui
-        .ctx()
-        .read_response(id)
-        .is_some_and(|chip| chip.hovered());
     let text = match open.len() {
         0 => match status {
             connections::Status::Connecting => "Connecting…".to_owned(),
@@ -1266,49 +1306,33 @@ fn status_chip(
         1 => open.iter().next().cloned().unwrap_or_default(),
         count => format!("{count} connections"),
     };
-    let fill = if hovered {
-        tokens.hover
-    } else {
-        tokens.control
-    };
-    // a point more margin than a field, as the chip has no stroke, so that it is as high
-    let margin = egui::Margin::symmetric(theme::GAP as i8, theme::FIELD_MARGIN.top) + 1;
-    let frame = egui::Frame::NONE
-        .fill(fill)
-        .corner_radius(theme::CONTROL_RADIUS)
-        .inner_margin(margin);
-    let response = frame
-        .show(ui, |ui| {
-            // from the right, as it sits at the right end of the menu bar
-            let layout = egui::Layout::right_to_left(egui::Align::Center);
-            ui.with_layout(layout, |ui| {
-                ui.weak(egui_phosphor::regular::CARET_DOWN);
-                if let Some(rate) = rate.filter(|_| !open.is_empty()) {
-                    let rate = format!("{} msg/s", group_thousands(rate.round() as u64));
-                    ui.label(egui::RichText::new(rate).monospace().weak());
-                }
-                ui.weak(text);
-                let (dot, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
-                if let connections::Status::Failed { .. } = status {
-                    ui.painter().circle_filled(dot.center(), 3.5, tokens.error);
-                } else if open.is_empty() {
-                    let stroke = egui::Stroke::new(1.0, ui.visuals().weak_text_color());
-                    ui.painter().circle_stroke(dot.center(), 3.5, stroke);
+    let response = theme::chip(ui, id, false, |ui| {
+        // from the right, as it sits at the right end of the menu bar
+        let layout = egui::Layout::right_to_left(egui::Align::Center);
+        ui.with_layout(layout, |ui| {
+            ui.weak(egui_phosphor::regular::CARET_DOWN);
+            if let Some(rate) = rate.filter(|_| !open.is_empty()) {
+                let rate = format!("{} msg/s", group_thousands(rate.round() as u64));
+                ui.label(egui::RichText::new(rate).monospace().weak());
+            }
+            ui.weak(text);
+            let (dot, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
+            if let connections::Status::Failed { .. } = status {
+                ui.painter().circle_filled(dot.center(), 3.5, tokens.error);
+            } else if open.is_empty() {
+                let stroke = egui::Stroke::new(1.0, ui.visuals().weak_text_color());
+                ui.painter().circle_stroke(dot.center(), 3.5, stroke);
+            } else {
+                let problem = status == connections::Status::Open { problem: true };
+                let color = if newer.is_empty() && !problem {
+                    tokens.ok
                 } else {
-                    let problem = status == connections::Status::Open { problem: true };
-                    let color = if newer.is_empty() && !problem {
-                        tokens.ok
-                    } else {
-                        tokens.warn
-                    };
-                    ui.painter().circle_filled(dot.center(), 3.5, color);
-                }
-            });
-        })
-        .response;
-    let response = ui
-        .interact(response.rect, id, egui::Sense::click())
-        .on_hover_cursor(egui::CursorIcon::PointingHand);
+                    tokens.warn
+                };
+                ui.painter().circle_filled(dot.center(), 3.5, color);
+            }
+        });
+    });
     response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Connections"));
     let mut hint = String::new();
     if open.len() > 1 {

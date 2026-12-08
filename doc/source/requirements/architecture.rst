@@ -8,7 +8,7 @@ satisfies. How each is built is described on the internals page of its part.
    :id: ARCH_BLIP
    :status: implemented
    :component: blip
-   :satisfies: REQ_VIS_PLOT, REQ_VIS_LOG, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PICK, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_STATES, REQ_VIS_TABLE, REQ_VIS_XY, REQ_VIS_HEATMAP, REQ_VIS_HIST, REQ_VIS_HIST_BINS, REQ_VIS_HIST_COUNTS, REQ_VIS_HIST_MARKERS, REQ_VIS_HIST_ORIENT, REQ_VIS_HIST_LINK, REQ_VIS_HIST_HOVER, REQ_VIS_HIST_EMPTY, REQ_VIS_HIST_SAVED, REQ_VIS_DIST_SHOW, REQ_VIS_DIST_BOX, REQ_VIS_DIST_WHISKERS, REQ_VIS_DIST_STATS, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_DIST_BOX_EMPTY, REQ_VIS_DIST_PROPS, REQ_VIS_CURSOR, REQ_VIS_TOOLTIP, REQ_CONN_WS, REQ_PLAT_WEB, REQ_PLAT_NATIVE, REQ_PERSIST_STATE, REQ_PRESETS, REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_VIEW, REQ_CTRL_SAFE, REQ_PROTO_TIME, REQ_PROTO_LOG_NOW, REQ_PROTO_LEVELS, REQ_PROTO_NAMES, REQ_PROTO_METADATA, REQ_PROTO_SAMPLES_APPLY, REQ_CONN_HELLO, REQ_CONN_HELLO_SHOW, REQ_CONN_NEWER, REQ_CONN_TIMELINE, REQ_FILE_VERSION, REQ_FILE_PRESETS_V3, REQ_META_LABELS, REQ_META_PROPS, REQ_META_TOOLTIP, REQ_META_HOVER, REQ_META_FIT_PLOT, REQ_META_FIT_XY, REQ_META_HEATMAP, REQ_META_SAVED, REQ_LIB_CRATES, REQ_LIB_REFERENCE, REQ_LIB_NO_CHANGE, REQ_LIB_COMPAT, REQ_LIB_PLATFORMS, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_CONN_SOURCES, REQ_LIB_CONN_NO_CHANGE, REQ_VIS_LOG_FOLLOW, REQ_VIS_LOG_CURSOR, REQ_VIS_LOG_ROWS, REQ_VIS_EMPTY, REQ_VIS_RANGE, REQ_VIS_PLOT_AXES, REQ_VIS_LEGEND, REQ_VIS_XY_PROPS, REQ_VIS_HEATMAP_PROPS, REQ_SEL_MARKS, REQ_SEL_FILTER, REQ_SEL_HIDDEN, REQ_SEL_BULK, REQ_SEL_STAY, REQ_SEL_EMPTY, REQ_SEL_NO_VIEW, REQ_SEL_SCOPE_LIFE, REQ_SEL_KEYS, REQ_SEL_DECLARED, REQ_SEL_DECLARED_ROW, REQ_SEL_DECLARED_PICK, REQ_SEL_STALE, REQ_META_DECLARED_PLOT, REQ_LAY_UNDO, REQ_LAY_TABS, REQ_LAY_TAB_GROUP, REQ_LAY_PROPS, REQ_LAY_NEST, REQ_LAY_NEST_SAVED, REQ_LAY_BARE, REQ_LAY_BARE_SAVED, REQ_LAY_DROP_SIDE, REQ_LAY_DROP_CENTER, REQ_LAY_DROP_TABS, REQ_LAY_DROP_EDGE, REQ_LAY_COLLAPSE, REQ_LAY_ADD_VIEW, REQ_LAY_ADD_MENU, REQ_LAY_EMPTY, REQ_LAY_PICKER_SMALL, REQ_LAY_PRUNE, REQ_LAY_CARD, REQ_LAY_MARGIN, REQ_LAY_NEST_ROW, REQ_VIS_LIVE, REQ_VIS_LIVE_RUNS, REQ_VIS_PLAY, REQ_VIS_WINDOW, REQ_VIS_TIMELINE, REQ_VIS_RECORD_HINT, REQ_APP_SHORTCUTS, REQ_APP_NOTICES, REQ_APP_LABELS, REQ_CONN_STATUS, REQ_CONN_EDIT, REQ_PRESETS_DIALOGS, REQ_FILE_UNSAVED, REQ_FILE_OPEN, REQ_FILE_SAVED, REQ_CTRL_TYPED, REQ_CTRL_PENDING, REQ_APP_ARGS, REQ_APP_ARGS_ERRORS, REQ_APP_HL_CHOSEN, REQ_APP_HL_STATES, REQ_APP_HL_FOCUS, REQ_APP_HL_NO_HUE, REQ_VIS_LIVE_LOOK, REQ_APP_SF_SCALE, REQ_APP_SF_EDGES, REQ_APP_SF_BAND, REQ_APP_SF_BOTTOM, REQ_APP_SF_NO_LINES, REQ_APP_SF_LINES_STAY, REQ_APP_SF_TEXT, REQ_APP_SF_LAYERS, REQ_APP_SF_CLICK_FILLS, REQ_APP_SF_FIELD_FRAME, REQ_APP_SF_CHECKBOX, REQ_APP_SF_BAND_OPEN, REQ_APP_SF_PICKER_HOVER
+   :satisfies: REQ_VIS_PLOT, REQ_VIS_LOG, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PICK, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_STATES, REQ_VIS_TABLE, REQ_VIS_XY, REQ_VIS_HEATMAP, REQ_VIS_HIST, REQ_VIS_HIST_BINS, REQ_VIS_HIST_COUNTS, REQ_VIS_HIST_MARKERS, REQ_VIS_HIST_ORIENT, REQ_VIS_HIST_LINK, REQ_VIS_HIST_HOVER, REQ_VIS_HIST_EMPTY, REQ_VIS_HIST_SAVED, REQ_VIS_DIST_SHOW, REQ_VIS_DIST_BOX, REQ_VIS_DIST_WHISKERS, REQ_VIS_DIST_STATS, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_DIST_BOX_EMPTY, REQ_VIS_DIST_PROPS, REQ_VIS_CURSOR, REQ_VIS_TOOLTIP, REQ_CONN_WS, REQ_PLAT_WEB, REQ_PLAT_NATIVE, REQ_PERSIST_STATE, REQ_PRESETS, REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_VIEW, REQ_CTRL_SAFE, REQ_PROTO_TIME, REQ_PROTO_LOG_NOW, REQ_PROTO_LEVELS, REQ_PROTO_NAMES, REQ_PROTO_METADATA, REQ_PROTO_SAMPLES_APPLY, REQ_CONN_HELLO, REQ_CONN_HELLO_SHOW, REQ_CONN_NEWER, REQ_CONN_TIMELINE, REQ_FILE_VERSION, REQ_FILE_PRESETS_V3, REQ_META_LABELS, REQ_META_PROPS, REQ_META_TOOLTIP, REQ_META_HOVER, REQ_META_FIT_PLOT, REQ_META_FIT_XY, REQ_META_HEATMAP, REQ_META_SAVED, REQ_LIB_CRATES, REQ_LIB_REFERENCE, REQ_LIB_NO_CHANGE, REQ_LIB_COMPAT, REQ_LIB_PLATFORMS, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_CONN_SOURCES, REQ_LIB_CONN_NO_CHANGE, REQ_VIS_LOG_FOLLOW, REQ_VIS_LOG_CURSOR, REQ_VIS_LOG_ROWS, REQ_VIS_EMPTY, REQ_VIS_RANGE, REQ_VIS_PLOT_AXES, REQ_VIS_LEGEND, REQ_VIS_XY_PROPS, REQ_VIS_HEATMAP_PROPS, REQ_SEL_MARKS, REQ_SEL_FILTER, REQ_SEL_HIDDEN, REQ_SEL_BULK, REQ_SEL_STAY, REQ_SEL_EMPTY, REQ_SEL_NO_VIEW, REQ_SEL_SCOPE_LIFE, REQ_SEL_KEYS, REQ_SEL_DECLARED, REQ_SEL_DECLARED_ROW, REQ_SEL_DECLARED_PICK, REQ_SEL_STALE, REQ_META_DECLARED_PLOT, REQ_LAY_UNDO, REQ_LAY_TABS, REQ_LAY_TAB_GROUP, REQ_LAY_PROPS, REQ_LAY_NEST, REQ_LAY_NEST_SAVED, REQ_LAY_BARE, REQ_LAY_BARE_SAVED, REQ_LAY_DROP_SIDE, REQ_LAY_DROP_CENTER, REQ_LAY_DROP_TABS, REQ_LAY_DROP_EDGE, REQ_LAY_COLLAPSE, REQ_LAY_ADD_VIEW, REQ_LAY_ADD_MENU, REQ_LAY_EMPTY, REQ_LAY_PICKER_SMALL, REQ_LAY_PRUNE, REQ_LAY_CARD, REQ_LAY_MARGIN, REQ_LAY_NEST_ROW, REQ_VIS_LIVE, REQ_VIS_LIVE_RUNS, REQ_VIS_PLAY, REQ_VIS_WINDOW, REQ_VIS_TIMELINE, REQ_VIS_RECORD_HINT, REQ_APP_SHORTCUTS, REQ_APP_NOTICES, REQ_APP_LABELS, REQ_CONN_STATUS, REQ_CONN_EDIT, REQ_PRESETS_DIALOGS, REQ_FILE_UNSAVED, REQ_FILE_OPEN, REQ_FILE_SAVED, REQ_CTRL_TYPED, REQ_CTRL_PENDING, REQ_APP_ARGS, REQ_APP_ARGS_ERRORS, REQ_APP_HL_CHOSEN, REQ_APP_HL_STATES, REQ_APP_HL_FOCUS, REQ_APP_HL_NO_HUE, REQ_VIS_LIVE_LOOK, REQ_APP_SF_SCALE, REQ_APP_SF_EDGES, REQ_APP_SF_BAND, REQ_APP_SF_BOTTOM, REQ_APP_SF_NO_LINES, REQ_APP_SF_LINES_STAY, REQ_APP_SF_TEXT, REQ_APP_SF_LAYERS, REQ_APP_SF_CLICK_FILLS, REQ_APP_SF_FIELD_FRAME, REQ_APP_SF_CHECKBOX, REQ_APP_SF_BAND_OPEN, REQ_APP_SF_PICKER_HOVER, REQ_MEM_SETTING, REQ_MEM_SIZES, REQ_MEM_OPEN_NOTICE, REQ_MEM_CHIP
 
    egui/eframe application compiled to WebAssembly (served by Trunk) or to a
    native binary: ``main.rs`` and the ``App`` in ``blip/src``, built on the
@@ -26,6 +26,14 @@ satisfies. How each is built is described on the internals page of its part.
      takes them as a ``Start``, imports the presets without a dialog, makes the
      first of them active and opens the recording as Open does. The web
      application starts with an empty ``Start``.
+   * ``memory limit`` -- ``App`` holds the setting of the limit as a type with the
+     default of 4 GB (2 GB in the WebAssembly build), that of the store, saved with the state of the application and not in the
+     presets; an older state, which has none, loads with the default. A change
+     calls ``set_memory_limit`` of the store, which trims at once; ``App::start`` and
+     ``App::open`` give the setting to the store and to ``Opening``. The sizes
+     offered are 1, 2, 4, 8 and 16 GB, and in the WebAssembly build 1, 2 and 4 GB.
+     The gauge of ``blip-kit`` sits in the status area of the menu bar left of the
+     connections chip, and a warning notice tells when the opening dropped data.
    * ``workbench/presets.rs`` -- the presets, each a layout with its connections,
      their menu and dialogs and their versioned saved form, kept and in
      files. The file is of version 3, where the layout of a preset is nothing or
@@ -93,7 +101,7 @@ satisfies. How each is built is described on the internals page of its part.
    :id: ARCH_KIT_CORE
    :status: implemented
    :component: blip-kit
-   :satisfies: REQ_LIB_CRATES, REQ_LIB_FEATURES, REQ_LIB_NO_GUI, REQ_LIB_PLATFORMS, REQ_LIB_COMPAT, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN, REQ_LIB_SESSION, REQ_LIB_STORE, REQ_LIB_STORE_ONLY, REQ_LIB_STORE_MEMORY, REQ_LIB_STORE_INFLUX, REQ_LIB_ACTIONS, REQ_LIB_PUBLISH, REQ_LIB_INGEST_TYPED, REQ_LIB_INGEST_SAME, REQ_LIB_INGEST_LATEST, REQ_LIB_INGEST_PRIVATE, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_CONN_SOURCES, REQ_LIB_SOURCE_SAME_NAME, REQ_LIB_UNSAVED, REQ_LIB_MCP_READ_TRACE, REQ_LIB_STORE_DECLARED
+   :satisfies: REQ_LIB_CRATES, REQ_LIB_FEATURES, REQ_LIB_NO_GUI, REQ_LIB_PLATFORMS, REQ_LIB_COMPAT, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN, REQ_LIB_SESSION, REQ_LIB_STORE, REQ_LIB_STORE_ONLY, REQ_LIB_STORE_MEMORY, REQ_LIB_STORE_INFLUX, REQ_LIB_ACTIONS, REQ_LIB_PUBLISH, REQ_LIB_INGEST_TYPED, REQ_LIB_INGEST_SAME, REQ_LIB_INGEST_LATEST, REQ_LIB_INGEST_PRIVATE, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_CONN_SOURCES, REQ_LIB_SOURCE_SAME_NAME, REQ_LIB_UNSAVED, REQ_LIB_MCP_READ_TRACE, REQ_LIB_STORE_DECLARED, REQ_MEM_LIMIT, REQ_MEM_STEP, REQ_MEM_WINDOW, REQ_MEM_KEPT, REQ_MEM_CONSISTENT, REQ_MEM_LATE, REQ_MEM_API, REQ_MEM_REPORT, REQ_MEM_RECORDING, REQ_MEM_SPEED, REQ_MEM_OPEN_NEWEST
 
    The part of the ``blip-kit`` library that is always built and has no GUI
    dependency, in ``kit/src/store``: the ``Store`` and ``Source`` traits, the
@@ -142,6 +150,36 @@ satisfies. How each is built is described on the internals page of its part.
      in blip and for an agent.
    * ``Session::update`` is called once per frame, or per turn of the loop of an
      application without frames, as ``blip-mcp`` does.
+   * The memory limit (:need:`REQ_MEM_LIMIT`) is kept inside ``MemoryStore``, so
+     that the session, ``Opening``, the example and ``blip-mcp`` get it with no
+     change of ``Ingest`` or ``Session``. ``sample`` and ``log`` add an estimate
+     of what they appended to a pending count; when the count passes the limit the
+     store measures the capacities of its buffers (one walk over tables, columns
+     and log paths, no pass over samples) and, if it is over the limit, trims down
+     to 90 % of it. The cut-off time is found by a binary search over the time span
+     for the smallest time whose earlier data frees the bytes needed;
+     ``Traces::drop_before`` and ``Logs::drop_before`` then drop the rows before
+     it from every table and column, and the entries from the front of every log
+     path, and bump the order of each log path so that the log table filters it
+     again. Paths, tables and columns stay, so ``paths_version`` does not change.
+     The store keeps the cut-off and drops a sample or timestamped log record older
+     than it when it arrives. ``origin``, the metadata, declared traces, actions,
+     clocks and the latest values are not touched. The recorder is not touched.
+   * ``growing`` (private) holds each column as one buffer with an offset to its
+     first kept item: a drop of the front moves the offset, and the incremental copy
+     that ``Growing`` makes when it grows copies the kept items only, into a buffer
+     of the same size when they fill at most half of it. Its ``bytes`` counts the
+     capacity of both buffers, which is what the store counts against the limit, so
+     that the heap, also in the browser, is within the limit.
+   * Interned texts (``Strings``) carry a use count, taken off on a drop, and free a
+     text at zero, so that dropped texts are not held. ``Numbers`` counts its blocks
+     of minima and maxima by absolute row, so that no extent includes a value that
+     was dropped.
+   * ``MemoryStore`` has ``DEFAULT_MEMORY_LIMIT`` (4 GiB, 2 GiB on wasm32), ``set_memory_limit``,
+     ``memory_limit``, ``memory_used`` and ``dropped_before``. The ``Store`` trait
+     has ``memory()``, with a default that gives ``None`` for a store that does not
+     know its memory, and ``MemoryStore`` answers it. The public read API of the
+     store (``Trace``, ``Series``, ``Traces::tables``) does not change.
    * ``cbor``, ``protocol``, ``flatten`` and ``growing`` are private, and
      ``sorted`` is private to the crate; the lookups of a view of an
      application are methods of the ``Series`` and ``Trace`` types
@@ -172,7 +210,7 @@ satisfies. How each is built is described on the internals page of its part.
    :id: ARCH_KIT_WIDGETS
    :status: implemented
    :component: blip-kit
-   :satisfies: REQ_LIB_FEATURES, REQ_LIB_PLATFORMS, REQ_LIB_WIDGETS, REQ_LIB_WIDGETS_OWN, REQ_LIB_TABLE_COLUMNS, REQ_LIB_ACTIONS, REQ_LIB_EXAMPLE, REQ_LIB_TIME_API, REQ_VIS_TIMELINE_BEYOND, REQ_VIS_LIVE_RUNS, REQ_APP_HL_CHOSEN, REQ_APP_HL_STATES, REQ_APP_HL_FOCUS, REQ_APP_HL_NO_HUE, REQ_VIS_LIVE_LOOK, REQ_APP_SF_SCALE, REQ_APP_SF_EDGES, REQ_APP_SF_BOTTOM, REQ_APP_SF_NO_LINES, REQ_APP_SF_LINES_STAY, REQ_APP_SF_TEXT, REQ_APP_SF_LAYERS, REQ_APP_SF_CLICK_FILLS, REQ_APP_SF_FIELD_FRAME, REQ_APP_SF_CHECKBOX
+   :satisfies: REQ_LIB_FEATURES, REQ_LIB_PLATFORMS, REQ_LIB_WIDGETS, REQ_LIB_WIDGETS_OWN, REQ_LIB_TABLE_COLUMNS, REQ_LIB_ACTIONS, REQ_LIB_EXAMPLE, REQ_LIB_TIME_API, REQ_VIS_TIMELINE_BEYOND, REQ_VIS_LIVE_RUNS, REQ_APP_HL_CHOSEN, REQ_APP_HL_STATES, REQ_APP_HL_FOCUS, REQ_APP_HL_NO_HUE, REQ_VIS_LIVE_LOOK, REQ_APP_SF_SCALE, REQ_APP_SF_EDGES, REQ_APP_SF_BOTTOM, REQ_APP_SF_NO_LINES, REQ_APP_SF_LINES_STAY, REQ_APP_SF_TEXT, REQ_APP_SF_LAYERS, REQ_APP_SF_CLICK_FILLS, REQ_APP_SF_FIELD_FRAME, REQ_APP_SF_CHECKBOX, REQ_MEM_GAUGE, REQ_MEM_GAUGE_DROPPED, REQ_MEM_GAUGE_LOOK, REQ_MEM_GAUGE_POPUP
 
    Feature ``widgets`` of ``blip-kit``, on by default and needing egui: the
    theme, the time range controls, the timeline, all views and the action
@@ -189,11 +227,17 @@ satisfies. How each is built is described on the internals page of its part.
    ``theme::field`` gives text and search fields their own frame, as egui
    shares one stroke between them and the buttons.
 
+   The memory gauge (:need:`REQ_MEM_GAUGE`) is a widget of this feature, usable by any
+   application on the kit: it reads ``Store::memory()`` and draws the chip with its
+   bar, its text, its hover and its popup (:need:`REQ_MEM_GAUGE_POPUP`), and gives
+   back the size the user chose from the sizes that the application passes it. It
+   draws nothing for a store whose ``memory()`` is ``None``.
+
 .. arch:: blip-kit workbench
    :id: ARCH_KIT_WORKBENCH
    :status: implemented
    :component: blip-kit
-   :satisfies: REQ_LIB_FEATURES, REQ_LIB_PLATFORMS, REQ_LIB_REGISTRY, REQ_LIB_NOTICES, REQ_LIB_LAYOUT_UNDO, REQ_LIB_CONN_STATUS, REQ_LIB_LAYOUT_SAVED, REQ_APP_SF_NO_LINES, REQ_APP_SF_CLICK_FILLS, REQ_APP_SF_PICKER_HOVER
+   :satisfies: REQ_LIB_FEATURES, REQ_LIB_PLATFORMS, REQ_LIB_REGISTRY, REQ_LIB_NOTICES, REQ_LIB_LAYOUT_UNDO, REQ_LIB_CONN_STATUS, REQ_LIB_LAYOUT_SAVED, REQ_APP_SF_NO_LINES, REQ_APP_SF_CLICK_FILLS, REQ_APP_SF_PICKER_HOVER, REQ_MEM_OPEN_NEWEST
 
    Feature ``workbench`` of ``blip-kit``, needing ``widgets``: the
    user-configurable layout with the properties of its views, the presets, the
@@ -201,6 +245,11 @@ satisfies. How each is built is described on the internals page of its part.
    form of the layout is an ``Option<Node>`` (``Node`` is re-exported with
    ``Group`` and ``GroupKind`` by ``workbench::layout``): ``Layout::to_saved``
    gives it and ``Layout::from_saved`` takes it, and ``None`` is the empty layout.
+
+   ``Opening``, which reads a file into a store of its own while the application keeps
+   its connections, takes the memory limit of the application
+   (``Opening::set_memory_limit``), so that the store it fills keeps the newest part of
+   a recording larger than the limit.
 
 .. arch:: blip-kit WebSocket source
    :id: ARCH_KIT_WEBSOCKET
@@ -268,7 +317,7 @@ satisfies. How each is built is described on the internals page of its part.
    :id: ARCH_MCP_CLI
    :status: implemented
    :component: blip-mcp
-   :satisfies: REQ_MCP_CLI, REQ_MCP_HTTP, REQ_LIB_CRATES, REQ_LIB_PLATFORMS
+   :satisfies: REQ_MCP_CLI, REQ_MCP_HTTP, REQ_LIB_CRATES, REQ_LIB_PLATFORMS, REQ_MEM_MCP
 
    The crate ``blip-mcp`` in ``mcp``, a binary only and not published, on
    ``blip-kit`` with the feature ``mcp`` and no default features. ``main`` parses
@@ -276,7 +325,8 @@ satisfies. How each is built is described on the internals page of its part.
    takes the token as an argument) and logs to standard error, standard output
    being the transport. Its loop updates the session, polls the server and waits
    for a call or data while a transport is open. ``--connect`` adds a WebSocket
-   source to the session as the tool ``connect`` does.
+   source to the session as the tool ``connect`` does. It keeps the default memory
+   limit of the store (4 GiB), with no option (:need:`REQ_MEM_LIMIT`).
 
 .. arch:: Example application
    :id: ARCH_LIB_EXAMPLE

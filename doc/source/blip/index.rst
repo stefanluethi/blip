@@ -26,7 +26,8 @@ The window
 
 ① Menu bar
    The **File**, **View**, **Presets** and **Help** menus (see :doc:`/blip/files`
-   and :doc:`/blip/presets`), a chip with
+   and :doc:`/blip/presets`), a chip with the memory the data takes against its
+   limit (see :ref:`memory-limit`) and, right of it, a chip with
    the open connections and the messages received per second, which opens the
    connections to the outposts and targets (see :doc:`/blip/connecting`).
    **View** also hides or shows the traces and the properties panels and

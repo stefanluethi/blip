@@ -597,3 +597,31 @@ fn live_is_inverted_only_while_following_the_newest_data() {
         assert!(!time.is_live() && !inverted(time));
     }
 }
+
+#[test]
+fn a_drop_keeps_the_times_and_the_origin() {
+    let mut model = MemoryStore::default();
+    for i in 1..=1000u64 {
+        let sample = proto::Sample {
+            timestamp: i * 1_000_000,
+            path: "a".to_owned(),
+            value: proto::Data::Float(1.0),
+        };
+        crate::store::testing::receive(&mut model, "a", &proto::Message::Sample(sample));
+    }
+    let mut range = TimeRange {
+        window: 0.4,
+        ..TimeRange::default()
+    };
+    range.update(&model, 0.0);
+    range.set_cursor(0.9);
+    let before = (range.timestamps(), range.cursor_timestamp(), range.origin());
+    assert_eq!(before.2, 1_000_000);
+    model.set_memory_limit(1);
+    assert!(model.dropped_before().is_some());
+    range.update(&model, 1.0);
+    assert_eq!(
+        (range.timestamps(), range.cursor_timestamp(), range.origin()),
+        before
+    );
+}

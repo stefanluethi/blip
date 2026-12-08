@@ -157,6 +157,29 @@ tracks the answer: an ``ActionResult`` that arrives, or no answer after five
 seconds. Actions are carried out only while recording, as in blip, see
 :doc:`/blip/actions`.
 
+The memory gauge
+----------------
+
+``memory::gauge(ui, store, sizes)`` shows the memory a store takes against its
+limit as a chip with a bar and the text ``0.6 / 2 GB``. Clicking it opens a popup
+with the numbers, a wider bar, and a segmented control of ``sizes`` (bytes) to
+choose the limit from. Once the store dropped data the chip adds ``Kept since``
+and the oldest time kept. It returns the size the user chose, if one: you set it
+yourself, e.g. with ``MemoryStore::set_memory_limit``, and save it. It shows
+nothing for a store whose ``Store::memory()`` is ``None``.
+
+.. code-block:: rust
+
+   const GIB: u64 = 1 << 30;
+   if let Some(bytes) = memory::gauge(ui, &session.store, &[GIB, 2 * GIB, 4 * GIB]) {
+       session.store.set_memory_limit(bytes);
+   }
+
+``theme::chip(ui, id, selected, add_contents)`` is the chip the gauge is made
+of: a button without an edge in the ``control`` fill, ``hover`` under the pointer
+and ``selected`` while what it opens is open. ``theme::POPUP_WIDTH`` is the width
+of a popup of the theme. See :doc:`/blip/internals`.
+
 Writing your own view type
 --------------------------
 

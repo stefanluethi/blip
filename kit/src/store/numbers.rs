@@ -1,7 +1,7 @@
 //! Columns of numbers or bools that keep integers exact: a column holds `i64`, or `u64`
 //! once an integer above `i64::MAX` arrives, and switches to `f64` with the first float.
 
-use super::growing::Growing;
+use super::growing::{Count, Growing};
 use std::fmt;
 
 /// The kind of the numbers of a trace or of the elements of an array trace.
@@ -334,9 +334,12 @@ pub struct Numbers {
     lanes: usize,
     /// The number of rows, also of rows without values.
     rows: usize,
+    /// The number of rows dropped from the front.
+    first_row: usize,
     /// The extent of all rows per lane.
     extents: Vec<Extent>,
-    /// The extent of each [`BLOCK`] of rows, per lane.
+    /// The extent of each [`BLOCK`] of rows, per lane, from the block of the first row
+    /// on: the one of the first row also holds the rows dropped.
     blocks: Vec<Extent>,
 }
 
@@ -350,13 +353,14 @@ impl Numbers {
     pub fn new(lanes: usize) -> Self {
         Self {
             rows: 0,
+            first_row: 0,
             kind: None,
             values: Growing::default(),
             exact: Exact::None,
             negative: false,
             lanes,
             extents: vec![Extent::NONE; lanes],
-            blocks: vec![],
+            blocks: Vec::new(),
         }
     }
 
@@ -430,14 +434,17 @@ impl Numbers {
 
     /// The extent of `rows` in `lane`, read from the blocks they cover in whole.
     pub fn extent(&self, lane: usize, rows: std::ops::Range<usize>) -> Extent {
+        let values: &[f64] = &self.values;
         let mut extent = Extent::NONE;
         let mut row = rows.start;
         while row < rows.end {
-            if row.is_multiple_of(BLOCK) && row + BLOCK <= rows.end {
-                extent.merge(self.blocks[row / BLOCK * self.lanes + lane]);
+            let absolute = self.first_row + row;
+            if absolute.is_multiple_of(BLOCK) && row + BLOCK <= rows.end {
+                let block = absolute / BLOCK - self.first_row / BLOCK;
+                extent.merge(self.blocks[block * self.lanes + lane]);
                 row += BLOCK;
             } else {
-                extent.add(self.values[row * self.lanes + lane]);
+                extent.add(values[row * self.lanes + lane]);
                 row += 1;
             }
         }
@@ -455,7 +462,7 @@ impl Numbers {
                 Exact::Uint(exact) => exact.extend_repeat(0, self.lanes),
             }
             self.rows += 1;
-            self.add_to_blocks(self.rows - 1);
+            self.add_to_blocks(self.first_row + self.rows - 1);
         }
     }
 
@@ -536,7 +543,7 @@ impl Numbers {
             }
         }
         self.rows += 1;
-        self.add_to_blocks(self.rows - 1);
+        self.add_to_blocks(self.first_row + self.rows - 1);
         Ok(())
     }
 
@@ -550,23 +557,89 @@ impl Numbers {
             Exact::Int(exact) => exact.rotate_tail(start, self.lanes),
             Exact::Uint(exact) => exact.rotate_tail(start, self.lanes),
         }
-        let first_block = row / BLOCK;
-        self.blocks.truncate(first_block * self.lanes);
-        for row in first_block * BLOCK..self.rows() {
+        let first_block = (self.first_row + row) / BLOCK;
+        self.blocks
+            .truncate((first_block - self.first_row / BLOCK) * self.lanes);
+        // the dropped rows of the first block are gone
+        for row in (first_block * BLOCK).max(self.first_row)..self.first_row + self.rows {
             self.add_to_blocks(row);
         }
     }
 
-    /// Adds the values of `row`, the last row or the next one of the blocks, to the
-    /// extents.
+    /// Drops the first `rows` rows. The blocks they empty are dropped, the others read
+    /// only the rows that are left.
+    pub(crate) fn drop_front(&mut self, rows: usize) {
+        let first_block = self.first_row / BLOCK;
+        self.values.drop_front(rows * self.lanes);
+        match &mut self.exact {
+            Exact::None => {}
+            Exact::Int(exact) => exact.drop_front(rows * self.lanes),
+            Exact::Uint(exact) => exact.drop_front(rows * self.lanes),
+        }
+        self.rows -= rows;
+        self.first_row += rows;
+        let dropped = (self.first_row / BLOCK - first_block) * self.lanes;
+        self.blocks.drain(..dropped.min(self.blocks.len()));
+        // the extents of the blocks that start at a row left, and of the rows before them
+        let aligned = self.first_row.next_multiple_of(BLOCK);
+        let loose = (aligned - self.first_row).min(self.rows);
+        self.extents.fill(Extent::NONE);
+        for row in 0..loose {
+            for lane in 0..self.lanes {
+                self.extents[lane].add(self.values[row * self.lanes + lane]);
+            }
+        }
+        let skipped = if aligned == self.first_row {
+            0
+        } else {
+            self.lanes
+        };
+        for (index, block) in self.blocks.iter().enumerate().skip(skipped) {
+            self.extents[index % self.lanes].merge(*block);
+        }
+    }
+
+    /// Moves the values to buffers just large enough for them.
+    pub(crate) fn compact(&mut self) {
+        self.values.compact();
+        match &mut self.exact {
+            Exact::None => {}
+            Exact::Int(exact) => exact.compact(),
+            Exact::Uint(exact) => exact.compact(),
+        }
+        self.blocks.shrink_to_fit();
+    }
+
+    /// What the buffers count with `dropped_rows` more rows dropped.
+    pub(crate) fn count(&self, dropped_rows: usize) -> Count {
+        let dropped = dropped_rows * self.lanes;
+        let mut count = self.values.count(self.lanes, dropped);
+        match &self.exact {
+            Exact::None => {}
+            Exact::Int(exact) => count = count.plus(exact.count(self.lanes, dropped)),
+            Exact::Uint(exact) => count = count.plus(exact.count(self.lanes, dropped)),
+        }
+        // the blocks are held twice, as they are with the copy of a buffer
+        let blocks = (self.blocks.capacity() * size_of::<Extent>()) as u64;
+        count.plus(Count {
+            heap: blocks,
+            committed: 2 * blocks,
+            next: 2 * blocks,
+            compacted: 2 * blocks,
+            ..Count::NONE
+        })
+    }
+
+    /// Adds the values of the absolute `row`, the last row or the next one of the
+    /// blocks, to the extents.
     fn add_to_blocks(&mut self, row: usize) {
-        if self.blocks.len() <= row / BLOCK * self.lanes {
+        let first = (row / BLOCK - self.first_row / BLOCK) * self.lanes;
+        if self.blocks.len() <= first {
             self.blocks
                 .extend(std::iter::repeat_n(Extent::NONE, self.lanes));
         }
-        let first = row / BLOCK * self.lanes;
         for lane in 0..self.lanes {
-            let value = self.values[row * self.lanes + lane];
+            let value = self.values[(row - self.first_row) * self.lanes + lane];
             self.blocks[first + lane].add(value);
             self.extents[lane].add(value);
         }

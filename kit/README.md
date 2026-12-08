@@ -7,9 +7,9 @@ own, read the data in the application itself, or keep it in a store of your own.
 
 | Part | Feature | What it has |
 |------|---------|-------------|
-| `store` | always | The `Store` trait the widgets read through and the in-memory `MemoryStore`; the typed `Ingest` entry of a store; the `Source` trait for where the messages come from, which hand them to an `Inbox`; the `Session` that receives and sends each frame and holds the `Recorder`; recording files; the invoker of actions; the `triggers` that find when a trace crosses a level or equals a state or a log record matches. No GUI. |
+| `store` | always | The `Store` trait the widgets read through and the in-memory `MemoryStore`, which keeps its data under a memory limit; the typed `Ingest` entry of a store; the `Source` trait for where the messages come from, which hand them to an `Inbox`; the `Session` that receives and sends each frame and holds the `Recorder`; recording files; the invoker of actions; the `triggers` that find when a trace crosses a level or equals a state or a log record matches. No GUI. |
 | `store::websocket` | `websocket` (default) | The WebSocket source, to connect to an outpost or a target. |
-| `widgets` | `widgets` (default) | The time range with its controls and the timeline; the views: plot, states, table, XY plot, distribution, heatmap, log table and actions; the registry of the view types an application adds; the theme. |
+| `widgets` | `widgets` (default) | The time range with its controls and the timeline; the views: plot, states, table, XY plot, distribution, heatmap, log table and actions; the registry of the view types an application adds; the memory gauge; the theme. |
 | `mcp` | `mcp` (native only) | An MCP server the application owns and polls with its session: agents read the data in small answers, wait for conditions, record and invoke actions, and write a layout. Serves stdio and, with a token, HTTP. Needs `websocket`, not `widgets`. |
 | `workbench` | `workbench` | The layout of views the user arranges, the presets, the connections, the toasts and the file dialogs: what blip is made of. |
 

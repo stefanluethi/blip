@@ -137,29 +137,48 @@ fn records_block(i: u64) -> Vec<u8> {
     serde_cbor_2::to_vec(&block).expect("a frame")
 }
 
-/// Times how long a fresh store takes to receive `frames` of `samples` samples, and
-/// prints it as `what`.
-fn ingest_blocks_of(what: &str, frames: &[Vec<u8>], samples: u64) {
+/// Times how long a fresh store with the memory `limit` takes to receive `frames` of
+/// `samples` samples, and prints and returns the rate in million samples a second.
+fn ingest_blocks_of(what: &str, frames: &[Vec<u8>], samples: u64, limit: u64) -> f64 {
     let mut session = Session::recording_from_start();
+    session.store.set_memory_limit(limit);
     let start = Instant::now();
     for frame in frames {
         session.inbox("target", 0.0).frame(frame);
     }
     let seconds = start.elapsed().as_secs_f64();
     assert!(session.store.has_samples());
+    let rate = samples as f64 / seconds / 1.0e6;
     println!(
-        "baseline ingest blocks of {what}: {samples} samples in {seconds:.3} s, {:.2} million samples/s",
-        samples as f64 / seconds / 1.0e6
+        "baseline ingest blocks of {what}: {samples} samples in {seconds:.3} s, {rate:.2} million samples/s"
     );
+    rate
 }
 
 #[test]
 #[ignore = "a measurement, run on its own"]
 fn ingest_blocks() {
     let floats: Vec<_> = (0..20_000).map(floats_block).collect();
-    ingest_blocks_of("floats", &floats, 2_000_000);
+    ingest_blocks_of("floats", &floats, 2_000_000, u64::MAX);
     let records: Vec<_> = (0..10_000).map(records_block).collect();
-    ingest_blocks_of("records", &records, 1_000_000);
+    ingest_blocks_of("records", &records, 1_000_000, u64::MAX);
+}
+
+/// Takes in as much with a memory limit of 8 MiB, which drops the oldest data many
+/// times, as without a limit, and prints both rates and their ratio.
+#[test]
+#[ignore = "a measurement, run on its own"]
+fn ingest_trimming() {
+    let frames: Vec<_> = (0..2_000_000).map(frame).collect();
+    let floats: Vec<_> = (0..20_000).map(floats_block).collect();
+    for (what, frames) in [("frames", &frames), ("floats", &floats)] {
+        let unlimited = ingest_blocks_of(what, frames, 2_000_000, u64::MAX);
+        let limited = ingest_blocks_of(what, frames, 2_000_000, 8 << 20);
+        println!(
+            "baseline ingest trimming {what}: {unlimited:.2} unlimited, {limited:.2} with 8 MiB, ratio {:.2}",
+            limited / unlimited
+        );
+    }
 }
 
 struct State {

@@ -9,6 +9,7 @@ use blip_kit::store::traces::{Series, Trace};
 use blip_kit::store::triggers::{Condition, Edge, Trigger};
 use blip_kit::store::value::Value;
 use blip_kit::store::{Activity, Ingest as _, Input, Loaded, MemoryStore, Store, Version, Window};
+use blip_kit::widgets::memory::gauge;
 use blip_kit::widgets::time::TimeRange;
 use blip_kit::widgets::view::plot::Plot;
 use blip_kit::widgets::view::{ViewContext, Viewable as _};
@@ -181,4 +182,22 @@ fn a_trigger_reads_another_store_from_its_start() {
     assert!(store.asked.borrow().iter().all(|(path, window)| {
         path == "a" && window.range.is_some_and(|range| range.0 >= from)
     }));
+}
+
+#[test]
+fn a_store_that_does_not_count_its_memory_reports_none() {
+    assert_eq!(Loading::default().memory(), None);
+}
+
+#[test]
+fn the_gauge_shows_nothing_for_a_store_without_memory() {
+    use egui_kittest::kittest::Queryable as _;
+    let mut chosen = Some(0);
+    let mut harness = egui_kittest::Harness::new_ui(|ui| {
+        chosen = gauge(ui, &Loading::default(), &[1 << 30]);
+    });
+    harness.run();
+    assert!(harness.query_by_label("Memory").is_none());
+    drop(harness);
+    assert_eq!(chosen, None);
 }

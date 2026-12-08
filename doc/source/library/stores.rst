@@ -209,6 +209,42 @@ application, e.g. to read a trace without a window. ``Series`` and ``Trace``
 find a sample by time: ``index_at(t)`` (the sample current at ``t``),
 ``closest_index(t)`` and ``within((start, end))`` (the range of indices).
 
+The memory limit
+^^^^^^^^^^^^^^^^
+
+The store keeps the heap its samples and log entries take under a limit,
+``MemoryStore::DEFAULT_MEMORY_LIMIT``: 4 GiB natively and 2 GiB on
+``wasm32``. ``set_memory_limit(bytes)`` changes it at any time and drops at once
+what a lower limit does not fit; ``memory_limit()`` reads it and
+``memory_used()`` gives the bytes the data takes now, the whole buffers and not
+only the part in use. When a sample would pass the limit, the store drops the
+oldest data by time, the same time for all traces and logs, down to 90 % of the
+limit, so it drops once for each tenth of the limit of new data. A sample or log
+entry older than that time that arrives later is dropped without a notice.
+``dropped_before()`` is that time in nanoseconds, ``None`` while nothing was
+dropped.
+
+Only samples and log entries go. The metadata, the declared traces, the actions,
+the clocks and the latest value of each path stay. The limit survives
+``clear``; ``clear`` resets the memory count and ``dropped_before``. The
+recorder of the session is not limited and keeps everything, see below.
+
+.. code-block:: rust
+
+   session.store.set_memory_limit(1 << 30); // 1 GiB
+   let (used, limit) = (session.store.memory_used(), session.store.memory_limit());
+   if let Some(t) = session.store.dropped_before() {
+       println!("{used} of {limit} bytes; the data before {t} ns is gone");
+   }
+
+``Store::memory()`` returns ``Option<Memory>``: ``used``, ``limit`` and
+``dropped_before``. Its default is ``None``, a store that does not count its
+memory; ``MemoryStore`` answers it. ``Opening::set_memory_limit`` sets the limit
+of the store of a recording that is being opened, so that a recording larger
+than the limit keeps its newest part in the views. Saving it writes the whole
+file. The widget that shows it is ``widgets::memory::gauge``, see
+:doc:`widgets`.
+
 What it keeps for a recording file is not in the store: the ``Recorder`` of the
 session is beside it, see :doc:`sources`. How the store ingests and keeps the
 samples is in :doc:`/blip/internals`.

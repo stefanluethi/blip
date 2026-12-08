@@ -70,9 +70,13 @@ Queues
    the script to the slowest blip instead.
 
 Recordings
-   blip keeps a recording in memory while it records and while it is open, so
-   its length is limited by the memory of the machine, and in the browser by
-   what the browser gives a page. Save long recordings and start afresh.
+   blip keeps the data of a recording in memory while it records and while it is
+   open, up to a memory limit: 4 GB natively and 2 GB in the browser, which you
+   can change, see :ref:`memory-limit`. When it is reached, blip drops the
+   oldest data from the views and the gauge says so. The recording itself keeps
+   all it received, in memory too, so its length is limited by the memory of the
+   machine, and in the browser by what the browser gives a page. Save long
+   recordings and start afresh.
 
 Values
    The first value of a path sets its kind, and the first record its fields;
@@ -92,7 +96,8 @@ MCP answers
    A tool of ``blip-mcp`` answers small: at most 1000 points of a trace, 500
    entries of a list or records of the log. ``wait`` and ``invoke`` end within
    600 s, and ``connect`` fails after 5 s. The data is kept only while
-   recording, in memory, as in blip.
+   recording, in memory, with the default memory limit of 4 GB: the oldest data
+   goes first, as in blip.
 
 Actions
    An invocation the target does not answer within five seconds counts as

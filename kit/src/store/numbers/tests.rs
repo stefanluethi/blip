@@ -240,3 +240,25 @@ fn labels_are_offered_first_for_labelled_numbers() {
         [Default, Hex, Binary, Scientific]
     );
 }
+
+#[test]
+fn dropped_rows_leave_no_trace_in_ranges_and_extents() {
+    let mut numbers = Numbers::default();
+    for row in 0..1000 {
+        let value = if row < 300 { 1e6 } else { row as f64 };
+        numbers.push_row(&[Number::Float(value)]).unwrap();
+    }
+    numbers.drop_front(300);
+    assert_eq!((numbers.rows(), numbers.value(0)), (700, 300.0));
+    assert_eq!(numbers.range(0), Some((300.0, 999.0)));
+    let extent = numbers.extent(0, 0..212);
+    assert_eq!((extent.min, extent.max), (300.0, 511.0));
+    let extent = numbers.extent(0, 212..468);
+    assert_eq!((extent.min, extent.max), (512.0, 767.0));
+    assert_eq!(numbers.blocks.len(), 3);
+
+    numbers.push_row(&[Number::Float(-1.0)]).unwrap();
+    numbers.move_last_row_to(0);
+    assert_eq!(numbers.value(0), -1.0);
+    assert_eq!(numbers.range(0), Some((-1.0, 999.0)));
+}

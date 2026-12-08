@@ -173,6 +173,22 @@ Traces tree
    * - hover a folder
      - its path, and whether a check on it also shows traces added later
 
+Memory
+------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 35 65
+
+   * - Input
+     - Does
+   * - click the memory chip in the menu bar
+     - open or close the memory limit
+   * - choose a size under **Limit**
+     - set the limit at once, see :ref:`memory-limit`
+   * - hover the memory chip
+     - the memory in use and, once data was dropped, before which time
+
 Connections
 -----------
 

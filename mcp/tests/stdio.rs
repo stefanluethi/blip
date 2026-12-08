@@ -173,3 +173,16 @@ fn without_connect_nothing_happens() {
     assert_eq!(target.clients.load(std::sync::atomic::Ordering::SeqCst), 0);
     assert!(client.finish().success());
 }
+
+#[test]
+fn help_names_no_memory_limit() {
+    let bin = std::env::var("CARGO_BIN_EXE_blip-mcp").unwrap();
+    let output = Command::new(bin).arg("--help").output().unwrap();
+    let help = String::from_utf8(output.stdout).unwrap();
+    assert!(help.contains("Usage"), "{help}");
+    let help = help.to_lowercase();
+    assert!(
+        !help.contains("memory") && !help.contains("limit"),
+        "{help}"
+    );
+}

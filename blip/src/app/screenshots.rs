@@ -1041,3 +1041,104 @@ fn screenshots_connections() {
     harness.run_steps(4);
     save_both(&mut harness, "popup-connections");
 }
+
+#[test]
+#[ignore = "renders the screenshots of the documentation, see the module"]
+fn screenshots_memory() {
+    let small = vec![4 << 20, 8 << 20, 16 << 20];
+    // the sizes of a native build, to see that they fit the popup
+    let native: Vec<u64> = [1, 2, 4, 8, 16].iter().map(|gib| gib << 30).collect();
+    for (samples, open, name, width, limit, sizes) in [
+        (100_000, false, "memory-gauge", 340.0, 8 << 20, &small),
+        (
+            2_000_000,
+            true,
+            "memory-gauge-dropped",
+            340.0,
+            8 << 20,
+            &small,
+        ),
+        (100_000, false, "memory-gauge-narrow", 90.0, 8 << 20, &small),
+        (100_000, true, "memory-gauge-sizes", 340.0, 4 << 30, &native),
+    ] {
+        let sizes = sizes.clone();
+        let mut session = Session::recording_from_start();
+        session.store.set_memory_limit(limit);
+        for i in 0..samples {
+            session
+                .inbox("a", 0.0)
+                .message(&proto::Message::Sample(proto::Sample {
+                    timestamp: i * 1_000_000,
+                    path: "rpm".to_owned(),
+                    value: proto::Data::Uint(1),
+                }));
+        }
+        let size = if open {
+            egui::vec2(width, 230.0)
+        } else {
+            egui::vec2(width, 36.0)
+        };
+        let mut harness = Harness::builder()
+            .with_context_setup(blip_kit::widgets::theme::install)
+            .with_size(size)
+            .with_pixels_per_point(PIXELS_PER_POINT)
+            .wgpu()
+            .build_ui_state(
+                move |ui, session: &mut Session| {
+                    paint_background(ui, ui.tokens().band);
+                    let layout = egui::Layout::right_to_left(egui::Align::Min);
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(ui.available_width(), 32.0),
+                        layout,
+                        |ui| {
+                            blip_kit::widgets::memory::gauge(ui, &session.store, &sizes);
+                        },
+                    );
+                },
+                session,
+            );
+        harness.run_steps(2);
+        if open {
+            harness.get_by_label("Memory").click();
+            harness.event(egui::Event::PointerGone);
+        }
+        harness.run_steps(4);
+        save_both(&mut harness, name);
+    }
+}
+
+#[test]
+#[ignore = "renders the screenshots of the documentation, see the module"]
+fn screenshots_memory_toast() {
+    // a recording larger than the limit, opened: the toast says from when it shows
+    let mut recorded = Session::recording_from_start();
+    for i in 0..200_000u64 {
+        let sample = proto::Message::Sample(proto::Sample {
+            timestamp: i * 1_000_000,
+            path: "rpm".to_owned(),
+            value: proto::Data::Uint(1),
+        });
+        recorded.inbox("a", 0.0).message(&sample);
+    }
+    let mut app = App::default();
+    app.set_memory_limit(1 << 18);
+    let file = files::File {
+        name: "a.blip".to_owned(),
+        bytes: recorded.recorder.to_file(),
+    };
+    app.open_all(file).expect("the recording opens");
+    let mut harness = Harness::builder()
+        .with_context_setup(blip_kit::widgets::theme::install)
+        .with_size(egui::vec2(480.0, 140.0))
+        .with_pixels_per_point(PIXELS_PER_POINT)
+        .wgpu()
+        .build_ui_state(
+            |ui, app: &mut App| {
+                paint_background(ui, ui.visuals().panel_fill);
+                app.toasts.ui(ui.ctx(), ui.max_rect(), None);
+            },
+            app,
+        );
+    harness.run_steps(4);
+    save_both(&mut harness, "memory-toast");
+}

@@ -25,6 +25,7 @@ What the software shall do, one page per area. Each page of
    platforms
    files
    library
+   memory
    workbench
    ingest
    triggers
