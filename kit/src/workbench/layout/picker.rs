@@ -112,7 +112,7 @@ fn list_form(ui: &mut egui::Ui, rect: egui::Rect) -> Option<ViewType> {
                 PICKER_TITLE_HEIGHT + row as f32 * (PICKER_BUTTON.y + gap),
             );
         let button = egui::Rect::from_min_size(min, PICKER_BUTTON);
-        let response = card_button(ui, button, ui.id().with(index), view_type.name());
+        let response = card_button(ui, button, ui.scope_id().with(index), view_type.name());
         let text_color = if response.hovered() {
             ui.visuals().strong_text_color()
         } else {
@@ -147,7 +147,7 @@ fn card_button(ui: &mut egui::Ui, rect: egui::Rect, id: egui::Id, label: &str) -
     let response = ui
         .interact(rect, id, egui::Sense::click())
         .on_hover_cursor(egui::CursorIcon::PointingHand);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, label));
     ui.painter()
         .rect_filled(rect, theme::CARD_RADIUS, tokens.card);
     if response.hovered() {
@@ -183,7 +183,7 @@ fn icons_form(ui: &mut egui::Ui, rect: egui::Rect) -> Option<ViewType> {
         let min =
             top_left + egui::vec2(column as f32 * step, PICKER_SMALL_TITLE + row as f32 * step);
         let button = egui::Rect::from_min_size(min, egui::Vec2::splat(PICKER_ICON));
-        let response = card_button(ui, button, ui.id().with(index), view_type.icon())
+        let response = card_button(ui, button, ui.scope_id().with(index), view_type.icon())
             .on_hover_text(view_type.name());
         let color = if response.hovered() {
             ui.visuals().strong_text_color()

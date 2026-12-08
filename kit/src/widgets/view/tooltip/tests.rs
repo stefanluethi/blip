@@ -25,10 +25,11 @@ fn the_values_line_up_right_in_columns_as_wide_as_the_widest() {
             Row::new(Label::Weak("Samples".into()), [Value::text("42")]),
             Row::new(Label::Weak("Outliers".into()), [Value::faint("0")]),
         ]);
-    let mut harness = Harness::new_ui(|ui| {
-        theme::install(ui.ctx());
-        tooltip.ui(ui);
-    });
+    let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
+        .build_ui(|ui| {
+            tooltip.ui(ui);
+        });
     harness.run();
     let rect = |label: &str| harness.get_by_label(label).rect();
     let right = rect("1200 rpm").right();
@@ -65,16 +66,18 @@ fn columns_are_as_wide_as_their_widest_text() {
         ),
     ]);
     let traced = Tooltip::default().group(vec![Row::new(Label::Trace(trace("x", "x", 0)), [])]);
-    Harness::new_ui(|ui| {
-        let width = |text: &str| text_size(ui, text, egui::TextStyle::Body).x;
-        assert_eq!(
-            tooltip.widths(ui),
-            [width("bb"), width("100 %"), width("10 of 60")]
-        );
-        let dot = LEGEND_DOT_SIZE + ui.spacing().item_spacing.x;
-        assert_eq!(traced.widths(ui), [dot + width("x")]);
-    })
-    .run();
+    Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
+        .build_ui(|ui| {
+            let width = |text: &str| text_size(ui, text, egui::TextStyle::Body).x;
+            assert_eq!(
+                tooltip.widths(ui),
+                [width("bb"), width("100 %"), width("10 of 60")]
+            );
+            let dot = LEGEND_DOT_SIZE + ui.spacing().item_spacing.x;
+            assert_eq!(traced.widths(ui), [dot + width("x")]);
+        })
+        .run();
 }
 
 #[test]
@@ -139,23 +142,25 @@ fn the_footer_has_the_name_and_description_in_at_most_3_lines() {
     assert_eq!(Tooltip::default().describe("mode", Some("")).footer, None);
 
     let long = Tooltip::default().describe("mode", Some(&"word ".repeat(120)));
-    let mut harness = Harness::new_ui(|ui| {
-        theme::install(ui.ctx());
-        let job = long.footer_job(ui, 200.0).expect("a footer");
-        let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
-        assert_eq!(galley.rows.len(), 3);
-        let last = galley.rows[2].row.glyphs.last().expect("glyphs");
-        assert_eq!(last.chr, '…');
-    });
+    let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
+        .build_ui(|ui| {
+            let job = long.footer_job(ui, 200.0).expect("a footer");
+            let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+            assert_eq!(galley.rows.len(), 3);
+            let last = galley.rows[2].row.glyphs.last().expect("glyphs");
+            assert_eq!(last.chr, '…');
+        });
     harness.run();
 
     let tooltip = Tooltip::new(Header::Text("0:00:01.000".into()))
         .group(vec![Row::new(Label::Weak("a".into()), [Value::text("1")])])
         .describe("mode", Some("Operating mode"));
-    let mut harness = Harness::new_ui(|ui| {
-        theme::install(ui.ctx());
-        tooltip.ui(ui);
-    });
+    let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
+        .build_ui(|ui| {
+            tooltip.ui(ui);
+        });
     harness.run();
     let footer = harness.get_by_label("mode Operating mode");
     assert!(footer.rect().top() > harness.get_by_label("a").rect().bottom());

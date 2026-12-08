@@ -352,6 +352,7 @@ mod tests {
     #[test]
     fn the_dashboard_shows_the_tanks_and_drains_them() {
         let mut harness = egui_kittest::Harness::builder()
+            .with_context_setup(blip_kit::widgets::theme::install)
             .with_size(egui::vec2(1000.0, 600.0))
             .with_step_dt(0.1)
             .build_ui_state(

@@ -117,7 +117,9 @@ pub(crate) fn serve(frame: Vec<u8>, close: bool) -> String {
     std::thread::spawn(move || {
         let (stream, _) = listener.accept().unwrap();
         let mut socket = tungstenite::accept(stream).unwrap();
-        socket.send(tungstenite::Message::Binary(frame)).unwrap();
+        socket
+            .send(tungstenite::Message::Binary(frame.into()))
+            .unwrap();
         if close {
             socket.close(None).unwrap();
         }

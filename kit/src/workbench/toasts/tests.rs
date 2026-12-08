@@ -57,6 +57,7 @@ fn notices_of_the_store_keep_their_level() {
 
 fn harness() -> Harness<'static, Toasts> {
     Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(400.0, 300.0))
         .build_ui_state(
             |ui, toasts: &mut Toasts| {

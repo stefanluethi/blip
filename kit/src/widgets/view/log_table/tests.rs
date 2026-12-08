@@ -49,6 +49,7 @@ fn logs_harness(
     size: egui::Vec2,
 ) -> Harness<'static> {
     Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(size)
         .build_ui(move |ui| table.ui(ui, &logs, &mut time))
 }
@@ -231,6 +232,7 @@ fn the_path_filter_checks_paths_and_all_or_none() {
     };
     let mut time = TimeRange::default();
     let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(600.0, 300.0))
         .build_ui_state(
             |ui, (table, logs): &mut (LogTable, Logs)| table.ui(ui, logs, &mut time),
@@ -300,6 +302,7 @@ fn autoscroll_keeps_up_with_new_entries() {
     let shared = newest.clone();
     let mut frame = 0;
     let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(600.0, 200.0))
         .build_ui(move |ui| {
             // the harness turns the animations off, which hid the lag
@@ -394,6 +397,7 @@ fn the_columns_follow_the_properties() {
 #[test]
 fn the_properties_show_the_date_and_no_component() {
     let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(300.0, 300.0))
         .build_ui_state(
             |ui, (table, model): &mut (LogTable, crate::store::MemoryStore)| {
@@ -505,6 +509,7 @@ fn timed_harness(auto_scroll: bool) -> Harness<'static, Timed> {
     let mut time = TimeRange::default();
     time.update(&model, 0.0);
     let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(600.0, 300.0))
         .build_ui_state(
             |ui, (table, model, time): &mut Timed| {
@@ -535,6 +540,7 @@ fn wheel(harness: &mut Harness<'_, Timed>, points: f32) {
         delta: egui::vec2(0.0, points),
         phase: egui::TouchPhase::Move,
         modifiers: egui::Modifiers::NONE,
+        source: egui::MouseWheelSource::Wheel,
     });
     harness.run_steps(30);
 }
@@ -634,6 +640,7 @@ fn the_entry_at_a_cursor_put_elsewhere_scrolls_into_view() {
 #[test]
 fn logs_without_entries_or_checked_logs_show_a_hint() {
     let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(600.0, 300.0))
         .build_ui_state(
             |ui, table: &mut LogTable| {

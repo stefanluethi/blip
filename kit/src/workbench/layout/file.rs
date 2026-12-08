@@ -81,7 +81,7 @@ pub(super) fn save(tree: &Tree<View>, group_names: &HashMap<TileId, String>) -> 
 pub(super) fn load(saved: Option<Node>) -> (Tree<View>, HashMap<TileId, String>) {
     let mut group_names = HashMap::new();
     let Some(saved) = saved else {
-        return (Tree::empty("layout"), group_names);
+        return (Tree::empty(egui::Id::unique("layout")), group_names);
     };
     let mut tiles = Tiles::default();
     let mut views = vec![];
@@ -95,7 +95,10 @@ pub(super) fn load(saved: Option<Node>) -> (Tree<View>, HashMap<TileId, String>)
             });
         }
     }
-    (Tree::new("layout", root, tiles), group_names)
+    (
+        Tree::new(egui::Id::unique("layout"), root, tiles),
+        group_names,
+    )
 }
 
 impl Node {

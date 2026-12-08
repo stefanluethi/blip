@@ -167,6 +167,7 @@ fn stepped_harness(
         time: crate::widgets::time::TimeRange::default(),
     };
     let mut harness = egui_kittest::Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_step_dt(step_dt)
         .build_ui_state(
             |ui, state: &mut State| {
@@ -617,6 +618,7 @@ fn properties_harness() -> egui_kittest::Harness<'static, (Actions, MemoryStore)
         ..Actions::default()
     };
     let mut harness = egui_kittest::Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(300.0, 600.0))
         .build_ui_state(
             |ui, (view, model): &mut (Actions, MemoryStore)| {
@@ -1075,8 +1077,15 @@ fn typed_numbers_left_without_enter_stay_unsent_drafts() {
         harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
         harness.get_by_role(role).type_text("12");
         harness.run_steps(2);
-        // clicking elsewhere leaves the field without sending
-        click(&mut harness, "poke");
+        // clicking elsewhere, here its name, leaves the field without sending; the name
+        // names the field, so it is found by its text
+        harness
+            .get_by(|node| {
+                node.role() == egui::accesskit::Role::Label
+                    && node.value().as_deref() == Some("poke")
+            })
+            .click();
+        harness.run_steps(2);
         assert!(!harness.get_by_role(role).is_focused());
         assert!(sent(&mut harness).is_empty());
         harness.get_by_label("Changed");

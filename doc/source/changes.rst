@@ -82,8 +82,20 @@ blip-kit
      and ``checked_only``; new ``trace_selection::folders_menu(ui)`` is the
      **⋯** menu with **Expand all** and **Collapse all** for a panel's title
      row.
+   * Breaking: built on egui and eframe 0.38 (from 0.36), egui_plot 0.39,
+     egui_tiles 0.19 and tungstenite 0.30.
+   * The inputs of the properties and of the action views are named by the label
+     beside them for screen readers, and the fields that rename a view, a tab, a
+     connection or a preset have a name too. ``theme::focused_edit(ui, field,
+     name)`` takes that name.
 
 Upgrading
+   An application on ``blip-kit`` moves to egui 0.38, see the egui changelog: for
+   example ``Id::new`` is ``Id::unique``, ``ui.id()`` is ``ui.scope_id()``, an
+   ``Atom::custom`` takes an ``IdSalt`` and ``Behavior::resize_stroke`` of
+   egui_tiles takes the ``Ui``. Tests with egui_kittest panic on a glyph the fonts
+   lack: build the harness with ``.with_context_setup(theme::install)``.
+
    An application on ``blip-kit`` that calls ``theme::field`` or
    ``theme::wide_field`` passes ``ui.visuals()`` as the first argument. A
    ``TextEdit::margin`` after them is dropped.

@@ -464,7 +464,7 @@ impl LogTable {
                 if live && self.filter.auto_scroll {
                     if !jumped {
                         let bottom = output.content_size.y - output.inner_rect.height();
-                        self.scrolled_away = output.state.offset.y + 0.5 < bottom;
+                        self.scrolled_away = output.state.clamped_offset().y + 0.5 < bottom;
                     }
                 } else {
                     self.scrolled_away = false;
@@ -773,8 +773,7 @@ fn level_badge(ui: &mut egui::Ui, level: LogLevel, shown: bool) {
     let painter = ui.painter();
     painter.rect_filled(rect, theme::CONTROL_RADIUS, color.gamma_multiply(0.15));
     painter.galley(rect.center() - name.size() / 2.0, name, color);
-    response
-        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, level.as_str()));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, level.as_str()));
 }
 
 /// The font of the names in the level badges: monospace in the small size.

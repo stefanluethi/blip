@@ -70,8 +70,9 @@ impl ShowPoints {
 
 /// Adds the row Width to the grid of a properties section for the `width` of lines.
 pub(super) fn line_width_row(ui: &mut egui::Ui, width: &mut f32) {
-    super::property_label(ui, "Width");
-    ui.add(egui::DragValue::new(width).range(0.5..=6.0).speed(0.1));
+    let name = super::property_label(ui, "Width").id;
+    ui.add(egui::DragValue::new(width).range(0.5..=6.0).speed(0.1))
+        .labelled_by(name);
     ui.end_row();
 }
 
@@ -156,7 +157,7 @@ impl super::PerPath<LineStyle> {
             return;
         }
         super::properties_section(ui, "Line styles", |ui| {
-            super::path_rows(ui, paths, |ui, &path| {
+            super::path_rows(ui, paths, |ui, &path, name| {
                 let mut style = self.of(path);
                 super::choice_combo(
                     ui,
@@ -165,7 +166,8 @@ impl super::PerPath<LineStyle> {
                     &mut style,
                     LineStyle::CHOICES,
                     None,
-                );
+                )
+                .labelled_by(name);
                 self.set(path, style);
             });
         });
@@ -204,8 +206,9 @@ impl LegendPlacement {
     /// Adds the section Legend to the properties of a view, to choose the placement.
     pub(super) fn properties_ui(&mut self, ui: &mut egui::Ui) {
         super::properties_section(ui, "Legend", |ui| {
-            super::property_label(ui, "Placement");
-            super::choice_combo(ui, "legend", None, self, LegendPlacement::CHOICES, None);
+            let name = super::property_label(ui, "Placement").id;
+            super::choice_combo(ui, "legend", None, self, LegendPlacement::CHOICES, None)
+                .labelled_by(name);
             ui.end_row();
         });
     }
@@ -457,7 +460,7 @@ impl Plot {
     /// Shows the plot and below it the stats of the shown traces, which take the room
     /// they took in the last frame, so that the plot fills the rest.
     fn plot_and_stats_ui(&mut self, ui: &mut egui::Ui, context: &mut ViewContext<'_>) {
-        let id = ui.id().with("stats height");
+        let id = ui.scope_id().with("stats height");
         let height = ui
             .data(|data| data.get_temp::<f32>(id))
             .unwrap_or(ui.spacing().interact_size.y);
@@ -491,7 +494,7 @@ impl Plot {
     /// plot to it, and to [`Plot::y_view`] along the y axis.
     fn show_plot(&mut self, context: &mut ViewContext<'_>, ui: &mut egui::Ui) {
         let (store, formats, time) = (context.store, context.formats, &mut *context.time);
-        let id = ui.id().with("plot");
+        let id = ui.scope_id().with("plot");
         let mut y_axis = super::plotting::time_y_axis();
         let label = match self.y_label.as_str() {
             "" => super::common_unit(store, self.traces.iter().map(String::as_str)),
@@ -615,7 +618,7 @@ fn legend_value_width(
         .max(widest.map_or(0.0, width_of));
     // a new range or format, e.g. of another recording, starts the slot anew
     let slot = format!("{format:?} {widest:?}");
-    let id = ui.id().with(("legend value width", path));
+    let id = ui.scope_id().with(("legend value width", path));
     super::sticky_width(ui.ctx(), id, slot, needed)
 }
 

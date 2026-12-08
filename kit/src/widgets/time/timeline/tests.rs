@@ -31,6 +31,7 @@ fn harness_until(last: u64) -> Harness<'static, State> {
         message: "oops".to_owned(),
     }));
     let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(1000.0, 60.0))
         .build_ui_state(
             |ui, (time, model, rect): &mut State| {
@@ -69,6 +70,7 @@ fn wheel(harness: &mut Harness<'_, State>, pos: egui::Pos2, delta: egui::Vec2) {
         delta,
         phase: egui::TouchPhase::Move,
         modifiers: egui::Modifiers::NONE,
+        source: egui::MouseWheelSource::Wheel,
     });
     super::super::take_wheel(&ctx, input);
     harness.run();
@@ -192,6 +194,7 @@ fn hovering_a_gap_tells_how_long_it_lasts() {
         receive(second);
     }
     let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(1000.0, 60.0))
         .build_ui_state(
             |ui, (time, model, rect): &mut State| {
@@ -208,7 +211,10 @@ fn hovering_a_gap_tells_how_long_it_lasts() {
     harness.run();
     harness.run();
     assert!(
-        harness.query_by_label_contains("No data for").is_some(),
+        harness
+            .query_all_by_label_contains("No data for")
+            .next()
+            .is_some(),
         "no hover over the gap"
     );
 }

@@ -175,6 +175,7 @@ fn the_wheel_is_taken_for_the_timeline_only_while_it_is_hovered() {
         delta: egui::vec2(0.0, 1.0),
         phase: egui::TouchPhase::Move,
         modifiers,
+        source: egui::MouseWheelSource::Wheel,
     };
     let ctx = egui::Context::default();
     let line = ctx.options(|options| options.input_options.line_scroll_speed);
@@ -291,7 +292,7 @@ fn the_live_window_runs_on_without_data_while_recording_and_connected() {
         output.viewport_output[&egui::ViewportId::ROOT].repaint_delay
     };
     let end = |time: &TimeRange| time.range().map(|(_, end)| end);
-    let within_a_frame = std::time::Duration::from_secs_f64(1.0 / 30.0);
+    let within_a_frame = std::time::Duration::from_secs_f32(1.0 / 30.0);
     let recording_live = || TimeRange {
         recording: true,
         connected: true,
@@ -344,6 +345,7 @@ fn the_buttons_pause_and_go_live() {
     use egui_kittest::kittest::Queryable;
 
     let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(600.0, 60.0))
         .build_ui_state(
             |ui, (time, recording): &mut (TimeRange, bool)| {
@@ -396,6 +398,7 @@ fn the_buttons_pause_and_go_live() {
 /// A harness showing the controls of `time` while recording.
 fn controls_harness(time: TimeRange) -> egui_kittest::Harness<'static, TimeRange> {
     let mut harness = egui_kittest::Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(600.0, 300.0))
         .build_ui_state(|ui, time: &mut TimeRange| time.controls_ui(ui, true), time);
     harness.run();
@@ -432,7 +435,8 @@ fn the_window_field_keeps_and_marks_what_it_cannot_read() {
             .get_by_role(egui::accesskit::Role::TextInput)
             .hover();
         harness.run_steps(3);
-        harness.query_by_label_contains(hint).is_some()
+        // the tooltip and the field it describes both carry the hint
+        harness.query_all_by_label_contains(hint).next().is_some()
     };
     assert!(hover(&mut harness, "Not a length: write a number with µs"));
 

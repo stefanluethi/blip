@@ -284,11 +284,13 @@ struct Needle {
     live: bool,
 }
 
-/// Shows an input for `value` of `param` of the action at `path`. Numbers with both
-/// bounds get a slider unless `field`, with the readback as a needle on it if any.
+/// Shows an input for `value` of `param` of the action at `path`, named by the label
+/// `name`. Numbers with both bounds get a slider unless `field`, with the readback as a
+/// needle on it if any.
 fn input_ui(
     ui: &mut egui::Ui,
     path: &str,
+    name: egui::Id,
     param: &Param,
     value: &mut Data,
     field: bool,
@@ -302,7 +304,7 @@ fn input_ui(
     match &param.kind {
         ParamKind::Bool => {
             let mut checked = matches!(value, Data::Bool(true));
-            let response = ui.checkbox(&mut checked, "");
+            let response = ui.checkbox(&mut checked, "").labelled_by(name);
             *value = Data::Bool(checked);
             if response.changed() {
                 Change::Done
@@ -327,7 +329,7 @@ fn input_ui(
                     }
                 });
             } else {
-                egui::ComboBox::from_id_salt(ui.id().with(("choice", path, &param.name)))
+                egui::ComboBox::from_id_salt(ui.scope_id().with(("choice", path, &param.name)))
                     .selected_text(&selected)
                     .width(INPUT_WIDTH)
                     .show_ui(ui, |ui| {
@@ -336,7 +338,9 @@ fn input_ui(
                                 theme::selectable_value(ui, &mut selected, option.clone(), option)
                                     .changed();
                         }
-                    });
+                    })
+                    .response
+                    .labelled_by(name);
             }
             *value = Data::String(selected);
             if changed { Change::Done } else { Change::None }
@@ -356,7 +360,8 @@ fn input_ui(
                 false,
                 &unit_suffix,
                 needle,
-            );
+            )
+            .labelled_by(name);
             let changed = number != before;
             // the value itself stays exact unless the slider moves
             if changed {
@@ -369,8 +374,8 @@ fn input_ui(
             change_of(&response, changed)
         }
         ParamKind::Int { min, max } => {
-            let id = ui.id().with(("integer", path, &param.name));
-            integer_field(ui, id, value, (*min, *max), &param.unit)
+            let id = ui.scope_id().with(("integer", path, &param.name));
+            integer_field(ui, id, name, value, (*min, *max), &param.unit)
         }
         ParamKind::Float { min, max, step } => {
             let before = as_f64(value).unwrap_or(0.0);
@@ -383,7 +388,8 @@ fn input_ui(
                 field,
                 &unit_suffix,
                 needle,
-            );
+            )
+            .labelled_by(name);
             *value = Data::Float(number);
             let changed = number != before;
             if field || min.is_none() || max.is_none() {
@@ -399,7 +405,7 @@ fn input_ui(
                 _ => String::new(),
             };
             let field = theme::field(ui.visuals(), &mut text).desired_width(INPUT_WIDTH);
-            let response = ui.add(field);
+            let response = ui.add(field).labelled_by(name);
             *value = Data::String(text);
             if response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
                 Change::Done
@@ -542,12 +548,13 @@ fn needle_ui(
     ui.painter().rect_filled(line, 1.0, color);
 }
 
-/// Shows a field to type an integer for `value`, exact also beyond the integers a
-/// float holds. The typed number applies on Enter or when leaving the field, clamped
+/// Shows a field named by the label `name` to type an integer for `value`, exact also
+/// beyond the integers a float holds. The typed number applies on Enter or when leaving the field, clamped
 /// to `bounds`, but only Enter sends it; text that is no integer is dropped.
 fn integer_field(
     ui: &mut egui::Ui,
     id: egui::Id,
+    name: egui::Id,
     value: &mut Data,
     (min, max): (Option<i64>, Option<i64>),
     unit: &str,
@@ -560,11 +567,13 @@ fn integer_field(
     let mut text: String = ui
         .data(|data| data.get_temp(id))
         .unwrap_or_else(|| current.clone());
-    let response = ui.add(
-        theme::field(ui.visuals(), &mut text)
-            .id(id)
-            .desired_width(INPUT_WIDTH - 60.0),
-    );
+    let response = ui
+        .add(
+            theme::field(ui.visuals(), &mut text)
+                .id(id)
+                .desired_width(INPUT_WIDTH - 60.0),
+        )
+        .labelled_by(name);
     if !unit.is_empty() {
         ui.label(unit);
     }
@@ -728,7 +737,7 @@ fn unsent_dot(ui: &mut egui::Ui) {
         .circle_filled(rect.center(), 3.0, ui.visuals().text_color());
     response
         .on_hover_text("Changed since it was sent")
-        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, "Changed"));
+        .widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, "Changed"));
 }
 
 /// Shows the readback text in the strong text colour after a bar like the needle on
@@ -780,7 +789,7 @@ fn note_ui(ui: &mut egui::Ui, (text, color): (String, egui::Color32)) {
     let size = egui::vec2(0.0, galley.size().y);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::hover());
     ui.painter().galley(rect.min, galley, color);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, true, &text));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, true, &text));
     ui.end_row();
 }
 
@@ -983,7 +992,10 @@ impl Actions {
         let typing_ids: Vec<egui::Id> = action
             .params
             .iter()
-            .map(|param| ui.id().with(("typing", &id.source, &id.path, &param.name)))
+            .map(|param| {
+                ui.scope_id()
+                    .with(("typing", &id.source, &id.path, &param.name))
+            })
             .collect();
         let typing_before: Vec<bool> = typing_ids
             .iter()
@@ -998,7 +1010,7 @@ impl Actions {
         // an action that asks for confirmation is selected with its button, then carried
         // out with another within ARM_SECONDS; the selection lapses with Escape, once
         // the action cannot be carried out or when an input of it changes
-        let armed_id = ui.id().with(("armed", &id.source, &id.path));
+        let armed_id = ui.scope_id().with(("armed", &id.source, &id.path));
         let mut armed_at = ui
             .data(|data| data.get_temp::<f64>(armed_id))
             .filter(|at| now - at < ARM_SECONDS && disabled.is_none())
@@ -1029,15 +1041,19 @@ impl Actions {
         let pending = matches!(invoker.outcome(id, now), Some(Outcome::Pending));
         let mut change = Change::None;
         // at the top of a row taller than a control, e.g. while selected to confirm
-        ui.with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
-            ui.horizontal(|ui| {
-                ui.set_min_height(theme::CONTROL_HEIGHT);
-                ui.label(*name).on_hover_text(&hover);
-                if entering {
-                    unsent_dot(ui);
-                }
-            });
-        });
+        let name_id = ui
+            .with_layout(egui::Layout::left_to_right(egui::Align::Min), |ui| {
+                ui.horizontal(|ui| {
+                    ui.set_min_height(theme::CONTROL_HEIGHT);
+                    let label = ui.label(*name).on_hover_text(&hover);
+                    if entering {
+                        unsent_dot(ui);
+                    }
+                    label.id
+                })
+                .inner
+            })
+            .inner;
         ui.add_enabled_ui(disabled.is_none(), |ui| {
             let input = if action.params.is_empty() {
                 if let Some((confirmed, response)) = confirm(ui, &mut armed_at, "Run") {
@@ -1072,7 +1088,15 @@ impl Actions {
                             live: invoker.is_connected(id),
                         });
                     let param = &action.params[0];
-                    let changed = input_ui(ui, &action.path, param, &mut values[0], field, needle);
+                    let changed = input_ui(
+                        ui,
+                        &action.path,
+                        name_id,
+                        param,
+                        &mut values[0],
+                        field,
+                        needle,
+                    );
                     change = entered(changed, typing_before[0]);
                     typing_now[0] = still_typing(change, typing_before[0], unsent[0]);
                     if entering {
@@ -1091,7 +1115,7 @@ impl Actions {
         // whether an input sending while dragged is held, as of the frame before for
         // inputs listed below this row
         let sends_dragged = !listed || on_change;
-        let held_id = ui.id().with(("held", &id.source, &id.path));
+        let held_id = ui.scope_id().with(("held", &id.source, &id.path));
         let held_before = ui.data(|data| data.get_temp::<bool>(held_id)) == Some(true);
         let held_now = sends_dragged && matches!(change, Change::Held | Change::Dragging);
         outcome_ui(ui, invoker, id, held_before || held_now, now);
@@ -1114,15 +1138,18 @@ impl Actions {
             for (index, ((param, value), typing)) in inputs.enumerate() {
                 let label = ui.horizontal(|ui| {
                     ui.add_space(RULE_INDENT);
-                    ui.weak(&param.name);
+                    let name = ui.weak(&param.name);
                     if (marks_unsent && unsent[index]) || typing_before[index] {
                         unsent_dot(ui);
                     }
+                    name.id
                 });
                 let input = ui.add_enabled_ui(disabled.is_none(), |ui| {
                     let field = self.uses_field(&action.path, &param.name);
                     let changed = ui
-                        .horizontal(|ui| input_ui(ui, &action.path, param, value, field, None))
+                        .horizontal(|ui| {
+                            input_ui(ui, &action.path, label.inner, param, value, field, None)
+                        })
                         .inner;
                     let changed = entered(changed, typing_before[index]);
                     *typing = still_typing(changed, typing_before[index], unsent[index]);
@@ -1449,7 +1476,7 @@ impl Viewable for Actions {
                     }
                     // rows only as high as their content, the actions apart by a row of
                     // their own
-                    egui::Grid::new(ui.id().with("actions"))
+                    egui::Grid::new(ui.scope_id().with("actions"))
                         .num_columns(4)
                         .spacing([theme::COLUMN_GAP, ROW_GAP])
                         .min_row_height(0.0)
@@ -1498,7 +1525,9 @@ impl Viewable for Actions {
             return;
         }
         properties_section(ui, "Readbacks", |ui| {
-            super::path_rows(ui, &paths, |ui, path| self.readback_ui(ui, context, path));
+            super::path_rows(ui, &paths, |ui, path, _| {
+                self.readback_ui(ui, context, path)
+            });
         });
         self.sending_ui(ui, context, &paths);
         self.number_inputs_ui(ui, context, &paths);

@@ -167,7 +167,7 @@ fn pan(time: &mut TimeRange, scale: &Scale, delta: f64) {
 
 /// Shows the timeline of `time` over the data of `store`, see [`TimeRange::ui`].
 pub(super) fn show(time: &mut TimeRange, ui: &mut egui::Ui, store: &dyn Store) {
-    let id = ui.id().with("timeline");
+    let id = ui.scope_id().with("timeline");
     let track_height = ui.spacing().interact_size.y;
     let ruler_height = ruler_height(ui);
     let size = egui::vec2(ui.available_width(), ruler_height + track_height);
