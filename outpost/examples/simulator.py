@@ -203,8 +203,11 @@ class Simulator:
     def _send_vibration(self) -> None:
         """A block of vibration samples, ending now: the first sample is a block earlier."""
         period_ns = 1_000_000_000 // VIBRATION_RATE_HZ
-        block = self._vibration_blocks
-        self._vibration_blocks += 1
+        # the blocks follow each other without a gap, but skip the time of the ticks
+        # skipped while late, e.g. in a suspend, so that their timestamps stay at the clock
+        due = (time.time_ns() - self._vibration_start_ns) // (VIBRATION_BLOCK * period_ns)
+        block = max(self._vibration_blocks, due)
+        self._vibration_blocks = block + 1
         values = [
             0.2 * math.sin(2.0 * math.pi * 50.0 * (block * VIBRATION_BLOCK + i) / VIBRATION_RATE_HZ)
             + random.gauss(0.0, 0.01)
