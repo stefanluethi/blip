@@ -198,7 +198,7 @@ pub fn properties_ui(ui: &mut egui::Ui, measurements: &mut Vec<Measurement>, pat
                 .width(super::PROPERTY_LABEL_WIDTH)
                 .show_ui(ui, |ui| {
                     for (&path, &name) in paths.iter().zip(&names) {
-                        ui.selectable_value(&mut measurement.trace, path.to_owned(), name)
+                        theme::selectable_value(ui, &mut measurement.trace, path.to_owned(), name)
                             .on_hover_text(path);
                     }
                 })
@@ -349,8 +349,6 @@ fn chip_ui(
     let layout = egui::Layout::left_to_right(egui::Align::Center);
     ui.allocate_ui_with_layout(size, layout, |ui| {
         let rect = egui::Rect::from_min_size(ui.max_rect().min, size);
-        ui.painter()
-            .rect_filled(rect, theme::CONTROL_RADIUS, tokens.control);
         let content = rect.shrink2(CHIP_MARGIN);
         let dot = egui::pos2(content.left() + DOT_SIZE / 2.0, content.center().y);
         ui.painter().circle_filled(dot, DOT_SIZE / 2.0, color);

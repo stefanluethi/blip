@@ -87,7 +87,6 @@ pub(super) fn view_picker(ui: &mut egui::Ui, rect: egui::Rect, group: TileId) ->
 
 /// The buttons with icon and name, in columns below a title.
 fn list_form(ui: &mut egui::Ui, rect: egui::Rect) -> Option<ViewType> {
-    let tokens = ui.tokens();
     let gap = theme::GAP;
     let types = ViewType::all();
     let (columns, rows) = list_grid(rect.width(), types.len());
@@ -113,30 +112,13 @@ fn list_form(ui: &mut egui::Ui, rect: egui::Rect) -> Option<ViewType> {
                 PICKER_TITLE_HEIGHT + row as f32 * (PICKER_BUTTON.y + gap),
             );
         let button = egui::Rect::from_min_size(min, PICKER_BUTTON);
-        let response = ui
-            .interact(button, ui.id().with(index), egui::Sense::click())
-            .on_hover_cursor(egui::CursorIcon::PointingHand);
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::WidgetType::Button, true, view_type.name())
-        });
-        let stroke = if response.hovered() {
-            tokens.accent
-        } else {
-            tokens.border
-        };
-        let painter = ui.painter();
-        painter.rect(
-            button,
-            theme::CARD_RADIUS,
-            tokens.card,
-            egui::Stroke::new(1.0, stroke),
-            egui::StrokeKind::Inside,
-        );
+        let response = card_button(ui, button, ui.id().with(index), view_type.name());
         let text_color = if response.hovered() {
             ui.visuals().strong_text_color()
         } else {
             ui.visuals().text_color()
         };
+        let painter = ui.painter();
         painter.text(
             button.center() - egui::vec2(0.0, 10.0),
             egui::Align2::CENTER_CENTER,
@@ -156,6 +138,23 @@ fn list_form(ui: &mut egui::Ui, rect: egui::Rect) -> Option<ViewType> {
         }
     }
     clicked
+}
+
+/// A button on `rect` read out as `label`: a card without an edge, with the `selected`
+/// layer over it under the pointer, as `hover` over a card lands on the light canvas.
+fn card_button(ui: &mut egui::Ui, rect: egui::Rect, id: egui::Id, label: &str) -> egui::Response {
+    let tokens = ui.tokens();
+    let response = ui
+        .interact(rect, id, egui::Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
+    ui.painter()
+        .rect_filled(rect, theme::CARD_RADIUS, tokens.card);
+    if response.hovered() {
+        ui.painter()
+            .rect_filled(rect, theme::CARD_RADIUS, tokens.selected);
+    }
+    response
 }
 
 /// A title above a wrapping row of icon buttons, the name of a type on hover.
@@ -184,9 +183,20 @@ fn icons_form(ui: &mut egui::Ui, rect: egui::Rect) -> Option<ViewType> {
         let min =
             top_left + egui::vec2(column as f32 * step, PICKER_SMALL_TITLE + row as f32 * step);
         let button = egui::Rect::from_min_size(min, egui::Vec2::splat(PICKER_ICON));
-        let response = ui
-            .put(button, theme::icon_button(view_type.icon()))
+        let response = card_button(ui, button, ui.id().with(index), view_type.icon())
             .on_hover_text(view_type.name());
+        let color = if response.hovered() {
+            ui.visuals().strong_text_color()
+        } else {
+            ui.visuals().text_color()
+        };
+        ui.painter().text(
+            button.center(),
+            egui::Align2::CENTER_CENTER,
+            view_type.icon(),
+            egui::TextStyle::Button.resolve(ui.style()),
+            color,
+        );
         if response.clicked() {
             clicked = Some(view_type);
         }

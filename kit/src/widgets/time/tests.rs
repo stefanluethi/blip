@@ -569,3 +569,27 @@ fn leaving_the_window_field_unchanged_keeps_a_length_set_meanwhile() {
     enter_window(&mut harness, "4 s");
     assert_eq!(harness.state().window, 4.0);
 }
+
+#[test]
+fn live_is_inverted_only_while_following_the_newest_data() {
+    use egui_kittest::kittest::Queryable;
+    let inverted = |time: TimeRange| {
+        let harness = controls_harness(time);
+        let live = harness.get_by_label_contains("Live").rect();
+        let strong = harness.ctx.global_style().visuals.strong_text_color();
+        crate::widgets::theme::tests::painted_rects(&harness.output().shapes)
+            .iter()
+            .any(|shape| shape.rect == live && shape.fill == strong)
+    };
+    let following = time_range(100.0, 150.0, 20.0);
+    let mut paused = time_range(100.0, 150.0, 20.0);
+    paused.toggle_play_as(true);
+    let mut back = time_range(100.0, 150.0, 20.0);
+    back.pan_zoom(110.0, 130.0);
+    let mut cursor = time_range(100.0, 150.0, 20.0);
+    cursor.set_cursor(140.0);
+    assert!(following.is_live() && inverted(following));
+    for time in [paused, back, cursor] {
+        assert!(!time.is_live() && !inverted(time));
+    }
+}

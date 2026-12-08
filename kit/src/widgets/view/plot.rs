@@ -742,7 +742,7 @@ impl Viewable for Plot {
                 self.y_view = None;
             }
             super::property_label(ui, "Label");
-            ui.add(theme::wide_field(&mut self.y_label).hint_text(unit))
+            ui.add(theme::wide_field(ui.visuals(), &mut self.y_label).hint_text(unit))
                 .on_hover_text("The unit of the traces if they share one and this is empty");
             ui.end_row();
         });

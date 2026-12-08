@@ -17,10 +17,82 @@ part of the API of ``blip-kit``, so a breaking release of egui raises its major
 version too. Raising the minimum Rust version is not breaking, nor is a change
 of the helpers of the feature ``test-util``, which may change in any release.
 
-1.1.0 (not released yet)
+2.0.0 (not released yet)
 ------------------------
 
-Nothing yet.
+blip
+   * The centre pane has the same gap of 8 on all four sides; the top one was 2.
+   * A tab group is a frame, not a card: a canvas body with the tabs in a strip
+     on top and a strong edge. Only views are cards; an empty tab shows its view
+     types on the canvas.
+   * One grey look for everything chosen: the selected view, the open tab, a
+     toggled button and a chosen row take the ``selected`` fill with a faint edge;
+     the open tab has no underline. Hover is a lighter fill, pressed a deeper one,
+     the keyboard focus a ring in the text colour, and drop targets are drawn in
+     the text colour. Nothing of the chrome is blue any more: the traces and the
+     status colours carry the colour.
+   * **Live** is inverted while it follows the newest data, as **Record** is while
+     it could record.
+   * The areas are told apart by their fill, not by lines. The menu band is
+     darker than the centre and has no line under it; the side panes and the
+     bottom bar are one lighter surface with no line to the centre. A view
+     card has an edge only while it is selected, a tab row has no line under
+     it, a plot has no frame and the sections of the properties have no lines
+     between them. Menu entries on the band show hover with the grey of
+     everything chosen. Group frames, fields, buttons and popups keep their edges.
+   * Fewer outlines: what you click is a fill without a frame (buttons, combo
+     boxes, number fields, the connections chip, the view picker, the segmented
+     track, **Record** at rest and the checkboxes), and the chosen state has no
+     edge, except the card of the selected view. Text and search fields keep
+     their frame. The hover, chosen and pressed fills are the text colour at a
+     fixed opacity, so they show on every surface. On the menu band, hover is
+     the hover fill and an open menu the chosen fill; the picker on the canvas
+     takes the chosen fill under the pointer.
+   * The search of *Traces, actions and logs* has one **scope** button inside
+     its left end (**All**, **Showable**, **Checked**) in place of the funnel
+     and the **checked only** buttons, and one **X** that clears the text and
+     the scope. The hidden checked traces are counted as *+N checked* inside
+     the field. **Expand all** and **Collapse all** are in the **⋯** of the
+     panel's title row. A row unchecked under **Checked** stays until the
+     pointer leaves the tree. There are four sentences for an empty tree.
+     Without a selected view the tree has no checkboxes and no hint. The scope
+     is not saved: it is **All** at start, when a file is opened and when a
+     connection opens.
+
+blip-kit
+   * ``theme::control``, ``hover``, ``selected`` and ``pressed`` are the text
+     colour at a fixed opacity (translucent), and ``text_weak`` has new values.
+   * Breaking: ``theme::field(visuals, text)`` and ``theme::wide_field(visuals,
+     text)`` take the ``&Visuals`` and give the ``TextEdit`` the frame of the
+     theme; a ``.margin`` called on it afterwards has no effect.
+   * New token ``theme::band`` for the top bar, darker than ``canvas``;
+     an application that paints its own top bar can fill it with it. The values
+     of the tokens changed in both themes, and the plots have no frame of their
+     own, so they show the fill of their card.
+   * New tokens ``selected`` and ``pressed``, and the helpers
+     ``theme::drop_stroke`` and ``theme::invert_buttons``. ``theme::install``
+     paints a ring around the widget with the keyboard focus. The selection,
+     hyperlink and pressed colours of the visuals are grey; ``accent``,
+     ``accent_text`` and ``on_accent`` stay, for an application's own UI, and the
+     widgets and the workbench no longer use them.
+   * Breaking: ``trace_selection::search_ui(ui, search, scope, view)`` takes a
+     ``&mut Scope`` (new: ``All``, ``Showable``, ``Checked``) and the name of
+     the selected view and draws the scope button and the X inside the field;
+     ``TreeFilter`` has ``search`` and ``scope`` in place of ``compatible_only``
+     and ``checked_only``; new ``trace_selection::folders_menu(ui)`` is the
+     **⋯** menu with **Expand all** and **Collapse all** for a panel's title
+     row.
+
+Upgrading
+   An application on ``blip-kit`` that calls ``theme::field`` or
+   ``theme::wide_field`` passes ``ui.visuals()`` as the first argument. A
+   ``TextEdit::margin`` after them is dropped.
+
+   An application on ``blip-kit`` that calls ``search_ui`` or builds a
+   ``TreeFilter`` keeps a ``Scope`` in place of its two flags, passes it to
+   both and puts ``folders_menu`` in its panel header. The saved fields
+   ``compatible_only`` and ``checked_only`` of blip's state are ignored; the
+   toggles are not migrated.
 
 1.0.0 (2026-12-02)
 ------------------

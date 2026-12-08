@@ -556,7 +556,7 @@ impl Table {
                     } else {
                         row.rect.top() - 3.0
                     };
-                    let stroke = ui.visuals().selection.stroke;
+                    let stroke = theme::drop_stroke(ui.visuals(), 1.0);
                     ui.painter().hline(ui.max_rect().x_range(), y, stroke);
                 }
                 if let Some(from) = row.dnd_release_payload::<ColumnDrag>() {

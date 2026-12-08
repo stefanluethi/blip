@@ -1305,8 +1305,11 @@ fn followed_range_rows(ui: &mut egui::Ui, followed: Option<(f64, f64)>) {
         super::property_label(ui, label);
         let hint = super::end_hint(end);
         let mut text = String::new();
-        ui.add_enabled(false, theme::wide_field(&mut text).hint_text(hint))
-            .on_disabled_hover_text(SET_BY_PLOT);
+        ui.add_enabled(
+            false,
+            theme::wide_field(ui.visuals(), &mut text).hint_text(hint),
+        )
+        .on_disabled_hover_text(SET_BY_PLOT);
         ui.end_row();
     }
 }
@@ -1341,9 +1344,9 @@ impl Distribution {
             .selected_text(current)
             .width(120.0)
             .show_ui(ui, |ui| {
-                ui.selectable_value(&mut self.link, None, "None");
+                theme::selectable_value(ui, &mut self.link, None, "None");
                 for (plot, name) in plots.0.iter().zip(&names) {
-                    ui.selectable_value(&mut self.link, Some(plot.id), name);
+                    theme::selectable_value(ui, &mut self.link, Some(plot.id), name);
                 }
             })
             .response

@@ -2070,13 +2070,18 @@ fn empty_row_drags_nothing_and_has_no_menu(outermost: bool) {
     assert!(harness.query_by_label_contains("Delete").is_none());
 }
 
-/// The tab of a new layout, empty, shown in a harness of `size`.
-fn empty_tab_harness(size: egui::Vec2) -> (Rc<RefCell<Layout>>, TileId, Harness<'static>) {
+/// The tab of a new layout, empty, shown in a harness of `size` in `theme`.
+fn empty_tab_harness(
+    size: egui::Vec2,
+    theme: egui::Theme,
+) -> (Rc<RefCell<Layout>>, TileId, Harness<'static>) {
     let (mut layout, _, _, _) = default_layout();
     let tab = add_tab(&mut layout);
     let layout = Rc::new(RefCell::new(layout));
     // in a larger screen, so that the menu of the smallest picker fits on it
-    let builder = Harness::builder().with_size(size + egui::vec2(0.0, 300.0));
+    let builder = Harness::builder()
+        .with_size(size + egui::vec2(0.0, 300.0))
+        .with_theme(theme);
     let mut harness = center_harness_in(layout.clone(), builder, Some(size));
     harness.run();
     (layout, tab, harness)
@@ -2096,7 +2101,8 @@ fn assert_holds_a_heatmap(layout: &Rc<RefCell<Layout>>, tab: TileId) {
 
 #[test]
 fn a_small_empty_tab_shows_the_view_types_as_icons() {
-    let (layout, tab, mut harness) = empty_tab_harness(egui::vec2(300.0, 160.0));
+    let (layout, tab, mut harness) =
+        empty_tab_harness(egui::vec2(300.0, 160.0), egui::Theme::Light);
     assert!(harness.query_by_label("Heatmap").is_none());
     let icon = ViewType::Heatmap.icon();
     harness.get_by_label(icon).hover();
@@ -2109,8 +2115,33 @@ fn a_small_empty_tab_shows_the_view_types_as_icons() {
 }
 
 #[test]
+fn the_picker_on_the_canvas_is_a_card_with_the_chosen_fill_under_the_pointer() {
+    let list = (egui::vec2(800.0, 400.0), ViewType::Heatmap.name());
+    let icons = (egui::vec2(300.0, 160.0), ViewType::Heatmap.icon());
+    for theme in [egui::Theme::Light, egui::Theme::Dark] {
+        for (size, label) in [list, icons] {
+            let (_, _, mut harness) = empty_tab_harness(size, theme);
+            let tokens = harness.ctx.global_style().visuals.tokens();
+            // the fills painted on the button, none with an edge
+            let fills = |harness: &Harness<'_>| {
+                let button = harness.get_by_label(label).rect();
+                let rects = theme::tests::painted_rects(&harness.output().shapes);
+                let on = rects.into_iter().filter(|shape| shape.rect == button);
+                (on.map(|shape| (shape.fill, shape.stroke.is_empty()))).collect::<Vec<_>>()
+            };
+            let case = format!("{theme:?}, {label}");
+            assert_eq!(fills(&harness), [(tokens.card, true)], "{case}");
+            harness.get_by_label(label).hover();
+            harness.run();
+            let hovered = [(tokens.card, true), (tokens.selected, true)];
+            assert_eq!(fills(&harness), hovered, "{case}");
+        }
+    }
+}
+
+#[test]
 fn a_tiny_empty_tab_shows_the_view_types_in_a_menu() {
-    let (layout, tab, mut harness) = empty_tab_harness(egui::vec2(300.0, 80.0));
+    let (layout, tab, mut harness) = empty_tab_harness(egui::vec2(300.0, 80.0), egui::Theme::Light);
     for view_type in ViewType::all() {
         assert!(harness.query_by_label(view_type.icon()).is_none());
     }
@@ -2323,21 +2354,108 @@ fn the_remaining_open_tab_of_a_card_is_marked_open_in_the_frame_the_open_tab_lea
         .borrow_mut()
         .drop_tile(n.states, n.xy, Drop::Side(Side::Right));
     harness.step();
-    let accent = harness.ctx.global_style().visuals.tokens().accent;
     let row =
         rect_of(&layout, n.tabs3).with_max_y(rect_of(&layout, n.tabs3).top() + TAB_BAR_HEIGHT);
-    let underlines = harness
-        .output()
-        .shapes
-        .iter()
-        .filter(|clipped| match &clipped.shape {
-            egui::epaint::Shape::Rect(rect) => {
-                rect.fill == accent && row.contains(rect.rect.center())
-            }
-            _ => false,
-        })
+    let open = chosen_rects(&harness)
+        .into_iter()
+        .filter(|rect| row.contains(rect.center()))
         .count();
-    assert_eq!(underlines, 1);
+    assert_eq!(open, 1);
+}
+
+/// The rects painted in the fill of what is chosen, without an edge.
+fn chosen_rects(harness: &Harness<'_>) -> Vec<egui::Rect> {
+    let visuals = &harness.ctx.global_style().visuals;
+    let shapes = &harness.output().shapes;
+    (theme::tests::painted_rects(shapes).into_iter())
+        .filter(|shape| shape.fill == visuals.tokens().selected && shape.stroke.is_empty())
+        .map(|shape| shape.rect)
+        .collect()
+}
+
+#[test]
+fn the_selected_view_has_the_chosen_fill_on_its_title_bar_and_the_edge_on_its_card() {
+    let (mut layout, _, plot, _) = default_layout();
+    layout.select(plot);
+    let layout = Rc::new(RefCell::new(layout));
+    let mut harness = center_harness(layout.clone());
+    harness.run();
+    // the card of the view lies inside the padding of its group of tabs
+    let visuals = &harness.ctx.global_style().visuals;
+    let shapes = &harness.output().shapes;
+    let card = (theme::tests::painted_rects(shapes).into_iter())
+        .find(|shape| {
+            shape.stroke == egui::Stroke::new(1.0, visuals.tokens().text_faint)
+                && shape.fill.a() == 0
+        })
+        .expect("the edge of the selected view")
+        .rect;
+    assert!(rect_of(&layout, plot).contains_rect(card));
+    let bar = card.with_max_y(card.top() + TITLE_BAR_HEIGHT);
+    assert!(chosen_rects(&harness).contains(&bar));
+}
+
+#[test]
+fn a_tab_group_is_a_frame_on_the_canvas_and_only_views_are_cards() {
+    for (theme, tokens) in [
+        (egui::Theme::Light, &theme::LIGHT),
+        (egui::Theme::Dark, &theme::DARK),
+    ] {
+        let (layout, n, mut harness) = nested_harness(default_builder().with_theme(theme));
+        // the empty tab of the group nested deepest, open
+        harness.get_by_label("Tab 3").click();
+        harness.run();
+        let shapes = &harness.output().shapes;
+        let rects = theme::tests::painted_rects(shapes);
+        let painted = |rect: egui::Rect, fill: egui::Color32| {
+            rects
+                .iter()
+                .any(|shape| shape.rect == rect && shape.fill == fill)
+        };
+        // the outermost group, one in its open tab and one nested in a row in it
+        for group in [root(&layout.borrow()), n.tabs2, n.tabs3] {
+            let tile = rect_of(&layout, group);
+            let case = format!("{theme:?}, {group:?}");
+            let frame = (rects.iter())
+                .find(|shape| {
+                    shape.stroke == egui::Stroke::new(1.0, tokens.border_strong)
+                        && shape.fill == egui::Color32::TRANSPARENT
+                        && (shape.rect.top() - tile.top()).abs() < 0.5
+                        && tile.expand(0.5).contains_rect(shape.rect)
+                })
+                .unwrap_or_else(|| panic!("{case}: no edge"))
+                .rect;
+            assert!(painted(frame, tokens.canvas), "{case}");
+            let row = frame.with_max_y(frame.top() + TAB_BAR_HEIGHT);
+            assert!(painted(row, tokens.card), "{case}");
+            // no line under the tab row
+            let line =
+                egui::Rect::from_x_y_ranges(row.x_range(), row.bottom() - 1.0..=row.bottom());
+            assert!(!rects.iter().any(|shape| shape.rect == line), "{case}");
+            // no card behind the body, which shows in the padding around the open tab
+            let body = frame.with_min_y(row.bottom());
+            let behind = |shape: &&egui::epaint::RectShape| {
+                shape.fill == tokens.card && shape.rect.contains_rect(body)
+            };
+            assert!(!rects.iter().any(behind), "{case}");
+        }
+        // the views at depth 2, 3 and 4 are cards, without an edge as none is selected
+        for view in [n.xy, n.table, n.plot] {
+            assert_ne!(layout.borrow().selected, Some(view));
+            let tile = rect_of(&layout, view);
+            let card = (rects.iter())
+                .find(|shape| {
+                    shape.fill == tokens.card
+                        && (shape.rect.top() - tile.top()).abs() < 0.5
+                        && tile.contains_rect(shape.rect)
+                })
+                .unwrap_or_else(|| panic!("{theme:?}, {view:?}: no card"))
+                .rect;
+            let edged =
+                |shape: &&egui::epaint::RectShape| shape.rect == card && !shape.stroke.is_empty();
+            assert!(!rects.iter().any(edged), "{theme:?}, {view:?}");
+        }
+    }
 }
 
 #[test]

@@ -26,9 +26,11 @@ pub(super) fn with_margin((low, high): (f64, f64)) -> (f64, f64) {
 }
 
 /// A plot under `id` with its grid in the colours of `visuals`, without the coordinates
-/// at the pointer, as the views show the values there in a tooltip.
+/// at the pointer, as the views show the values there in a tooltip. It has no frame or
+/// fill of its own: it lies on its card, ended by its axes and grid.
 pub(super) fn base_plot<'a>(id: egui::Id, visuals: &egui::Visuals) -> egui_plot::Plot<'a> {
     egui_plot::Plot::new(id)
+        .show_background(false)
         .grid_color(theme::grid_color(visuals))
         .show_x(false)
         .show_y(false)

@@ -258,7 +258,7 @@ Tests of the requirements in :doc:`/requirements/system/layout`.
    ``removing_a_group_removes_its_views`` and ``clearing_the_layout_can_be_undone``
    check the empty layout after the only tab is removed and after Clear layout.
 
-.. test:: Nested tab groups are tabbed cards
+.. test:: Nested tab groups are framed
    :id: TEST_BLIP_NEST_SHOT
    :status: implemented
    :component: blip, blip-kit
@@ -267,13 +267,14 @@ Tests of the requirements in :doc:`/requirements/system/layout`.
    ``blip/src/app/screenshots.rs::screenshots_layouts`` renders
    ``layout-nested-tabs``, a plot beside a tab group of two tabs of a view each,
    from the demo recording in the light and the dark theme, for the layout guide
-   and to check by eye (design review) that the tabs sit in the title row of one
-   card around the open tab, the view in it shows its title bar, the **+**
+   and to check by eye (design review) that the tabs sit in the title row of the
+   frame around the open tab, the view in it shows its title bar, the **+**
    follows the last tab and that no tab row spans the canvas; it asserts nothing.
    The shots that showed the top tab line are redone, with the outermost group as
-   a card. The shots show it: in ``layout-nested-tabs`` the group "Pages" is a card
+   a frame, and are rendered again in both themes without the line under the
+   tab row and without edges on the view cards but the selected one. The shots show it: in ``layout-nested-tabs`` the group "Pages" is a frame
    with its tabs *Overview* and *Sensors* in its title row, and the nested group
-   a card inside it; ``window`` and ``window-sensors`` show the demo layout's
+   a frame inside it, the views cards on the canvas; ``window`` and ``window-sensors`` show the demo layout's
    outermost group the same way, with no full-width tab line; the
    ``view-distribution-sideways`` shots have no tab row at all, the two views
    lie side by side on the canvas.
@@ -289,8 +290,8 @@ Tests of the requirements in :doc:`/requirements/system/layout`.
    the rect and the tab row of a tab group in the open tab of another lie inside
    the rect of the outer one, at least ``DROP_BAND`` under its row.
    ``the_remaining_open_tab_of_a_card_is_marked_open_in_the_frame_the_open_tab_leaves``:
-   the first frame after the open tab of a group is dragged out shows the
-   underline of the tab that opens in its place.
+   the first frame after the open tab of a group is dragged out shows the tab
+   that opens in its place in the look of what is chosen, as the only one.
    ``a_view_alone_in_a_nested_tab_shows_its_title_bar`` with ``egui_kittest``: the
    title of a view that is the only one of a tab at depth 3 and at depth 4 lies
    in the top ``TITLE_BAR_HEIGHT`` of its card. The layouts of
@@ -436,3 +437,35 @@ Tests of the requirements in :doc:`/requirements/system/layout`.
    and the new view form a Horizontal group in that order; in none of these does
    the number of groups shown as tabs change, and the new view is selected each
    time.
+
+.. test:: A tab group is a frame, only views are cards
+   :id: TEST_BLIP_GROUP_WELL
+   :status: implemented
+   :component: blip-kit
+   :verifies: REQ_LAY_CARD
+
+   ``kit/src/workbench/layout/tests.rs`` --
+   ``a_tab_group_is_a_frame_on_the_canvas_and_only_views_are_cards`` with
+   ``egui_kittest``, in the light and the dark theme, on ``nested()`` with the
+   empty tab of "Group 3" opened: for the outermost group, "Group 1" in its open
+   tab and "Group 3" in a row in it, the group is edged in ``border_strong``
+   over a ``canvas`` fill of the same rect, its tab row is filled ``card`` with
+   no rect painted as its last pixel row, where the line was, and no ``card`` fill lies behind the
+   part below the row, so the padding band and the empty tab with its picker
+   show the canvas. The views "XY 1", "Table 1" and "Plot 1", at depth 2, 3 and
+   4, none of them selected, are filled ``card`` and no rect with an edge lies
+   on their cards.
+
+.. test:: The centre pane has the same gap on all sides
+   :id: TEST_BLIP_CENTRE_MARGIN
+   :status: implemented
+   :component: blip
+   :verifies: REQ_LAY_MARGIN
+
+   ``blip/src/app/tests.rs`` -- ``the_centre_pane_has_the_same_gap_on_all_sides``
+   with ``egui_kittest`` on the whole app, for a layout of a plot alone and for
+   one that is a group of tabs: the cards and frames of the layout (the rects
+   filled ``card`` or edged in ``border_strong`` inside the centre pane, its
+   ``canvas`` fill) span a rect that lies ``GAP`` from each of the four edges of
+   the pane, the top included. The layouts of ``blip/src/app/screenshots.rs``
+   take the same margin, ``CENTRE_MARGIN`` in ``blip/src/app.rs``.

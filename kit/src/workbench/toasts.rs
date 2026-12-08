@@ -317,7 +317,7 @@ fn progress_ui(ui: &mut egui::Ui, progress: &Progress) -> bool {
         .inner
 }
 
-/// A thin bar across `ui`, filled `fraction` of the way in the accent.
+/// A thin bar across `ui`, filled `fraction` of the way in the weak text colour.
 fn bar_ui(ui: &mut egui::Ui, fraction: f32) {
     let tokens = ui.tokens();
     let size = egui::vec2(ui.available_width(), 4.0);
@@ -328,7 +328,7 @@ fn bar_ui(ui: &mut egui::Ui, fraction: f32) {
         rect.lerp_inside(egui::vec2(fraction.clamp(0.0, 1.0), 0.0))
             .x,
     );
-    painter.rect_filled(done, 2.0, tokens.accent);
+    painter.rect_filled(done, 2.0, ui.visuals().weak_text_color());
 }
 
 #[cfg(test)]

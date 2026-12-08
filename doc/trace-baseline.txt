@@ -1,0 +1,72 @@
+REQ_CONN_ERRORS: no architecture element satisfies it
+REQ_DOC_API_REF: no architecture element satisfies it
+REQ_DOC_API_REF: no test verifies it
+REQ_DOC_BUILD: no architecture element satisfies it
+REQ_DOC_CHANGES: no architecture element satisfies it
+REQ_DOC_CHANGES: no test verifies it
+REQ_DOC_CLI_REF: no architecture element satisfies it
+REQ_DOC_CONCEPTS: no architecture element satisfies it
+REQ_DOC_CONCEPTS: no test verifies it
+REQ_DOC_ENTRY: no architecture element satisfies it
+REQ_DOC_ENTRY: no test verifies it
+REQ_DOC_EXAMPLES: no architecture element satisfies it
+REQ_DOC_FEEDBACK: no architecture element satisfies it
+REQ_DOC_FEEDBACK: no test verifies it
+REQ_DOC_FIND: no architecture element satisfies it
+REQ_DOC_FIND: no test verifies it
+REQ_DOC_FORMATS: no architecture element satisfies it
+REQ_DOC_IMAGES: no architecture element satisfies it
+REQ_DOC_IMAGES: no test verifies it
+REQ_DOC_INSTALL: no architecture element satisfies it
+REQ_DOC_INSTALL: no test verifies it
+REQ_DOC_KINDS: no architecture element satisfies it
+REQ_DOC_KINDS: no test verifies it
+REQ_DOC_LIMITS: no architecture element satisfies it
+REQ_DOC_LIMITS: no test verifies it
+REQ_DOC_LINKS: no architecture element satisfies it
+REQ_DOC_MCP: no architecture element satisfies it
+REQ_DOC_NEXT: no architecture element satisfies it
+REQ_DOC_NEXT: no test verifies it
+REQ_DOC_OFFLINE: no architecture element satisfies it
+REQ_DOC_OFFLINE: no test verifies it
+REQ_DOC_ONE_PLACE: no architecture element satisfies it
+REQ_DOC_ONE_PLACE: no test verifies it
+REQ_DOC_OVERVIEW: no architecture element satisfies it
+REQ_DOC_OVERVIEW: no test verifies it
+REQ_DOC_PARTS: no architecture element satisfies it
+REQ_DOC_PARTS: no test verifies it
+REQ_DOC_RESULTS: no architecture element satisfies it
+REQ_DOC_RESULTS: no test verifies it
+REQ_DOC_SEARCH_ENGINES: no architecture element satisfies it
+REQ_DOC_SEARCH_ENGINES: no test verifies it
+REQ_DOC_STYLE: no architecture element satisfies it
+REQ_DOC_STYLE: no test verifies it
+REQ_DOC_TASKS: no architecture element satisfies it
+REQ_DOC_TASKS: no test verifies it
+REQ_DOC_TERMS: no architecture element satisfies it
+REQ_DOC_TERMS: no test verifies it
+REQ_DOC_TROUBLESHOOT: no architecture element satisfies it
+REQ_DOC_TROUBLESHOOT: no test verifies it
+REQ_DOC_TUTORIAL: no architecture element satisfies it
+REQ_DOC_TUTORIAL: no test verifies it
+REQ_DOC_UI_REF: no architecture element satisfies it
+REQ_DOC_UI_REF: no test verifies it
+REQ_DOC_VERSION: no architecture element satisfies it
+REQ_DOC_VERSION: no test verifies it
+REQ_DOC_WITH_CODE: no architecture element satisfies it
+REQ_DOC_WITH_CODE: no test verifies it
+REQ_FILE_PRESETS: no architecture element satisfies it
+REQ_OUTPOST_RECORD: no architecture element satisfies it
+REQ_OUTPOST_REPLAY: no architecture element satisfies it
+REQ_OUTPOST_SERIAL: no architecture element satisfies it
+REQ_OUTPOST_SERIAL: no test verifies it
+REQ_PERSIST_STATE: satisfies no stakeholder need
+REQ_PLAT_NATIVE: no test verifies it
+REQ_PLAT_NATIVE: satisfies no stakeholder need
+REQ_PLAT_WEB: no test verifies it
+REQ_PROTO_SEQUENCE: no architecture element satisfies it
+REQ_VIS_INT: no architecture element satisfies it
+REQ_VIS_PLAYBACK: no architecture element satisfies it
+REQ_VIS_ZOOM: no architecture element satisfies it
+REQ_VIS_ZOOM: no test verifies it
+REQ_VIS_ZOOM: satisfies no stakeholder need

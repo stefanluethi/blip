@@ -549,14 +549,10 @@ pub(crate) fn short_names<'a>(paths: impl IntoIterator<Item = &'a str>) -> Vec<&
 /// The width of the labels of properties, so that their values line up.
 pub const PROPERTY_LABEL_WIDTH: f32 = 84.0;
 
-/// Shows a section of properties titled `title` that can be collapsed, below a line,
-/// with the label and the value of each property added by `add` in a row of a grid.
+/// Shows a section of properties titled `title` that can be collapsed, after a gap, with
+/// the label and the value of each property added by `add` in a row of a grid.
 pub(crate) fn properties_section(ui: &mut egui::Ui, title: &str, add: impl FnOnce(&mut egui::Ui)) {
-    ui.add_space(theme::GAP_MEDIUM);
-    let line = ui.visuals().widgets.noninteractive.bg_stroke;
-    ui.painter()
-        .hline(ui.max_rect().x_range(), ui.cursor().top(), line);
-    ui.add_space(theme::GAP_SMALL);
+    ui.add_space(theme::GAP_MEDIUM + theme::GAP_SMALL);
     egui::CollapsingHeader::new(theme::title(ui.visuals(), title))
         .icon(theme::paint_caret)
         .id_salt(("properties", title))
@@ -637,7 +633,7 @@ pub(crate) fn choice_combo<T: PartialEq + Copy>(
     combo
         .show_ui(ui, |ui| {
             for (option, name) in options {
-                let response = ui.selectable_value(value, option, name);
+                let response = theme::selectable_value(ui, value, option, name);
                 if let Some(hint) = hint {
                     response.on_hover_text(hint(option));
                 }
@@ -721,7 +717,7 @@ fn end_row(
     let id = ui.id().with(("optional number", label, place));
     let kept: Option<String> = ui.data(|data| data.get_temp(id));
     let mut text = kept.unwrap_or_else(|| value.map_or_else(String::new, |v| v.to_string()));
-    let response = ui.add(theme::wide_field(&mut text).hint_text(end_hint(hint)));
+    let response = ui.add(theme::wide_field(ui.visuals(), &mut text).hint_text(end_hint(hint)));
     let parsed = parse_end(&text);
     if response.changed()
         && let Ok(end) = parsed
@@ -1112,7 +1108,7 @@ fn number_format_ui(
                 .show_ui(ui, |ui| {
                     for &format in choices {
                         if ui
-                            .selectable_label(current == format, format.name())
+                            .add(theme::selectable(current == format, format.name()))
                             .clicked()
                         {
                             formats.choose(key, format, labelled);

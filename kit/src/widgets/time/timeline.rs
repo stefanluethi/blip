@@ -236,11 +236,11 @@ pub(super) fn show(time: &mut TimeRange, ui: &mut egui::Ui, store: &dyn Store) {
         let thumb = thumb_rect(range, track_rect, &scale);
         let active = track.dragged() || track.hovered();
         let stroke = if active {
-            egui::Stroke::new(1.5, tokens.accent_text)
+            egui::Stroke::new(1.5, ui.visuals().weak_text_color())
         } else {
-            egui::Stroke::new(1.0, tokens.accent)
+            egui::Stroke::new(1.0, tokens.text_faint)
         };
-        let fill = ui.visuals().selection.bg_fill.gamma_multiply(0.35);
+        let fill = ui.visuals().strong_text_color().gamma_multiply(0.07);
         match beyond(range, &scale, time.overview.is_some()) {
             (false, false) => {
                 let inside = egui::StrokeKind::Inside;
