@@ -6,6 +6,7 @@ use egui_kittest::Harness;
 /// A harness showing the properties of `view`, run once.
 fn properties_harness(model: MemoryStore, view: View, plots: Plots) -> Harness<'static, View> {
     let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(300.0, 600.0))
         .build_ui_state(
             move |ui, view: &mut View| {
@@ -92,6 +93,7 @@ fn wildcards_pick_new_paths_once_the_model_has_them() {
 /// bounds.
 fn plot_harness(enabled: bool) -> Harness<'static, Option<egui_plot::PlotBounds>> {
     Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(400.0, 300.0))
         .build_ui_state(
             move |ui, bounds: &mut Option<egui_plot::PlotBounds>| {
@@ -158,7 +160,7 @@ fn short_names_keep_levels_to_tell_paths_apart() {
 #[test]
 fn sticky_width_grows_until_the_slot_changes() {
     let ctx = egui::Context::default();
-    let id = egui::Id::new("w");
+    let id = egui::Id::unique("w");
     assert_eq!(sticky_width(&ctx, id, "a".to_owned(), 10.0), 10.0);
     assert_eq!(sticky_width(&ctx, id, "a".to_owned(), 5.0), 10.0);
     assert_eq!(sticky_width(&ctx, id, "a".to_owned(), 12.0), 12.0);
@@ -468,6 +470,7 @@ fn ends_out_of_order_blame_the_ends_set() {
 fn text_that_is_no_end_stays_and_keeps_the_end() {
     use egui_kittest::kittest::Queryable;
     let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(300.0, 100.0))
         .build_ui_state(
             |ui, min: &mut Option<f64>| {
@@ -517,6 +520,7 @@ pub(in crate::widgets::view) fn view_harness<V: Viewable + 'static>(
         invoker: Invoker::default(),
     };
     Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(size)
         // fast enough for double clicks
         .with_step_dt(1.0 / 60.0)

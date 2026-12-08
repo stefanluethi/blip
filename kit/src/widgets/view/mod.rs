@@ -382,7 +382,7 @@ views! {
 
 /// Id of the flag that a plot zoomed by the mouse wheel contained the pointer.
 fn wheel_zoom_id() -> egui::Id {
-    egui::Id::new("wheel zoom")
+    egui::Id::unique("wheel zoom")
 }
 
 /// Lets the mouse wheel zoom the plot of `response` without holding Ctrl, when the
@@ -591,22 +591,23 @@ where
 /// Adds a row labelled `label` to the grid of a properties section with a checkbox for
 /// `value` that shows `hint` on hover.
 pub(crate) fn checkbox_row(ui: &mut egui::Ui, label: &str, value: &mut bool, hint: &str) {
-    property_label(ui, label);
-    ui.checkbox(value, "").on_hover_text(hint);
+    let name = property_label(ui, label).id;
+    ui.checkbox(value, "").labelled_by(name).on_hover_text(hint);
     ui.end_row();
 }
 
 /// Adds a row per path of `paths` to the grid of a properties section: the short name
-/// of the path (the path on hover), then what `add` shows for it.
+/// of the path (the path on hover), then what `add` shows for it, named by the id of
+/// that label.
 pub(crate) fn path_rows<P: AsRef<str>>(
     ui: &mut egui::Ui,
     paths: &[P],
-    mut add: impl FnMut(&mut egui::Ui, &P),
+    mut add: impl FnMut(&mut egui::Ui, &P, egui::Id),
 ) {
     let names = short_names(paths.iter().map(|path| path.as_ref()));
     for (path, name) in paths.iter().zip(names) {
-        property_label(ui, name).on_hover_text(path.as_ref());
-        add(ui, path);
+        let label = property_label(ui, name).on_hover_text(path.as_ref());
+        add(ui, path, label.id);
         ui.end_row();
     }
 }
@@ -710,14 +711,15 @@ fn end_row(
     hint: Option<f64>,
     problem: Option<String>,
 ) {
-    property_label(ui, label);
+    let name = property_label(ui, label).id;
     // text that is no number stays in the field of this value, and not in that of
     // another view whose properties show in the same place
     let place = std::ptr::from_ref(value) as usize;
-    let id = ui.id().with(("optional number", label, place));
+    let id = ui.scope_id().with(("optional number", label, place));
     let kept: Option<String> = ui.data(|data| data.get_temp(id));
     let mut text = kept.unwrap_or_else(|| value.map_or_else(String::new, |v| v.to_string()));
-    let response = ui.add(theme::wide_field(ui.visuals(), &mut text).hint_text(end_hint(hint)));
+    let field = theme::wide_field(ui.visuals(), &mut text).hint_text(end_hint(hint));
+    let response = ui.add(field).labelled_by(name);
     let parsed = parse_end(&text);
     if response.changed()
         && let Ok(end) = parsed
@@ -1177,6 +1179,7 @@ pub fn scroll_wheel<State>(
         delta: egui::vec2(0.0, delta),
         phase: egui::TouchPhase::Move,
         modifiers: egui::Modifiers::NONE,
+        source: egui::MouseWheelSource::Wheel,
     });
     zoom_with_wheel(&ctx, input);
     // the scroll is smoothed over several frames

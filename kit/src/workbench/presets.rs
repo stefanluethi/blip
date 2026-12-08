@@ -516,7 +516,7 @@ impl Presets {
     /// Shows the open dialog, if any. While `recording`, the active preset stays.
     pub fn dialog_ui(&mut self, ctx: &egui::Context, recording: bool) -> Option<Action> {
         let mut dialog = self.dialog.take()?;
-        let modal = egui::Modal::new(egui::Id::new("presets dialog")).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::unique("presets dialog")).show(ctx, |ui| {
             ui.set_width(theme::DIALOG_WIDTH);
             match &mut dialog {
                 Dialog::Rename { name, focused } => self.rename_ui(ui, name, focused),
@@ -543,10 +543,10 @@ impl Presets {
     /// The dialog to rename the active preset to `name`, whose field takes the focus
     /// with its text selected unless it is `focused`, so Tab can move on.
     fn rename_ui(&mut self, ui: &mut egui::Ui, name: &mut String, focused: &mut bool) -> Outcome {
-        ui.heading("Rename preset");
+        let heading = ui.heading("Rename preset");
         ui.add_space(theme::GAP_SMALL);
         let field = crate::widgets::theme::wide_field(ui.visuals(), name);
-        let response = ui.add(field);
+        let response = ui.add(field).labelled_by(heading.id);
         if !*focused {
             *focused = true;
             response.request_focus();

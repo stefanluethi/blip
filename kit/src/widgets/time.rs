@@ -499,7 +499,7 @@ impl TimeRange {
     /// The field of the length of the window, with a menu of round lengths beside it.
     /// An entry that is not a length stays in the field, marked, until it is replaced.
     fn window_ui(&mut self, ui: &mut egui::Ui) {
-        let id = ui.id().with("window length");
+        let id = ui.scope_id().with("window length");
         let edit = ui
             .data(|data| data.get_temp::<WindowEdit>(id))
             .filter(|edit| {
@@ -525,8 +525,7 @@ impl TimeRange {
         let field = egui::TextEdit::singleline(&mut text)
             .id(id.with("field"))
             .frame(theme::field_frame(ui.visuals(), margin))
-            .horizontal_align(egui::Align::Center)
-            .vertical_align(egui::Align::Center);
+            .align(egui::Align2::CENTER_CENTER);
         let response = ui.put(rect, field);
         let edit = if response.lost_focus() {
             // text the user did not change leaves the length as it is now, e.g. zoomed
@@ -686,12 +685,12 @@ fn parse_duration(text: &str) -> Option<f64> {
 
 /// Id of the flag that the timeline contained the pointer in the last pass.
 fn timeline_hovered_id() -> egui::Id {
-    egui::Id::new("timeline hovered")
+    egui::Id::unique("timeline hovered")
 }
 
 /// Id of the mouse wheel scrolled over the timeline in points, see [`take_wheel`].
 fn timeline_wheel_id() -> egui::Id {
-    egui::Id::new("timeline wheel")
+    egui::Id::unique("timeline wheel")
 }
 
 /// Takes the mouse wheel events of `raw_input` without modifiers or with Shift for

@@ -221,7 +221,7 @@ impl Table {
             theme::paint_caret(ui, openness, &response);
             let name = if collapsed { "Expand" } else { "Collapse" };
             response.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), name)
+                egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), name)
             });
             if response.clicked() {
                 super::set_member(&mut self.collapsed, &row.key, !collapsed);
@@ -524,7 +524,7 @@ impl Table {
         super::properties_section(ui, "Columns", |ui| {
             for (index, (column, trace)) in columns.iter().zip(&samples).enumerate() {
                 let row = ui.horizontal(|ui| {
-                    let handle = egui::Id::new(("table column", *column));
+                    let handle = egui::Id::unique(("table column", *column));
                     ui.dnd_drag_source(handle, ColumnDrag(index), |ui| {
                         ui.weak(DOTS_SIX_VERTICAL);
                     })

@@ -188,6 +188,7 @@ fn plot_frame_time() {
     state.time.update(&state.model, 0.0);
     state.time.fit(&state.model);
     let mut harness = egui_kittest::Harness::builder()
+        .with_context_setup(blip_kit::widgets::theme::install)
         .with_size(egui::vec2(1200.0, 600.0))
         .build_ui_state(
             |ui, state: &mut State| {

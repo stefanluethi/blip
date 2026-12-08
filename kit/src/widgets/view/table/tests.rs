@@ -117,6 +117,7 @@ fn columns_are_hidden_and_formatted_in_the_properties() {
         ..Table::default()
     };
     let mut harness = egui_kittest::Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(300.0, 300.0))
         .build_ui_state(
             move |ui, (table, formats): &mut (Table, Formats)| {
@@ -196,6 +197,7 @@ fn labelled_cells_write_the_label_until_the_default_is_chosen() {
         ..Table::default()
     };
     let mut harness = egui_kittest::Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(300.0, 200.0))
         .build_ui_state(
             move |ui, (table, formats): &mut (Table, Formats)| {
@@ -261,6 +263,7 @@ fn a_column_of_the_application_invokes_an_action_for_its_row() {
             }
         });
     let mut harness = egui_kittest::Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(500.0, 200.0))
         .build_ui_state(
             move |ui, (table, invoker): &mut (Table, Invoker)| {

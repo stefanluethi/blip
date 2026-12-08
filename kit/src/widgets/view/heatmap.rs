@@ -341,7 +341,7 @@ impl Heatmap {
         self.fitted_range = value_range(&values);
         let texture = (!values.is_empty()).then(|| self.texture(ui.ctx(), [columns, len], &values));
 
-        let id = ui.id().with("heatmap");
+        let id = ui.scope_id().with("heatmap");
         let plot = time_axis::plot(id, time, ui.visuals())
             .width(size.x)
             .height(size.y)
@@ -391,7 +391,7 @@ impl Heatmap {
         let texture =
             (!values.is_empty()).then(|| self.texture(ui.ctx(), [columns, rows], &values));
 
-        let id = ui.id().with("grid");
+        let id = ui.scope_id().with("grid");
         let frame_id = id.with("frame");
         // the size of the plot without its axes in the last frame
         let frame = ui
@@ -470,7 +470,7 @@ impl Heatmap {
         let color = theme::trace_color(ui.visuals(), 0);
         let style = (self.line_styles.of(trace.path), self.line_width);
 
-        let plot = base_plot(ui.id().with("line"), ui.visuals())
+        let plot = base_plot(ui.scope_id().with("line"), ui.visuals())
             .custom_x_axes(vec![index_x_axis("index")])
             .x_grid_spacer(index_spacer)
             .allow_boxed_zoom(false);

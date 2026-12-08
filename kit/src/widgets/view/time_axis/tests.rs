@@ -25,12 +25,13 @@ fn time_plot_harness_stepping(step: f32) -> Harness<'static, TimeRange> {
     let mut model = MemoryStore::default();
     model.traces = traces;
     Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(400.0, 200.0))
         .with_step_dt(step)
         .build_ui_state(
             move |ui, time: &mut TimeRange| {
                 time.update(&model, ui.input(|input| input.time));
-                let id = ui.id().with("plot");
+                let id = ui.scope_id().with("plot");
                 show(id, plot(id, time, ui.visuals()), ui, time, false, |_, _| {});
             },
             TimeRange::default(),

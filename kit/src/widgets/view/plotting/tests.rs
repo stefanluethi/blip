@@ -16,13 +16,15 @@ fn title_legend_entries_are_left_out_only_when_they_do_not_fit() {
 
 #[test]
 fn a_plot_has_no_frame_or_fill_of_its_own() {
-    let mut harness = egui_kittest::Harness::new_ui_state(
-        |ui, rect: &mut egui::Rect| {
-            let plot = base_plot(egui::Id::new("plot"), ui.visuals());
-            *rect = plot.show(ui, |_| {}).response.rect;
-        },
-        egui::Rect::NOTHING,
-    );
+    let mut harness = egui_kittest::Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
+        .build_ui_state(
+            |ui, rect: &mut egui::Rect| {
+                let plot = base_plot(egui::Id::unique("plot"), ui.visuals());
+                *rect = plot.show(ui, |_| {}).response.rect;
+            },
+            egui::Rect::NOTHING,
+        );
     harness.run();
     let rect = *harness.state();
     let shapes = &harness.output().shapes;

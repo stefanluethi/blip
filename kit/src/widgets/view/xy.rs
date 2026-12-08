@@ -538,7 +538,7 @@ impl Xy {
             "" => y_label,
             label => label.to_owned(),
         };
-        let id = ui.id().with("xy");
+        let id = ui.scope_id().with("xy");
         let mut plot = base_plot(id, ui.visuals())
             .custom_x_axes(vec![x_axis])
             .y_axis_label(y_label);
@@ -820,8 +820,9 @@ impl Xy {
 /// Adds the row Label to the grid of a properties section, for the `label` of an axis,
 /// empty for the `automatic` one, shown as its hint.
 fn label_row(ui: &mut egui::Ui, label: &mut String, automatic: String) {
-    super::property_label(ui, "Label");
+    let name = super::property_label(ui, "Label").id;
     ui.add(theme::wide_field(ui.visuals(), label).hint_text(automatic))
+        .labelled_by(name)
         .on_hover_text("The names and the unit of the traces on the axis if this is empty");
     ui.end_row();
 }

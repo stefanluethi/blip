@@ -344,6 +344,7 @@ fn tree_frame_time() {
         }
     }
     let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(300.0, 800.0))
         .build_ui_state(
             move |ui, paths: &mut BTreeSet<String>| {
@@ -357,7 +358,7 @@ fn tree_frame_time() {
                     true,
                 );
                 ui.data_mut(|data| {
-                    *data.get_temp_mut_or_default::<f64>(egui::Id::new("spent")) +=
+                    *data.get_temp_mut_or_default::<f64>(egui::Id::unique("spent")) +=
                         start.elapsed().as_secs_f64();
                 });
             },
@@ -366,14 +367,14 @@ fn tree_frame_time() {
     harness.run();
     harness
         .ctx
-        .data_mut(|data| data.insert_temp(egui::Id::new("spent"), 0.0f64));
+        .data_mut(|data| data.insert_temp(egui::Id::unique("spent"), 0.0f64));
     let frames = 50;
     for _ in 0..frames {
         harness.step();
     }
     let spent: f64 = harness
         .ctx
-        .data(|data| data.get_temp(egui::Id::new("spent")))
+        .data(|data| data.get_temp(egui::Id::unique("spent")))
         .unwrap();
     println!("{:.3} ms per frame", spent / f64::from(frames) * 1.0e3);
 }
@@ -401,6 +402,7 @@ fn tree_harness_of(
     view_type: ViewType,
 ) -> Harness<'static, (String, BTreeSet<String>)> {
     let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(300.0, 400.0))
         .build_ui_state(
             move |ui, (search, paths): &mut (String, BTreeSet<String>)| {
@@ -523,6 +525,7 @@ type PickState = (MemoryStore, BTreeSet<String>, BTreeSet<String>, String);
 /// frame.
 fn pick_harness(model: MemoryStore, picks: Picks) -> Harness<'static, PickState> {
     let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(300.0, 400.0))
         .build_ui_state(
             move |ui, (model, paths, wildcards, search): &mut PickState| {
@@ -822,6 +825,7 @@ type ScopeState = (String, Scope, Option<ViewType>, BTreeSet<String>);
 /// with "motor/rpm" checked.
 fn scope_harness(model: MemoryStore, width: f32) -> Harness<'static, ScopeState> {
     let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(width, 400.0))
         .build_ui_state(
             move |ui, (search, scope, view_type, paths): &mut ScopeState| {
@@ -947,7 +951,10 @@ fn the_field_counts_the_checked_ones_the_search_hides() {
         assert!(field.contains_rect(label.rect()), "{count}");
         label.hover();
         harness.run();
-        assert!(harness.query_by_label(hover).is_some(), "{hover}");
+        // egui nests the tooltip of a label under it, and names the label by it
+        assert!(crate::widgets::view::tooltip::shown_rect(&harness.ctx).is_some());
+        let label = harness.get_by_label(count);
+        assert_eq!(label.accesskit_node().description(), Some(hover.into()));
         // the count goes with the search
         harness.state_mut().0.clear();
         harness.run();
@@ -975,6 +982,7 @@ fn a_row_unchecked_under_checked_stays_until_the_pointer_leaves() {
     for (end, change) in ends {
         let model = scope_model();
         let mut harness = Harness::builder()
+            .with_context_setup(crate::widgets::theme::install)
             .with_size(egui::vec2(300.0, 400.0))
             .build_ui_state(
                 move |ui, (search, scope, views, view): &mut StayState| {

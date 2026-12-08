@@ -353,19 +353,22 @@ fn double_clicking_a_tab_renames_it_and_a_click_only_selects_it() {
     let mut invoker = crate::store::actions::Invoker::default();
     // a step for each event of a click, short enough for two clicks to make a double
     // click
-    let mut harness = Harness::builder().with_step_dt(0.04).build_ui(move |ui| {
-        let mut context = ViewContext {
-            store: &model,
-            time: &mut time,
-            invoker: &mut invoker,
-            formats: &crate::widgets::view::NO_FORMATS,
-            titled: false,
-            plots: &crate::widgets::view::NO_PLOTS,
-        };
-        layout.ui(ui, &mut context);
-        *renamed.borrow_mut() = layout.renaming.as_ref().map(|renaming| renaming.tile_id);
-        *selected.borrow_mut() = layout.selected;
-    });
+    let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
+        .with_step_dt(0.04)
+        .build_ui(move |ui| {
+            let mut context = ViewContext {
+                store: &model,
+                time: &mut time,
+                invoker: &mut invoker,
+                formats: &crate::widgets::view::NO_FORMATS,
+                titled: false,
+                plots: &crate::widgets::view::NO_PLOTS,
+            };
+            layout.ui(ui, &mut context);
+            *renamed.borrow_mut() = layout.renaming.as_ref().map(|renaming| renaming.tile_id);
+            *selected.borrow_mut() = layout.selected;
+        });
     // a second, so that the next click is a click of its own
     let wait = |harness: &mut Harness<'_>| {
         for _ in 0..25 {
@@ -392,7 +395,9 @@ fn double_clicking_a_tab_renames_it_and_a_click_only_selects_it() {
 fn center_harness(layout: Rc<RefCell<Layout>>) -> Harness<'static> {
     center_harness_with(
         layout,
-        Harness::builder().with_size(egui::vec2(800.0, 600.0)),
+        Harness::builder()
+            .with_context_setup(crate::widgets::theme::install)
+            .with_size(egui::vec2(800.0, 600.0)),
     )
 }
 
@@ -1712,7 +1717,9 @@ struct Nested2 {
 }
 
 fn default_builder() -> egui_kittest::HarnessBuilder {
-    Harness::builder().with_size(egui::vec2(800.0, 600.0))
+    Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
+        .with_size(egui::vec2(800.0, 600.0))
 }
 
 fn assert_new_tab(layout: &Layout, group: TileId, tab: TileId, name: &str) {
@@ -2080,6 +2087,7 @@ fn empty_tab_harness(
     let layout = Rc::new(RefCell::new(layout));
     // in a larger screen, so that the menu of the smallest picker fits on it
     let builder = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(size + egui::vec2(0.0, 300.0))
         .with_theme(theme);
     let mut harness = center_harness_in(layout.clone(), builder, Some(size));

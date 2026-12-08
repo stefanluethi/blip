@@ -150,6 +150,7 @@ fn the_wheel_with_alt_zooms_the_y_axis_only() {
         delta: egui::vec2(0.0, 100.0),
         phase: egui::TouchPhase::Move,
         modifiers: egui::Modifiers::ALT,
+        source: egui::MouseWheelSource::Wheel,
     });
     super::super::zoom_with_wheel(&ctx, input);
     harness.run_steps(60);
@@ -522,6 +523,7 @@ fn offers_fit(paths: &[&str]) -> bool {
     use egui_kittest::kittest::Queryable;
     let (plot, model) = fit_model(paths);
     let mut harness = egui_kittest::Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(300.0, 300.0))
         .build_ui_state(
             |ui, (plot, model): &mut (Plot, MemoryStore)| {

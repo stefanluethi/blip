@@ -94,10 +94,10 @@ fn a_view_of_the_application_follows_the_time_of_the_plot_beside_it() {
         Invoker::default(),
     );
     let mut harness = egui_kittest::Harness::builder()
+        .with_context_setup(blip_kit::widgets::theme::install)
         .with_size(egui::vec2(400.0, 300.0))
         .build_ui_state(
             |ui, (dial, plot, store, time, invoker): &mut Shown| {
-                theme::install(ui.ctx());
                 time.update(store, ui.input(|input| input.time));
                 dial.view(ui, &mut ViewContext::new(store, time, invoker));
                 plot.view(ui, &mut ViewContext::new(store, time, invoker));

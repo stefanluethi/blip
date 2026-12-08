@@ -594,7 +594,7 @@ impl Distribution {
         window: (u64, u64),
         shown: &[Shown<'_>],
     ) -> Arc<[Option<BoxStats>]> {
-        let traces = egui::Id::new(&self.traces);
+        let traces = egui::Id::unique(&self.traces);
         let key = (store.samples_version(), window, self.whiskers, traces);
         super::cached(ui, id.with("boxes"), key, || {
             (shown.iter())
@@ -975,7 +975,7 @@ impl Viewable for Distribution {
 
     fn view(&mut self, ui: &mut egui::Ui, context: &mut ViewContext<'_>) {
         let (store, formats) = (context.store, context.formats);
-        let id = ui.id().with("distribution");
+        let id = ui.scope_id().with("distribution");
         let frame_id = id.with("frame");
         // the size of the plot without its axes in the last frame
         let frame = ui
@@ -1226,12 +1226,13 @@ impl Viewable for Distribution {
             }
             match self.bins {
                 BinMode::Number => {
-                    super::property_label(ui, "Number");
-                    ui.add(egui::DragValue::new(&mut self.bin_count).range(1..=MAX_BINS));
+                    let name = super::property_label(ui, "Number").id;
+                    ui.add(egui::DragValue::new(&mut self.bin_count).range(1..=MAX_BINS))
+                        .labelled_by(name);
                     ui.end_row();
                 }
                 BinMode::Width => {
-                    super::property_label(ui, "Width");
+                    let name = super::property_label(ui, "Width").id;
                     // a width too small for the shown values is widened
                     let in_use = (last_bins.map(|bins| bins.width))
                         .filter(|&width| widened(self.bin_width, width));
@@ -1240,7 +1241,7 @@ impl Viewable for Distribution {
                         let field = egui::DragValue::new(&mut self.bin_width)
                             .range(f64::MIN_POSITIVE..=f64::MAX)
                             .speed(speed);
-                        let response = ui.add(field);
+                        let response = ui.add(field).labelled_by(name);
                         if let Some(width) = in_use {
                             super::mark(ui, response, ui.tokens().warn, &widened_hint(width));
                         }

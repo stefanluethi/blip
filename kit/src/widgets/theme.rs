@@ -225,10 +225,10 @@ pub(crate) fn field_frame(visuals: &Visuals, margin: egui::Margin) -> egui::Fram
         .inner_margin(margin - 1)
 }
 
-/// Adds `field` and keeps the focus on it. Gives `None` while editing, then whether it
-/// ended without Escape.
-pub fn focused_edit(ui: &mut egui::Ui, field: egui::TextEdit<'_>) -> Option<bool> {
-    let response = ui.add(field);
+/// Adds `field`, named `name` for screen readers as no label shows beside it, and keeps
+/// the focus on it. Gives `None` while editing, then whether it ended without Escape.
+pub fn focused_edit(ui: &mut egui::Ui, field: egui::TextEdit<'_>, name: &str) -> Option<bool> {
+    let response = ui.add(field).accessible_name(name);
     if response.lost_focus() {
         return Some(!ui.input(|i| i.key_pressed(egui::Key::Escape)));
     }
@@ -348,7 +348,7 @@ fn visuals(t: &Tokens, base: Visuals) -> Visuals {
     v.extreme_bg_color = t.card;
     v.text_edit_bg_color = Some(t.canvas);
     v.faint_bg_color = t.control;
-    v.code_bg_color = t.control;
+    v.code.bg_color = t.control;
     v.window_fill = t.popup;
     v.window_stroke = Stroke::new(1.0, t.border);
     v.window_corner_radius = CornerRadius::same(POPUP_RADIUS);
