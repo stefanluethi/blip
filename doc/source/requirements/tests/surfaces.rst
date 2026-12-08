@@ -142,8 +142,7 @@ Tests of the requirements in :doc:`/requirements/system/surfaces`.
    edge, the open tab.
    ``blip/src/app/tests.rs::the_controls_of_the_band_and_record_are_fills_without_an_edge``
    -- in both themes, on the whole app, no rect as high as a control on the
-   band has an edge (the chip, the theme and panel buttons; the line icons of
-   the panel buttons aside), the chip paints one rect without an edge, and
+   band has an edge, the chip paints one rect without an edge, and
    Record at rest paints rects without an edge.
    ``kit/src/workbench/layout/tests.rs::the_picker_on_the_canvas_is_a_card_with_the_chosen_fill_under_the_pointer``
    -- the view picker, in its list and its icon form, paints no edge

@@ -446,6 +446,10 @@ impl App {
                 }
                 ui.separator();
                 zoom_menu_ui(ui);
+                ui.separator();
+                panels_menu_ui(ui, &mut self.left_collapsed, &mut self.right_collapsed);
+                ui.separator();
+                theme_menu_ui(ui);
             });
             let preset = format!("Presets: {}", self.presets.active().name);
             let preset = egui::RichText::new(preset);
@@ -477,10 +481,6 @@ impl App {
             });
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                theme_button(ui);
-                panel_button(ui, PanelSide::Right, &mut self.right_collapsed);
-                panel_button(ui, PanelSide::Left, &mut self.left_collapsed);
-                ui.add_space(theme::GAP_SMALL);
                 let open = self.connections.open_names();
                 let newer = self.connections.newer();
                 let status = self.connections.status();
@@ -1140,6 +1140,35 @@ fn zoom_menu_ui(ui: &mut egui::Ui) {
     }
 }
 
+/// The items of the View menu that show or hide the side panels.
+fn panels_menu_ui(ui: &mut egui::Ui, left_collapsed: &mut bool, right_collapsed: &mut bool) {
+    for (collapsed, text) in [
+        (left_collapsed, "Traces panel"),
+        (right_collapsed, "Properties panel"),
+    ] {
+        let mut shown = !*collapsed;
+        ui.checkbox(&mut shown, text);
+        *collapsed = !shown;
+    }
+}
+
+/// The items of the View menu that choose the theme, the current one chosen.
+fn theme_menu_ui(ui: &mut egui::Ui) {
+    use egui::ThemePreference;
+    use egui_phosphor::regular::{CIRCLE_HALF, MOON, SUN};
+    let current = ui.ctx().options(|options| options.theme_preference);
+    for (preference, icon, text) in [
+        (ThemePreference::Light, SUN, "Light theme"),
+        (ThemePreference::Dark, MOON, "Dark theme"),
+        (ThemePreference::System, CIRCLE_HALF, "System theme"),
+    ] {
+        let item = ui.radio(current == preference, format!("{icon} {text}"));
+        if item.clicked() {
+            ui.ctx().set_theme(preference);
+        }
+    }
+}
+
 /// The list of the keyboard shortcuts, under Help.
 fn shortcuts_ui(ui: &mut egui::Ui) {
     egui::Grid::new("keyboard shortcuts")
@@ -1315,37 +1344,6 @@ fn group_thousands(number: u64) -> String {
     grouped
 }
 
-/// A button showing the theme preference, clicking it switches to the next one, which
-/// its tooltip names.
-fn theme_button(ui: &mut egui::Ui) {
-    use egui::ThemePreference;
-    let preference = ui.ctx().options(|options| options.theme_preference);
-    let (icon, hint, next) = match preference {
-        ThemePreference::Light => (
-            egui_phosphor::regular::SUN,
-            "Switch to the dark theme",
-            ThemePreference::Dark,
-        ),
-        ThemePreference::Dark => (
-            egui_phosphor::regular::MOON,
-            "Follow the theme of the system",
-            ThemePreference::System,
-        ),
-        ThemePreference::System => (
-            egui_phosphor::regular::CIRCLE_HALF,
-            "Switch to the light theme",
-            ThemePreference::Light,
-        ),
-    };
-    let square = egui::Vec2::splat(ui.spacing().interact_size.y);
-    if filled(ui, egui::Button::new(icon).min_size(square))
-        .on_hover_text(hint)
-        .clicked()
-    {
-        ui.ctx().set_theme(next);
-    }
-}
-
 /// A top-level menu button. While its menu is open it looks chosen, the `selected` fill
 /// without an edge, which egui does not do for the menu bar.
 fn menu_entry(ui: &mut egui::Ui, text: &str, content: impl FnOnce(&mut egui::Ui)) {
@@ -1355,76 +1353,6 @@ fn menu_entry(ui: &mut egui::Ui, text: &str, content: impl FnOnce(&mut egui::Ui)
     });
     let button = egui::Button::new(text).selected(open);
     egui::containers::menu::MenuButton::from_button(button).ui(ui, content);
-}
-
-/// `button` filled like the other controls at rest, which the menu bar leaves bare.
-fn filled(ui: &mut egui::Ui, button: egui::Button<'_>) -> egui::Response {
-    ui.scope(|ui| {
-        let control = ui.tokens().control;
-        ui.visuals_mut().widgets.inactive.weak_bg_fill = control;
-        ui.add(button)
-    })
-    .inner
-}
-
-/// A side of the window with a panel.
-#[derive(Clone, Copy)]
-enum PanelSide {
-    Left,
-    Right,
-}
-
-/// A button collapsing the panel at `side`, or expanding it again. Its icon is a window
-/// with the panel filled in while the panel is shown.
-fn panel_button(ui: &mut egui::Ui, side: PanelSide, collapsed: &mut bool) {
-    use egui::emath::GuiRounding as _;
-    let hint = match (side, *collapsed) {
-        (PanelSide::Left, false) => "Hide the traces",
-        (PanelSide::Left, true) => "Show the traces",
-        (PanelSide::Right, false) => "Hide the properties",
-        (PanelSide::Right, true) => "Show the properties",
-    };
-    let square = egui::Vec2::splat(ui.spacing().interact_size.y);
-    let response = filled(ui, egui::Button::new("").min_size(square)).on_hover_text(hint);
-    if response.clicked() {
-        *collapsed = !*collapsed;
-    }
-
-    let color = ui.style().interact(&response).text_color();
-    let window = egui::Rect::from_center_size(response.rect.center(), egui::vec2(14.0, 12.0))
-        .round_to_pixels(ui.pixels_per_point());
-    let painter = ui.painter();
-    let stroke = egui::Stroke::new(1.0, color);
-    painter.rect_stroke(window, 2, stroke, egui::StrokeKind::Inside);
-    let width = 5.0;
-    let (panel, corners) = match side {
-        PanelSide::Left => (
-            window.with_max_x(window.min.x + width),
-            egui::CornerRadius {
-                nw: 2,
-                sw: 2,
-                ..Default::default()
-            },
-        ),
-        PanelSide::Right => (
-            window.with_min_x(window.max.x - width),
-            egui::CornerRadius {
-                ne: 2,
-                se: 2,
-                ..Default::default()
-            },
-        ),
-    };
-    if *collapsed {
-        // only the line at the edge of the panel
-        let x = match side {
-            PanelSide::Left => panel.max.x - 0.5,
-            PanelSide::Right => panel.min.x + 0.5,
-        };
-        painter.vline(x, window.y_range(), stroke);
-    } else {
-        painter.rect_filled(panel, corners, color);
-    }
 }
 
 #[cfg(test)]

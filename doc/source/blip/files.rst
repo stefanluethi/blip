@@ -121,8 +121,8 @@ blip keeps, across restarts:
 * the zoom, the theme and whether the side panels are hidden.
 
 The native window starts at 1280 × 800 points and cannot be made smaller than
-800 × 500. The panel buttons in the menu bar say what a click does, e.g. *Hide
-the traces* and *Show the properties*, and so does the theme button. A browser
+800 × 500. **View › Traces panel** and **View › Properties panel** hide or show
+the side panels, and **View** chooses the light, dark or system theme. A browser
 without WebGL shows *blip needs WebGL, which this browser does not offer.*
 
 It does not keep the received data: save a recording to keep it. The native

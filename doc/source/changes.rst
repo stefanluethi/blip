@@ -21,6 +21,10 @@ of the helpers of the feature ``test-util``, which may change in any release.
 ------------------------
 
 blip
+   * The buttons of the side panels and of the theme left the menu bar for the
+     **View** menu: **Traces panel** and **Properties panel** hide or show the
+     panels, **Light theme**, **Dark theme** and **System theme** choose the
+     theme.
    * The centre pane has the same gap of 8 on all four sides; the top one was 2.
    * A tab group is a frame, not a card: a canvas body with the tabs in a strip
      on top and a strong edge. Only views are cards; an empty tab shows its view

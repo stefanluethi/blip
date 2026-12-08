@@ -44,9 +44,11 @@ Tests of the requirements in :doc:`/requirements/system/app`.
    :verifies: REQ_APP_LABELS
 
    ``blip/src/app/tests.rs::presets_are_not_switched_while_recording`` -- the
-   button of the Presets menu is found by "Presets: Preset 1". The labels of
-   the panel and theme buttons, the entries of the View and Help menus and the
-   new tab of the documentation are checked by hand.
+   button of the Presets menu is found by "Presets: Preset 1".
+   ``blip/src/app/tests.rs::the_view_menu_hides_the_panels_and_chooses_the_theme``
+   -- Traces panel and Properties panel in the View menu hide and show their
+   panels, Dark theme chooses the dark theme. The other entries of the View and
+   Help menus and the new tab of the documentation are checked by hand.
 
 .. test:: blip starts with a layout and a recording
    :id: TEST_BLIP_ARGS
