@@ -606,7 +606,11 @@ fn switching_presets_keeps_the_layout_and_connections_of_each() {
         }],
         &mut app.state.session,
     );
-    app.apply_preset(presets::Action::New, &ctx);
+    let new = |name: &str, from| presets::Action::New {
+        name: name.to_owned(),
+        from,
+    };
+    app.apply_preset(new("Preset 1", None), &ctx);
     assert!(!has_views(&app));
     assert_eq!(addresses(&app), ["ws://127.0.0.1:3000/ws/outpost"]);
 
@@ -615,7 +619,7 @@ fn switching_presets_keeps_the_layout_and_connections_of_each() {
     assert_eq!(addresses(&app), ["ws://bench:3000/ws/outpost"]);
 
     // a copy has the same, deleting it shows the one after it, else before
-    app.apply_preset(presets::Action::Duplicate, &ctx);
+    app.apply_preset(new("Default copy", Some(0)), &ctx);
     assert_eq!(app.presets.active().name, "Default copy");
     assert!(has_views(&app));
     app.apply_preset(presets::Action::Delete, &ctx);
@@ -690,7 +694,7 @@ fn a_presets_file_is_imported_as_chosen_in_its_dialog() {
     source.layout.add_view(view::ViewType::Logs);
     source.store_preset();
     let mut other = presets::Presets::default();
-    other.add_new();
+    other.add_new("Preset 1".to_owned(), None);
     let mut bytes = source.presets.export(&[0]);
     // a file with the default preset, which replaces the active one, and another
     let mut file: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
@@ -735,7 +739,11 @@ fn presets_are_not_switched_while_recording() {
     use egui_kittest::kittest::Queryable;
 
     let mut app = App::default();
-    app.apply_preset(presets::Action::New, &Context::default());
+    let new = presets::Action::New {
+        name: "Preset 1".to_owned(),
+        from: None,
+    };
+    app.apply_preset(new, &Context::default());
     app.state.session.recording = true;
     let mut harness = Harness::builder()
         .with_context_setup(blip_kit::widgets::theme::install)

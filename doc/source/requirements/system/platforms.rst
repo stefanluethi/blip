@@ -39,7 +39,7 @@ Where blip runs and what it keeps across restarts.
    blip shall keep named presets, each with the layout of the views and the
    connections, show those of the active preset, and switch between them
    while not recording. Changes of the layout and the connections shall apply
-   to the active preset. A new or duplicated preset, and switching to another,
+   to the active preset. A new preset, and switching to another,
    shall keep the open connections that the new preset also has, with the same
    name and address, and disconnect the others.
 
@@ -49,7 +49,9 @@ Where blip runs and what it keeps across restarts.
    :component: blip, blip-kit
    :satisfies: STK_LIVE_OBSERVE, STK_CONFIDENCE
 
-   The dialog to rename a preset shall open with its name selected. The dialog
+   The dialog to add a preset shall ask for the preset to copy, or none for an
+   empty one, and for its name, offering one that follows the choice until it
+   is edited. The dialog to rename a preset shall open with its name selected. The dialog
    to delete one shall be confirmed with Enter, once it has been shown, and
    cancelled with Escape. While the kept presets are of a newer version of blip
    and changes are not kept, the menu shall start with "Changes to presets are

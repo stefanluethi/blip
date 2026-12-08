@@ -99,7 +99,7 @@ Presets menu
 ------------
 
 The button reads *Presets: <name>* with the active preset. The menu has the
-presets to switch between, and **New**, **Duplicate**, **Rename** and
+presets to switch between, and **New**, **Rename** and
 **Delete preset**, **Import presets** and **Export presets**, see
 :doc:`/blip/presets`.
 

@@ -362,8 +362,7 @@ impl App {
         self.store_preset();
         match action {
             Action::Switch(index) => self.presets.switch(index),
-            Action::New => self.presets.add_new(),
-            Action::Duplicate => self.presets.duplicate(),
+            Action::New { name, from } => self.presets.add_new(name, from),
             Action::Delete => self.presets.delete(),
             Action::Import => {
                 self.files.open(files::Kind::Presets, ctx);

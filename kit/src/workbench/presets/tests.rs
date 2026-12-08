@@ -169,8 +169,8 @@ fn presets_are_kept_with_the_active_one() {
     assert_eq!(Presets::load(&storage).names(), [DEFAULT_NAME]);
 
     let mut presets = Presets::default();
-    presets.add_new();
-    presets.add_new();
+    add_empty(&mut presets);
+    add_empty(&mut presets);
     presets.switch(1);
     presets.save(&mut storage);
     let loaded = Presets::load(&storage);
@@ -188,7 +188,7 @@ fn kept_presets_that_cannot_be_read_are_not_lost() {
     assert_eq!(presets.names(), [DEFAULT_NAME]);
     assert!(presets.take_problem().unwrap().contains("newer version"));
     assert!(presets.take_problem().is_none());
-    presets.add_new();
+    add_empty(&mut presets);
     presets.save(&mut storage);
     assert_eq!(storage.get_string(PRESETS_KEY), Some(newer));
 
@@ -207,24 +207,35 @@ fn kept_presets_that_cannot_be_read_are_not_lost() {
     assert_eq!(Presets::load(&storage).names(), [DEFAULT_NAME]);
 }
 
+/// Adds an empty preset with the name the dialog offers.
+fn add_empty(presets: &mut Presets) {
+    let name = presets.new_name(None);
+    presets.add_new(name, None);
+}
+
 #[test]
-fn new_and_duplicated_presets_get_unused_names_and_become_active() {
+fn new_presets_are_empty_or_copies_with_unused_names_and_become_active() {
     let mut presets = Presets::default();
-    presets.add_new();
+    presets.list[0].connections.clear();
+    assert_eq!(presets.new_name(None), "Preset 1");
+    add_empty(&mut presets);
     assert_eq!(presets.active().name, "Preset 1");
-    presets.duplicate();
-    assert_eq!(presets.active().name, "Preset 1 copy");
-    presets.switch(1);
-    presets.duplicate();
-    assert_eq!(presets.active().name, "Preset 1 copy 2");
-    assert_eq!(presets.list.len(), 4);
+    assert!(!presets.active().connections.is_empty());
+
+    assert_eq!(presets.new_name(Some(0)), "Default copy");
+    presets.add_new("Bench".to_owned(), Some(0));
+    assert_eq!(presets.names(), [DEFAULT_NAME, "Preset 1", "Bench"]);
+    assert!(presets.active().connections.is_empty());
+    presets.add_new(presets.new_name(Some(0)), Some(0));
+    assert_eq!(presets.active().name, "Default copy");
+    assert_eq!(presets.new_name(Some(0)), "Default copy 2");
 }
 
 #[test]
 fn deleting_makes_a_neighbour_active_but_keeps_the_last_preset() {
     let mut presets = Presets::default();
-    presets.add_new();
-    presets.add_new();
+    add_empty(&mut presets);
+    add_empty(&mut presets);
     presets.switch(1);
     presets.delete();
     assert_eq!(presets.names(), [DEFAULT_NAME, "Preset 2"]);
@@ -238,7 +249,7 @@ fn deleting_makes_a_neighbour_active_but_keeps_the_last_preset() {
 #[test]
 fn importing_replaces_presets_of_the_same_name() {
     let mut presets = Presets::default();
-    presets.add_new();
+    add_empty(&mut presets);
     presets.switch(0);
     let mut replacement = preset("Preset 1");
     replacement.connections.clear();
@@ -253,8 +264,8 @@ fn importing_replaces_presets_of_the_same_name() {
 #[test]
 fn exports_hold_the_chosen_presets() {
     let mut presets = Presets::default();
-    presets.add_new();
-    presets.add_new();
+    add_empty(&mut presets);
+    add_empty(&mut presets);
     let exported = read("a.json", &presets.export(&[0, 2])).unwrap();
     let exported: Vec<&str> = exported.iter().map(|p| p.name.as_str()).collect();
     assert_eq!(exported, [DEFAULT_NAME, "Preset 2"]);
@@ -358,26 +369,25 @@ fn layouts_of_versions_1_and_2_load_as_a_group_of_tabs_or_as_nothing() {
     }
 }
 
-/// The presets, whether recording, and whether the dialog asked to delete the active
-/// preset.
-type DialogState = (Presets, bool, bool);
+/// The presets, whether recording, and what the dialog asked for.
+type DialogState = (Presets, bool, Option<Action>);
 
 /// A harness showing `dialog` of the presets Default and Other, not run yet.
 fn showing(dialog: Dialog) -> egui_kittest::Harness<'static, DialogState> {
     let mut presets = Presets::default();
-    presets.add_new();
+    add_empty(&mut presets);
     presets.switch(0);
     presets.dialog = Some(dialog);
     egui_kittest::Harness::builder()
         .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(600.0, 400.0))
         .build_ui_state(
-            |ui, (presets, recording, deleted): &mut DialogState| {
-                if let Some(Action::Delete) = presets.dialog_ui(ui.ctx(), *recording) {
-                    *deleted = true;
+            |ui, (presets, recording, action): &mut DialogState| {
+                if let Some(asked) = presets.dialog_ui(ui.ctx(), *recording) {
+                    *action = Some(asked);
                 }
             },
-            (presets, false, false),
+            (presets, false, None),
         )
 }
 
@@ -412,6 +422,45 @@ fn the_rename_field_takes_the_focus_once_with_the_name_selected() {
 }
 
 #[test]
+fn a_new_preset_starts_from_the_chosen_one_with_a_name_that_follows_it() {
+    use egui_kittest::kittest::Queryable;
+
+    let new = |name: &str, focused| Dialog::New {
+        from: None,
+        name: name.to_owned(),
+        focused,
+    };
+    let mut harness = showing(new("Preset 2", false));
+    harness.run();
+    harness.get_by_label("Start from").click();
+    harness.run();
+    harness.get_by_label(DEFAULT_NAME).click();
+    harness.run();
+    let Some(Dialog::New { name, .. }) = &harness.state().0.dialog else {
+        panic!("the dialog stays open");
+    };
+    assert_eq!(name, "Default copy");
+    harness.get_by_label("Create").click();
+    harness.run();
+    let Some(Action::New { name, from }) = &harness.state().2 else {
+        panic!("Create adds the preset");
+    };
+    assert_eq!((name.as_str(), *from), ("Default copy", Some(0)));
+
+    // an edited name stays
+    let mut harness = showing(new("Bench", true));
+    harness.run();
+    harness.get_by_label("Start from").click();
+    harness.run();
+    harness.get_by_label("Preset 1").click();
+    harness.run();
+    let Some(Dialog::New { name, from, .. }) = &harness.state().0.dialog else {
+        panic!("the dialog stays open");
+    };
+    assert_eq!((name.as_str(), *from), ("Bench", Some(1)));
+}
+
+#[test]
 fn deleting_a_preset_is_confirmed_with_enter_or_kept_with_escape() {
     use egui_kittest::kittest::Queryable;
 
@@ -422,25 +471,25 @@ fn deleting_a_preset_is_confirmed_with_enter_or_kept_with_escape() {
     harness.state_mut().0.dialog = Some(Dialog::Delete { shown: false });
     harness.key_press(egui::Key::Enter);
     harness.run();
-    assert!(!harness.state().2);
+    assert!(harness.state().2.is_none());
     assert!(harness.state().0.has_dialog());
     harness.key_press(egui::Key::Enter);
     harness.run();
-    assert!(harness.state().2);
+    assert!(matches!(harness.state().2, Some(Action::Delete)));
     assert!(!harness.state().0.has_dialog());
 
     let mut harness = showing(Dialog::Delete { shown: false });
     harness.run();
     harness.key_press(egui::Key::Escape);
     harness.run();
-    assert!(!harness.state().2);
+    assert!(harness.state().2.is_none());
     assert!(!harness.state().0.has_dialog());
 
     let mut harness = showing(Dialog::Delete { shown: false });
     harness.run();
     harness.get_by_label("Delete").click();
     harness.run();
-    assert!(harness.state().2);
+    assert!(matches!(harness.state().2, Some(Action::Delete)));
 }
 
 #[test]
