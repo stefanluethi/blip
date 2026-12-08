@@ -64,7 +64,10 @@ pub(super) fn plot_lines(
                 egui_plot::Line::new(name, segment.to_vec())
                     .color(color)
                     .width(width)
-                    .style(line_style),
+                    .style(line_style)
+                    // a band joins columns of points by diagonals, which cuts the
+                    // corners of steps
+                    .allow_band(false),
             );
         }
     }
