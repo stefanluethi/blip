@@ -17,6 +17,15 @@ if ! make screenshots SCREENSHOTS_DIR="$out" > "$out/render.log" 2>&1; then
     exit 1
 fi
 
+# A shot of a single colour is blank: the render went wrong.
+blank=0
+for new in "$out"/*.png; do
+    if [ "$(magick identify -format %k "$new")" = 1 ]; then
+        echo "BLANK    $(basename "$new")"
+        blank=1
+    fi
+done
+
 changed=0
 for new in "$out"/*.png; do
     name=$(basename "$new")
@@ -37,3 +46,4 @@ for old in source/screenshots/*.png; do
     [ -f "$out/$(basename "$old")" ] || echo "gone     $(basename "$old")"
 done
 echo "$changed of $(ls "$out"/*.png | wc -l) shots differ; before | after at half size in $out/review"
+if [ "$blank" = 1 ]; then echo "blank shots found: the render failed" >&2; exit 1; fi
