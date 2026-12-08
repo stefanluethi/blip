@@ -91,6 +91,11 @@ blip-kit
      connection or a preset have a name too. ``theme::focused_edit(ui, field,
      name)`` takes that name.
 
+outpost
+   * The simulator example stamps its vibration blocks by the clock again after
+     it fell behind, e.g. after a suspend. Before, they stayed hours in the past,
+     and the timeline stretched over those hours with the bars too thin to see.
+
 Upgrading
    An application on ``blip-kit`` moves to egui 0.38, see the egui changelog: for
    example ``Id::new`` is ``Id::unique``, ``ui.id()`` is ``ui.scope_id()``, an

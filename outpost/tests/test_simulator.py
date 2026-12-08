@@ -229,3 +229,30 @@ async def test_simulator_actions_change_what_it_sends(monkeypatch):
     await calibration
     assert actions.is_enabled("imu/calibrate")
     assert proto._gyro_bias == [0.0, 0.0, 0.0]
+
+
+def test_vibration_blocks_catch_up_with_the_clock_after_a_stall(monkeypatch):
+    class Recorder:
+        def __init__(self):
+            self.starts = []
+
+        def register(self, _):
+            pass
+
+        def series(self, path, values, *, start_ns, period_ns):
+            self.starts.append(start_ns)
+
+    import simulator
+
+    now = 10**18
+    monkeypatch.setattr(simulator.time, "time_ns", lambda: now)
+    outpost = Recorder()
+    sim = Simulator(outpost)
+    block_ns = simulator.VIBRATION_BLOCK * 1_000_000
+    sim._send_vibration()
+    sim._send_vibration()
+    now += 3600 * 10**9
+    sim._send_vibration()
+    first, second, after_stall = outpost.starts
+    assert second - first == block_ns, "the blocks follow each other"
+    assert after_stall + block_ns == now, "the block after the stall ends now"
