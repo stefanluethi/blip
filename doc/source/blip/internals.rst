@@ -96,7 +96,8 @@ Structure
      - Responsibility
    * - ``blip/src/main.rs``
      - Starts eframe natively or on the canvas of ``index.html`` on the web;
-       on the web also saves the state when the page is hidden. Natively it
+       on the web it asks before the page is left with an unsaved recording.
+       Natively it
        reads the options ``--layout <file>`` and ``--recording <file>`` into a
        ``Start``, checking the files with the readers of presets and
        recordings and exiting with status 2 and a message on standard error
@@ -747,9 +748,8 @@ preset under ``active preset``. The workbench does not depend on eframe: the
 ``Presets`` read and write through their own ``Storage`` trait
 (``get_string`` and ``set_string``), and ``blip/src/app.rs`` adapts eframe's
 storage to it. An application that keeps its presets elsewhere implements it. Kept presets of a newer version are not
-overwritten, damaged ones are kept under ``unread presets``. eframe saves every 30 seconds and on exit; on the web,
-``main.rs`` also saves when the page is hidden or left, as eframe's own save
-on closing does not run there. egui keeps its memory, e.g. the zoom and the
+overwritten, damaged ones are kept under ``unread presets``. eframe saves every 30 seconds and on exit, on the web when the page is left.
+egui keeps its memory, e.g. the zoom and the
 theme.
 
 Web and native

@@ -30,6 +30,7 @@ fn harness_with(
 /// A harness showing the properties panel of `layout`, with what is selected in it.
 fn harness_of(layout: Layout, model: MemoryStore) -> Harness<'static, Layout> {
     Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(300.0, 800.0))
         .build_ui_state(
             move |ui, layout: &mut Layout| {

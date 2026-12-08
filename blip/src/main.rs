@@ -80,13 +80,10 @@ fn main() {
                 Box::new(|cc| Ok(Box::new(blip::App::new(cc, Default::default())))),
             )
             .await;
-        if start_result.is_ok() {
-            if let Err(e) = save_when_hidden(&runner, &window, &document) {
-                log::warn!("Failed to save the app state when the page is left: {e:?}");
-            }
-            if let Err(e) = guard_unsaved(&runner, &window) {
-                log::warn!("Failed to guard an unsaved recording when the page is left: {e:?}");
-            }
+        if start_result.is_ok()
+            && let Err(e) = guard_unsaved(&runner, &window)
+        {
+            log::warn!("Failed to guard an unsaved recording when the page is left: {e:?}");
         }
 
         // Remove the loading text and spinner:
@@ -116,37 +113,20 @@ fn guard_unsaved(
     runner: &eframe::WebRunner,
     window: &web_sys::Window,
 ) -> Result<(), eframe::wasm_bindgen::JsValue> {
-    runner.add_event_listener(
-        window,
-        "beforeunload",
-        |event: web_sys::BeforeUnloadEvent, app| {
-            if app.app_mut::<blip::App>().is_unsaved() {
-                event.prevent_default();
-                // older browsers ask only when a return value is set
-                event.set_return_value("");
-            }
-        },
-    )
-}
-
-/// Saves the app state whenever the page is hidden or left, e.g. on a reload or when the
-/// tab is closed. eframe saves it on its own only every 30 seconds: its save on closing
-/// listens to `onbeforeunload`, which is not the name of an event, so it never runs.
-#[cfg(target_arch = "wasm32")]
-fn save_when_hidden(
-    runner: &eframe::WebRunner,
-    window: &web_sys::Window,
-    document: &web_sys::Document,
-) -> Result<(), eframe::wasm_bindgen::JsValue> {
-    runner.add_event_listener(window, "pagehide", |_: web_sys::Event, app| app.save())?;
-    let hidden = document.clone();
-    runner.add_event_listener(
-        document,
-        "visibilitychange",
-        move |_: web_sys::Event, app| {
-            if hidden.hidden() {
-                app.save();
-            }
-        },
-    )
+    use eframe::wasm_bindgen::{JsCast as _, closure::Closure};
+    let runner = runner.clone();
+    let ask = Closure::<dyn FnMut(_)>::new(move |event: web_sys::BeforeUnloadEvent| {
+        if runner
+            .app_mut::<blip::App>()
+            .is_some_and(|app| app.is_unsaved())
+        {
+            event.prevent_default();
+            // older browsers ask only when a return value is set
+            event.set_return_value("");
+        }
+    });
+    window.add_event_listener_with_callback("beforeunload", ask.as_ref().unchecked_ref())?;
+    // the page keeps asking as long as it lives
+    ask.forget();
+    Ok(())
 }

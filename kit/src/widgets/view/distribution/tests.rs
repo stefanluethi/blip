@@ -239,6 +239,7 @@ fn harness(state: State, title: bool) -> Harness<'static, State> {
 /// `title`.
 fn sized_harness(state: State, title: bool, size: egui::Vec2) -> Harness<'static, State> {
     Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(size)
         // fast enough for double clicks
         .with_step_dt(1.0 / 60.0)
@@ -829,6 +830,7 @@ fn a_linked_histogram_bins_the_y_range_of_the_plot_in_either_orientation() {
 fn properties_harness(distribution: Distribution, plots: Plots) -> Harness<'static, Distribution> {
     let model = MemoryStore::default();
     Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(300.0, 600.0))
         .build_ui_state(
             move |ui, distribution: &mut Distribution| {
@@ -935,8 +937,6 @@ fn the_tooltip_is_as_wide_as_its_texts_wherever_it_opens() {
 #[test]
 fn the_names_shares_and_counts_of_a_row_of_the_tooltip_line_up() {
     let mut harness = pose_harness();
-    // with the rows as high as in the app
-    theme::install(&harness.ctx);
     harness.hover_at(egui::pos2(150.0, 150.0));
     harness.run_steps(40);
     let tooltip = tooltip_rect(&harness);
@@ -1250,6 +1250,7 @@ fn the_title_legend_cuts_the_names_and_keeps_the_unit() {
         "robot/elbow.position_error",
     ]);
     let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(180.0, 30.0))
         .build_ui_state(
             |ui, state: &mut State| {
@@ -1337,7 +1338,7 @@ fn boxes_of(
     let window = counting.window.expect("a window");
     let mut boxes = Vec::new();
     let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
-        let id = egui::Id::new("distribution");
+        let id = egui::Id::unique("distribution");
         boxes = distribution
             .boxes(ui, id, model, window, &counting.shown)
             .to_vec();
@@ -1678,7 +1679,6 @@ fn hovering_a_row_lights_it_and_shows_the_box_of_the_trace() {
         let mut state = State::new(distribution, pose("m", "m"));
         state.formats.set("pose.x", DisplayFormat::Scientific);
         let mut harness = harness(state, false);
-        theme::install(&harness.ctx);
         harness.run();
         let last = last_of(&harness.state().distribution);
         let rows = last.rows.unwrap();

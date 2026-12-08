@@ -125,6 +125,7 @@ fn a_plot_reads_another_store_and_asks_for_what_it_shows() {
         invoker: Invoker::default(),
     };
     let mut harness = egui_kittest::Harness::builder()
+        .with_context_setup(blip_kit::widgets::theme::install)
         .with_size(egui::vec2(400.0, 300.0))
         .build_ui_state(
             |ui, state: &mut State| {

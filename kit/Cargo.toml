@@ -70,10 +70,10 @@ serde_cbor_2 = "0.13.0"
 ewebsock = { version = "0.8.0", optional = true }
 
 # widgets:
-egui = { version = "0.36.1", optional = true }
-egui_extras = { version = "0.36.1", optional = true }
-egui_plot = { version = "0.37.0", optional = true }
-egui-phosphor = { version = "0.13.0", optional = true }
+egui = { version = "0.38.0", optional = true }
+egui_extras = { version = "0.38.0", optional = true }
+egui_plot = { version = "0.39.0", optional = true }
+egui-phosphor = { version = "0.15.0", optional = true }
 # the filter of the log table and of the log triggers: without the Unicode tables of scripts, ages and
 # properties (\p{Greek}), which make most of its size; \w, \d, \s and matching
 # without case stay Unicode
@@ -85,7 +85,7 @@ regex = { version = "1", default-features = false, features = [
 ] }
 
 # workbench:
-egui_tiles = { version = "0.17.1", optional = true }
+egui_tiles = { version = "0.19.0", optional = true }
 serde_json = { version = "1.0.154", optional = true } # layout files, views of custom types, MCP
 
 # workbench and mcp, native:
@@ -134,9 +134,9 @@ all-features = true
 workspace = true
 
 [dev-dependencies]
-egui_kittest = "0.36.2"
+egui_kittest = "0.38.0"
 # the window of the example
-eframe = { version = "0.36.1", default-features = false, features = [
+eframe = { version = "0.38.0", default-features = false, features = [
     "default_fonts",
     "glow",
     "wayland",

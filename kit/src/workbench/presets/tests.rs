@@ -122,6 +122,7 @@ fn importing(recording: bool) -> egui_kittest::Harness<'static, ImportState> {
     let file = vec![preset(DEFAULT_NAME), preset("New")];
     presets.start_import("a.json".to_owned(), file).unwrap();
     let mut harness = egui_kittest::Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(600.0, 400.0))
         .build_ui_state(
             |ui, (presets, recording, imported): &mut ImportState| {
@@ -368,6 +369,7 @@ fn showing(dialog: Dialog) -> egui_kittest::Harness<'static, DialogState> {
     presets.switch(0);
     presets.dialog = Some(dialog);
     egui_kittest::Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(600.0, 400.0))
         .build_ui_state(
             |ui, (presets, recording, deleted): &mut DialogState| {
@@ -447,6 +449,7 @@ fn the_presets_menu_tells_while_changes_are_not_kept() {
 
     let menu = |presets: Presets| {
         let mut harness = egui_kittest::Harness::builder()
+            .with_context_setup(crate::widgets::theme::install)
             .with_size(egui::vec2(300.0, 300.0))
             .build_ui_state(
                 |ui, presets: &mut Presets| {

@@ -618,7 +618,7 @@ fn tree_rows(
 
 /// Id of the number of clicks on the toggles of the tree, which change its rows.
 fn toggles_id() -> egui::Id {
-    egui::Id::new("trace tree toggles")
+    egui::Id::unique("trace tree toggles")
 }
 
 /// Counts a change of the rows of the tree, so that they are made anew.
@@ -629,7 +629,7 @@ fn count_toggle(ctx: &egui::Context) {
 /// Id of a request to open or close all branches at and below a key, see
 /// [`SubtreeRequest`].
 fn subtree_request_id() -> egui::Id {
-    egui::Id::new("trace tree subtree request")
+    egui::Id::unique("trace tree subtree request")
 }
 
 /// A request to open or close the branches at and below `key`, all of them with
@@ -697,7 +697,7 @@ fn toggle_ui(
     // named for screen readers, as egui leaves it without a name
     let enabled = ui.is_enabled();
     let name = if was_open { "Collapse" } else { "Expand" };
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, name));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, name));
     if response.clicked() {
         if let Some(key) = subtree.filter(|_| ui.input(|input| input.modifiers.alt)) {
             request_subtree(ui.ctx(), key, !was_open);
@@ -890,7 +890,7 @@ fn matches(path: &str, search: &str) -> bool {
 
 /// Id of the request to focus the search field, see [`request_search_focus`].
 fn search_focus_id() -> egui::Id {
-    egui::Id::new("trace search focus")
+    egui::Id::unique("trace search focus")
 }
 
 /// Asks to put the keyboard focus on the search field of the traces next time it is
@@ -933,7 +933,7 @@ struct Hidden {
 
 /// Id of the [`Hidden`] paths of the tree in `ui`.
 fn hidden_id(ui: &Ui) -> egui::Id {
-    ui.id().with("trace tree hidden")
+    ui.scope_id().with("trace tree hidden")
 }
 
 /// Below this width the field counts the hidden paths without saying what they are.
@@ -958,7 +958,7 @@ pub fn search_ui(ui: &mut Ui, search: &mut String, scope: &mut Scope, view: Opti
     let padding = theme::GAP_SMALL;
     let scope_width = super::text_size(ui, &word, egui::TextStyle::Body).x + 2.0 * padding;
     let side = theme::CONTROL_HEIGHT - 2.0 * theme::GAP_TIGHT;
-    let [scope_id, count_id, clear_id] = ["scope", "count", "clear"].map(|name| ui.id().with(name));
+    let [scope_id, count_id, clear_id] = ["scope", "count", "clear"].map(egui::IdSalt::new);
     let mut suffix = egui::Atoms::default();
     if let Some(count) = &count {
         let width = super::text_size(ui, count, egui::TextStyle::Small).x;
@@ -1197,7 +1197,7 @@ fn has_trace_or_element(checked: &BTreeSet<String>, path: &str) -> bool {
 /// The rows of the tree for `key`, made anew only when it changed since the last
 /// frame.
 fn rows(ui: &Ui, store: &dyn Store, key: RowsKey) -> Rows {
-    let id = ui.id().with("trace tree rows");
+    let id = ui.scope_id().with("trace tree rows");
     if let Some(rows) = ui.data(|data| data.get_temp::<Rows>(id))
         && rows.key == key
     {
@@ -1278,7 +1278,7 @@ struct Kept {
 
 /// Id of the [`Kept`] rows of the tree in `ui`.
 fn kept_id(ui: &Ui) -> egui::Id {
-    ui.id().with("trace tree kept")
+    ui.scope_id().with("trace tree kept")
 }
 
 /// Shows the traces, the announced actions and the logs of `store` that `filter` lets

@@ -128,6 +128,7 @@ fn several_connections_are_opened_at_once() {
 #[test]
 fn an_address_is_added_with_the_plus_button() {
     let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(300.0, 300.0))
         .build_ui_state(
             |ui, (connections, session): &mut (Connections, Session)| {
@@ -156,6 +157,7 @@ fn an_address_is_added_with_the_plus_button() {
 #[test]
 fn the_connections_cannot_be_changed_while_recording() {
     let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(300.0, 300.0))
         .build_ui_state(
             |ui, (connections, session): &mut (Connections, Session)| {
@@ -189,6 +191,7 @@ fn the_connections_cannot_be_changed_while_recording() {
 fn connections_that_broke_while_recording_can_be_connected_again() {
     let (a, b) = ("ws://127.0.0.1:1/a", "ws://127.0.0.1:1/b");
     let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(300.0, 300.0))
         .build_ui_state(
             |ui, (connections, session): &mut (Connections, Session)| {
@@ -217,6 +220,7 @@ fn a_connection_that_broke_while_the_list_was_closed_can_be_connected_again() {
     let (a, b) = ("ws://127.0.0.1:1/a", "ws://127.0.0.1:1/b");
     // the list is shown only once the recording runs
     let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(300.0, 300.0))
         .build_ui_state(
             |ui, (connections, session): &mut (Connections, Session)| {
@@ -255,6 +259,7 @@ fn a_connected_row_is_not_highlighted() {
     use egui_kittest::kittest::NodeT;
 
     let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(300.0, 300.0))
         .build_ui_state(
             |ui, (connections, session): &mut (Connections, Session)| {
@@ -439,6 +444,7 @@ fn a_hello_is_kept_and_replaced() {
     ]);
     let address = serve("a", frame);
     let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(300.0, 200.0))
         .build_ui_state(
             |ui, (connections, session): &mut (Connections, Session)| {
@@ -914,6 +920,7 @@ fn a_refused_edit_stays_open_and_tells_why() {
 #[test]
 fn a_refused_address_is_shown_in_the_list() {
     let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(300.0, 300.0))
         .build_ui_state(
             |ui, (connections, session): &mut (Connections, Session)| {
@@ -944,6 +951,7 @@ fn a_refused_address_is_shown_in_the_list() {
 #[test]
 fn editing_the_address_of_a_connection_tells_it_disconnects() {
     let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(300.0, 300.0))
         .build_ui_state(
             |ui, (connections, session): &mut (Connections, Session)| {
@@ -971,6 +979,7 @@ fn editing_the_address_of_a_connection_tells_it_disconnects() {
 fn deleting_a_connection_is_confirmed() {
     let (a, b) = ("ws://127.0.0.1:1/a", "ws://127.0.0.1:1/b");
     let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(300.0, 300.0))
         .build_ui_state(
             |ui, (connections, session): &mut (Connections, Session)| {

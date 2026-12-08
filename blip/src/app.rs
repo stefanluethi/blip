@@ -136,7 +136,7 @@ fn record_button(ui: &mut egui::Ui, recording: bool, connected: bool, waiting: b
     } else {
         ui.visuals().text_color()
     };
-    let dot = egui::Id::new("record dot");
+    let dot = egui::IdSalt::new("record dot");
     let text = egui::RichText::new("Record").color(color);
     let mut button = egui::Button::new((egui::Atom::custom(dot, egui::vec2(9.0, 9.0)), text))
         .selected(recording);
@@ -506,7 +506,7 @@ impl App {
     fn connections_ui(&mut self, ui: &egui::Ui, chip: &egui::Response) {
         // Escape first ends editing an address
         let editing = self.connections.is_editing();
-        let area = egui::Area::new(egui::Id::new("connections list"))
+        let area = egui::Area::new(egui::Id::unique("connections list"))
             .order(egui::Order::Foreground)
             .pivot(egui::Align2::RIGHT_TOP)
             .fixed_pos(chip.rect.right_bottom() + egui::vec2(0.0, 4.0))
@@ -647,7 +647,7 @@ impl App {
             Asked::Quit => "Quit and discard the unsaved recording?",
             _ => DISCARD_QUESTION,
         };
-        let modal = egui::Modal::new(egui::Id::new("discard question")).show(ctx, |ui| {
+        let modal = egui::Modal::new(egui::Id::unique("discard question")).show(ctx, |ui| {
             ui.set_width(theme::DIALOG_WIDTH);
             ui.heading("Unsaved recording");
             ui.add_space(theme::GAP_SMALL);
@@ -1090,7 +1090,7 @@ fn drop_overlay_ui(ctx: &Context) {
         return;
     }
     let tokens = theme::tokens(&ctx.global_style().visuals);
-    let layer = egui::LayerId::new(egui::Order::Foreground, egui::Id::new("drop overlay"));
+    let layer = egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("drop overlay"));
     let painter = ctx.layer_painter(layer);
     let rect = ctx.content_rect();
     painter.rect_filled(rect, 0.0, tokens.canvas.gamma_multiply(0.9));
@@ -1163,7 +1163,7 @@ fn logo_ui(ui: &mut egui::Ui) {
 /// The app icon as a texture, decoded on first use and then kept in the memory of
 /// `ctx`.
 fn logo_texture(ctx: &egui::Context) -> egui::TextureHandle {
-    let id = egui::Id::new("logo_texture");
+    let id = egui::Id::unique("logo_texture");
     if let Some(texture) = ctx.data(|data| data.get_temp::<egui::TextureHandle>(id)) {
         return texture;
     }
@@ -1218,7 +1218,7 @@ fn status_chip(
     shown: Shown<'_>,
 ) -> egui::Response {
     let tokens = ui.tokens();
-    let id = ui.id().with("status chip");
+    let id = ui.scope_id().with("status chip");
     // the frame shows the state of the previous frame, as it is drawn before the click
     // is sensed on it
     let hovered = ui
@@ -1281,8 +1281,7 @@ fn status_chip(
     let response = ui
         .interact(response.rect, id, egui::Sense::click())
         .on_hover_cursor(egui::CursorIcon::PointingHand);
-    response
-        .widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, "Connections"));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Connections"));
     let mut hint = String::new();
     if open.len() > 1 {
         let mut names: Vec<&String> = open.iter().collect();
