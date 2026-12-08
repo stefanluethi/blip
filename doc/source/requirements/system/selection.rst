@@ -114,11 +114,11 @@ what the selected view shows.
    :component: blip
    :satisfies: STK_LIVE_OBSERVE
    :rationale: Greyed out means that the view cannot show a row, and a declared
-      trace can be checked; the type column, which the user reads for what blip
+      trace can be checked; the type icon, which the user reads for what blip
       knows of a trace, is where the mark belongs.
 
    The row of a declared trace shall be a normal, checkable trace row, not greyed
-   out, with a faint dashed circle in the type column in place of the type icon,
+   out, with a faint dashed circle in place of the type icon after its name,
    and "No samples yet" in its hover in place of the type, after the path and
    before the description. On the first sample the row shall get its type icon,
    and a caret for an array, in its place. While the session does not record and
