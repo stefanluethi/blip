@@ -17,7 +17,7 @@ The tree
 --------
 
 * The tree branches at each ``/`` of a path. Each trace shows the icon of its
-  type at the end of its row, and on hover its path, its type, e.g. ``float``,
+  type right after its name, and on hover its path, its type, e.g. ``float``,
   ``int[8×8]`` or ``string``, and the description the target sent, if any; each announced action shows a lightning, and
   the logs of a path a list.
 * A trace the target declared with metadata shows in the tree before its first
@@ -65,7 +65,7 @@ Checking traces
   line, so the tree also tells the lines apart.
 * **Checking a branch also checks what is added below it later**, e.g. a trace
   that arrives after it was checked. Unchecking anything below it ends that.
-  A folder with this mark has a faint **+** at the end of its row, and its
+  A folder with this mark has a faint **+** after its name, and its
   hover says *Also shows traces added here later*; the hover of an unchecked
   folder says *Check to also show traces added later*.
 * A view that shows one trace, the heatmap, has **radio buttons** instead of

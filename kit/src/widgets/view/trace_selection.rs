@@ -416,10 +416,9 @@ fn paint_colored_check(ui: &Ui, checkbox: &egui::Response, color: egui::Color32)
 /// The mark of a branch that also picks what is added below it later.
 const WILDCARD_MARK: &str = PLUS;
 
-/// Shows the faint `icon` of the type of a row, if any, and the mark of a `wildcard`, at
-/// the right end of the row, so that the names line up and read first, then what `add`
-/// adds in the room left, its text cut off with an ellipsis. Returns what `add` returns
-/// and the icons, if any.
+/// Shows what `add` adds, its text cut off with an ellipsis, then right after it the
+/// faint mark of a `wildcard` and `icon` of the type of a row, if any, whose room is
+/// kept so that they stay in sight. Returns what `add` returns and the icons, if any.
 fn with_icons<R>(
     ui: &mut Ui,
     icon: Option<&str>,
@@ -431,25 +430,31 @@ fn with_icons<R>(
         Some(STALE_ICON) => ui.visuals().warn_fg_color,
         _ => color,
     };
-    let layout = egui::Layout::right_to_left(egui::Align::Center);
-    ui.with_layout(layout, |ui| {
-        ui.add_space(theme::GAP_SMALL);
-        let mut icons = icon.map(|icon| ui.label(RichText::new(icon).color(icon_color)));
-        if wildcard {
-            let mark = ui.label(RichText::new(WILDCARD_MARK).color(color).small());
-            icons = Some(match icons {
-                Some(icons) => icons | mark,
-                None => mark,
-            });
-        }
-        let layout = egui::Layout::left_to_right(egui::Align::Center);
-        let inner = ui.with_layout(layout, |ui| {
-            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
-            add(ui)
-        });
-        (inner.inner, icons)
-    })
-    .inner
+    let mark = wildcard.then(|| RichText::new(WILDCARD_MARK).color(color).small());
+    let icon = icon.map(|icon| RichText::new(icon).color(icon_color));
+    let marks: Vec<RichText> = mark.into_iter().chain(icon).collect();
+    let gap = ui.spacing().item_spacing.x;
+    let room: f32 = (marks.iter())
+        .map(|text| {
+            let text = egui::WidgetText::from(text.clone());
+            let galley = text.into_galley(
+                ui,
+                Some(egui::TextWrapMode::Extend),
+                f32::INFINITY,
+                egui::TextStyle::Body,
+            );
+            galley.size().x + gap
+        })
+        .sum();
+    let inner = ui.scope(|ui| {
+        ui.set_max_width(ui.available_width() - room - theme::GAP_SMALL);
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Truncate);
+        add(ui)
+    });
+    let icons = (marks.into_iter())
+        .map(|text| ui.label(text))
+        .reduce(|icons, mark| icons | mark);
+    (inner.inner, icons)
 }
 
 /// The indices of the element at `flat_index` of an array of `shape`, in row-major

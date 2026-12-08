@@ -25,6 +25,8 @@ blip
      sample, with a dashed circle and the hover *No samples yet*, and can be
      checked into views. A checked trace that is neither received nor declared
      has a warning row (*Not received or declared*) to uncheck it.
+   * The type icons of the tree follow the names of the traces instead of
+     lining up at the right edge of the panel.
    * **Presets › New preset…** opens a dialog that asks what to start from,
      *Empty* or a preset to copy, and for the name. **Duplicate preset** is
      gone: choose the preset to copy in this dialog.

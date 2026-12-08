@@ -444,7 +444,7 @@ fn actions_views_check_the_actions_in_the_tree() {
             .accesskit_node()
             .is_disabled()
     );
-    // the action is marked by its icon at the end of its row
+    // the action is marked by its icon after its name
     assert!(harness.query_by_label(ACTION_ICON).is_some());
     harness.get_by_label_contains("speed").click();
     harness.run();
