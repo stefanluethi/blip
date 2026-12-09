@@ -32,6 +32,19 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # the tags, for the version below
+          fetch-depth: 0
+
+      # A build past the last release is labelled with how far past it is, so
+      # that main does not pass for the release: v1.0.0 gives 1.0.0, 35 commits
+      # later 1.0.0+35.f0bbe33, shown in the Help menu of the app.
+      - name: Version
+        run: |
+          describe=$(git describe --tags --match 'v[0-9]*' --abbrev=7)
+          version=$(echo "$describe" | sed -E 's/^v//; s/-([0-9]+)-g([0-9a-f]+)$/+\1.\2/')
+          echo "BLIP_VERSION=$version" >> "$GITHUB_ENV"
+          echo "$version"
 
       - name: Configure Pages
         id: pages

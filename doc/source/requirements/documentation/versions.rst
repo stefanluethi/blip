@@ -11,9 +11,11 @@ Versions and changes
                page about a newer release misleads users of an older one.
 
    The documentation shall show the version it describes, and blip's Help
-   menu shall show blip's version and link to the documentation. Once
-   releases are kept apart, the documentation of each release shall stay
-   available.
+   menu shall show blip's version and link to the documentation. A build
+   from a commit after the last release, as the web app published from main,
+   shall show that release followed by the number of commits since and the
+   commit, e.g. ``1.0.0+35.f0bbe33``. Once releases are kept apart, the
+   documentation of each release shall stay available.
 
 .. req:: Release notes
    :id: REQ_DOC_CHANGES

@@ -500,7 +500,9 @@ impl App {
                 .inner;
             presets.on_hover_text("The active preset: the layout and the connections");
             menu_entry(ui, "Help", |ui| {
-                ui.label(format!("blip {}", env!("CARGO_PKG_VERSION")));
+                // the Pages build sets BLIP_VERSION to tell main from the release
+                let version = option_env!("BLIP_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"));
+                ui.label(format!("blip {version}"));
                 // underlined, as links are in the text colour
                 let documentation = egui::Hyperlink::from_label_and_url(
                     egui::RichText::new("Documentation").underline(),
