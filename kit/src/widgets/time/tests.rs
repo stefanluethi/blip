@@ -453,6 +453,9 @@ fn the_window_field_keeps_and_marks_what_it_cannot_read() {
 fn the_window_presets_set_round_lengths() {
     use egui_kittest::kittest::Queryable;
     let mut harness = controls_harness(time_range(100.0, 150.0, 20.0));
+    // the button of the menu stays inside the field
+    let field = harness.get_by_role(egui::accesskit::Role::TextInput).rect();
+    assert!(field.contains_rect(harness.get_by_label(regular::CARET_DOWN).rect()));
     harness.get_by_label(regular::CARET_DOWN).click();
     harness.run();
     harness.get_by_label("500 ms").click();

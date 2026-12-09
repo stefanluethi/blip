@@ -708,3 +708,32 @@ fn a_followed_log_shows_whole_rows_only() {
     assert_eq!(whole_rows_height(90.0, 20.0, 2.0, 4), None);
     assert_eq!(whole_rows_height(10.0, 20.0, 2.0, 10), None);
 }
+
+#[test]
+fn the_autoscroll_button_stays_put_when_clicked() {
+    let mut harness = timed_harness(true);
+    // a height that holds no whole number of rows
+    harness.set_size(egui::vec2(600.0, 311.0));
+    harness.run();
+    let button =
+        |harness: &Harness<'_, Timed>| harness.get_by_label(regular::ARROW_LINE_DOWN).rect();
+    let following = button(&harness);
+    harness.get_by_label(regular::ARROW_LINE_DOWN).click();
+    harness.run_steps(3);
+    assert!(!follows(&harness));
+    assert_eq!(button(&harness), following);
+}
+
+#[test]
+fn ctrl_c_copies_the_entry_under_the_pointer() {
+    let mut harness = timed_harness(true);
+    harness.get_by_label("message 98").hover();
+    harness.run();
+    harness.event(egui::Event::Copy);
+    harness.step();
+    let copied = &harness.output().platform_output.commands;
+    let [egui::OutputCommand::CopyText(text)] = copied.as_slice() else {
+        panic!("one copied text, got {copied:?}");
+    };
+    assert_eq!(text, "0:01:38.000\tINFO\tlog/default\tmessage 98");
+}

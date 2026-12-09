@@ -40,8 +40,8 @@ Discarding an unsaved recording
 
 A recording is **unsaved** from its first recorded message until you save it,
 clear it or replace it. blip asks before it drops an unsaved recording: *Discard
-the unsaved recording?* with **Discard** and **Cancel**, and :kbd:`Escape`
-cancels. It asks before **Record**, **File › Clear recording**, opening a
+the unsaved recording?* with **Discard** and **Cancel**: :kbd:`Enter`
+discards and :kbd:`Escape` cancels. It asks before **Record**, **File › Clear recording**, opening a
 recording and dropping one onto the window, and when you quit: *Quit and
 discard the unsaved recording?*. The browser warns when you reload or leave the page.
 

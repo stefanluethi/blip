@@ -419,6 +419,7 @@ impl Table {
         egui::ScrollArea::horizontal().show(ui, |ui| {
             // a right click on a cell opens its menu, not one of the text
             ui.style_mut().interaction.selectable_labels = false;
+            let copy = super::copy_pressed(ui);
             let mut table = theme::table(ui).resizable(true).sense(egui::Sense::click());
             if columns.is_empty() {
                 table = table.column(Column::remainder().at_least(80.0).clip(true));
@@ -453,18 +454,19 @@ impl Table {
                         let full = |column: usize, (trace, sample, _): &Cell<'_>| {
                             write(*trace, column, *sample, MAX_TOOLTIP_ELEMENTS, None)
                         };
+                        let row_text = || {
+                            let values = cells[index].iter().enumerate().map(|(column, cell)| {
+                                cell.as_ref()
+                                    .map_or_else(String::new, |cell| full(column, cell))
+                            });
+                            std::iter::once(labels[index].to_owned())
+                                .chain(values)
+                                .collect::<Vec<_>>()
+                                .join("\t")
+                        };
                         let copy_row = |ui: &mut egui::Ui| {
                             if ui.button("Copy row").clicked() {
-                                let values =
-                                    cells[index].iter().enumerate().map(|(column, cell)| {
-                                        cell.as_ref()
-                                            .map_or_else(String::new, |cell| full(column, cell))
-                                    });
-                                let text = std::iter::once(labels[index].to_owned())
-                                    .chain(values)
-                                    .collect::<Vec<_>>()
-                                    .join("\t");
-                                ui.ctx().copy_text(text);
+                                ui.ctx().copy_text(row_text());
                             }
                         };
                         let (_, name) = table_row.col(|ui| {
@@ -488,6 +490,10 @@ impl Table {
                                 }
                                 copy_row(ui);
                             });
+                        }
+                        let response = table_row.response();
+                        if copy && response.hovered() {
+                            response.ctx.copy_text(row_text());
                         }
                     });
                 });
@@ -620,6 +626,7 @@ impl Table {
 
         // a right click on a cell opens its menu, not one of the text
         ui.style_mut().interaction.selectable_labels = false;
+        let copy = super::copy_pressed(ui);
         let mut table = theme::table(ui)
             .resizable(true)
             .sense(egui::Sense::click())
@@ -657,13 +664,13 @@ impl Table {
                     let full = |(trace, index, _): &(Trace<'_>, usize, String)| {
                         write(*trace, *index, MAX_TOOLTIP_ELEMENTS, None)
                     };
+                    let row_text = || match sample {
+                        Some(sample) => format!("{}\t{}", row.label, full(sample)),
+                        None => row.label.to_owned(),
+                    };
                     let copy_row = |ui: &mut egui::Ui| {
                         if ui.button("Copy row").clicked() {
-                            let text = match sample {
-                                Some(sample) => format!("{}\t{}", row.label, full(sample)),
-                                None => row.label.to_owned(),
-                            };
-                            ui.ctx().copy_text(text);
+                            ui.ctx().copy_text(row_text());
                         }
                     };
                     let (_, name) = table_row.col(|ui| {
@@ -698,6 +705,10 @@ impl Table {
                                 (column.ui)(ui, &mut cell);
                             }
                         });
+                    }
+                    let response = table_row.response();
+                    if copy && response.hovered() {
+                        response.ctx.copy_text(row_text());
                     }
                 });
             });

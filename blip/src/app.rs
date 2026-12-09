@@ -674,7 +674,7 @@ impl App {
     }
 
     /// Asks whether to discard the unsaved recording for what waits for the answer, if
-    /// anything does. Escape or a click beside it cancels.
+    /// anything does. Enter discards, Escape or a click beside it cancels.
     fn question_ui(&mut self, ctx: &Context) {
         let Some(asked) = self.asked.take() else {
             return;
@@ -699,6 +699,11 @@ impl App {
                     answer = Some(false);
                 }
             });
+            // Enter discards, unless it pressed a button that has the focus
+            let enter = ui.input(|input| input.key_pressed(egui::Key::Enter));
+            if answer.is_none() && enter && ui.memory(|memory| memory.focused().is_none()) {
+                answer = Some(true);
+            }
             answer
         });
         let cancelled = match modal.inner {

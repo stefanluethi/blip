@@ -9,7 +9,8 @@ Table
 The values of the checked traces at the time cursor, i.e. the latest sample
 at or before it. Arrays show a few elements per dimension; hover them for
 more, and hovering a value shows all its digits. Right-click a cell for **Copy
-value** or **Copy row**, the row tab separated. Values with labels show them, and hovering the name of a trace shows its
+value** or **Copy row**, the row tab separated, or press :kbd:`Ctrl+C`
+(:kbd:`⌘C`) to copy the row under the pointer. Values with labels show them, and hovering the name of a trace shows its
 path, type and description.
 
 A trace the target declared with metadata and that has no sample yet has a row

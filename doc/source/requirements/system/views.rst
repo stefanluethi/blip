@@ -92,7 +92,7 @@ What the views show and how blip displays values.
 
    A log table shall show each message on one line, cut at the end, with the
    whole text on hover, and offer Copy message and Copy row in the context menu
-   of a record. A log table without checked logs shall say "Check the logs to
+   of a record; Ctrl+C (⌘C) shall copy the row under the pointer. A log table without checked logs shall say "Check the logs to
    show in the tree on the left", and one whose checked logs have no record in
    the shown time range "No entries in this time range".
 
@@ -116,7 +116,7 @@ What the views show and how blip displays values.
    time of the time cursor, also as a row per record with a column per field.
    Hovering a value shall show it with all its digits, and the context menu of
    a row shall offer to copy the value or the whole row, with its cells
-   separated by tabs. The user shall be able to hide the traces without a value
+   separated by tabs; Ctrl+C (⌘C) shall copy the row under the pointer. The user shall be able to hide the traces without a value
    at the time of the cursor with the property Show empty traces.
 
 .. req:: Plot traces against each other
