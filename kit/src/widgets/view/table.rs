@@ -417,7 +417,6 @@ impl Table {
         let labels = short_names(records.iter().map(|record| record.path));
 
         egui::ScrollArea::horizontal().show(ui, |ui| {
-            let lines = theme::TableLines::new(ui, true);
             // a right click on a cell opens its menu, not one of the text
             ui.style_mut().interaction.selectable_labels = false;
             let mut table = theme::table(ui).resizable(true).sense(egui::Sense::click());
@@ -447,9 +446,7 @@ impl Table {
                         });
                     }
                 })
-                .body(|mut body| {
-                    let spacing = body.ui_mut().spacing().item_spacing.x;
-                    let lines = lines.in_body(body.ui_mut()).across(body.widths(), spacing);
+                .body(|body| {
                     body.heterogeneous_rows(heights.into_iter(), |mut table_row| {
                         let index = table_row.index();
                         // a value in full, with all its digits
@@ -471,7 +468,6 @@ impl Table {
                             }
                         };
                         let (_, name) = table_row.col(|ui| {
-                            lines.above(ui, index);
                             ui.add(egui::Label::new(labels[index]).truncate())
                                 .on_hover_text(records[index].path);
                         });
@@ -622,7 +618,6 @@ impl Table {
             })
             .collect();
 
-        let lines = theme::TableLines::new(ui, true);
         // a right click on a cell opens its menu, not one of the text
         ui.style_mut().interaction.selectable_labels = false;
         let mut table = theme::table(ui)
@@ -653,8 +648,7 @@ impl Table {
                     });
                 }
             })
-            .body(|mut body| {
-                let lines = lines.in_body(body.ui_mut());
+            .body(|body| {
                 body.heterogeneous_rows(heights.into_iter(), |mut table_row| {
                     let index = table_row.index();
                     let row = &table_rows[index];
@@ -673,7 +667,6 @@ impl Table {
                         }
                     };
                     let (_, name) = table_row.col(|ui| {
-                        lines.above(ui, index);
                         self.name_ui(ui, store, row);
                     });
                     name.context_menu(copy_row);

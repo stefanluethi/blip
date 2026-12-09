@@ -301,10 +301,13 @@ impl LogTable {
                 let header_height = theme::table_row_height(ui, &egui::TextStyle::Body, 1);
                 ui.style_mut().override_text_style = Some(egui::TextStyle::Monospace);
                 let row_height = theme::table_row_height(ui, &egui::TextStyle::Monospace, 1);
-                let lines = theme::TableLines::new(ui, true);
-                // the height of the body under the header, and between its rows
-                let spacing = ui.spacing().item_spacing.y;
-                let body_room = ui.available_height() - header_height - spacing;
+                // the room of the body under the header, whose rows take their margins
+                // and are a line apart
+                let table_style = ui.visuals().table;
+                let margin = table_style.cell_margin.sum().y;
+                let line = table_style.row_stroke.width;
+                let header = header_height + margin + table_style.header_stroke.width;
+                let body_room = ui.available_height() - header;
 
                 // the paths are written relative to the folder they share
                 let folder = common_folder_len(self.shown_paths().iter().map(|shown| &*shown.path));
@@ -342,7 +345,7 @@ impl LogTable {
                     builder = builder.stick_to_bottom(true);
                     // whole rows only, so that no half row shows under the header
                     if let Some(body) =
-                        whole_rows_height(body_room, row_height, spacing, self.shown.len())
+                        whole_rows_height(body_room, row_height + margin, line, self.shown.len())
                     {
                         builder = builder.max_scroll_height(body);
                     }
@@ -394,7 +397,6 @@ impl LogTable {
                         });
                     })
                     .body(|mut body| {
-                        let lines = lines.in_body(body.ui_mut());
                         let tokens = body.ui_mut().tokens();
                         let weak = body.ui_mut().visuals().weak_text_color();
                         let strong = body.ui_mut().visuals().text_color();
@@ -422,7 +424,6 @@ impl LogTable {
                                 base.format(entry.time, 3)
                             };
                             row.col(|ui| {
-                                lines.above(ui, index);
                                 ui.add(text(&time, tokens.text_faint));
                             });
                             row.col(|ui| {

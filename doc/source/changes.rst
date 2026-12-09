@@ -122,6 +122,12 @@ blip-kit
      row.
    * Breaking: built on egui and eframe 0.38 (from 0.36), egui_plot 0.39,
      egui_tiles 0.19 and tungstenite 0.30.
+   * Breaking: ``theme::TableLines`` is gone. ``theme::install`` sets the
+     ``TableStyle`` of egui's visuals instead, and egui_extras draws the lines
+     below the header and between the rows of every table, with no stripes and
+     the borders of resizable columns shown only while hovered or dragged. The
+     resize lines between the tiles of the workbench fade in on hover, as the
+     edges of the panels do.
    * The inputs of the properties and of the action views are named by the label
      beside them for screen readers, and the fields that rename a view, a tab, a
      connection or a preset have a name too. ``theme::focused_edit(ui, field,
@@ -142,6 +148,10 @@ Upgrading
    ``Atom::custom`` takes an ``IdSalt`` and ``Behavior::resize_stroke`` of
    egui_tiles takes the ``Ui``. Tests with egui_kittest panic on a glyph the fonts
    lack: build the harness with ``.with_context_setup(theme::install)``.
+
+   An application on ``blip-kit`` that drew the lines of its tables with
+   ``theme::TableLines`` drops it: a table built with ``theme::table`` in a ui
+   with the theme installed gets them from egui.
 
    An application on ``blip-kit`` that calls ``theme::field`` or
    ``theme::wide_field`` passes ``ui.visuals()`` as the first argument. A

@@ -418,6 +418,12 @@ fn visuals(t: &Tokens, base: Visuals) -> Visuals {
     v.weak_text_color = Some(t.text_weak);
     // the indentation alone shows the levels of trees
     v.indent_has_left_vline = false;
+    // tables have lines between their rows and no stripes, and the borders of their
+    // resizable columns show only while hovered or dragged
+    v.table.striped = false;
+    v.table.header_stroke = Stroke::new(1.0, t.border);
+    v.table.row_stroke = Stroke::new(1.0, t.border);
+    v.table.resize_stroke = Some(Stroke::NONE);
 
     let radius = CornerRadius::same(CONTROL_RADIUS);
     // what is clicked is a fill without a frame: egui shares this stroke between
@@ -767,77 +773,19 @@ impl egui::Widget for HoverFrame<'_> {
     }
 }
 
-/// The room above and below the text of a table row.
-const TABLE_ROW_PADDING: f32 = 10.0;
+/// The room above and below the text of a table row, less the point of the line
+/// between the rows, which egui_extras puts between them.
+const TABLE_ROW_PADDING: f32 = 9.0;
 
-/// A table in `ui` with the look of all tables: no stripes, and the cells centered
-/// vertically. [`TableLines`] draws the lines between its rows.
+/// A table in `ui` with the cells centered vertically.
 pub fn table(ui: &mut egui::Ui) -> egui_extras::TableBuilder<'_> {
-    egui_extras::TableBuilder::new(ui)
-        .striped(false)
-        .cell_layout(egui::Layout::left_to_right(egui::Align::Center))
+    egui_extras::TableBuilder::new(ui).cell_layout(egui::Layout::left_to_right(egui::Align::Center))
 }
 
 /// The height of a table row with `lines` lines of `style`.
 pub fn table_row_height(ui: &egui::Ui, style: &TextStyle, lines: usize) -> f32 {
     let extra_lines = lines.saturating_sub(1) as f32 * ui.text_style_height(style);
     style.resolve(ui.style()).size + extra_lines + TABLE_ROW_PADDING
-}
-
-/// The lines between the rows of a table, which run across all its columns, and below
-/// its header if it has one.
-#[derive(Clone, Copy)]
-pub struct TableLines {
-    span: egui::Rangef,
-    stroke: Stroke,
-    header: bool,
-    clip: egui::Rect,
-}
-
-impl TableLines {
-    /// The lines of a table about to be built in `ui`. The borders of resizable columns
-    /// of the table show only while hovered or dragged.
-    pub fn new(ui: &mut egui::Ui, header: bool) -> Self {
-        let lines = Self {
-            span: ui.max_rect().x_range(),
-            stroke: ui.visuals().widgets.noninteractive.bg_stroke,
-            header,
-            clip: egui::Rect::EVERYTHING,
-        };
-        ui.visuals_mut().widgets.noninteractive.bg_stroke = Stroke::NONE;
-        lines
-    }
-
-    /// The lines clipped to the scrolled `body` of the table, also of its clipped cells,
-    /// and to the gap below the header.
-    pub fn in_body(mut self, body: &egui::Ui) -> Self {
-        self.clip = body.clip_rect();
-        if self.header {
-            self.clip.min.y -= body.spacing().item_spacing.y;
-        }
-        self
-    }
-
-    /// The lines across the columns of `widths`, which can be wider than the ui the
-    /// table was built in, e.g. in a horizontal scroll area.
-    pub fn across(mut self, widths: &[f32], spacing: f32) -> Self {
-        let gaps = widths.len().saturating_sub(1) as f32 * spacing;
-        let width = widths.iter().sum::<f32>() + gaps;
-        self.span.max = self.span.max.max(self.span.min + width);
-        self
-    }
-
-    /// Draws the line above the `row`th row of the body with `cell`, a cell of the row.
-    /// The first row of a table without a header has none.
-    pub fn above(&self, cell: &egui::Ui, row: usize) {
-        if row == 0 && !self.header {
-            return;
-        }
-        let y = cell.max_rect().top() - cell.spacing().item_spacing.y / 2.0;
-        let mut painter = cell.painter().clone();
-        painter.set_clip_rect(self.clip);
-        painter.hline(self.span, y, self.stroke);
-    }
 }
 
 /// The color of the grid lines of plots, which egui_plot fades for denser lines.
