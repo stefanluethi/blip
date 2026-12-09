@@ -38,6 +38,9 @@ blip
    * **Presets › New preset…** opens a dialog that asks what to start from,
      *Empty* or a preset to copy, and for the name. **Duplicate preset** is
      gone: choose the preset to copy in this dialog.
+   * The web app published from main shows in the Help menu how far it is
+     past the last release, e.g. ``1.0.0+35.f0bbe33``, instead of that
+     release's version.
    * The buttons of the side panels and of the theme left the menu bar for the
      **View** menu: **Traces panel** and **Properties panel** hide or show the
      panels, **Light theme**, **Dark theme** and **System theme** choose the
