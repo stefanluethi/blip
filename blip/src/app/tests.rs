@@ -467,6 +467,15 @@ fn clearing_asks_before_it_drops_an_unsaved_recording() {
     harness.run_steps(2);
     assert!(!harness.state().state.session.store.has_samples());
 
+    // Enter discards too
+    let mut harness = whole(unsaved());
+    harness.state_mut().ask(Asked::Clear);
+    harness.run_steps(2);
+    harness.key_press(Key::Enter);
+    harness.run_steps(2);
+    assert!(harness.state().asked.is_none());
+    assert!(!harness.state().state.session.store.has_samples());
+
     // with nothing unsaved, nothing is asked
     let mut app = unsaved();
     app.state.session.mark_saved();

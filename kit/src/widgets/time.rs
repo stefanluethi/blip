@@ -588,7 +588,9 @@ impl TimeRange {
                     egui::Direction::LeftToRight,
                 ));
         ui.scope_builder(builder, |ui| {
+            // the button keeps within the field, below the height of other controls
             ui.spacing_mut().button_padding.x = 0.0;
+            ui.spacing_mut().interact_size.y = caret.height();
             let button = theme::icon_button(regular::CARET_DOWN).button(ui);
             egui::containers::menu::MenuButton::from_button(button)
                 .ui(ui, |ui| {

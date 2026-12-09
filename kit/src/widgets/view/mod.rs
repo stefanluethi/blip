@@ -418,6 +418,13 @@ pub fn zoom_with_wheel(ctx: &egui::Context, raw_input: &mut egui::RawInput) {
     }
 }
 
+/// Whether Ctrl+C (⌘C) was pressed while no field has the focus: the rows of tables
+/// then copy the one under the pointer.
+pub(crate) fn copy_pressed(ui: &egui::Ui) -> bool {
+    ui.memory(|memory| memory.focused().is_none())
+        && ui.input(|input| input.events.contains(&egui::Event::Copy))
+}
+
 /// A text colour readable on `background`: the darkest or the lightest surface of the
 /// themes.
 pub(crate) fn text_color_on(background: egui::Color32) -> egui::Color32 {

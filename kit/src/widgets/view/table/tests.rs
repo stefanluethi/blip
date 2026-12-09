@@ -334,3 +334,32 @@ fn the_name_of_a_declared_trace_says_it_has_no_samples_yet() {
             .is_some()
     );
 }
+
+#[test]
+fn ctrl_c_copies_the_row_under_the_pointer() {
+    use egui_kittest::kittest::Queryable as _;
+    let mut model = MemoryStore::default();
+    for path in ["pump/a", "pump/b"] {
+        append(&mut model.traces, 0, path, proto::Data::Uint(1));
+    }
+    let mut table = crate::widgets::view::showing::<Table>(["pump/a", "pump/b"]);
+    let mut harness = egui_kittest::Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
+        .with_size(egui::vec2(500.0, 200.0))
+        .build_ui(move |ui| {
+            table.show_table(
+                ui,
+                &model,
+                &Formats::default(),
+                Some(0),
+                &mut Invoker::default(),
+            );
+        });
+    harness.run();
+    harness.get_by_label("b").hover();
+    harness.run();
+    harness.event(egui::Event::Copy);
+    harness.step();
+    let copied = &harness.output().platform_output.commands;
+    assert_eq!(copied, &[egui::OutputCommand::CopyText("b\t1".to_owned())]);
+}

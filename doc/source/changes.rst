@@ -81,6 +81,11 @@ blip
      connection opens.
    * On the web the state is saved when the page is left, by eframe, and every
      30 seconds, no longer each time the tab is hidden.
+   * :kbd:`Ctrl+C` (:kbd:`⌘C`) copies the row under the pointer in tables and
+     logs, tab separated as **Copy row**.
+   * :kbd:`Enter` answers *Discard the unsaved recording?* with **Discard**.
+   * The autoscroll button of a log view stays in place when clicked, and the
+     menu button of the window length stays inside its field.
 
 blip-kit
    * New: the in-memory store has a memory limit, ``MemoryStore::DEFAULT_MEMORY_LIMIT``

@@ -12,7 +12,8 @@ Tests of the requirements in :doc:`/requirements/system/views`.
    ``kit/src/widgets/view`` unit tests -- merge equal values into state runs
    with gaps at nulls, cut the names of the rows of States with "…" to the
    width of the axis (``long_names_are_cut_off_to_the_width_of_the_axis``), hide
-   collapsed rows of the table, pair samples with the
+   collapsed rows of the table, copy the row under the pointer on Ctrl+C
+   (``ctrl_c_copies_the_row_under_the_pointer``), pair samples with the
    current sample of their x trace, pair sibling x and y traces, sample arrays
    over time for heatmaps, and zoom plots with the mouse wheel without panning
    them, unless disabled.
@@ -122,8 +123,9 @@ Tests of the requirements in :doc:`/requirements/system/views`.
    ``the_entry_at_a_cursor_put_elsewhere_scrolls_into_view`` that the record at
    the cursor is marked and scrolled to; ``long_messages_are_cut_to_one_line``;
    ``logs_without_entries_or_checked_logs_show_a_hint`` ("Check the logs to show
-   in the tree on the left" and "No entries in this time range"). The context
-   menu with Copy message and Copy row is checked by hand.
+   in the tree on the left" and "No entries in this time range");
+   ``ctrl_c_copies_the_entry_under_the_pointer``. The context menu with Copy
+   message and Copy row is checked by hand.
 
 .. test:: Views without traces say what to check
    :id: TEST_BLIP_EMPTY

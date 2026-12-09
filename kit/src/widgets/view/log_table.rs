@@ -298,6 +298,8 @@ impl LogTable {
             egui::vec2(ui.available_width(), table_height),
             egui::Layout::top_down(egui::Align::Min),
             |ui| {
+                // the footer stays put when following cuts the table to whole rows
+                ui.set_min_height(table_height);
                 let header_height = theme::table_row_height(ui, &egui::TextStyle::Body, 1);
                 ui.style_mut().override_text_style = Some(egui::TextStyle::Monospace);
                 let row_height = theme::table_row_height(ui, &egui::TextStyle::Monospace, 1);
@@ -312,6 +314,7 @@ impl LogTable {
                 // the paths are written relative to the folder they share
                 let folder = common_folder_len(self.shown_paths().iter().map(|shown| &*shown.path));
                 let columns = self.columns;
+                let copy = super::copy_pressed(ui);
                 // the time, level and path take only what they need, the
                 // message the rest
                 let mut builder = theme::table(ui)
@@ -443,15 +446,20 @@ impl LogTable {
                             if response.clicked() {
                                 clicked = Some(entry.time);
                             }
+                            let row_text = || {
+                                let level = entry.level.as_str();
+                                let message = &entry.message;
+                                format!("{time}\t{level}\t{path}\t{message}")
+                            };
+                            if copy && response.hovered() {
+                                response.ctx.copy_text(row_text());
+                            }
                             response.context_menu(|ui| {
                                 if ui.button("Copy message").clicked() {
                                     ui.ctx().copy_text(entry.message.clone());
                                 }
                                 if ui.button("Copy row").clicked() {
-                                    let level = entry.level.as_str();
-                                    let message = &entry.message;
-                                    let row = format!("{time}\t{level}\t{path}\t{message}");
-                                    ui.ctx().copy_text(row);
+                                    ui.ctx().copy_text(row_text());
                                 }
                             });
                         });

@@ -26,7 +26,8 @@ column headers and are kept with the view:
 
 Messages are one line; hover for the full text. Only whole rows show. Click an
 entry to put the time cursor there; the entry at the cursor is marked and
-scrolled into view. Right-click for **Copy message** or **Copy row**.
+scrolled into view. Right-click for **Copy message** or **Copy row**, or press
+:kbd:`Ctrl+C` (:kbd:`⌘C`) to copy the row under the pointer.
 
 Scrolling up pauses following the newest records; reaching the bottom, or the
 arrow button below the table, resumes it. While paused, the log follows the

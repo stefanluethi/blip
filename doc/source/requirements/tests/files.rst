@@ -98,7 +98,7 @@ Tests of the requirements in :doc:`/requirements/system/files`.
    data ends it. ``blip/src/app/tests.rs`` --
    ``clearing_asks_before_it_drops_an_unsaved_recording`` checks the question
    "Discard the unsaved recording?", that Escape and Cancel keep the data,
-   Discard drops it, and that nothing is asked with nothing unsaved;
+   Discard and Enter drop it, and that nothing is asked with nothing unsaved;
    ``record_asks_before_it_drops_an_unsaved_recording`` that Record asks while
    connected and stopping never asks; ``the_record_key_asks_like_the_button``;
    ``shortcuts_wait_while_a_question_is_open``;
