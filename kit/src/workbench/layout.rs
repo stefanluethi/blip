@@ -1379,21 +1379,6 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         theme::GAP
     }
 
-    fn resize_stroke(
-        &self,
-        ui: &egui::Ui,
-        _resize_id: egui::Id,
-        resize_state: egui::HighlightState,
-    ) -> egui::Stroke {
-        let widgets = &ui.visuals().widgets;
-        match resize_state {
-            // the gap between the cards shows the canvas
-            egui::HighlightState::Idle => egui::Stroke::NONE,
-            egui::HighlightState::Hovered => widgets.hovered.fg_stroke,
-            egui::HighlightState::Active => widgets.active.fg_stroke,
-        }
-    }
-
     fn tab_bar_height(&self, _style: &egui::Style) -> f32 {
         // the row, then the padding: a tab frame starts at its row, as high as the card
         // of a view beside it
@@ -1474,7 +1459,8 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
     }
 
     fn tab_bar_color(&self, _visuals: &egui::Visuals) -> egui::Color32 {
-        // the bar of a nested group reaches into the padding of the frame around it
+        // the bar of a nested group reaches into the padding of the frame around it;
+        // also the resting resize line between the cards, so the gap shows the canvas
         egui::Color32::TRANSPARENT
     }
 
