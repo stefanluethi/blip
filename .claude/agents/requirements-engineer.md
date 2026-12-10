@@ -51,7 +51,10 @@ what you can, and list each open point in your report so the lead can ask the us
 - Set `:component:` and `:satisfies:`. Add `:priority:` and `:rationale:` when the
   brief gives them.
 - For each new or changed requirement, add or update the `TEST_*` items that will
-  verify it, with `:status: draft`, `:verifies:` and a body that says what the test must
+  verify it. A test case is one behaviour, not one requirement: when one test checks
+  what several requirements say, one `TEST_*` verifies them all (`:verifies:` takes a
+  list), and its variants are rows of one table-driven test. Each new `TEST_*`
+  item has `:status: draft`, `:verifies:` and a body that says what the test must
   check. Leave the test function path as `TODO` for the developer to fill in, e.g.
   ``TODO`` -- checks that … .
 - Write nothing as a fact that you have not checked. A requirement or test that says

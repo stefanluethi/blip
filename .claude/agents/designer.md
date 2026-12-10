@@ -26,7 +26,7 @@ You do not edit the app code.
 3. Look at how blip looks today: the screenshots in `doc/source/screenshots` (light and
    `-dark`) of the views the change touches, the tokens in `kit/src/widgets/theme.rs`,
    and the user guide pages in `doc/source/blip`. For how options were shown before,
-   read the `<style>` block of one earlier study in `design/*.html`, not a whole study.
+   read the `<style>` block of `design/blip-ideas.html`, not the whole study.
 4. If your brief names the notes file of an earlier study, start from it and read of
    the study only the section the brief names.
 
@@ -67,6 +67,9 @@ Write, then each further option with an Edit, so that no single output takes min
 Later changes are Edits too. To look at it, run `design/render.sh <study>`: it prints
 a directory with the page in parts of 1000 px width. Open only the parts you need to
 check.
+
+The study is a working file for the user's choice and is not committed
+(`.gitignore`); only `design/blip-ideas.html` is kept as the base of the style.
 
 Beside the study, write its notes to `design/blip-<topic>.md`, a page at most: per
 option the values that define it (tokens, sizes, which fill in which state), where the

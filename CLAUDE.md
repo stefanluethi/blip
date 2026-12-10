@@ -59,8 +59,38 @@ changed parts of a workspace crate only. The web profile is not.
   and read its end: `log=$(mktemp); ./check.sh --fast > "$log" 2>&1; echo "exit=$?"; tail -n 40 "$log"`.
 - Use the LSP tool (rust-analyzer) for the diagnostics of a file you edited and to find
   a definition or the references of an item, before `cargo check` and `grep`.
+- Edit source files with the Edit tool, not with Python or `sed` in Bash: a scripted
+  replacement that misses its place, or matches twice, loses an edit in silence. A
+  script is for one mechanical change across many files; then assert that each
+  replacement found its place.
 - A hook (`.claude/hooks/rustfmt.py`) formats each Rust file you edit, also from a
   script or `sed` in Bash: do not run `cargo fmt` yourself.
+
+## A change without /orchestrate
+
+Most changes are made directly: a fix, a tweak of the UI, a behaviour that the
+requirements already describe or that one sentence of the user settles. Suggest
+`/orchestrate` instead when there are choices for the user to make (a design, an API,
+a new concept), when the change spans parts, or when it alters the public API of
+`blip-kit` or `blip-proto`, the protocol or a file format. A direct change still
+delivers all that one from `/orchestrate` does:
+
+1. **Branch.** Before the first edit, look at `git branch --show-current` and
+   `git status`. A change that does not belong to the work on the current branch
+   starts from `main` on a branch of its own (`git switch -c <type>/<topic> main`), or
+   on `main` when the user says so. Ask when the tree holds other uncommitted work.
+2. **Requirements.** Change the `REQ_*` and `TEST_*` items the change touches, or add
+   them in the style of `doc/source/requirements/authoring.rst`; set their status with
+   `doc/trace.py set`.
+3. **Code and tests**, by the rules of this file and `kit/CLAUDE.md`.
+4. **Docs.** The guide or reference page, and an entry in `changes.rst`.
+5. **Screenshots**, when the UI changed: `doc/shots.sh`, look at each shot that differs,
+   and `--update` when the list is what the change intends.
+6. **Checks:** `./check.sh --fast` and `cd doc && make html`; the full `./check.sh`
+   before a push.
+7. **Review**, for new behaviour or more than about 100 lines of code: one `reviewer`
+   with the scope **correctness**, the requirement IDs and the base commit, before
+   you offer the commit.
 
 ## Checks
 
@@ -139,8 +169,8 @@ For the specialist agents, which get their task from a lead:
   when the behaviour it checks changed by a requirement in your brief, or when the
   signature it calls changed; then keep what it checks. Never loosen a test to make it
   pass. List each test you changed or removed in your report, with the reason.
-- If your brief names a spec in `.claude/specs`, build the slice it names as written.
-  If the spec does not fit the code, stop and report where and why instead of choosing
+- If your brief names a plan in `.claude/specs`, build the slice it names as written.
+  If the plan does not fit the code, stop and report where and why instead of choosing
   another way.
 - If your brief names a log file, append your full report to it under a heading of
   your own and return ten short lines at most: done or not, the exit code of each
@@ -158,7 +188,7 @@ through them: clarify with the user, pick a design for UI changes, write the
 requirements and check them against what was agreed, build, document, then review
 until every requirement in scope is implemented, tested, traced and documented, and
 the UI looks right. A large change (`LARGE.md` beside the skill) adds an architecture,
-a spec of the code on Opus and its build in slices on Sonnet.
+a plan and its build in slices.
 
 `/release [version] [parts]` (`.claude/skills/release`) prepares a release of the crates,
 the outpost and sonde: it agrees the versions, closes the release notes, runs the checks

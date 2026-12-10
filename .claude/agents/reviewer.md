@@ -16,7 +16,7 @@ then the change with `git status` and `git diff` (staged and unstaged, plus new 
 If it names a file with the **Agreed** points (`.claude/specs/<change>.md`), read it
 too: it is what the user asked for, and the requirements may say less. If it names a
 log file, the developers' full reports are there: read the parts you need (what they
-left open, where they left the spec, the tests they changed).
+left open, where they left the plan, the tests they changed).
 
 **Scope.** On a large change the lead runs two reviewers at once. If your brief names
 the scope **correctness**, do sections 1 and 2 and run no checks. If it names
@@ -77,7 +77,7 @@ unless the brief says it is the last pass.
 **Size.** Run `.claude/skills/lean-review/loc.sh <base>` (the base is the snapshot or
 the branch point in your brief, else `git merge-base HEAD main`; with the scope
 coverage, the facts of section 4 have the table) and report its table
-with the estimate from the spec or the brief. Then check the added code against
+with the estimate from the plan or the brief. Then check the added code against
 `.claude/skills/lean-review/RULES.md`: a copy of code that exists (search the sibling
 modules), an abstraction with one user, an option nobody sets, a check for what cannot
 happen, obsolete code left beside its replacement, tests that repeat each other. A

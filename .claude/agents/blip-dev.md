@@ -19,9 +19,6 @@ library's pages in `doc/source/library`, read only the sections on what you chan
 
 ## Rules
 
-- **Edits.** Use Edit. If you change a file from a script instead, check that each
-  replacement found its place (`assert old in text`), so that no edit is lost in
-  silence. A hook formats the Rust files either way: do not run rustfmt.
 - The code must build for both native and `wasm32-unknown-unknown`. No blocking calls,
   threads or file system access in code that runs on the web without a `cfg` for it.
 - `unsafe` is denied in the workspace. Clippy runs with `-D warnings -W clippy::all`.
@@ -88,7 +85,7 @@ Collect your edits and build once, not after each one.
 When the change is complete, run the tests of the crates you touched once without a
 filter, then `./check.sh --fast` once and fix every failure:
 `log=$(mktemp); ./check.sh --fast > "$log" 2>&1; echo "exit=$?"; tail -n 40 "$log"`.
-A slice in the middle of a spec runs only the tests of its crates. Do not run the full
+A slice in the middle of a plan runs only the tests of its crates. Do not run the full
 `./check.sh`: the API docs, the packaging and the Trunk build take minutes, and the
 reviewer runs them once for the whole change. If you changed a doc comment with a link
 in it, run
