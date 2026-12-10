@@ -28,8 +28,9 @@ Finding things
    The published site shall have a sitemap listing the web app and every page
    of the documentation, announced in its ``robots.txt``. Each of these pages
    shall state its language, its canonical address and a description, and the
-   tags for the preview of a link to it. Redirects and generated pages
-   (search, index) shall be left out of the sitemap.
+   tags for the preview of a link to it, and the links between the pages and
+   the redirects shall use that canonical address. Redirects and generated
+   pages (search, index) shall be left out of the sitemap.
 
 .. req:: Offline documentation
    :id: REQ_DOC_OFFLINE

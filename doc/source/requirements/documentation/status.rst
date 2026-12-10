@@ -32,7 +32,8 @@ Where each is met:
 * :need:`REQ_DOC_FIND` -- ``redirects`` in ``conf.py``, for pages that move.
 * :need:`REQ_DOC_SEARCH_ENGINES` -- ``html_baseurl`` and the sitemap and
   descriptions written by ``conf.py``, the tags in ``blip/index.html``; the
-  Pages workflow puts ``sitemap.xml`` at the root of the site, where
+  Pages workflow builds with ``clean_urls``, which links the index page of a
+  directory by the directory, and puts ``sitemap.xml`` at the root of the site, where
   ``blip/assets/robots.txt`` announces it.
 * :need:`REQ_DOC_LINKS` -- ``make linkcheck``.
 * :need:`REQ_DOC_FEEDBACK` -- *Edit this page* and *Report a problem* beside
