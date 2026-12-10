@@ -35,6 +35,8 @@ expensive:
 
 - Open at most about eight images. Shrink a docs screenshot before you open it
   (`magick x.png -resize 40% <scratch>/x.png`), or crop it to the view.
+- Put the reads you can foresee into one turn, and the Edits of the study you have
+  planned into one message: each turn rereads all you have opened.
 - Do not read the source of egui or work out what an option costs to build: say what
   you assume, and list it as a question for the lead.
 
