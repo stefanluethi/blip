@@ -1,6 +1,7 @@
 """Receiving as blip does: a frame holds one message or several as a CBOR sequence."""
 
 import asyncio
+import socket
 from typing import List
 
 import cbor2
@@ -13,6 +14,12 @@ from blip_outpost.proto import split_items
 def connect(port: int):
     """Connects to the outpost served at `port` on its default path."""
     return websockets.connect(f"ws://127.0.0.1:{port}/ws/outpost")
+
+
+def free_port() -> int:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
 
 
 def sent(outpost: Outpost) -> List[dict]:

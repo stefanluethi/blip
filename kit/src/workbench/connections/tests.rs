@@ -278,6 +278,68 @@ fn a_connected_row_is_not_highlighted() {
     assert_ne!(row.accesskit_node().toggled(), Some(Toggled::True));
 }
 
+/// A harness showing the list of the connections to `addresses`, run once.
+fn listing(addresses: &[&str]) -> Harness<'static, (Connections, Session)> {
+    let mut harness = Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
+        .with_size(egui::vec2(300.0, 300.0))
+        .build_ui_state(
+            |ui, (connections, session): &mut (Connections, Session)| {
+                connections.ui(ui, session);
+            },
+            (connections(addresses), Session::default()),
+        );
+    harness.run();
+    harness
+}
+
+#[test]
+fn a_click_on_a_row_connects_it_and_another_disconnects_it() {
+    let a = "ws://127.0.0.1:1/a";
+    let mut harness = listing(&[a]);
+    harness.get_by_label_contains(a).click();
+    // the spinner of the connecting row keeps repainting
+    harness.run_steps(2);
+    assert!(harness.state().0.state(a).is_active());
+    harness.get_by_label_contains(a).click();
+    harness.run_steps(2);
+    assert_eq!(harness.state().0.state(a), State::Disconnected);
+}
+
+#[test]
+fn the_menu_of_a_row_offers_rename_only_while_disconnected() {
+    use egui_kittest::kittest::NodeT;
+
+    let a = "ws://127.0.0.1:1/a";
+    let mut harness = listing(&[a]);
+    for active in [false, true] {
+        if active {
+            let ctx = harness.ctx.clone();
+            let (connections, session) = harness.state_mut();
+            connections.apply(Action::Connect(0), &ctx, session);
+            harness.run_steps(2);
+        }
+        harness.get_by_label_contains(a).click_secondary();
+        harness.run_steps(2);
+        let toggle = if active { "Disconnect" } else { "Connect" };
+        // the items, without their icons
+        let items: Vec<String> = harness
+            .get_all_by_role(egui::accesskit::Role::Button)
+            .filter_map(|node| node.accesskit_node().label())
+            .filter_map(|label| Some(label.split_once(' ')?.1.to_owned()))
+            .collect();
+        assert_eq!(
+            items,
+            [toggle, "Rename", "Edit address", "Delete…"],
+            "active {active}"
+        );
+        let rename = harness.get_by_label_contains("Rename");
+        assert_eq!(rename.accesskit_node().is_disabled(), active);
+        harness.key_press(egui::Key::Escape);
+        harness.run_steps(2);
+    }
+}
+
 /// Serves WebSocket clients one after the other on a free local port, sending each
 /// `frame` and then reading until the client leaves. Returns the address, ending
 /// with `path`.

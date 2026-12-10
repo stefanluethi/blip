@@ -2,7 +2,13 @@
 thread, and what blips connecting later get."""
 
 import asyncio
+import gzip
+import signal
 import socket
+import subprocess
+import sys
+import threading
+import time
 from typing import List
 
 import cbor2
@@ -13,7 +19,7 @@ from blip_outpost import Outpost
 from blip_outpost.proto import Message
 from blip_outpost.recording import read_frames
 
-from blip_client import connect, messages_until, receive
+from blip_client import connect, free_port, messages_until, receive
 
 
 def test_a_started_outpost_serves_from_its_own_thread():
@@ -164,6 +170,55 @@ def test_stop_finishes_the_recording_of_a_started_outpost(tmp_path):
     outpost.value("speed", 1500)
     outpost.stop()
     assert [next(iter(cbor2.loads(frame))) for frame in read_frames(path)] == ["Hello", "Sample"]
+
+
+def test_wait_returns_and_stops_the_outpost_when_another_thread_stops_it():
+    outpost = Outpost(port=3992).start()
+    threading.Timer(0.3, outpost.stop).start()
+    started = time.monotonic()
+    outpost.wait()
+    assert 0.2 < time.monotonic() - started < 3
+    assert not outpost.serving
+
+
+SCRIPT = """
+import sys
+from blip_outpost import Outpost
+
+outpost = Outpost(port={port}, record=sys.argv[1]).start()
+outpost.value("speed", 1500)
+print("serving", flush=True)
+{end}
+"""
+
+
+def run_script(tmp_path, end: str, interrupt: bool) -> tuple[int, str]:
+    """Runs a script that serves with a recording and ends with `end`, interrupted with
+    Ctrl+C once it serves if `interrupt`. Its exit code and output."""
+    path = tmp_path / "run.blip"
+    script = SCRIPT.format(port=free_port(), end=end)
+    process = subprocess.Popen([sys.executable, "-c", script, str(path)], stdout=subprocess.PIPE, text=True)
+    if interrupt:
+        assert process.stdout.readline() == "serving\n"
+        time.sleep(0.3)  # until it waits
+        process.send_signal(signal.SIGINT)
+    out, _ = process.communicate(timeout=20)
+    return process.returncode, out
+
+
+@pytest.mark.parametrize("end, interrupt", [
+    ('outpost.wait()\nprint("stopped", outpost.serving)', True),
+    ("# the script ends here, the outpost still serves", False),
+])
+def test_wait_on_ctrl_c_and_the_end_of_a_script_finish_the_recording(tmp_path, end, interrupt):
+    code, out = run_script(tmp_path, end, interrupt)
+    assert code == 0
+    if interrupt:
+        # wait returned instead of raising KeyboardInterrupt, and stopped
+        assert out.endswith("stopped False\n")
+    # finished: gzip raises on a file that is cut off
+    gzip.decompress((tmp_path / "run.blip").read_bytes())
+    assert [next(iter(cbor2.loads(frame))) for frame in read_frames(tmp_path / "run.blip")] == ["Hello", "Sample"]
 
 
 def hello_of(name: str, clock: str = "epoch") -> dict:

@@ -208,23 +208,27 @@ Tests of the requirements in :doc:`/requirements/system/time`.
 
 .. test:: Pressing beside the thumb moves the range there
    :id: TEST_BLIP_TIMELINE_JUMP
-   :status: draft
+   :status: implemented
    :component: blip
    :verifies: REQ_VIS_TIMELINE_JUMP
 
-   ``TODO`` -- checks that a click on the track beside the thumb centres the
-   shown range on the time pressed and keeps its length, and that a drag from
-   there goes on moving it.
+   ``kit/src/widgets/time/timeline/tests.rs::pressing_the_track_beside_the_thumb_centres_the_window_there``
+   -- a click on the track beside the thumb centres the shown range of 20
+   seconds on the time pressed, and a drag from there moves it on by the
+   distance dragged.
 
 .. test:: Scrubbing along the ruler
    :id: TEST_BLIP_TIMELINE_SCRUB
-   :status: draft
+   :status: implemented
    :component: blip
    :verifies: REQ_VIS_TIMELINE_SCRUB
 
-   ``TODO`` -- checks that dragging along the ruler moves the time cursor with
-   the pointer, within the time of the data, that the shown range follows it,
-   and that the scale of the timeline stays until the release.
+   ``kit/src/widgets/time/timeline/tests.rs::scrubbing_along_the_ruler_moves_the_cursor_within_the_data``
+   -- while pressed on the ruler, the time cursor follows the pointer, stays at
+   the first or newest data when the pointer goes beyond them, and the shown
+   range contains it; data that arrives meanwhile leaves the scale as it was
+   until the release, after which a press uses the new scale. The pill is
+   checked by hand.
 
 .. test:: Data bars of the timeline
    :id: TEST_BLIP_TIMELINE_BARS
@@ -239,12 +243,13 @@ Tests of the requirements in :doc:`/requirements/system/time`.
 
 .. test:: Log records on the timeline
    :id: TEST_BLIP_TIMELINE_LOGS
-   :status: draft
+   :status: implemented
    :component: blip
    :verifies: REQ_VIS_TIMELINE_LOGS
 
    ``kit/src/widgets/time/timeline/tests.rs::clicking_the_bar_of_a_log_record_goes_to_it``
    -- a click on the bar of a record puts the cursor at its time and moves the
-   range to show it. ``TODO`` -- checks that hovering the bar lists the records
-   of its step with time, level and message, how many more there are, and the
-   hint to click.
+   range to show it. ``kit/src/widgets/time/timeline/tests.rs::hovering_the_bar_of_log_records_lists_them``
+   -- hovering the bar of one record lists its time, level and message and
+   "Click to go there"; with ten records in the step it lists the first eight,
+   "and 2 more" and "Click to go to the most severe".

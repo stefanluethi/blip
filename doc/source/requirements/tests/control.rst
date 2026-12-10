@@ -99,13 +99,18 @@ Tests of the requirements in :doc:`/requirements/system/control`.
 
 .. test:: Slider or field for a bounded number
    :id: TEST_BLIP_ACTIONS_NUMBER
-   :status: draft
+   :status: implemented
    :component: blip-kit
    :verifies: REQ_CTRL_NUMBER
 
-   ``TODO`` -- checks that the section Number inputs lists the numbers with a
-   minimum and a maximum only, shows a slider for them by default and a field
-   after choosing Field, and that a field keeps its number within the bounds.
+   ``kit/src/widgets/view/actions/tests.rs`` --
+   ``number_inputs_list_bounded_numbers_as_sliders_until_field_is_chosen`` checks
+   that the section Number inputs lists the integer and the number with both
+   bounds and not those with one bound or none, with Slider chosen for both, and
+   that clicking Field chooses it for that number only;
+   ``a_number_field_keeps_its_number_within_the_bounds`` that a number chosen as
+   Field shows a field and no slider, and that a number typed above the maximum
+   or below the minimum is kept at that bound, for an integer and a float.
 
 .. test:: Checked actions that are not announced keep a row
    :id: TEST_BLIP_ACTIONS_MISSING

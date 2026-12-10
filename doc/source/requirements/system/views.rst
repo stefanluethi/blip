@@ -108,7 +108,7 @@ What the views show and how blip displays values.
 
 .. req:: Properties of the bands of States
    :id: REQ_VIS_STATES_PROPS
-   :status: approved
+   :status: implemented
    :component: blip
    :satisfies: STK_LIVE_OBSERVE
 
@@ -234,7 +234,7 @@ What the views show and how blip displays values.
 
 .. req:: Filter the log table by level
    :id: REQ_VIS_LOG_LEVEL_FILTER
-   :status: approved
+   :status: implemented
    :component: blip-kit
    :satisfies: STK_LIVE_OBSERVE
 
@@ -257,7 +257,7 @@ What the views show and how blip displays values.
 
 .. req:: Count and clear the filters of a log table
    :id: REQ_VIS_LOG_FILTER_CLEAR
-   :status: approved
+   :status: implemented
    :component: blip-kit
    :satisfies: STK_LIVE_OBSERVE
 
@@ -268,7 +268,7 @@ What the views show and how blip displays values.
 
 .. req:: Filters of a log table saved with the view
    :id: REQ_VIS_LOG_FILTER_SAVED
-   :status: approved
+   :status: implemented
    :component: blip-kit
    :satisfies: STK_LIVE_OBSERVE
 

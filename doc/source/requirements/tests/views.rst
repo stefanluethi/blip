@@ -141,13 +141,17 @@ Tests of the requirements in :doc:`/requirements/system/views`.
 
 .. test:: Properties of the bands of States
    :id: TEST_BLIP_STATES_PROPS
-   :status: draft
+   :status: implemented
    :component: blip
    :verifies: REQ_VIS_STATES_PROPS
 
-   ``TODO`` -- checks that the height of a band follows the property Height
-   within 0.2 to 1 of its row, and that Values labels a band only if it is wide
-   and high enough for its text, and none with Values off.
+   ``kit/src/widgets/view/states/tests.rs`` --
+   ``the_band_height_is_a_fraction_of_the_row_from_a_fifth_to_all`` checks that a
+   band painted with the Height 0.2, 0.5 and 0.8 is that fraction of the band
+   with the Height 1, and that the property Height sets 0.1 to 0.2 and 1.5 to 1;
+   ``values_label_only_the_bands_wide_and_high_enough`` that Values writes the
+   value on a wide band but not on a band too narrow for its text, nor on a band
+   lower than the text, and on none with Values off.
 
 .. test:: Narrow runs of States are one grey band
    :id: TEST_BLIP_STATES_NARROW
@@ -187,16 +191,18 @@ Tests of the requirements in :doc:`/requirements/system/views`.
 
 .. test:: Level filter of a log table
    :id: TEST_BLIP_LOG_LEVEL_FILTER
-   :status: draft
+   :status: implemented
    :component: blip-kit
    :verifies: REQ_VIS_LOG_LEVEL_FILTER
 
    ``kit/src/widgets/view/log_table/tests.rs`` --
    ``the_header_holds_the_filters`` checks that the header of the level column
    opens a checkbox for each level and ``hidden_levels_are_filtered`` that the
-   records of an unchecked level are hidden. ``TODO`` -- checks that All and None
-   in the level filter check every level and none, and that the header shows the
-   funnel while a level is unchecked.
+   records of an unchecked level are hidden;
+   ``the_level_filter_checks_all_or_none_and_shows_the_funnel`` that unchecking a
+   level, None and All set the unchecked levels to that level, every level and
+   none, and that the header shows the funnel while a level is unchecked and the
+   caret again once all are checked.
 
 .. test:: Message filter of a log table
    :id: TEST_BLIP_LOG_MESSAGE_FILTER
@@ -210,27 +216,29 @@ Tests of the requirements in :doc:`/requirements/system/views`.
 
 .. test:: Count and clear the filters of a log table
    :id: TEST_BLIP_LOG_FILTER_CLEAR
-   :status: draft
+   :status: implemented
    :component: blip-kit
    :verifies: REQ_VIS_LOG_FILTER_CLEAR
 
    ``kit/src/widgets/view/log_table/tests.rs::clearing_the_filters_keeps_autoscroll``
    checks that clearing switches the filters of the message and the path off and
    keeps the autoscroll, and ``logs_without_entries_or_checked_logs_show_a_hint``
-   the footer "0 entries". ``TODO`` -- checks that the footer reads "N of M
-   entries" while filters hide records, that Clear filters shows only while a
-   filter of the level, the path or the message is on, and that it shows all
-   records again.
+   the footer "0 entries";
+   ``the_footer_counts_the_shown_records_and_clear_filters_shows_all`` that the
+   footer reads "3 entries" without a filter and no Clear filters, and with a
+   filter of the level, the path or the message "2 of 3 entries" or "0 of 3
+   entries" and Clear filters, which shows "3 entries" again and goes.
 
 .. test:: Filters of a log table saved with the view
    :id: TEST_BLIP_LOG_FILTER_SAVED
-   :status: draft
+   :status: implemented
    :component: blip-kit
    :verifies: REQ_VIS_LOG_FILTER_SAVED
 
    ``kit/src/widgets/view/log_table/tests.rs`` --
    ``hidden_paths_are_saved_and_new_paths_show`` checks that the unchecked paths
    survive saving and loading, and ``an_old_layout_with_components_loads_without_them``
-   that the unchecked levels of a saved layout load. ``TODO`` -- checks that a log
-   table with unchecked levels, a search text and Match case saved as JSON loads
+   that the unchecked levels of a saved layout load;
+   ``levels_search_and_match_case_are_saved_and_show_the_same_records`` that a log
+   table with an unchecked level, a search text and Match case saved as JSON loads
    with the same filters and shows the same records.

@@ -302,7 +302,7 @@ Views, tabs and groups of the layout, and their properties.
 
 .. req:: Resize the views of a split
    :id: REQ_LAY_SPLIT
-   :status: approved
+   :status: implemented
    :component: blip-kit
    :satisfies: STK_LIVE_OBSERVE
    :rationale: The user sets the room each view gets, and finds it again.

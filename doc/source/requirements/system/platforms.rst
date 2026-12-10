@@ -59,7 +59,7 @@ Where blip runs and what it keeps across restarts.
 
 .. req:: Rules of the presets
    :id: REQ_PRESETS_RULES
-   :status: approved
+   :status: implemented
    :component: blip, blip-kit
    :satisfies: STK_LIVE_OBSERVE, STK_CONFIDENCE
    :rationale: blip always has a preset to show, a name tells presets apart, and a

@@ -21,13 +21,17 @@ Tests of the requirements in :doc:`/requirements/system/outpost-library`.
 
 .. test:: The outpost waits until the end
    :id: TEST_OUTPOST_EXIT
-   :status: draft
+   :status: implemented
    :component: outpost
    :verifies: REQ_OUTPOST_EXIT
 
-   ``TODO`` -- checks that ``wait`` returns and stops the outpost when
-   another thread stops it and on ``KeyboardInterrupt``, and that a script that
-   ends without ``stop`` leaves a finished recording.
+   ``outpost/tests/test_outpost.py::test_wait_returns_and_stops_the_outpost_when_another_thread_stops_it``
+   -- ``wait`` returns and the outpost no longer serves;
+   ``test_wait_on_ctrl_c_and_the_end_of_a_script_finish_the_recording`` -- a
+   script that waits is interrupted with SIGINT, ``wait`` returns and stops the
+   outpost and the script ends with status 0, and a script that ends without
+   ``stop`` ends with status 0; in both the recording is a finished file with
+   the messages sent.
 
 .. test:: The outpost waits for room at blip
    :id: TEST_OUTPOST_DRAIN

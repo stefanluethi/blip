@@ -1428,3 +1428,125 @@ fn a_recording_larger_than_the_limit_opens_with_its_end_and_warns_once() {
     assert!(small.state.session.store.dropped_before().is_none());
     assert!(small.toasts.shown().is_empty());
 }
+
+#[test]
+fn blip_starts_with_a_connection_to_an_outpost_with_its_defaults() {
+    let outpost = connections::Connection {
+        name: "outpost".to_owned(),
+        address: "ws://127.0.0.1:3000/ws/outpost".to_owned(),
+    };
+    // without kept presets, and without a storage
+    let presets = presets::Presets::default();
+    assert_eq!(presets.active().connections, std::slice::from_ref(&outpost));
+    assert_eq!(App::default().connections.saved(), [outpost]);
+}
+
+#[test]
+fn the_chip_names_the_open_connection_or_counts_them_with_the_rate() {
+    use egui_kittest::kittest::Queryable;
+
+    let open = connections::Status::Open { problem: false };
+    for (names, status, rate, text, rate_text) in [
+        (
+            &["bench"][..],
+            open,
+            Some(1234.4),
+            "bench",
+            Some("1\u{202f}234 msg/s"),
+        ),
+        (
+            &["bench", "rig"],
+            open,
+            Some(7.0),
+            "2 connections",
+            Some("7 msg/s"),
+        ),
+        (&["bench"], open, None, "bench", None),
+        (
+            &[],
+            connections::Status::None,
+            Some(7.0),
+            "Not connected",
+            None,
+        ),
+    ] {
+        let names: HashSet<String> = names.iter().map(|name| name.to_string()).collect();
+        let mut harness = egui_kittest::Harness::builder()
+            .with_context_setup(blip_kit::widgets::theme::install)
+            .with_size(egui::vec2(400.0, 60.0))
+            .build_ui(move |ui| {
+                let shown = Shown {
+                    connecting: false,
+                    opened: None,
+                };
+                status_chip(ui, &names, &[], status, rate, shown);
+            });
+        harness.run();
+        assert!(harness.query_by_label(text).is_some(), "{text}");
+        match rate_text {
+            Some(rate_text) => assert!(harness.query_by_label(rate_text).is_some(), "{text}"),
+            None => assert!(harness.query_by_label_contains("msg/s").is_none(), "{text}"),
+        }
+    }
+}
+
+#[test]
+fn the_collapsed_panels_are_saved_with_the_state_and_not_in_presets() {
+    for (left, right) in [(true, false), (false, true)] {
+        let mut app = App {
+            left_collapsed: left,
+            right_collapsed: right,
+            ..App::default()
+        };
+        let json = serde_json::to_string(&app).unwrap();
+        let loaded: App = serde_json::from_str(&json).unwrap();
+        assert_eq!(
+            (loaded.left_collapsed, loaded.right_collapsed),
+            (left, right)
+        );
+
+        assert!(!saved_layout(&app).contains("collapsed"));
+        let file = app.presets.export(&[0]);
+        assert!(!String::from_utf8(file).unwrap().contains("collapsed"));
+        let ctx = Context::default();
+        let new = presets::Action::New {
+            name: "Preset 1".to_owned(),
+            from: None,
+        };
+        app.apply_preset(new, &ctx);
+        app.apply_preset(presets::Action::Switch(0), &ctx);
+        assert_eq!((app.left_collapsed, app.right_collapsed), (left, right));
+    }
+}
+
+#[test]
+fn dragging_the_edge_of_a_panel_past_its_smallest_size_collapses_it() {
+    use egui_kittest::kittest::Queryable;
+
+    for left in [true, false] {
+        let mut harness = whole(App::default());
+        harness.run();
+        // the resize handles of the traces panel, at the left, and the properties panel
+        let mut edges: Vec<egui::Pos2> = (harness.get_all_by_label("Resize panel"))
+            .map(|handle| handle.rect().center())
+            .collect();
+        edges.sort_by(|a, b| a.x.total_cmp(&b.x));
+        let (edge, outward) = if left {
+            (edges[0], -1.0)
+        } else {
+            (edges[edges.len() - 1], 1.0)
+        };
+        // towards the outer edge of the panel, past its smallest size
+        let to = edge + egui::vec2(outward * 200.0, 0.0);
+        harness.drag_at(edge);
+        harness.run();
+        harness.hover_at(edge + egui::vec2(outward * 100.0, 0.0));
+        harness.run();
+        harness.hover_at(to);
+        harness.run();
+        harness.drop_at(to);
+        harness.run();
+        let app = harness.state();
+        assert_eq!((app.left_collapsed, app.right_collapsed), (left, !left));
+    }
+}

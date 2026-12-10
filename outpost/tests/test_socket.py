@@ -4,6 +4,7 @@ import asyncio
 import socket
 
 import cbor2
+import pytest
 import websockets
 
 import blip_outpost.passthrough as socket_protocol
@@ -12,6 +13,8 @@ from blip_outpost.passthrough import SocketPassthrough
 from blip_outpost.proto import Message
 from blip_outpost.recording import RecordingWriter, read_frames
 from blip_outpost.replay import Replay
+
+from blip_client import connect, free_port
 
 
 def messages() -> list[bytes]:
@@ -225,6 +228,61 @@ def test_what_the_script_sends_untimed_has_the_time_of_the_target():
     outpost.value("pc/load", 0.5)
     t = cbor2.loads(frames[-1])["Sample"]["timestamp"]
     assert 3_000_000_000 <= t < 4_000_000_000
+
+
+def test_what_is_sent_untimed_before_the_first_timestamp_of_the_target_warns_once(caplog):
+    protocol, frames = passthrough()
+    for _ in range(3):
+        protocol.outpost.value("pc/load", 0.5)
+    assert frames == []
+    assert [r.getMessage() for r in caplog.records if r.levelname == "WARNING"] == [
+        "Dropping what is sent without a timestamp before the first timestamp of the target"
+    ]
+
+
+@pytest.mark.parametrize("mode", ["tcp", "udp"])
+async def test_a_listening_passthrough_receives_the_target_and_does_not_connect(mode, monkeypatch):
+    port = free_port()
+    message = Message.create_value("speed", 7, timestamp_ns=1_000).encode_cbor()
+    loop = asyncio.get_running_loop()
+    open_connection, create_endpoint = asyncio.open_connection, loop.create_datagram_endpoint
+    endpoints: list[dict] = []
+
+    async def refuse(*args, **kwargs):
+        raise AssertionError("connected to the target")
+
+    async def spy(*args, **kwargs):
+        endpoints.append(kwargs)
+        return await create_endpoint(*args, **kwargs)
+
+    monkeypatch.setattr(asyncio, "open_connection", refuse)
+    monkeypatch.setattr(loop, "create_datagram_endpoint", spy)
+
+    async def target_sends() -> None:
+        if mode == "udp":
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as target:
+                target.sendto(message, ("127.0.0.1", port))
+            return
+        _, writer = await open_connection("127.0.0.1", port)
+        writer.write(message)
+        writer.close()
+
+    async with Outpost(port=3991) as outpost:
+        running = asyncio.create_task(SocketPassthrough(outpost, mode, "127.0.0.1", port, listen=True).run())
+        try:
+            async with connect(3991) as blip:
+                # until the passthrough listens
+                for _ in range(50):
+                    try:
+                        await target_sends()
+                        received = await asyncio.wait_for(blip.recv(), 0.2)
+                        break
+                    except (OSError, asyncio.TimeoutError):
+                        pass
+        finally:
+            running.cancel()
+    assert cbor2.loads(received)["Sample"]["value"] == 7
+    assert all("remote_addr" not in kwargs for kwargs in endpoints)
 
 
 async def test_old_names_of_a_target_are_forwarded_unchanged_and_the_metadata_is_kept():

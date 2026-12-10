@@ -262,3 +262,98 @@ fn long_names_are_cut_off_to_the_width_of_the_axis() {
     assert_eq!(cut_off("µs_long", 30.0, width_of), "µs…");
     assert_eq!(cut_off("abc", 5.0, width_of), "…");
 }
+
+/// A harness of `size` showing the states of "s", idle from 0 s and busy from 19.5 s
+/// to 20 s, with the bands `band_height` high and labelled if `show_values`.
+fn banded(
+    band_height: f64,
+    show_values: bool,
+    size: egui::Vec2,
+) -> egui_kittest::Harness<'static, super::super::tests::ViewState<States>> {
+    let mut model = MemoryStore::default();
+    for (seconds, value) in [(0.0, "idle"), (19.5, "busy"), (20.0, "busy")] {
+        let timestamp = (seconds * 1e9) as u64;
+        append(&mut model.traces, timestamp, "s", Data::from(value));
+    }
+    let states = States {
+        traces: ["s".to_owned()].into(),
+        band_height,
+        show_values,
+    };
+    let mut harness = super::super::tests::view_harness(states, model, size, false);
+    harness.run();
+    harness
+}
+
+/// The height of the band of "idle" in `harness` and the values written on bands.
+fn painted<State>(harness: &egui_kittest::Harness<'_, State>) -> (f32, Vec<String>) {
+    let visuals = harness.ctx.global_style().visuals.clone();
+    let idle = state_color("idle", false, &visuals).expect("a colour");
+    let fill = theme::tint(&visuals, idle);
+    let shapes = &harness.output().shapes;
+    let height = (shapes.iter())
+        .find_map(|clipped| match &clipped.shape {
+            egui::Shape::Path(path) if path.fill == fill => {
+                Some(clipped.shape.visual_bounding_rect().height())
+            }
+            _ => None,
+        })
+        .expect("the band of idle");
+    let values = (shapes.iter())
+        .filter_map(|clipped| match &clipped.shape {
+            egui::Shape::Text(text) if ["idle", "busy"].contains(&text.galley.text()) => {
+                Some(text.galley.text().to_owned())
+            }
+            _ => None,
+        })
+        .collect();
+    (height, values)
+}
+
+#[test]
+fn the_band_height_is_a_fraction_of_the_row_from_a_fifth_to_all() {
+    let size = egui::vec2(400.0, 300.0);
+    let (row, _) = painted(&banded(1.0, true, size));
+    for band_height in [0.2, 0.5, 0.8] {
+        let (height, _) = painted(&banded(band_height, true, size));
+        let expected = band_height as f32 * row;
+        assert!(
+            (height - expected).abs() < 1.0,
+            "{band_height}: {height} of {row}"
+        );
+    }
+    // the property keeps the height from 0.2 to 1
+    for (set, kept) in [(0.1, 0.2), (0.5, 0.5), (1.5, 1.0)] {
+        let mut view = super::super::View::new(super::super::ViewType::States, "S".to_owned());
+        if let super::super::ViewKind::States(states) = &mut view.kind {
+            states.band_height = set;
+        }
+        let harness = super::super::tests::properties_harness(
+            MemoryStore::default(),
+            view,
+            super::super::Plots::default(),
+        );
+        let super::super::ViewKind::States(states) = &harness.state().kind else {
+            panic!("a states view");
+        };
+        assert_eq!(states.band_height, kept, "{set}");
+    }
+}
+
+#[test]
+fn values_label_only_the_bands_wide_and_high_enough() {
+    let (tall, low) = (egui::vec2(400.0, 300.0), egui::vec2(400.0, 80.0));
+    // busy is too narrow for its text, and a fifth of the low row too low
+    for (band_height, show_values, size, values) in [
+        (1.0, true, tall, vec!["idle"]),
+        (1.0, false, tall, vec![]),
+        (1.0, true, low, vec!["idle"]),
+        (0.2, true, low, vec![]),
+    ] {
+        let (height, painted) = painted(&banded(band_height, show_values, size));
+        assert_eq!(
+            painted, values,
+            "{band_height} {show_values} {size:?}: {height}"
+        );
+    }
+}

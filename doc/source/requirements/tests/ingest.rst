@@ -148,12 +148,16 @@ are filled in by the developer of the change.
 
 .. test:: A request goes to the source that announced last
    :id: TEST_LIB_SOURCE_ADDRESSEE
-   :status: draft
+   :status: implemented
    :component: blip-kit
    :verifies: REQ_LIB_SOURCE_ADDRESSEE
 
    ``kit/src/store/session/tests.rs::a_request_goes_to_the_source_that_announced_last``
    -- of two open sources of one name, the request goes to the one that announced
-   last, and to the other once that one fails. ``TODO`` -- checks that a request
-   goes to the first open source when none announced, and that an invocation of
-   an action its source no longer announces is dropped by ``take_requests``.
+   last, and to the other once that one fails, and of two open sources of one
+   name of which none announced (the actions reach the store through the inbox),
+   the request goes to the first.
+   ``an_action_its_source_no_longer_announces_is_not_requested`` -- an invocation
+   of an announced action is taken by ``take_requests``, and one made before the
+   source announces its actions anew without it is dropped. The warning in the
+   log is not checked.

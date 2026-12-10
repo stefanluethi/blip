@@ -32,7 +32,7 @@ The properties of the XY plot and of the Heatmap of an array at the cursor.
 
 .. req:: Equal axes of XY
    :id: REQ_VIS_XY_EQUAL
-   :status: approved
+   :status: implemented
    :component: blip-kit
    :satisfies: STK_LIVE_OBSERVE
 
@@ -53,7 +53,7 @@ The properties of the XY plot and of the Heatmap of an array at the cursor.
 
 .. req:: Points and line styles of XY
    :id: REQ_VIS_XY_LINES
-   :status: approved
+   :status: implemented
    :component: blip-kit
    :satisfies: STK_LIVE_OBSERVE
 
@@ -65,7 +65,7 @@ The properties of the XY plot and of the Heatmap of an array at the cursor.
 
 .. req:: Arrays in an XY view
    :id: REQ_VIS_XY_ARRAYS
-   :status: approved
+   :status: implemented
    :component: blip-kit
    :satisfies: STK_LIVE_OBSERVE
 
@@ -103,7 +103,7 @@ The properties of the XY plot and of the Heatmap of an array at the cursor.
 
 .. req:: Colour map and colour bar of a Heatmap
    :id: REQ_VIS_HEATMAP_SCALE
-   :status: approved
+   :status: implemented
    :component: blip-kit
    :satisfies: STK_LIVE_OBSERVE
 
@@ -115,7 +115,7 @@ The properties of the XY plot and of the Heatmap of an array at the cursor.
 
 .. req:: Values in the cells of a Heatmap grid
    :id: REQ_VIS_HEATMAP_CELLS
-   :status: approved
+   :status: implemented
    :component: blip-kit
    :satisfies: STK_LIVE_OBSERVE
 
@@ -124,7 +124,7 @@ The properties of the XY plot and of the Heatmap of an array at the cursor.
 
 .. req:: Zoom and pan of a Heatmap grid
    :id: REQ_VIS_HEATMAP_ZOOM
-   :status: approved
+   :status: implemented
    :component: blip-kit
    :satisfies: STK_LIVE_OBSERVE
 

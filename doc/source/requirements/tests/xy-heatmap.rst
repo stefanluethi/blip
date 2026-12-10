@@ -35,13 +35,16 @@ Tests of the requirements in :doc:`/requirements/system/xy-heatmap`.
 
 .. test:: Equal axes of XY
    :id: TEST_BLIP_XY_EQUAL
-   :status: draft
+   :status: implemented
    :component: blip-kit
    :verifies: REQ_VIS_XY_EQUAL
 
-   ``TODO`` -- checks that an XY view with Equal axes on shows a unit with the
-   same length on both axes of a plot that is not square, and with it off (the
-   default) fits each axis to its own range.
+   ``kit/src/widgets/view/xy/tests.rs`` --
+   ``equal_axes_give_a_unit_the_same_length_on_both`` checks that Equal axes is
+   off by default, that with it on the line from (0, 0) to (9, 9) is as wide as
+   high on the screen of a plot that is not square, and that with it off the
+   line spans the same part of the width and of the height of the plot, each
+   axis fitted to its own range.
 
 .. test:: Trail of an XY curve
    :id: TEST_BLIP_XY_TRAIL
@@ -61,21 +64,24 @@ Tests of the requirements in :doc:`/requirements/system/xy-heatmap`.
 
 .. test:: Points and line styles of XY
    :id: TEST_BLIP_XY_LINES
-   :status: draft
+   :status: implemented
    :component: blip-kit
    :verifies: REQ_VIS_XY_LINES
 
    ``kit/src/widgets/view/plot/tests.rs::patterns_of_long_lines_on_screen_become_solid``
    checks the line of each style, none for None, and
    ``line_styles_of_traces_no_longer_shown_are_forgotten`` that the styles are
-   kept per trace. ``TODO`` -- checks that XY marks the points of a curve with
-   Always, not with Never, and with Auto only while they are far enough apart,
-   that a curve in the style None has its points marked with Never too, and that
-   the style chosen in the section Line styles is drawn for that curve only.
+   kept per trace. ``kit/src/widgets/view/xy/tests.rs`` --
+   ``points_are_marked_as_chosen_and_always_without_a_line`` that XY marks every
+   point of a curve with Always, none with Never, with Auto 10 points in a plot
+   about 350 points wide but not 100, and every point of a curve in the style
+   None, which has no line, with Never; ``a_line_style_is_drawn_for_its_curve_only``
+   that a curve whose y trace has the style Dashed, as the section Line styles
+   sets it, is drawn in dashes while the other curve stays a solid line.
 
 .. test:: Arrays in an XY view
    :id: TEST_BLIP_XY_ARRAYS
-   :status: draft
+   :status: implemented
    :component: blip-kit
    :verifies: REQ_VIS_XY_ARRAYS
 
@@ -84,8 +90,9 @@ Tests of the requirements in :doc:`/requirements/system/xy-heatmap`.
    needs no second trace; ``hovering_arrays_shows_the_element_under_the_pointer``
    the tooltip with the index and value of the element;
    ``showing_an_array_keeps_the_axes_of_the_traces`` that the other traces keep
-   their axes meanwhile. ``TODO`` -- checks that the property Fade is disabled
-   while an array is shown and enabled again after.
+   their axes meanwhile; ``fade_is_disabled_while_arrays_are_shown`` that the
+   field Fade in the properties is disabled while an array is among the shown
+   traces and enabled again once it is not.
 
 .. test:: Thinning of XY curves
    :id: TEST_BLIP_XY_THIN
@@ -112,29 +119,39 @@ Tests of the requirements in :doc:`/requirements/system/xy-heatmap`.
 
 .. test:: Colour map and colour bar of a Heatmap
    :id: TEST_BLIP_HEATMAP_SCALE
-   :status: draft
+   :status: implemented
    :component: blip-kit
    :verifies: REQ_VIS_HEATMAP_SCALE
 
    ``kit/src/widgets/view/heatmap/tests.rs::colors_follow_the_scale`` checks the
    colour at each end and in the middle of the scale, past the ends, and for a
-   null. ``TODO`` -- checks that the colour bar beside a heatmap shows the lowest,
-   the middle and the highest value of the scale in use.
+   null; ``the_colour_bar_is_labelled_with_the_lowest_middle_and_highest_value``
+   that the colour bar beside a grid is labelled 0, 11 and 22 from the bottom up
+   for a scale fitted to the values 0 to 22, and -10, 10 and 30 for a scale set
+   from -10 to 30.
 
 .. test:: Values in the cells of a Heatmap grid
    :id: TEST_BLIP_HEATMAP_CELLS
-   :status: draft
+   :status: implemented
    :component: blip-kit
    :verifies: REQ_VIS_HEATMAP_CELLS
 
-   ``TODO`` -- checks that a grid in a card where the cells are 40 points wide
-   writes the value in each cell, and one where they are narrower writes none.
+   ``kit/src/widgets/view/heatmap/tests.rs`` --
+   ``grid_cells_at_least_40_points_wide_show_their_values`` checks that a 3 × 3
+   grid in a card of 400 × 300 points, whose cells are at least 40 points wide,
+   writes the value of each cell once, in the colour that reads on its colour
+   on the map, and that in a card of 200 × 200, whose cells are narrower, it
+   writes none.
 
 .. test:: Zoom and pan of a Heatmap grid
    :id: TEST_BLIP_HEATMAP_ZOOM
-   :status: draft
+   :status: implemented
    :component: blip-kit
    :verifies: REQ_VIS_HEATMAP_ZOOM
 
-   ``TODO`` -- checks that the wheel over a grid zooms both its axes without
-   Ctrl, that a drag pans it, and that a double click fits it to its card again.
+   ``kit/src/widgets/view/heatmap/tests.rs`` --
+   ``the_wheel_zooms_a_grid_a_drag_pans_it_and_a_double_click_fits_it`` checks
+   that the wheel without Ctrl over a grid makes it more than 10 % wider and
+   higher, that a drag of (30, 20) points moves it by as much without changing
+   its size, and that a double click paints it where a grid fitted to its
+   frame is.

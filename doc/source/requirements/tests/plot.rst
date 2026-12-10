@@ -86,17 +86,24 @@ Tests of the requirements in :doc:`/requirements/system/plot`.
 
 .. test:: Properties of the lines of a Plot
    :id: TEST_BLIP_PLOT_PROPS
-   :status: draft
+   :status: implemented
    :component: blip
    :verifies: REQ_VIS_PLOT_PROPS
 
-   ``kit/src/widgets/view/plot/tests.rs::steps_hold_each_value`` -- a curve of
-   steps holds each value until the next sample. ``TODO`` -- checks that Points
-   marks the samples as Auto, Always and Never say, that Nulls leaves a gap or
-   connects over nulls, that a bool trace steps under Linear, that an empty
-   Label shows the shared unit on the y axis and a typed one replaces it, and
-   that the placement of the legend puts it in the title row, a corner or
-   nowhere.
+   ``kit/src/widgets/view/plot/tests.rs`` -- ``steps_hold_each_value`` checks
+   that a curve of steps holds each value until the next sample;
+   ``a_bool_trace_steps_also_under_linear`` that a bool trace steps under Linear
+   and Step and a float one only under Step;
+   ``points_are_marked_as_auto_always_and_never_say`` that Always marks the
+   points, Never does not, and Auto marks them only at 8 points apart or more;
+   ``nulls_leave_a_gap_or_are_connected_over`` that a null in a trace breaks the
+   painted line in two under Gap and leaves one under Connect;
+   ``the_y_axis_shows_the_shared_unit_unless_labelled`` that the y axis is
+   labelled with the unit of the trace while Label is empty and with the typed
+   label else; ``the_legend_goes_to_the_title_row_a_corner_or_nowhere`` that
+   each placement gives its corner of the plot, Title the top right only in a
+   view without a title row and Hidden none, and that only Title shows the trace
+   in the title row. The Width of the lines is checked by hand.
 
 .. test:: Line style of a trace
    :id: TEST_BLIP_PLOT_LINE_STYLE

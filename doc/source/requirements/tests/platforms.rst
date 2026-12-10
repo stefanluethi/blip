@@ -42,7 +42,7 @@ Tests of the requirements in :doc:`/requirements/system/platforms`.
 
 .. test:: Rules of the presets
    :id: TEST_BLIP_PRESETS_RULES
-   :status: draft
+   :status: implemented
    :component: blip, blip-kit
    :verifies: REQ_PRESETS_RULES
 
@@ -51,10 +51,14 @@ Tests of the requirements in :doc:`/requirements/system/platforms`.
    preset stays. ``the_active_preset_is_not_replaced_while_recording`` -- an
    import leaves out the active preset while recording.
    ``blip/src/app/tests.rs::presets_are_not_switched_while_recording`` -- the
-   menu does not switch. ``TODO`` -- checks that the dialogs of New preset and
-   Rename preset tell "A preset needs a name" and "Another preset has this name"
-   and disable their button for a blank name and one that another preset has, and
-   that New preset and Delete preset of the menu are disabled while recording.
+   menu does not switch.
+   ``kit/src/workbench/presets/tests.rs::a_blank_or_taken_name_is_refused_with_its_reason``
+   -- for a blank name and the name of another preset the dialogs of New preset
+   and Rename preset show "A preset needs a name" or "Another preset has this
+   name" and disable Create or Rename; a new name, and in Rename the name the
+   preset has, shows neither and leaves the button enabled.
+   ``new_and_delete_are_disabled_while_recording`` -- New preset and Delete preset
+   of the menu are disabled while recording and enabled while not.
 
 .. test:: Kept presets that cannot be read are not lost
    :id: TEST_BLIP_PERSIST_UNREAD

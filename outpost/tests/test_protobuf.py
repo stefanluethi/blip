@@ -74,6 +74,17 @@ def test_the_protobuf_link_sends_no_hello_of_its_own(schema):
     assert outpost._own_hello() is None
 
 
+def test_what_is_sent_untimed_before_the_first_timestamp_of_the_target_warns_once(schema, caplog):
+    outpost, sent = capture()
+    ProtobufLink(outpost, schema, "ws://127.0.0.1:9/ws/robby", "test.link.Up")
+    for _ in range(3):
+        outpost.value("pc/load", 0.5)
+    assert sent == []
+    assert [r.getMessage() for r in caplog.records if r.levelname == "WARNING"] == [
+        "Dropping what is sent without a timestamp before the first timestamp of the target"
+    ]
+
+
 def test_a_series_in_a_record_is_one_value_per_sample(schema):
     t, sent = translator(schema)
     imu = schema.message_class("test.link.Imu")(t_first_ns=1000, period_ns=10, x=[2, 4, 6], y=[-2, 0, 2])

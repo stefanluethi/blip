@@ -182,7 +182,7 @@ The time cursor, recording and playback.
 
 .. req:: Jump on the timeline
    :id: REQ_VIS_TIMELINE_JUMP
-   :status: approved
+   :status: implemented
    :component: blip
    :satisfies: STK_LIVE_OBSERVE
 
@@ -192,7 +192,7 @@ The time cursor, recording and playback.
 
 .. req:: Scrub along the ruler
    :id: REQ_VIS_TIMELINE_SCRUB
-   :status: approved
+   :status: implemented
    :component: blip
    :satisfies: STK_LIVE_OBSERVE
 
@@ -219,7 +219,7 @@ The time cursor, recording and playback.
 
 .. req:: Log records on the timeline
    :id: REQ_VIS_TIMELINE_LOGS
-   :status: approved
+   :status: implemented
    :component: blip
    :satisfies: STK_LIVE_OBSERVE
 

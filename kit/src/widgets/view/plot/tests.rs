@@ -236,6 +236,144 @@ fn patterns_of_long_lines_on_screen_become_solid() {
 }
 
 #[test]
+fn a_bool_trace_steps_also_under_linear() {
+    let mut model = MemoryStore::default();
+    for (path, value) in [
+        ("f", proto::Data::Float(1.0)),
+        ("b", proto::Data::Bool(true)),
+    ] {
+        append(&mut model.traces, 0, path, value);
+    }
+    let rows = [
+        (Interpolation::Linear, "f", false),
+        (Interpolation::Linear, "b", true),
+        (Interpolation::Step, "f", true),
+        (Interpolation::Step, "b", true),
+    ];
+    for (interpolation, path, stepped) in rows {
+        let plot = Plot {
+            interpolation,
+            ..Plot::default()
+        };
+        let series = model.traces.series(path).unwrap();
+        assert_eq!(plot.steps(&series), stepped, "{interpolation:?} {path}");
+    }
+}
+
+#[test]
+fn points_are_marked_as_auto_always_and_never_say() {
+    // on Auto, at least 8 points apart
+    let rows = [
+        (ShowPoints::Auto, 10, 80.0, true),
+        (ShowPoints::Auto, 11, 80.0, false),
+        (ShowPoints::Always, 1000, 80.0, true),
+        (ShowPoints::Never, 2, 80.0, false),
+    ];
+    for (points, count, width, shown) in rows {
+        assert_eq!(points.shown(count, width), shown, "{points:?} {count}");
+    }
+}
+
+/// The number of paths painted in the colour of the first trace: its line segments.
+fn curves(harness: &egui_kittest::Harness<'_, ViewState<Plot>>) -> usize {
+    let color = theme::trace_color(&harness.ctx.global_style().visuals, 0);
+    (harness.output().shapes.iter())
+        .filter(|clipped| {
+            matches!(&clipped.shape, egui::Shape::Path(path)
+                if path.stroke.color == egui::epaint::ColorMode::Solid(color))
+        })
+        .count()
+}
+
+#[test]
+fn nulls_leave_a_gap_or_are_connected_over() {
+    for (connect_nulls, lines) in [(false, 2), (true, 1)] {
+        let mut model = MemoryStore::default();
+        for second in 0..=40 {
+            let value = match second {
+                30 => proto::Data::Null,
+                _ => proto::Data::Float(1.0),
+            };
+            append(&mut model.traces, second * 1_000_000_000, "a", value);
+        }
+        let plot = Plot {
+            traces: ["a".to_owned()].into(),
+            connect_nulls,
+            ..Plot::default()
+        };
+        let mut harness = view_harness(plot, model, egui::vec2(400.0, 300.0), false);
+        harness.run();
+        assert_eq!(curves(&harness), lines, "connect {connect_nulls}");
+    }
+}
+
+#[test]
+fn the_y_axis_shows_the_shared_unit_unless_labelled() {
+    for (y_label, shown) in [("", "V"), ("Volts", "Volts")] {
+        let (_, model) = tooltip_model();
+        let plot = Plot {
+            traces: ["a".to_owned()].into(),
+            y_label: y_label.to_owned(),
+            ..Plot::default()
+        };
+        let mut harness = view_harness(plot, model, egui::vec2(400.0, 300.0), false);
+        harness.run();
+        // the label of the y axis is the text turned upright
+        let labels: Vec<&str> = (harness.output().shapes.iter())
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(text) if text.angle != 0.0 => Some(text.galley.text()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(labels, [shown], "{y_label:?}");
+    }
+}
+
+#[test]
+fn the_legend_goes_to_the_title_row_a_corner_or_nowhere() {
+    use egui_kittest::kittest::Queryable;
+    use egui_plot::Corner;
+    // the corner in a view with a title row and in one without
+    let rows = [
+        (LegendPlacement::Title, None, Some(Corner::RightTop)),
+        (
+            LegendPlacement::TopLeft,
+            Some(Corner::LeftTop),
+            Some(Corner::LeftTop),
+        ),
+        (
+            LegendPlacement::TopRight,
+            Some(Corner::RightTop),
+            Some(Corner::RightTop),
+        ),
+        (
+            LegendPlacement::BottomLeft,
+            Some(Corner::LeftBottom),
+            Some(Corner::LeftBottom),
+        ),
+        (
+            LegendPlacement::BottomRight,
+            Some(Corner::RightBottom),
+            Some(Corner::RightBottom),
+        ),
+        (LegendPlacement::Hidden, None, None),
+    ];
+    for (legend, titled, untitled) in rows {
+        assert_eq!(legend.corner(true), titled, "{legend:?}");
+        assert_eq!(legend.corner(false), untitled, "{legend:?}");
+        let (_, model) = declared_model();
+        let plot = Plot {
+            traces: ["a".to_owned()].into(),
+            legend,
+            ..Plot::default()
+        };
+        let harness = view_harness(plot, model, egui::vec2(400.0, 40.0), true);
+        let in_title = harness.query_by_label("a").is_some();
+        assert_eq!(in_title, legend == LegendPlacement::Title, "{legend:?}");
+    }
+}
+
+#[test]
 fn steps_hold_each_value() {
     let stepped = steps(&[[0.0, 1.0], [1.0, 0.0], [3.0, 1.0]]);
     assert_eq!(
@@ -587,15 +725,6 @@ fn a_plot_of_declared_traces_is_empty_with_its_legend_and_range() {
     let (plot, model) = declared_model();
     let mut harness = view_harness(plot, model, egui::vec2(400.0, 300.0), false);
     harness.run();
-    let curves = |harness: &egui_kittest::Harness<'_, ViewState<Plot>>| {
-        let color = theme::trace_color(&harness.ctx.global_style().visuals, 0);
-        (harness.output().shapes.iter())
-            .filter(|clipped| {
-                matches!(&clipped.shape, egui::Shape::Path(path)
-                    if path.stroke.color == egui::epaint::ColorMode::Solid(color))
-            })
-            .count()
-    };
     assert_eq!(curves(&harness), 0);
     assert!(
         harness

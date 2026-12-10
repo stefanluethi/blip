@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cfloat>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -246,6 +247,29 @@ TEST_CASE("timestamps come from the clock") {
     CHECK(test::without_hello(sink.bytes()) ==
           hex("a16653616d706c65a36974696d657374616d70016470617468656d6f746f726576616c7565a3"
               "6973706565645f72706d1905dc67656e61626c6564f56573746174656772756e6e696e67"));
+}
+
+TEST_CASE("a hosted queue without a clock timestamps with the system clock") {
+    using std::chrono::duration_cast;
+    using std::chrono::nanoseconds;
+    using std::chrono::system_clock;
+    const auto utc_ns = [] {
+        return static_cast<std::uint64_t>(
+            duration_cast<nanoseconds>(system_clock::now().time_since_epoch()).count());
+    };
+    sonde::MemorySink sink;
+    sonde::Storage<256, 1> storage;
+    sonde::Queue queue{storage, sink};
+    const std::uint64_t before = utc_ns();
+    REQUIRE(queue.value("a", 1u) == Status::Ok);
+    const std::uint64_t after = utc_ns();
+    REQUIRE(queue.commit() == Status::Ok);
+    const auto message = test::without_hello(sink.bytes());
+    REQUIRE(message.has_value());
+    const auto timestamp = test::uint_value(*message, "timestamp");
+    REQUIRE(timestamp.has_value());
+    CHECK(before <= *timestamp);
+    CHECK(*timestamp <= after);
 }
 
 TEST_CASE("a unit is trace metadata") {

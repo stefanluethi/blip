@@ -80,13 +80,18 @@ Tests of the requirements in :doc:`/requirements/system/app`.
 
 .. test:: The side panels stay collapsed
    :id: TEST_BLIP_PANELS
-   :status: draft
+   :status: implemented
    :component: blip
    :verifies: REQ_APP_PANELS
 
    ``blip/src/app/tests.rs::the_view_menu_hides_the_panels_and_chooses_the_theme``
-   -- the entries of the View menu collapse and expand the panels. ``TODO`` --
-   checks that the collapsed state survives the saved state of the app (JSON
-   round trip as in ``the_memory_limit_is_saved_with_the_state_and_not_in_presets``)
-   and is not in a preset, and that dragging the edge of a panel to its smallest
-   size collapses it.
+   -- the entries of the View menu collapse and expand the panels.
+   ``the_collapsed_panels_are_saved_with_the_state_and_not_in_presets`` -- with
+   either panel collapsed, the app state saved to JSON and read back has the same
+   panels collapsed, neither the saved layout nor an exported presets file holds
+   them, and adding a preset and switching back leaves them as they were.
+   ``dragging_the_edge_of_a_panel_past_its_smallest_size_collapses_it`` -- in the
+   whole app, dragging the resize handle of the traces panel 200 points to the
+   left collapses it alone, and that of the properties panel 200 points to the
+   right collapses it alone. The restart itself, through the storage of eframe,
+   is not run.

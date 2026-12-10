@@ -245,6 +245,18 @@ fn hidden_paths_hide_all_their_entries() {
     );
 }
 
+/// A harness showing `logs` in `table`, which it keeps to look at its filters.
+fn filters_harness(table: LogTable, logs: Logs) -> Harness<'static, (LogTable, Logs)> {
+    let mut time = TimeRange::default();
+    Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
+        .with_size(egui::vec2(600.0, 300.0))
+        .build_ui_state(
+            move |ui, (table, logs): &mut (LogTable, Logs)| table.ui(ui, logs, &mut time),
+            (table, logs),
+        )
+}
+
 #[test]
 fn the_path_filter_checks_paths_and_all_or_none() {
     let mut logs = Logs::default();
@@ -256,14 +268,7 @@ fn the_path_filter_checks_paths_and_all_or_none() {
         paths: paths_of(&["log/default", "log/imu", "log/motor/left"]),
         ..LogTable::default()
     };
-    let mut time = TimeRange::default();
-    let mut harness = Harness::builder()
-        .with_context_setup(crate::widgets::theme::install)
-        .with_size(egui::vec2(600.0, 300.0))
-        .build_ui_state(
-            |ui, (table, logs): &mut (LogTable, Logs)| table.ui(ui, logs, &mut time),
-            (table, logs),
-        );
+    let mut harness = filters_harness(table, logs);
     harness
         .get_by_label(&format!("Path {}", regular::CARET_DOWN))
         .click();
@@ -305,6 +310,30 @@ fn hidden_paths_are_saved_and_new_paths_show() {
     logs.push("log/gps", at(3, LogLevel::Info, "c"));
     table.update_shown(&logs);
     assert_eq!(shown(&table), [("log/default", 0), ("log/gps", 0)]);
+}
+
+#[test]
+fn levels_search_and_match_case_are_saved_and_show_the_same_records() {
+    let mut logs = Logs::default();
+    for (time, level, message) in [
+        (1, LogLevel::Info, "Motor on"),
+        (2, LogLevel::Info, "motor off"),
+        (3, LogLevel::Debug, "Motor speed"),
+        (4, LogLevel::Warn, "Motor hot"),
+    ] {
+        logs.push("", at(time, level, message));
+    }
+    let mut table = table();
+    table.filter.hidden_levels.insert(LogLevel::Debug);
+    table.filter.message_regex = "Motor".to_owned();
+    table.filter.case_sensitive = true;
+    table.update_shown(&logs);
+    assert_eq!(shown_indices(&table), [0, 3]);
+    let json = serde_json::to_string(&table).unwrap();
+    let mut loaded: LogTable = serde_json::from_str(&json).unwrap();
+    assert_eq!(loaded.filter, table.filter);
+    loaded.update_shown(&logs);
+    assert_eq!(shown_indices(&loaded), [0, 3]);
 }
 
 #[test]
@@ -367,6 +396,30 @@ fn the_header_holds_the_filters() {
     harness.run();
     harness.get_by_label("ERROR");
     harness.get_by_label("TRACE");
+}
+
+#[test]
+fn the_level_filter_checks_all_or_none_and_shows_the_funnel() {
+    let mut harness = filters_harness(table(), Logs::default());
+    let header = |icon: &str| format!("Level {icon}");
+    harness.get_by_label(&header(regular::CARET_DOWN)).click();
+    harness.run_steps(4);
+    harness
+        .get_by_role_and_label(egui::accesskit::Role::CheckBox, "DEBUG")
+        .click();
+    harness.run_steps(4);
+    let hidden =
+        |harness: &Harness<'_, (LogTable, Logs)>| harness.state().0.filter.hidden_levels.clone();
+    assert_eq!(hidden(&harness), BTreeSet::from([LogLevel::Debug]));
+    harness.get_by_label(&header(regular::FUNNEL));
+    harness.get_by_label("None").click();
+    harness.run_steps(4);
+    assert_eq!(hidden(&harness), BTreeSet::from(LogLevel::ALL));
+    harness.get_by_label(&header(regular::FUNNEL));
+    harness.get_by_label("All").click();
+    harness.run_steps(4);
+    assert!(hidden(&harness).is_empty());
+    harness.get_by_label(&header(regular::CARET_DOWN));
 }
 
 #[test]
@@ -457,6 +510,49 @@ fn an_old_layout_with_components_loads_without_them() {
     );
     assert!(table.columns.date);
     assert!(table.filter.hidden_paths.is_empty());
+}
+
+#[test]
+fn the_footer_counts_the_shown_records_and_clear_filters_shows_all() {
+    let mut logs = Logs::default();
+    logs.push("", at(1, LogLevel::Info, "motor on"));
+    logs.push("", at(2, LogLevel::Debug, "motor speed"));
+    logs.push("", at(3, LogLevel::Warn, "battery low"));
+    let mut harness = filters_harness(table(), logs);
+    harness.run();
+    harness.get_by_label("3 entries");
+    assert!(harness.query_by_label("Clear filters").is_none());
+    for (filter, count) in [
+        (
+            LogFilter {
+                hidden_levels: BTreeSet::from([LogLevel::Debug]),
+                ..LogFilter::default()
+            },
+            "2 of 3 entries",
+        ),
+        (
+            LogFilter {
+                hidden_paths: paths_of(&[DEFAULT_PATH]),
+                ..LogFilter::default()
+            },
+            "0 of 3 entries",
+        ),
+        (
+            LogFilter {
+                message_regex: "motor".to_owned(),
+                ..LogFilter::default()
+            },
+            "2 of 3 entries",
+        ),
+    ] {
+        harness.state_mut().0.filter = filter;
+        harness.run();
+        harness.get_by_label(count);
+        harness.get_by_label("Clear filters").click();
+        harness.run();
+        harness.get_by_label("3 entries");
+        assert!(harness.query_by_label("Clear filters").is_none(), "{count}");
+    }
 }
 
 #[test]

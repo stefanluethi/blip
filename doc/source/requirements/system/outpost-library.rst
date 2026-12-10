@@ -18,7 +18,7 @@ towards blip and the actions of a script.
 
 .. req:: Running until the end
    :id: REQ_OUTPOST_EXIT
-   :status: approved
+   :status: implemented
    :component: outpost
    :satisfies: STK_DEVICE_IF, STK_REVIEW
 

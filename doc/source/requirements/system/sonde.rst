@@ -71,7 +71,7 @@ The sonde library for targets and unit tests. Its log API is in
 
 .. req:: Clock of sonde
    :id: REQ_SONDE_CLOCK
-   :status: approved
+   :status: implemented
    :component: sonde
    :satisfies: STK_DEVICE_IF
 
@@ -130,7 +130,7 @@ The sonde library for targets and unit tests. Its log API is in
 
 .. req:: Building with sonde
    :id: REQ_SONDE_BUILD
-   :status: approved
+   :status: implemented
    :component: sonde
    :satisfies: STK_DEVICE_IF
 

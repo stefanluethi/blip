@@ -853,6 +853,10 @@ FetchContent lines.
   `bench` and clock `boot`, the messages of every kind, two `TraceMetadata` with labels and
   range, and two `Samples` blocks, one at a period and one at timestamps); `SONDE_UPDATE_FIXTURES=1` writes
   it anew. The Rust test also checks that serde encodes the messages to the same bytes.
+- A hosted queue without a clock takes the time of the system clock.
+- `tests/project` adds sonde with `add_subdirectory`, without the tests and examples and
+  with the project's tinycbor, smaller `SONDE_LOGF_MAX` and `SONDE_PATH_MAX`, and no
+  `SONDE_HOSTED` (so no default clock).
 - CI builds the library also with `-fno-exceptions -fno-rtti` and for an Arm Cortex-M0
   and M4 target (`arm-none-eabi-gcc`), without the hosted parts.
 
