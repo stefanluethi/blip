@@ -287,6 +287,11 @@ fn screenshots_window() {
     step_until(&mut harness, "the recording", |app| {
         app.state.session.recorder.messages() >= total
     });
+    // the live window runs on past the newest data from the frame it arrived in, which
+    // varies from run to run: pause and go live again to run on from a known frame
+    harness.state_mut().state.time.toggle_play();
+    harness.step();
+    harness.state_mut().state.time.go_live();
 
     let app = harness.state_mut();
     app.layout.select_named("Motor speed");
