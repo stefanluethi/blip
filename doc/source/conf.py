@@ -200,12 +200,31 @@ def _write_sitemap(app, exception):
     Path(app.outdir, "sitemap.xml").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
+def _clean_index_links(app, exception):
+    """Link the index page of a directory by the directory, as its canonical link
+    names it: Google reports the pages it reaches by another address as
+    alternates and leaves them out of its index. The web server serves the
+    index.html of a directory; opened from the disk it would not, so only the
+    published site (pages.yml) sets clean_urls. The redirects of moved pages
+    point to their targets the same way."""
+    if exception or app.builder.name != "html" or not app.config.clean_urls:
+        return
+    link = re.compile(r'(href="|url=|target = ")((?:\.\./)*(?:[\w.-]+/)*)index\.html')
+    for page in Path(app.outdir).rglob("*.html"):
+        text = page.read_text(encoding="utf-8")
+        clean = link.sub(lambda m: m[1] + (m[2] or "./"), text)
+        if clean != text:
+            page.write_text(clean, encoding="utf-8")
+
+
 def setup(app):
     app.add_config_value("site_url", "", "html")
+    app.add_config_value("clean_urls", False, "html", bool)
     app.connect("html-page-context", _add_description)
     app.connect("build-finished", _drop_cdn_fonts)
     app.connect("build-finished", _copy_dark_images)
     app.connect("build-finished", _write_sitemap)
+    app.connect("build-finished", _clean_index_links)
 
 
 # -- sphinx-needs ------------------------------------------------------------

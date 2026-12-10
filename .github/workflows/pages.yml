@@ -124,7 +124,7 @@ jobs:
 
       - name: Build documentation
         working-directory: doc
-        run: make html
+        run: make html SPHINXOPTS="-W --keep-going -D clean_urls=1"
 
       # The sitemap lists the app and the documentation, so it goes to the
       # root of the site: a sitemap covers only what is below it.
