@@ -2,9 +2,9 @@
 
 The look and the UI rules of blip, for anyone who designs or reviews its UI. The colour,
 size, spacing and font values live in `kit/src/widgets/theme.rs`; this file says what
-they are for and which choices were made on purpose. Studies of past choices are in this folder
-(`blip-ideas.html`, `blip-actions.html`, `blip-highlight.html`,
-`blip-control-outlines.html`).
+they are for and which choices were made on purpose. The studies of past choices are
+not committed; their notes (`blip-<topic>.md`) are, and the studies named below are in
+the history up to commit `bc3b3b3`. `blip-ideas.html` is the base of their style.
 
 ## Subject
 

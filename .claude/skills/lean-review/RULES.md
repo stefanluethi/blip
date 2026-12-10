@@ -13,12 +13,12 @@ per part). Lines are the measure, not the goal: see "What is not bloat".
 
 Go down this list and stop at the first step that does the job.
 
-1. **Does it need to exist?** Only what a requirement, the spec or the user's request
+1. **Does it need to exist?** Only what a requirement, the plan or the user's request
    asks for. No option, parameter, mode or helper for a later need.
 2. **Is it there already?** Search before you write a helper, a widget part or a test
    fixture: `grep` the crate for the type it takes and the verb in its name, and look at
    the sibling modules (another view, another source, another sink), which very likely
-   solved it. The spec names the functions to reuse; a spec without that list for new
+   solved it. The plan names the functions to reuse; a plan without that list for new
    code is not finished.
 3. **Does the standard library or a crate we already depend on do it?** An iterator
    adapter, a `derive`, `serde`, an egui call. No new dependency without the user's OK.
@@ -63,8 +63,8 @@ Go down this list and stop at the first step that does the job.
 
 ## Budget
 
-A change says how large it will be before it is built: the spec (or the brief, without
-a spec) gives the expected net lines of code and of tests per slice. After the
+A change says how large it will be before it is built: the plan (or the brief, without
+a plan) gives the expected net lines of code and of tests per slice. After the
 build, `loc.sh <base>` gives what it was.
 
 - Code more than about half again over the estimate needs a reason in the report, or a

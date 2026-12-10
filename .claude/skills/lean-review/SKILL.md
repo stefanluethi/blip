@@ -32,7 +32,7 @@ Note the net lines of code and of tests per part, and the files added.
 
 ## 2. What was asked
 
-Find the size the change should have, from the first of these that exists: the spec or
+Find the size the change should have, from the first of these that exists: the plan or
 the **Agreed** file in `.claude/specs` (its budget and its list of functions to reuse),
 the requirement IDs named in the brief, the commit messages, the user's request. One
 sentence: what the change does for the user. If you cannot say it, ask.
