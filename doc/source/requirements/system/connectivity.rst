@@ -180,7 +180,7 @@ Connections to targets and the wire protocol.
 
 .. req:: Add, connect and manage connections
    :id: REQ_CONN_LIST
-   :status: approved
+   :status: implemented
    :component: blip, blip-kit
    :satisfies: STK_LIVE_OBSERVE
    :rationale: Several targets are watched at once, and a click should be all
@@ -198,7 +198,7 @@ Connections to targets and the wire protocol.
 
 .. req:: The connections chip
    :id: REQ_CONN_CHIP
-   :status: approved
+   :status: implemented
    :component: blip
    :satisfies: STK_LIVE_OBSERVE
    :rationale: The user sees at a glance that data arrives, and from how many

@@ -47,8 +47,8 @@ inline std::optional<std::vector<Bytes>> items(const Bytes& bytes) {
     return items(bytes.data(), bytes.size());
 }
 
-/// The unsigned integer of a Sample message, e.g. {"Sample": {..., "value": 5}}.
-inline std::optional<std::uint64_t> uint_value(const Bytes& message) {
+/// The unsigned integer at `key` of a Sample message, e.g. {"Sample": {..., "value": 5}}.
+inline std::optional<std::uint64_t> uint_value(const Bytes& message, const char* key = "value") {
     CborParser parser;
     CborValue root;
     CborValue variant;
@@ -57,7 +57,7 @@ inline std::optional<std::uint64_t> uint_value(const Bytes& message) {
     if (cbor_parser_init(message.data(), message.size(), 0, &parser, &root) != CborNoError ||
         cbor_value_map_find_value(&root, "Sample", &variant) != CborNoError ||
         !cbor_value_is_map(&variant) ||
-        cbor_value_map_find_value(&variant, "value", &value) != CborNoError ||
+        cbor_value_map_find_value(&variant, key, &value) != CborNoError ||
         !cbor_value_is_unsigned_integer(&value) ||
         cbor_value_get_uint64(&value, &result) != CborNoError) {
         return std::nullopt;

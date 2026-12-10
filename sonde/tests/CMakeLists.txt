@@ -35,3 +35,17 @@ endif()
 list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
 include(Catch)
 catch_discover_tests(sonde_tests WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+
+# REQ_SONDE_BUILD: a project that adds sonde, built and tested at test time; it takes the
+# sources of tinycbor fetched above, as its own
+FetchContent_GetProperties(tinycbor)
+add_test(NAME a_project_adds_sonde_with_add_subdirectory
+    COMMAND ${CMAKE_CTEST_COMMAND} --build-and-test
+        ${CMAKE_CURRENT_SOURCE_DIR}/project ${CMAKE_CURRENT_BINARY_DIR}/project
+        --build-generator ${CMAKE_GENERATOR}
+        --build-config $<CONFIG>
+        --build-options -DCMAKE_BUILD_TYPE=$<CONFIG>
+            -DCMAKE_C_COMPILER=${CMAKE_C_COMPILER} -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}
+            -DSONDE_SOURCE_DIR=${PROJECT_SOURCE_DIR} -DTINYCBOR_SOURCE_DIR=${tinycbor_SOURCE_DIR}
+        --test-command ${CMAKE_CTEST_COMMAND} --build-config $<CONFIG> --output-on-failure
+)

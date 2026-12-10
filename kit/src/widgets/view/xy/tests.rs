@@ -644,3 +644,173 @@ fn the_legend_goes_to_a_corner_without_a_title_row() {
     assert_eq!(corner, Some(egui_plot::Corner::RightTop));
     assert_eq!(LegendPlacement::Hidden.corner(false), None);
 }
+
+/// A harness showing `xy` of the curves `a` (`a.x` = `a.y` = i) and `b` (`b.x` = i,
+/// `b.y` = 2 i), each of `count` points one millisecond apart.
+fn curves_harness(xy: Xy, count: u32) -> egui_kittest::Harness<'static, ViewState<Xy>> {
+    let mut model = MemoryStore::default();
+    for i in 0..count {
+        let value = f64::from(i);
+        for (path, value) in [
+            ("a.x", value),
+            ("a.y", value),
+            ("b.x", value),
+            ("b.y", 2.0 * value),
+        ] {
+            append(
+                &mut model.traces,
+                u64::from(i) * 1_000_000,
+                path,
+                Data::Float(value),
+            );
+        }
+    }
+    let mut harness = view_harness(xy, model, egui::vec2(400.0, 300.0), false);
+    harness.run();
+    harness
+}
+
+/// What a harness paints in the colour of the curve `index`.
+#[derive(Debug, Default)]
+struct PaintedCurve {
+    /// The bounds of each solid line, with the rect it is clipped to, the plot.
+    lines: Vec<(egui::Rect, egui::Rect)>,
+    /// The dashes of dashed lines.
+    dashes: usize,
+    /// The marked points.
+    marks: usize,
+}
+
+fn painted_curve(harness: &egui_kittest::Harness<'_, ViewState<Xy>>, index: usize) -> PaintedCurve {
+    let color = theme::trace_color(&harness.ctx.global_style().visuals, index);
+    let mut painted = PaintedCurve::default();
+    for clipped in &harness.output().shapes {
+        match &clipped.shape {
+            egui::Shape::Path(path)
+                if path.stroke.color == egui::epaint::ColorMode::Solid(color) =>
+            {
+                let bounds = egui::Rect::from_points(&path.points);
+                painted.lines.push((bounds, clipped.clip_rect));
+            }
+            egui::Shape::LineSegment { stroke, .. } if stroke.color == color => painted.dashes += 1,
+            egui::Shape::Circle(circle)
+                if circle.fill == color && circle.radius == POINT_RADIUS =>
+            {
+                painted.marks += 1;
+            }
+            _ => {}
+        }
+    }
+    painted
+}
+
+#[test]
+fn equal_axes_give_a_unit_the_same_length_on_both() {
+    assert!(!Xy::default().equal_axes);
+    for equal_axes in [false, true] {
+        let xy = Xy {
+            traces: ["a.x", "a.y"].map(str::to_owned).into(),
+            equal_axes,
+            fade: 0.0,
+            ..Xy::default()
+        };
+        let harness = curves_harness(xy, 10);
+        let painted = painted_curve(&harness, 0);
+        let [(line, plot)] = painted.lines[..] else {
+            panic!("one line in {painted:?}");
+        };
+        // the plot is not square, the line runs from (0, 0) to (9, 9)
+        assert!(plot.width() > plot.height() * 1.1, "{plot:?}");
+        if equal_axes {
+            assert!(
+                (line.width() - line.height()).abs() < 1.0,
+                "{line:?} in {plot:?}"
+            );
+        } else {
+            // each axis fits its range: the line spans the same part of both
+            let (x, y) = (line.width() / plot.width(), line.height() / plot.height());
+            assert!(x > 0.8 && (x - y).abs() < 0.02, "{line:?} in {plot:?}");
+        }
+    }
+}
+
+#[test]
+fn points_are_marked_as_chosen_and_always_without_a_line() {
+    // the points, the line style of a, the number of points, whether they are marked
+    let rows = [
+        (ShowPoints::Always, LineStyle::Solid, 100, true),
+        (ShowPoints::Never, LineStyle::Solid, 10, false),
+        // 10 points are far enough apart in a plot about 350 points wide, 100 are not
+        (ShowPoints::Auto, LineStyle::Solid, 10, true),
+        (ShowPoints::Auto, LineStyle::Solid, 100, false),
+        (ShowPoints::Never, LineStyle::None, 10, true),
+    ];
+    for (points, style, count, marked) in rows {
+        let mut xy = Xy {
+            traces: ["a.x", "a.y"].map(str::to_owned).into(),
+            points,
+            fade: 0.0,
+            ..Xy::default()
+        };
+        xy.line_styles.set("a.y", style);
+        let painted = painted_curve(&curves_harness(xy, count), 0);
+        let expected = if marked { count as usize } else { 0 };
+        assert_eq!(painted.marks, expected, "{points:?} {style:?} {count}");
+        assert_eq!(
+            painted.lines.is_empty(),
+            style == LineStyle::None,
+            "{painted:?}"
+        );
+    }
+}
+
+#[test]
+fn a_line_style_is_drawn_for_its_curve_only() {
+    let mut xy = Xy {
+        traces: ["a.x", "a.y", "b.x", "b.y"].map(str::to_owned).into(),
+        fade: 0.0,
+        ..Xy::default()
+    };
+    xy.line_styles.set("b.y", LineStyle::Dashed);
+    let harness = curves_harness(xy, 10);
+    let (a, b) = (painted_curve(&harness, 0), painted_curve(&harness, 1));
+    assert!(a.lines.len() == 1 && a.dashes == 0, "{a:?}");
+    assert!(b.lines.is_empty() && b.dashes > 1, "{b:?}");
+}
+
+#[test]
+fn fade_is_disabled_while_arrays_are_shown() {
+    use crate::widgets::view::tests::properties_harness;
+    use crate::widgets::view::{Plots, View, ViewKind};
+    use egui_kittest::kittest::{NodeT, Queryable};
+
+    let mut model = MemoryStore::default();
+    append(
+        &mut model.traces,
+        0,
+        "adc",
+        Data::Array(vec![Data::Float(1.0); 4]),
+    );
+    for path in ["p.x", "p.y"] {
+        append(&mut model.traces, 0, path, Data::Float(1.0));
+    }
+    let mut view = View::new(ViewType::Xy, "XY".to_owned());
+    let ViewKind::Xy(xy) = &mut view.kind else {
+        unreachable!("an XY view")
+    };
+    xy.traces = ["adc", "p.x", "p.y"].map(str::to_owned).into();
+    let mut harness = properties_harness(model, view, Plots::default());
+    let fade_disabled = |harness: &egui_kittest::Harness<'_, View>| {
+        let fade = harness.get_by(|node| {
+            node.role() == egui::accesskit::Role::SpinButton
+                && node.numeric_value() == Some(f64::from(DEFAULT_FADE * 100.0))
+        });
+        fade.accesskit_node().is_disabled()
+    };
+    assert!(fade_disabled(&harness));
+    if let ViewKind::Xy(xy) = &mut harness.state_mut().kind {
+        xy.traces.remove("adc");
+    }
+    harness.run();
+    assert!(!fade_disabled(&harness));
+}

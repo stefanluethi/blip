@@ -127,7 +127,7 @@ Connections as sources
 
 .. req:: A request goes to the source that announced last
    :id: REQ_LIB_SOURCE_ADDRESSEE
-   :status: approved
+   :status: implemented
    :component: blip-kit
    :priority: medium
    :satisfies: STK_OWN_DATA, STK_LIVE_OBSERVE

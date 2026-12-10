@@ -119,7 +119,7 @@ Actions that targets announce and blip invokes.
 
 .. req:: Slider or field for a bounded number
    :id: REQ_CTRL_NUMBER
-   :status: approved
+   :status: implemented
    :component: blip-kit
    :satisfies: STK_CONTROL
 

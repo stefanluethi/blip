@@ -96,7 +96,7 @@ Tests of the requirements in :doc:`/requirements/system/sonde`.
 
 .. test:: sonde timestamps with a clock
    :id: TEST_SONDE_CLOCK
-   :status: draft
+   :status: implemented
    :component: sonde
    :verifies: REQ_SONDE_CLOCK
 
@@ -104,9 +104,13 @@ Tests of the requirements in :doc:`/requirements/system/sonde`.
    component and leave out an empty path": no clock gives 0, an explicit timestamp
    is kept), ``sonde/tests/test_tracer.cpp`` and ``sonde/tests/test_batches.cpp``
    ("the clock is not read for a message without a batch") check the clock the
-   user gives, no clock and explicit timestamps. ``TODO`` -- checks that a hosted
-   queue without a clock argument timestamps with the system clock (UTC) and that
-   a build without ``SONDE_HOSTED`` has no default clock.
+   user gives, no clock and explicit timestamps. ``sonde/tests/test_encoding.cpp``
+   ("a hosted queue without a clock timestamps with the system clock") checks that
+   the timestamp of a queue without a clock argument lies between two readings of
+   *std::chrono::system_clock* since the Unix epoch, and the project of
+   ``sonde/tests/project`` (ctest *a_project_adds_sonde_with_add_subdirectory*)
+   asserts at compile time that a build without ``SONDE_HOSTED`` has no default
+   clock (``default_clock()`` is ``nullptr``).
 
 .. test:: sonde tracers
    :id: TEST_SONDE_TRACER
@@ -165,17 +169,21 @@ Tests of the requirements in :doc:`/requirements/system/sonde`.
 
 .. test:: sonde builds with CMake
    :id: TEST_SONDE_BUILD
-   :status: draft
+   :status: implemented
    :component: sonde
    :verifies: REQ_SONDE_BUILD
 
    The jobs of ``.github/workflows/sonde.yml`` build sonde as the top-level project
    with ``SONDE_WERROR=ON``, run the tests of ``SONDE_BUILD_TESTS`` and build the
-   examples, and the tests link the CMake target *sonde::sonde*. ``TODO`` --
-   checks that a project that adds sonde with ``add_subdirectory`` links the
-   CMake target *sonde::sonde* and gets C++17, that the tests and examples are off then, that ``SONDE_FETCH_TINYCBOR=OFF`` uses
-   the ``tinycbor`` target of the project and that ``SONDE_LOGF_MAX`` and
-   ``SONDE_PATH_MAX`` change the bounds.
+   examples, and the tests link the CMake target *sonde::sonde*.
+   ``sonde/tests/CMakeLists.txt`` (ctest *a_project_adds_sonde_with_add_subdirectory*)
+   builds and runs the project of ``sonde/tests/project``, which adds sonde with
+   ``add_subdirectory``, ``SONDE_FETCH_TINYCBOR=OFF``, ``SONDE_LOGF_MAX=16`` and
+   ``SONDE_PATH_MAX=8`` -- checks that sonde adds no target of its tests or
+   examples, that an application set to C++14 that links *sonde::sonde* compiles as
+   C++17, that it gets a compile definition of the project's ``tinycbor`` target
+   through *sonde::sonde*, that ``logf`` cuts a message of 20 bytes to 15 and that
+   a tracer sends a full path of 8 bytes and drops one of 9 as ``TooLarge``.
 
 .. test:: sonde builds hosted and bare-metal
    :id: TEST_SONDE_TARGET

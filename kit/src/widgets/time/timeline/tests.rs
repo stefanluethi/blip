@@ -14,22 +14,10 @@ fn harness() -> Harness<'static, State> {
 /// Like [`harness`], with values until `last` seconds.
 fn harness_until(last: u64) -> Harness<'static, State> {
     let mut model = MemoryStore::default();
-    let mut receive = |message: proto::Message| {
-        crate::store::testing::receive(&mut model, "", &message);
-    };
     for second in 0..=last {
-        receive(proto::Message::Sample(proto::Sample {
-            timestamp: second * 1_000_000_000,
-            path: "a".to_owned(),
-            value: proto::Data::Float(1.0),
-        }));
+        receive_value(&mut model, second);
     }
-    receive(proto::Message::Log(proto::LogRecord {
-        timestamp: 30_000_000_000,
-        path: String::new(),
-        level: 4,
-        message: "oops".to_owned(),
-    }));
+    receive_log(&mut model, 30_000_000_000, proto::level::ERROR, "oops");
     let mut harness = Harness::builder()
         .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(1000.0, 60.0))
@@ -44,6 +32,27 @@ fn harness_until(last: u64) -> Harness<'static, State> {
         );
     harness.run();
     harness
+}
+
+/// Receives a value of `a` at `second` seconds into `model`.
+fn receive_value(model: &mut MemoryStore, second: u64) {
+    let message = proto::Message::Sample(proto::Sample {
+        timestamp: second * 1_000_000_000,
+        path: "a".to_owned(),
+        value: proto::Data::Float(1.0),
+    });
+    crate::store::testing::receive(model, "", &message);
+}
+
+/// Receives a log record at `timestamp` nanoseconds into `model`.
+fn receive_log(model: &mut MemoryStore, timestamp: u64, level: u8, message: &str) {
+    let message = proto::Message::Log(proto::LogRecord {
+        timestamp,
+        path: String::new(),
+        level,
+        message: message.to_owned(),
+    });
+    crate::store::testing::receive(model, "", &message);
 }
 
 /// The x coordinate of `t` seconds while the timeline shows all data, and the y
@@ -166,6 +175,111 @@ fn pressing_on_the_ruler_within_the_window_keeps_it() {
 }
 
 #[test]
+fn pressing_the_track_beside_the_thumb_centres_the_window_there() {
+    let mut harness = harness();
+    let (x, _, y, _) = at(&harness, 50.0);
+    click(&mut harness, egui::pos2(x, y));
+    let (start, end) = harness.state().0.range().unwrap();
+    assert_near(start, 40.0);
+    assert_near(end, 60.0);
+
+    // dragging on from there goes on moving it
+    let mut harness = self::harness();
+    let (to, ..) = at(&harness, 30.0);
+    drag(&mut harness, egui::pos2(x, y), egui::pos2(to, y));
+    let (start, end) = harness.state().0.range().unwrap();
+    assert_near(start, 20.0);
+    assert_near(end, 40.0);
+}
+
+#[test]
+fn scrubbing_along_the_ruler_moves_the_cursor_within_the_data() {
+    // 101 seconds of data, shown as 120
+    let mut harness = harness_until(101);
+    let rect = harness.state().2;
+    let pos = |t: f64| {
+        egui::pos2(
+            rect.left() + (t / 120.0) as f32 * rect.width(),
+            rect.top() + 4.0,
+        )
+    };
+    harness.hover_at(pos(50.0));
+    harness.run();
+    harness.drag_at(pos(50.0));
+    harness.run();
+    // the time at the pointer, and the cursor there within the data
+    for (t, cursor) in [(30.0, 30.0), (110.0, 101.0), (-0.5, 0.0), (80.0, 80.0)] {
+        harness.hover_at(pos(t));
+        harness.run();
+        let time = &harness.state().0;
+        assert_near(time.cursor().unwrap(), cursor);
+        let (start, end) = time.range().unwrap();
+        assert!(start <= cursor && cursor <= end, "{start} {end} {cursor}");
+    }
+
+    // until the release, data that arrives leaves the scale as it was
+    for second in 102..=130 {
+        receive_value(&mut harness.state_mut().1, second);
+    }
+    harness.hover_at(pos(60.0));
+    harness.run();
+    assert_near(harness.state().0.cursor().unwrap(), 60.0);
+    harness.drop_at(pos(60.0));
+    harness.run();
+    // then the timeline shows 140 seconds
+    click(&mut harness, pos(60.0));
+    assert_near(harness.state().0.cursor().unwrap(), 70.0);
+}
+
+#[test]
+fn hovering_the_bar_of_log_records_lists_them() {
+    use egui_kittest::kittest::Queryable;
+    let mut harness = harness();
+    let (x, .., y) = at(&harness, 30.1);
+    let hover = |harness: &mut Harness<'_, State>| {
+        harness.hover_at(egui::pos2(x, y));
+        harness.run();
+        harness.run();
+    };
+    let assert_shown = |harness: &Harness<'_, State>, label: &str, shown: bool| {
+        let found = harness.query_by_label(label).is_some();
+        assert_eq!(found, shown, "{label}");
+    };
+    hover(&mut harness);
+    let base = harness.state().1.time_base().unwrap_or_default();
+    for label in [
+        &base.format(30_000_000_000, 3),
+        "ERROR",
+        "oops",
+        "Click to go there",
+    ] {
+        assert_shown(&harness, label, true);
+    }
+
+    // nine more in the same step, of which it lists the first eight in all
+    for record in 1..=9 {
+        let timestamp = 30_000_000_000 + record * 10_000_000;
+        let message = format!("note {record}");
+        receive_log(
+            &mut harness.state_mut().1,
+            timestamp,
+            proto::level::INFO,
+            &message,
+        );
+    }
+    hover(&mut harness);
+    for (label, shown) in [
+        ("oops", true),
+        ("note 7", true),
+        ("note 8", false),
+        ("and 2 more", true),
+        ("Click to go to the most severe", true),
+    ] {
+        assert_shown(&harness, label, shown);
+    }
+}
+
+#[test]
 fn the_empty_timeline_says_how_to_get_data() {
     let mut time = TimeRange::default();
     assert_eq!(
@@ -182,16 +296,8 @@ fn the_empty_timeline_says_how_to_get_data() {
 fn hovering_a_gap_tells_how_long_it_lasts() {
     use egui_kittest::kittest::Queryable;
     let mut model = MemoryStore::default();
-    let mut receive = |second: u64| {
-        let message = proto::Message::Sample(proto::Sample {
-            timestamp: second * 1_000_000_000,
-            path: "a".to_owned(),
-            value: proto::Data::Float(1.0),
-        });
-        crate::store::testing::receive(&mut model, "", &message);
-    };
     for second in (0..=40).chain(70..=100) {
-        receive(second);
+        receive_value(&mut model, second);
     }
     let mut harness = Harness::builder()
         .with_context_setup(crate::widgets::theme::install)

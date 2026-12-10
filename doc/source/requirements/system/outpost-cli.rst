@@ -6,7 +6,7 @@ translation of protobuf targets.
 
 .. req:: Command line of the outpost
    :id: REQ_OUTPOST_CLI
-   :status: approved
+   :status: implemented
    :component: outpost
    :satisfies: STK_DEVICE_IF
 
@@ -20,7 +20,7 @@ translation of protobuf targets.
 
 .. req:: Listening for a socket target
    :id: REQ_OUTPOST_SOCKET_LISTEN
-   :status: approved
+   :status: implemented
    :component: outpost
    :satisfies: STK_DEVICE_IF
 
@@ -39,7 +39,7 @@ translation of protobuf targets.
 
 .. req:: Samples without a time of the target
    :id: REQ_OUTPOST_UNTIMED
-   :status: approved
+   :status: implemented
    :component: outpost
    :satisfies: STK_DEVICE_IF
 
@@ -65,7 +65,7 @@ translation of protobuf targets.
 
 .. req:: Options of the protobuf command
    :id: REQ_OUTPOST_PROTOBUF_OPTIONS
-   :status: approved
+   :status: implemented
    :component: outpost
    :satisfies: STK_DEVICE_IF
 

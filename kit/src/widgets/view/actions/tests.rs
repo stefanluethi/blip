@@ -719,6 +719,82 @@ fn actions_with_several_parameters_are_switched_to_be_sent_on_change() {
     assert!(harness.state().0.on_change.is_empty());
 }
 
+/// A number parameter from 0 to 1.
+fn gain() -> ParamKind {
+    ParamKind::Float {
+        min: Some(0.0),
+        max: Some(1.0),
+        step: None,
+    }
+}
+
+#[test]
+fn number_inputs_list_bounded_numbers_as_sliders_until_field_is_chosen() {
+    let mut harness = properties_harness();
+    assert!(harness.query_by_label("Number inputs").is_none());
+    let half = |min, max| ParamKind::Int { min, max };
+    let speed = action(
+        "speed",
+        vec![
+            named("level", percent()),
+            named("gain", gain()),
+            named("low", half(Some(0), None)),
+            named("high", half(None, Some(9))),
+            named("offset", ratio()),
+        ],
+    );
+    harness.state_mut().1.actions.set("a", vec![speed]);
+    harness.run();
+    harness.get_by_label("Number inputs");
+    for (label, listed) in [
+        ("speed level", true),
+        ("speed gain", true),
+        ("speed low", false),
+        ("speed high", false),
+        ("speed offset", false),
+    ] {
+        assert_eq!(harness.query_by_label(label).is_some(), listed, "{label}");
+    }
+    let chosen = |harness: &egui_kittest::Harness<'_, (Actions, MemoryStore)>, option| {
+        (harness.get_all_by_label(option))
+            .map(|button| button.accesskit_node().toggled() == Some(egui::accesskit::Toggled::True))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(chosen(&harness, "Slider"), [true, true]);
+    harness
+        .get_all_by_label("Field")
+        .next()
+        .expect("a Field")
+        .click();
+    harness.run();
+    assert_eq!(harness.state().0.fields, ["speed:level".to_owned()].into());
+    assert_eq!(chosen(&harness, "Field"), [true, false]);
+}
+
+#[test]
+fn a_number_field_keeps_its_number_within_the_bounds() {
+    use egui::accesskit::Role;
+    for (kind, role, typed, kept) in [
+        (percent(), Role::TextInput, "250", Data::Uint(100)),
+        (percent(), Role::TextInput, "-3", Data::Uint(0)),
+        (gain(), Role::SpinButton, "5", Data::Float(1.0)),
+        (gain(), Role::SpinButton, "-2", Data::Float(0.0)),
+    ] {
+        let mut harness = harness(vec![action("level", vec![named("p", kind)])]);
+        harness.state_mut().view.fields.insert("level:p".to_owned());
+        harness.run();
+        assert!(harness.query_by_role(Role::Slider).is_none());
+        harness.get_by_role(role).click();
+        harness.run_steps(2);
+        harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        harness.get_by_role(role).type_text(typed);
+        harness.key_press(egui::Key::Enter);
+        harness.run_steps(2);
+        let key = (ActionId::new("", "level"), "p".to_owned());
+        assert_eq!(harness.state().invoker.inputs[&key], kept, "{typed}");
+    }
+}
+
 #[test]
 fn layouts_of_older_versions_load() {
     let all: Actions = serde_json::from_str(r#"{"shown": null, "fields": []}"#).unwrap();

@@ -4,7 +4,11 @@ use crate::store::testing::append;
 use egui_kittest::Harness;
 
 /// A harness showing the properties of `view`, run once.
-fn properties_harness(model: MemoryStore, view: View, plots: Plots) -> Harness<'static, View> {
+pub(in crate::widgets::view) fn properties_harness(
+    model: MemoryStore,
+    view: View,
+    plots: Plots,
+) -> Harness<'static, View> {
     let mut harness = Harness::builder()
         .with_context_setup(crate::widgets::theme::install)
         .with_size(egui::vec2(300.0, 600.0))

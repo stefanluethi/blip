@@ -312,6 +312,29 @@ fn a_request_goes_to_the_source_that_announced_last() {
 }
 
 #[test]
+fn an_action_its_source_no_longer_announces_is_not_requested() {
+    let source = Scripted::default();
+    let mut session = Session::recording_from_start();
+    session.add_source("sim", source.clone());
+    source.tell(Told::Opened);
+    source.tell(Told::Message(announce("reset")));
+    session.update(0.0);
+    let reset = crate::store::actions::ActionId::new("sim", "reset");
+    session
+        .invoker
+        .invoke(&reset, None, Default::default(), 0.0);
+    assert_eq!(session.take_requests().len(), 1);
+
+    // the invocation waits in the invoker while the source announces anew
+    session
+        .invoker
+        .invoke(&reset, None, Default::default(), 0.1);
+    source.tell(Told::Message(announce("start")));
+    session.update(0.1);
+    assert!(session.take_requests().is_empty());
+}
+
+#[test]
 fn removing_a_source_closes_it() {
     let source = Scripted::default();
     let mut session = Session::default();

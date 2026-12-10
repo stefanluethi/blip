@@ -80,7 +80,7 @@ the native application.
 
 .. req:: The side panels stay collapsed
    :id: REQ_APP_PANELS
-   :status: approved
+   :status: implemented
    :component: blip
    :satisfies: STK_LIVE_OBSERVE
    :rationale: A user who works with a wide layout hides the panels once.

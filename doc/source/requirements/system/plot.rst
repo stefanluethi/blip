@@ -71,7 +71,7 @@ and drags, and the legends.
 
 .. req:: Properties of the lines of a Plot
    :id: REQ_VIS_PLOT_PROPS
-   :status: approved
+   :status: implemented
    :component: blip
    :satisfies: STK_LIVE_OBSERVE
 

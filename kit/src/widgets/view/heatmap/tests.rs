@@ -1,7 +1,7 @@
 use super::*;
 use crate::store::testing::append;
 use crate::store::traces::Traces;
-use crate::widgets::view::tests::{ViewState, double_click, view_harness};
+use crate::widgets::view::tests::{ViewState, double_click, drag, view_harness};
 use egui_kittest::kittest::Queryable;
 use proto::Data;
 
@@ -376,5 +376,137 @@ fn a_heatmap_of_a_declared_trace_says_it_has_not_been_received() {
         harness
             .query_by_label("frame has not been received")
             .is_some()
+    );
+}
+
+/// The rect the grid of `harness` is painted in, and the frame of its plot.
+fn grid_rect(
+    harness: &egui_kittest::Harness<'static, ViewState<Heatmap>>,
+) -> (egui::Rect, egui::Rect) {
+    (harness.output().shapes.iter())
+        .find_map(|clipped| match &clipped.shape {
+            egui::Shape::Mesh(mesh) if mesh.texture_id != egui::TextureId::default() => {
+                Some((mesh.calc_bounds(), clipped.clip_rect))
+            }
+            _ => None,
+        })
+        .expect("a grid")
+}
+
+/// The rect a grid of 3 × 3 cells fitted to the plot `frame` is painted in.
+fn fitted_grid(frame: egui::Rect) -> egui::Rect {
+    let [x, y] = grid_bounds(frame.size(), (3, 3));
+    let cell = egui::vec2(
+        frame.width() / (x.1 - x.0) as f32,
+        frame.height() / (y.1 - y.0) as f32,
+    );
+    let min = frame.min + egui::vec2((-0.5 - x.0) as f32 * cell.x, (y.1 - 0.5) as f32 * cell.y);
+    egui::Rect::from_min_size(min, 3.0 * cell)
+}
+
+/// The texts `harness` paints left of `right`, each with its top left corner and colour,
+/// from the bottom up.
+fn painted_texts(
+    harness: &egui_kittest::Harness<'static, ViewState<Heatmap>>,
+    right: f32,
+) -> Vec<(String, egui::Pos2, Color32)> {
+    let mut texts: Vec<(String, egui::Pos2, Color32)> = (harness.output().shapes.iter())
+        .filter_map(|clipped| match &clipped.shape {
+            egui::Shape::Text(text) if text.pos.x < right => {
+                Some((text.galley.text().to_owned(), text.pos, text.fallback_color))
+            }
+            _ => None,
+        })
+        .collect();
+    texts.sort_by(|a, b| b.1.y.total_cmp(&a.1.y));
+    texts
+}
+
+#[test]
+fn the_colour_bar_is_labelled_with_the_lowest_middle_and_highest_value() {
+    // the scale fits the values 0 to 22 of the grid, or is set
+    let rows = [
+        (Ends::default(), ["0", "11", "22"]),
+        (Ends::fixed((-10.0, 30.0)), ["-10", "10", "30"]),
+    ];
+    for (value_range, labels) in rows {
+        let mut harness = heatmap_harness("grid", ArrayMode::OverTime);
+        harness.state_mut().view.value_range = value_range;
+        harness.run();
+        let bar = painted_texts(&harness, f32::INFINITY);
+        let bar: Vec<&str> = (bar.iter())
+            .filter(|(_, pos, _)| pos.x > 400.0 - COLOR_BAR_WIDTH)
+            .map(|(text, ..)| text.as_str())
+            .collect();
+        assert_eq!(bar, labels);
+    }
+}
+
+#[test]
+fn grid_cells_at_least_40_points_wide_show_their_values() {
+    // the size of the card, whether its cells are at least 40 points wide
+    for (size, labelled) in [
+        (egui::vec2(400.0, 300.0), true),
+        (egui::vec2(200.0, 200.0), false),
+    ] {
+        let mut harness = heatmap_harness("grid", ArrayMode::OverTime);
+        harness.set_size(size);
+        harness.run();
+        let cell_width = grid_rect(&harness).0.width() / 3.0;
+        assert_eq!(
+            f64::from(cell_width) >= MIN_LABELLED_CELL_WIDTH,
+            labelled,
+            "{cell_width}"
+        );
+        // the values 10 * row + column, each in a colour that reads on its cell
+        let range = harness.state().view.shown_range();
+        let mut written: Vec<String> = painted_texts(&harness, size.x - COLOR_BAR_WIDTH)
+            .into_iter()
+            .filter(|(text, _, color)| {
+                text.parse()
+                    .is_ok_and(|value| *color == text_color_on(color_of(value, range)))
+            })
+            .map(|(text, ..)| text)
+            .collect();
+        written.sort();
+        let mut values: Vec<String> = (0..3)
+            .flat_map(|row| (0..3).map(move |column| (10 * row + column).to_string()))
+            .collect();
+        values.sort();
+        assert_eq!(written, if labelled { values } else { vec![] });
+    }
+}
+
+#[test]
+fn the_wheel_zooms_a_grid_a_drag_pans_it_and_a_double_click_fits_it() {
+    let mut harness = heatmap_harness("grid", ArrayMode::OverTime);
+    harness.run();
+    let (shown, frame) = grid_rect(&harness);
+    let centre = shown.center();
+    // without Ctrl
+    super::super::scroll_wheel(&mut harness, centre, 100.0);
+    let (zoomed, _) = grid_rect(&harness);
+    let grown = zoomed.size() / shown.size();
+    assert!(grown.x > 1.1 && grown.y > 1.1, "{shown:?} {zoomed:?}");
+
+    drag(&mut harness, centre, centre + egui::vec2(30.0, 20.0));
+    let (panned, _) = grid_rect(&harness);
+    assert!(
+        (panned.size() - zoomed.size()).length() < 0.5,
+        "{zoomed:?} {panned:?}"
+    );
+    let moved = panned.center() - zoomed.center();
+    assert!((moved - egui::vec2(30.0, 20.0)).length() < 1.0, "{moved:?}");
+
+    double_click(&mut harness, centre);
+    let (again, _) = grid_rect(&harness);
+    let fitted = fitted_grid(frame);
+    assert!(
+        (again.min - fitted.min).length() < 0.5,
+        "{fitted:?} {again:?}"
+    );
+    assert!(
+        (again.max - fitted.max).length() < 0.5,
+        "{fitted:?} {again:?}"
     );
 }

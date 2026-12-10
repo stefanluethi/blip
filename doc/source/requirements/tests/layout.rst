@@ -472,11 +472,16 @@ Tests of the requirements in :doc:`/requirements/system/layout`.
 
 .. test:: The views of a split are resized by their splitter
    :id: TEST_BLIP_SPLIT
-   :status: draft
+   :status: implemented
    :component: blip-kit
    :verifies: REQ_LAY_SPLIT
 
    ``kit/src/workbench/presets/tests.rs::a_layout_is_kept_in_a_preset_as_it_is``
    -- the shares of a Vertical and a Horizontal group are kept in a preset and
-   come back unchanged. ``TODO`` -- checks that dragging the splitter between two
-   views changes their shares, and that the layout saved after it holds them.
+   come back unchanged.
+   ``kit/src/workbench/layout/tests.rs::dragging_the_line_between_two_views_resizes_them_and_is_saved``
+   -- in a Vertical group of a plot and a log view with equal shares, dragging the
+   line between them 100 points down makes the plot 100 points taller and the log
+   view 100 points shorter, the saved shares take the ratio of their heights, and
+   the layout loaded from its saved JSON has the same shares. A Horizontal group
+   is not dragged.

@@ -190,7 +190,7 @@ Tests of the requirements in :doc:`/requirements/system/connectivity`.
 
 .. test:: Connections are added, named and managed from their row
    :id: TEST_BLIP_CONN_LIST
-   :status: draft
+   :status: implemented
    :component: blip, blip-kit
    :verifies: REQ_CONN_LIST
 
@@ -200,18 +200,29 @@ Tests of the requirements in :doc:`/requirements/system/connectivity`.
    ``several_connections_are_opened_at_once`` (connect and disconnect).
    ``blip/src/app/tests.rs::switching_presets_keeps_the_layout_and_connections_of_each``
    -- a new empty preset has the connection ``ws://127.0.0.1:3000/ws/outpost``.
-   ``TODO`` -- checks that a click on a row connects it and, while it is open,
-   disconnects it; that the context menu offers Connect or Disconnect, Rename,
-   Edit address and Delete, with Rename disabled while the connection is active;
-   and that the first start has the default connection.
+   ``kit/src/workbench/connections/tests.rs`` --
+   ``a_click_on_a_row_connects_it_and_another_disconnects_it`` checks that a click
+   on a row makes the connection active and a second click disconnects it;
+   ``the_menu_of_a_row_offers_rename_only_while_disconnected`` that the context
+   menu of a disconnected row has the items Connect, Rename, Edit address and
+   Delete…, of an active row Disconnect in place of Connect, and that Rename is
+   disabled only while the connection is active.
+   ``blip/src/app/tests.rs::blip_starts_with_a_connection_to_an_outpost_with_its_defaults``
+   -- the default presets, which blip starts with when none are kept, and the app
+   without a storage have the one connection ``outpost`` to
+   ``ws://127.0.0.1:3000/ws/outpost``.
 
 .. test:: The connections chip
    :id: TEST_BLIP_CONN_CHIP
-   :status: draft
+   :status: implemented
    :component: blip
    :verifies: REQ_CONN_CHIP
 
    ``blip/src/app/tests.rs`` -- ``the_message_rate_is_measured_per_second`` checks
    the rate over a second and ``thousands_are_grouped`` the grouping of its digits.
-   ``TODO`` -- checks that the chip shows the name of the one open connection, "2
-   connections" when two are open, and "N msg/s" while one is open.
+   ``the_chip_names_the_open_connection_or_counts_them_with_the_rate`` checks
+   that the chip shows the name of the one open connection, "2 connections" when
+   two are open, the rate as "1 234 msg/s" or "7 msg/s" while connections are
+   open, no rate without a measured one, and none while no connection is open.
+   ``the_connections_open_from_the_chip_and_stay_open_in_their_menus`` checks that
+   a click on the chip shows the connections.

@@ -469,6 +469,51 @@ fn dragging_a_view_by_its_title_to_the_side_of_another_moves_it_there() {
     assert_eq!(layout.selected, Some(plot));
 }
 
+/// The shares of the first group of the top level of `layout`, as it is saved.
+fn saved_shares(layout: &Layout) -> Vec<f32> {
+    match &saved_group(layout).children[0] {
+        file::Node::Group(group) => group.shares.clone(),
+        file::Node::View(_) => panic!("the first child is no group"),
+    }
+}
+
+#[test]
+fn dragging_the_line_between_two_views_resizes_them_and_is_saved() {
+    let (layout, _, plot, logs) = default_layout();
+    let layout = Rc::new(RefCell::new(layout));
+    let mut harness = center_harness(layout.clone());
+    harness.run();
+    let rects = || {
+        let tiles = &layout.borrow().tree.tiles;
+        (tiles.rect(plot).unwrap(), tiles.rect(logs).unwrap())
+    };
+    let (top, bottom) = rects();
+    assert_eq!(saved_shares(&layout.borrow()), [1.0, 1.0]);
+
+    let line = egui::pos2(top.center().x, (top.bottom() + bottom.top()) / 2.0);
+    let to = line + egui::vec2(0.0, 100.0);
+    harness.drag_at(line);
+    harness.run();
+    harness.hover_at(line + egui::vec2(0.0, 50.0));
+    harness.run();
+    harness.hover_at(to);
+    harness.run();
+    harness.drop_at(to);
+    harness.run();
+
+    let (top_after, bottom_after) = rects();
+    assert!(
+        (top_after.height() - top.height() - 100.0).abs() < 2.0,
+        "{top_after:?}"
+    );
+    assert!((bottom.height() - bottom_after.height() - 100.0).abs() < 2.0);
+    let shares = saved_shares(&layout.borrow());
+    let ratio = top_after.height() / bottom_after.height();
+    assert!((shares[0] / shares[1] - ratio).abs() < 0.05, "{shares:?}");
+    let (loaded, _) = through_json(&layout.borrow());
+    assert_eq!(saved_shares(&loaded), shares);
+}
+
 #[test]
 fn dragging_a_tab_onto_another_tab_reorders_the_tabs() {
     let (mut layout, tab, _, _) = default_layout();

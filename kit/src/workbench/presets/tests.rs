@@ -492,21 +492,27 @@ fn deleting_a_preset_is_confirmed_with_enter_or_kept_with_escape() {
     assert!(matches!(harness.state().2, Some(Action::Delete)));
 }
 
+/// A harness showing the presets menu of `presets`, run once.
+fn menu(presets: Presets, recording: bool) -> egui_kittest::Harness<'static, Presets> {
+    let mut harness = egui_kittest::Harness::builder()
+        .with_context_setup(crate::widgets::theme::install)
+        .with_size(egui::vec2(300.0, 300.0))
+        .build_ui_state(
+            move |ui, presets: &mut Presets| {
+                presets.menu_ui(ui, recording);
+            },
+            presets,
+        );
+    harness.run();
+    harness
+}
+
 #[test]
 fn the_presets_menu_tells_while_changes_are_not_kept() {
     use egui_kittest::kittest::Queryable;
 
-    let menu = |presets: Presets| {
-        let mut harness = egui_kittest::Harness::builder()
-            .with_context_setup(crate::widgets::theme::install)
-            .with_size(egui::vec2(300.0, 300.0))
-            .build_ui_state(
-                |ui, presets: &mut Presets| {
-                    presets.menu_ui(ui, false);
-                },
-                presets,
-            );
-        harness.run();
+    let menu = |presets| {
+        let harness = menu(presets, false);
         harness.query_by_label_contains(NOT_KEPT).is_some()
     };
     assert!(!menu(Presets::default()));
@@ -517,6 +523,57 @@ fn the_presets_menu_tells_while_changes_are_not_kept() {
     // it stays after the problem was told
     presets.take_problem();
     assert!(menu(presets));
+}
+
+#[test]
+fn new_and_delete_are_disabled_while_recording() {
+    use egui_kittest::kittest::{NodeT, Queryable};
+
+    for recording in [false, true] {
+        let mut presets = Presets::default();
+        add_empty(&mut presets);
+        let harness = menu(presets, recording);
+        for item in ["New preset…", "Delete preset…"] {
+            let node = harness.get_by_label(item);
+            assert_eq!(node.accesskit_node().is_disabled(), recording, "{item}");
+        }
+    }
+}
+
+#[test]
+fn a_blank_or_taken_name_is_refused_with_its_reason() {
+    use egui_kittest::kittest::{NodeT, Queryable};
+
+    let new = |name: &str| Dialog::New {
+        from: None,
+        name: name.to_owned(),
+        focused: true,
+    };
+    let rename = |name: &str| Dialog::Rename {
+        name: name.to_owned(),
+        focused: true,
+    };
+    let blank = Some("A preset needs a name");
+    let taken = Some("Another preset has this name");
+    // the presets are Default, active, and Preset 1
+    for (dialog, apply, problem) in [
+        (new(" "), "Create", blank),
+        (new("Preset 1"), "Create", taken),
+        (new(DEFAULT_NAME), "Create", taken),
+        (new("Bench"), "Create", None),
+        (rename(""), "Rename", blank),
+        (rename("Preset 1"), "Rename", taken),
+        (rename(DEFAULT_NAME), "Rename", None),
+    ] {
+        let mut harness = showing(dialog);
+        harness.run();
+        let disabled = harness.get_by_label(apply).accesskit_node().is_disabled();
+        assert_eq!(disabled, problem.is_some(), "{apply} {problem:?}");
+        for told in [blank, taken].into_iter().flatten() {
+            let shown = harness.query_by_label(told).is_some();
+            assert_eq!(shown, problem == Some(told), "{apply} {told}");
+        }
+    }
 }
 
 #[test]
