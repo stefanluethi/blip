@@ -50,8 +50,16 @@ Tests of the requirements in :doc:`/requirements/system/highlight`.
    ``an_open_menu_on_the_band_takes_the_chosen_fill_without_an_edge`` (same
    file) -- an open menu on the band is painted in ``selected`` without an edge
    (:need:`TEST_BLIP_SF_BAND_OPEN`).
-   The drop targets (line and frame in the strong text colour of ``theme::drop_stroke``, no hatch) and the five
-   states side by side are checked by eye; no test asserts them.
+   ``kit/src/widgets/theme/tests.rs::controls_keep_their_size_in_every_state``
+   -- in both themes, a button, an icon button, a chosen and an unchosen
+   selectable button, a toggle button, a toggled icon button and a combo box
+   keep their rect at rest, hovered, pressed and after the click (chosen or
+   open), and paint nothing larger than it but the focus ring.
+   The drop targets (line and frame in the strong text colour of
+   ``theme::drop_stroke``, no hatch) are checked by eye; the states side by side
+   in the screenshots ``states-canvas``, ``states-panel`` and ``states-card``
+   (each control at rest, hovered, pressed, selected, focused and disabled, in
+   both themes), rendered by ``blip/src/app/screenshots.rs::screenshots_states``.
 
 .. test:: Focus ring and its contrast
    :id: TEST_BLIP_HL_FOCUS
@@ -75,9 +83,8 @@ Tests of the requirements in :doc:`/requirements/system/highlight`.
    :verifies: REQ_APP_HL_NO_HUE
 
    ``kit/src/widgets/theme/tests.rs::the_chrome_is_grey_and_takes_no_accent`` --
-   in both themes, the selection, hyperlink, text cursor, IME underline and
-   pressed colours of the visuals, the fills of the checkbox box at rest and
-   hovered, and the grey tokens of the chrome (``band``, ``canvas`` to
+   in both themes, every colour of the installed egui visuals but the warning
+   and error colours, and the grey tokens of the chrome (``band``, ``canvas`` to
    ``text_faint``, ``control``, ``hover``, ``selected`` and ``pressed``) differ
    by at most 0x18 between their channels, the translucent ones taken without
    their opacity, and none is ``accent`` or ``accent_text``; and no source file
