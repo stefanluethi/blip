@@ -30,6 +30,8 @@ Tests of the requirements in :doc:`/requirements/system/xy-heatmap`.
    ``a_grid_fills_its_frame_with_square_cells_only_while_they_fill_half_of_it``
    (4 × 4 cells stretch in a wide frame, stay square in a frame that they fill
    two thirds of, and a small array in a tall card fills it);
+   ``the_wheel_zooms_a_grid_a_drag_pans_it_and_a_double_click_fits_it`` that a
+   grid shown first fits its frame with square cells;
    ``heatmaps_saved_with_a_fixed_or_no_range_load_to_the_same_scale`` that the
    line at the cursor keeps its points, width and styles as before.
 

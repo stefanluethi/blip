@@ -89,6 +89,8 @@ blip
    * :kbd:`Enter` answers *Discard the unsaved recording?* with **Discard**.
    * The autoscroll button of a log view stays in place when clicked, and the
      menu button of the window length stays inside its field.
+   * A Heatmap grid has square cells from the start; they were only square after
+     a double click.
 
 blip-kit
    * New: the in-memory store has a memory limit, ``MemoryStore::DEFAULT_MEMORY_LIMIT``

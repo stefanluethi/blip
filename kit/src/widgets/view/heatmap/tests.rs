@@ -482,6 +482,13 @@ fn the_wheel_zooms_a_grid_a_drag_pans_it_and_a_double_click_fits_it() {
     let mut harness = heatmap_harness("grid", ArrayMode::OverTime);
     harness.run();
     let (shown, frame) = grid_rect(&harness);
+    // the grid fits the frame from the start, with square cells
+    let fitted = fitted_grid(frame);
+    assert!(
+        (shown.min - fitted.min).length() < 0.5 && (shown.max - fitted.max).length() < 0.5,
+        "{fitted:?} {shown:?}"
+    );
+    assert!((shown.width() - shown.height()).abs() < 0.5, "{shown:?}");
     let centre = shown.center();
     // without Ctrl
     super::super::scroll_wheel(&mut harness, centre, 100.0);
@@ -500,7 +507,6 @@ fn the_wheel_zooms_a_grid_a_drag_pans_it_and_a_double_click_fits_it() {
 
     double_click(&mut harness, centre);
     let (again, _) = grid_rect(&harness);
-    let fitted = fitted_grid(frame);
     assert!(
         (again.min - fitted.min).length() < 0.5,
         "{fitted:?} {again:?}"

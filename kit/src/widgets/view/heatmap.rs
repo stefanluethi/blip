@@ -394,9 +394,8 @@ impl Heatmap {
         let id = ui.scope_id().with("grid");
         let frame_id = id.with("frame");
         // the size of the plot without its axes in the last frame
-        let frame = ui
-            .data(|data| data.get_temp::<egui::Vec2>(frame_id))
-            .unwrap_or(size - GRID_AXES);
+        let measured = ui.data(|data| data.get_temp::<egui::Vec2>(frame_id));
+        let frame = measured.unwrap_or(size - GRID_AXES);
         let [x, y] = grid_bounds(frame, (rows, columns));
         let plot = base_plot(id, ui.visuals())
             .width(size.x)
@@ -412,6 +411,11 @@ impl Heatmap {
             .y_grid_spacer(index_spacer)
             .y_axis_formatter(index_formatter(true));
         let response = plot.show(ui, |plot_ui| {
+            if measured.is_none() {
+                // default bounds alone are taken once, from the guessed frame; auto bounds
+                // follow them, as after a double click, until the user pans or zooms
+                plot_ui.set_auto_bounds(true);
+            }
             let texture = texture?;
             // cell (row, column) is centered at (column, -row)
             let center =
