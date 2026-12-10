@@ -1,4 +1,5 @@
 use super::*;
+use std::cell::Cell;
 
 #[test]
 fn the_first_traces_take_the_palette_and_later_ones_still_differ() {
@@ -57,12 +58,12 @@ fn pass(
     (rect, output.shapes)
 }
 
-/// What the widget `add` adds in `theme` paints while resting, hovered and pressed: its
-/// rect and the rects painted.
+/// What the widget `add` adds in `theme` paints while resting, hovered, pressed and
+/// released, when a toggle is chosen and a combo box open: its rect and the rects painted.
 fn by_state(
     theme: Theme,
     add: impl Fn(&mut egui::Ui) -> egui::Response,
-) -> [(egui::Rect, Vec<egui::epaint::RectShape>); 3] {
+) -> [(egui::Rect, Vec<egui::epaint::RectShape>); 4] {
     let ctx = themed(theme);
     let state = |events| {
         let (rect, shapes) = pass(&ctx, events, &add);
@@ -80,7 +81,14 @@ fn by_state(
         modifiers: egui::Modifiers::NONE,
     }]);
     let pressed = state(vec![]);
-    [resting, hovered, pressed]
+    state(vec![egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed: false,
+        modifiers: egui::Modifiers::NONE,
+    }]);
+    let released = state(vec![]);
+    [resting, hovered, pressed, released]
 }
 
 /// The frame of a widget in a state of [`by_state`]: the rect painted on its rect.
@@ -149,16 +157,52 @@ fn choices_share_their_row_equally_unless_a_long_one_needs_more() {
     );
 }
 
+/// A combo box, which the click of [`by_state`] opens.
+fn combo(ui: &mut egui::Ui) -> egui::Response {
+    let combo = egui::ComboBox::from_id_salt("combo").selected_text("Mean");
+    combo.show_ui(ui, |ui| ui.label("Off")).response
+}
+
 #[test]
-fn buttons_framed_only_while_hovered_keep_their_size() {
-    for add in [
-        &(|ui: &mut egui::Ui| ui.add(icon_button("+"))) as &dyn Fn(&mut egui::Ui) -> _,
+fn controls_keep_their_size_in_every_state() {
+    // the toggles are chosen by the click that ends the states
+    let (toggled, icon_toggled) = (Cell::new(false), Cell::new(false));
+    let controls = [
+        &(|ui: &mut egui::Ui| ui.button("Apply")) as &dyn Fn(&mut egui::Ui) -> _,
+        &|ui: &mut egui::Ui| ui.add(icon_button("+")),
         &|ui: &mut egui::Ui| ui.add(selectable(false, "Choice")),
         &|ui: &mut egui::Ui| ui.add(selectable(true, "Choice")),
-    ] {
-        let [resting, hovered, pressed] = by_state(Theme::Light, add).map(|(rect, _)| rect);
-        assert_eq!(resting, hovered);
-        assert_eq!(resting, pressed);
+        &|ui: &mut egui::Ui| {
+            let mut on = toggled.get();
+            let response = ui.toggle_value(&mut on, "Follow");
+            toggled.set(on);
+            response
+        },
+        &|ui: &mut egui::Ui| {
+            let response = ui.add(icon_button("+").selected(icon_toggled.get()));
+            icon_toggled.set(icon_toggled.get() != response.clicked());
+            response
+        },
+        &combo,
+    ];
+    for theme in [Theme::Light, Theme::Dark] {
+        toggled.set(false);
+        icon_toggled.set(false);
+        for (index, add) in controls.into_iter().enumerate() {
+            let states = by_state(theme, add);
+            for (rect, shapes) in &states {
+                assert_eq!(*rect, states[0].0, "{theme:?}, control {index}");
+                // nor does what it paints on itself grow
+                let grown = shapes.iter().find(|shape| {
+                    shape.rect.contains(rect.center())
+                        && shape.rect != *rect
+                        && shape.rect.width() < 2.0 * rect.width()
+                        && shape.stroke.width != FOCUS_WIDTH
+                });
+                assert!(grown.is_none(), "{theme:?}, control {index}: {grown:?}");
+            }
+        }
+        assert!(toggled.get() && icon_toggled.get(), "{theme:?}");
     }
 }
 
@@ -166,7 +210,7 @@ fn buttons_framed_only_while_hovered_keep_their_size() {
 fn hover_chosen_and_pressed_differ_in_both_themes() {
     for (theme, t) in [(Theme::Light, &LIGHT), (Theme::Dark, &DARK)] {
         let none = Stroke::new(1.0, Color32::TRANSPARENT);
-        let [resting, hovered, pressed] =
+        let [resting, hovered, pressed, _] =
             by_state(theme, |ui| ui.add(icon_button("+"))).map(|state| frame(&state));
         assert_eq!((resting.fill, resting.stroke), (Color32::TRANSPARENT, none));
         // hover and pressed are fills without an edge
@@ -184,7 +228,7 @@ fn hover_chosen_and_pressed_differ_in_both_themes() {
             &|ui: &mut egui::Ui| ui.add(icon_button("+").selected(true)),
             &|ui: &mut egui::Ui| ui.add(egui::Button::new("Toggle").selected(true)),
         ] {
-            let [chosen, chosen_hovered, _] = by_state(theme, add).map(|state| frame(&state));
+            let [chosen, chosen_hovered, ..] = by_state(theme, add).map(|state| frame(&state));
             assert_eq!(
                 (chosen.fill, chosen.stroke),
                 (t.selected, none),
@@ -307,13 +351,11 @@ fn the_fills_of_controls_are_layers_of_the_text_colour() {
 #[test]
 fn what_is_clicked_is_a_fill_and_what_is_typed_into_is_framed() {
     for (theme, t) in [(Theme::Light, &LIGHT), (Theme::Dark, &DARK)] {
-        // no edge at rest, under the pointer and pressed, but for the focus ring
+        // no edge at rest, under the pointer and pressed, but for the focus ring; released,
+        // a number field takes typing in the frame of a field
         let clicked = [
             &(|ui: &mut egui::Ui| ui.button("Apply")) as &dyn Fn(&mut egui::Ui) -> _,
-            &|ui: &mut egui::Ui| {
-                let combo = egui::ComboBox::from_id_salt("combo").selected_text("Mean");
-                combo.show_ui(ui, |_| {}).response
-            },
+            &combo,
             &|ui: &mut egui::Ui| ui.add(egui::DragValue::new(&mut 1.5)),
             &|ui: &mut egui::Ui| {
                 let options = [(0, "Off"), (1, "Mean"), (2, "Mean ±σ")];
@@ -321,7 +363,7 @@ fn what_is_clicked_is_a_fill_and_what_is_typed_into_is_framed() {
             },
         ];
         for (index, add) in clicked.into_iter().enumerate() {
-            for (rect, shapes) in by_state(theme, add) {
+            for (rect, shapes) in by_state(theme, add).into_iter().take(3) {
                 let edged = shapes.iter().find(|shape| {
                     shape.rect.contains(rect.center())
                         && !shape.stroke.is_empty()
@@ -361,7 +403,7 @@ fn checkboxes_are_filled_boxes_without_an_edge() {
             };
             shapes.iter().find(inside).expect("a box").clone()
         };
-        let [resting, hovered, _] =
+        let [resting, hovered, ..] =
             by_state(theme, |ui| ui.checkbox(&mut false, "")).map(|state| boxed(&state));
         assert!(
             resting.fill.a() > 0 && resting.stroke.is_empty(),
@@ -392,20 +434,19 @@ fn the_chrome_is_grey_and_takes_no_accent() {
         let [r, g, b, _] = color.to_srgba_unmultiplied();
         r.max(g).max(b) - r.min(g).min(b) <= 0x18
     };
-    for (t, base) in [(&LIGHT, Visuals::light()), (&DARK, Visuals::dark())] {
-        let v = visuals(t, base);
-        let w = &v.widgets;
-        let chrome = [
-            v.selection.bg_fill,
-            v.selection.stroke.color,
-            v.hyperlink_color,
-            v.text_cursor.stroke.color,
-            v.ime_composition.active_underline_stroke.color,
-            v.ime_composition.inactive_underline_stroke.color,
-            w.active.bg_fill,
-            w.active.weak_bg_fill,
-            w.inactive.bg_fill,
-            w.hovered.bg_fill,
+    for (theme, t) in [(Theme::Light, &LIGHT), (Theme::Dark, &DARK)] {
+        // every colour of the installed visuals, as their debug text writes it
+        // (`#RR_GG_BB_AA`, premultiplied), but the status colours
+        let visuals = format!("{:?}", themed(theme).style_of(theme).visuals);
+        let installed: Vec<Color32> = (visuals.split('#').skip(1))
+            .map(|hex| {
+                let byte = |i: usize| u8::from_str_radix(&hex[3 * i..3 * i + 2], 16).expect("hex");
+                Color32::from_rgba_premultiplied(byte(0), byte(1), byte(2), byte(3))
+            })
+            .filter(|color| ![t.warn, t.error].contains(color))
+            .collect();
+        assert!(installed.len() > 30, "{visuals}");
+        let tokens = [
             t.band,
             t.canvas,
             t.panel,
@@ -421,7 +462,7 @@ fn the_chrome_is_grey_and_takes_no_accent() {
             t.text_weak,
             t.text_faint,
         ];
-        for color in chrome {
+        for color in installed.into_iter().chain(tokens) {
             assert!(grey(color), "{color:?}");
             assert!(![t.accent, t.accent_text].contains(&color), "{color:?}");
         }

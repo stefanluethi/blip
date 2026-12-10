@@ -175,14 +175,25 @@ fn demo_layout() -> layout::Layout {
 /// Renders the harness in the light and the dark theme, to `name.png` and
 /// `name-dark.png`.
 fn save_both<State>(harness: &mut Harness<'_, State>, name: &str) {
+    save_both_with(harness, name, render);
+}
+
+fn render<State>(harness: &mut Harness<'_, State>) -> image::RgbaImage {
+    (harness.render()).expect("rendering with wgpu works, see doc/README.md")
+}
+
+/// [`save_both`] with the image that `render` makes of the harness.
+fn save_both_with<State>(
+    harness: &mut Harness<'_, State>,
+    name: &str,
+    render: impl Fn(&mut Harness<'_, State>) -> image::RgbaImage,
+) {
     let dir = output_dir();
     std::fs::create_dir_all(&dir).expect("the screenshots directory can be created");
     for (theme, suffix) in [(egui::Theme::Light, ""), (egui::Theme::Dark, "-dark")] {
         harness.ctx.set_theme(theme);
         harness.run_steps(4);
-        let image = harness
-            .render()
-            .expect("rendering with wgpu works, see doc/README.md");
+        let image = render(harness);
         let path = dir.join(format!("{name}{suffix}.png"));
         // opaque, so without the alpha channel, which makes the files smaller
         let image = image::DynamicImage::ImageRgba8(image).into_rgb8();
@@ -1141,4 +1152,192 @@ fn screenshots_memory_toast() {
         );
     harness.run_steps(4);
     save_both(&mut harness, "memory-toast");
+}
+
+/// The columns of the state gallery.
+const STATES: [&str; 6] = [
+    "At rest", "Hovered", "Pressed", "Selected", "Focused", "Disabled",
+];
+const HOVERED: usize = 1;
+const PRESSED: usize = 2;
+const SELECTED: usize = 3;
+const FOCUSED: usize = 4;
+const DISABLED: usize = 5;
+/// The rows of the state gallery.
+const CONTROLS: [&str; 9] = [
+    "Button",
+    "Toggle",
+    "Combo box",
+    "Number",
+    "Text",
+    "Search",
+    "Checkbox",
+    "Segmented",
+    "Slider",
+];
+/// The controls with a chosen look.
+const CHOSEN: [usize; 4] = [0, 1, 5, 6];
+/// The segmented track, which takes no focus of its own.
+const SEGMENTED: usize = 7;
+
+/// The fill of a surface in a theme.
+type Surface = fn(&egui::Visuals) -> egui::Color32;
+
+/// The state gallery on the surface it paints, with the control that has the focus and
+/// the rects of the controls by row and column.
+struct Gallery {
+    surface: Surface,
+    focus: Option<usize>,
+    rects: std::collections::HashMap<(usize, usize), egui::Rect>,
+}
+
+/// The control of `row`, `chosen` and with the focus if `focus`.
+fn gallery_control(ui: &mut egui::Ui, row: usize, chosen: bool, focus: bool) -> egui::Response {
+    use egui_phosphor::regular::ARROW_LINE_DOWN;
+    use view::trace_selection::{Scope, request_search_focus, search_ui};
+    let response = match row {
+        0 => ui.add(egui::Button::new("Apply").selected(chosen)),
+        1 => ui.add(theme::icon_button(ARROW_LINE_DOWN).selected(chosen)),
+        2 => {
+            let combo = egui::ComboBox::from_id_salt(ui.next_auto_id()).selected_text("Mean");
+            combo.show_ui(ui, |_| {}).response
+        }
+        3 => ui.add(egui::DragValue::new(&mut 1.5)),
+        4 => ui.add(theme::field(ui.visuals(), &mut "Text".to_owned())),
+        5 => {
+            if focus {
+                request_search_focus(ui.ctx());
+            }
+            let mut scope = if chosen { Scope::Checked } else { Scope::All };
+            let search = |ui: &mut egui::Ui| {
+                search_ui(ui, &mut String::new(), &mut scope, Some("Plot"));
+            };
+            return ui.scope(search).response;
+        }
+        6 => ui.checkbox(&mut chosen.clone(), "Show"),
+        SEGMENTED => {
+            let options = [(0, "Off"), (1, "Mean"), (2, "Both")];
+            ui.scope(|ui| theme::segmented(ui, &mut 0, &options))
+                .response
+        }
+        _ => ui.add(egui::Slider::new(&mut 0.4, 0.0..=1.0).show_value(false)),
+    };
+    let response = response.accessible_name(CONTROLS[row]);
+    if focus {
+        response.request_focus();
+    }
+    response
+}
+
+/// Each control of the gallery in each state that applies to it.
+fn gallery_ui(ui: &mut egui::Ui, gallery: &mut Gallery) {
+    paint_background(ui, (gallery.surface)(ui.visuals()));
+    // the focused text fields show their cursor in every render
+    ui.visuals_mut().text_cursor.blink = false;
+    let grid = egui::Grid::new("states").spacing(egui::vec2(theme::COLUMN_GAP, theme::GAP));
+    let frame = egui::Frame::NONE.inner_margin(theme::PADDING);
+    frame.show(ui, |ui| {
+        grid.show(ui, |ui| {
+            ui.label("");
+            for state in STATES {
+                ui.weak(state);
+            }
+            ui.end_row();
+            for (row, control) in CONTROLS.into_iter().enumerate() {
+                ui.label(control);
+                for column in 0..STATES.len() {
+                    if (column == SELECTED && !CHOSEN.contains(&row))
+                        || (column == FOCUSED && row == SEGMENTED)
+                    {
+                        ui.label("");
+                        continue;
+                    }
+                    let focus = column == FOCUSED && gallery.focus == Some(row);
+                    let control =
+                        |ui: &mut egui::Ui| gallery_control(ui, row, column == SELECTED, focus);
+                    let size = egui::vec2(150.0, theme::CONTROL_HEIGHT);
+                    let cell = |ui: &mut egui::Ui| ui.allocate_ui(size, control).inner;
+                    let response = ui.add_enabled_ui(column != DISABLED, cell).inner;
+                    gallery.rects.insert((row, column), response.rect);
+                }
+                ui.end_row();
+            }
+        });
+    });
+}
+
+/// Renders the gallery: the controls at rest, then each control hovered, pressed and
+/// focused, pasted over its place.
+fn render_gallery(harness: &mut Harness<'_, Gallery>) -> image::RgbaImage {
+    let away = egui::pos2(1.0, 1.0);
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    };
+    let mut image = render(harness);
+    for row in 0..CONTROLS.len() {
+        for column in [HOVERED, PRESSED, FOCUSED] {
+            let Some(&rect) = harness.state().rects.get(&(row, column)) else {
+                continue;
+            };
+            // on a segment that is not chosen
+            let x = if row == SEGMENTED { 5.0 / 6.0 } else { 0.5 };
+            let pos = rect.lerp_inside(egui::vec2(x, 0.5));
+            match column {
+                HOVERED => harness.event(egui::Event::PointerMoved(pos)),
+                PRESSED => {
+                    harness.event(egui::Event::PointerMoved(pos));
+                    harness.event(button(pos, true));
+                }
+                _ => harness.state_mut().focus = Some(row),
+            }
+            harness.run_steps(2);
+            let shot = render(harness);
+            // with the ring of the focus around it
+            let [x, y, width, height] = {
+                let rect = rect.expand(4.0) * PIXELS_PER_POINT;
+                [rect.min.x, rect.min.y, rect.width(), rect.height()].map(|v| v as u32)
+            };
+            let cell = image::imageops::crop_imm(&shot, x, y, width, height).to_image();
+            image::imageops::replace(&mut image, &cell, x.into(), y.into());
+            // back at rest, released away from the control so that it is not clicked
+            harness.state_mut().focus = None;
+            harness.ctx.memory_mut(|memory| {
+                if let Some(id) = memory.focused() {
+                    memory.surrender_focus(id);
+                }
+            });
+            harness.event(egui::Event::PointerMoved(away));
+            harness.event(button(away, false));
+            harness.event(egui::Event::PointerGone);
+            harness.run_steps(2);
+        }
+    }
+    image
+}
+
+#[test]
+#[ignore = "renders the screenshots of the documentation, see the module"]
+fn screenshots_states() {
+    let surfaces: [(&str, Surface); 3] = [
+        ("canvas", |visuals| visuals.tokens().canvas),
+        ("panel", |visuals| visuals.panel_fill),
+        ("card", |visuals| visuals.tokens().card),
+    ];
+    for (name, surface) in surfaces {
+        let gallery = Gallery {
+            surface,
+            focus: None,
+            rects: Default::default(),
+        };
+        let mut harness = Harness::builder()
+            .with_context_setup(theme::install)
+            .with_size(egui::vec2(1080.0, 350.0))
+            .with_pixels_per_point(PIXELS_PER_POINT)
+            .wgpu()
+            .build_ui_state(gallery_ui, gallery);
+        save_both_with(&mut harness, &format!("states-{name}"), render_gallery);
+    }
 }

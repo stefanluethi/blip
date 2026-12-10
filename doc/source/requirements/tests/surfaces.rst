@@ -6,7 +6,7 @@ Tests of the requirements in :doc:`/requirements/system/surfaces`.
 .. test:: The surfaces lie in order with the agreed values
    :id: TEST_BLIP_SF_SCALE
    :status: implemented
-   :component: blip-kit
+   :component: blip, blip-kit
    :verifies: REQ_APP_SF_SCALE
 
    ``kit/src/widgets/theme/tests.rs::the_surfaces_step_up_from_the_band_and_carry_the_edges_and_text``
@@ -14,6 +14,10 @@ Tests of the requirements in :doc:`/requirements/system/surfaces`.
    (``text_weak`` #484e55 and #b2b2c3 included), and the relative luminance
    rises from ``band`` over ``canvas`` and ``panel`` to ``card``. That the
    other tokens kept their values is not asserted.
+   ``blip/tests/web.rs::the_page_takes_the_colours_of_the_theme`` -- the web
+   page around the app takes the same values: in ``blip/index.html`` the
+   browser's theme colour is ``band`` and the background ``canvas``, of the
+   light and of the dark theme, and in the web manifest those of the light one.
 
 .. test:: The fill step carries the edge
    :id: TEST_BLIP_SF_EDGES
