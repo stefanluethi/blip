@@ -1,7 +1,7 @@
 ---
 name: architect
 description: Software architect for blip. Proposes how a change to a public API, a layer boundary, the protocol or a file format should be built, as two or three options with signatures and consequences. Use it from /orchestrate before the requirements are written, when a change alters the structure of the code or what an application built on blip-kit, an outpost or a target sees. It does not change the code.
-tools: Read, Grep, Glob, Write, Bash
+tools: Read, Grep, Glob, Write, Bash, LSP
 model: opus
 effort: high
 color: purple

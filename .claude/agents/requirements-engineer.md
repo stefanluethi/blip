@@ -31,6 +31,9 @@ what you can, and list each open point in your report so the lead can ask the us
    - the existing `TEST_*` items that verify it.
 3. Look at the code just enough to name the right component and to see what exists.
 
+Each turn rereads all you have read: read the pages of step 2 in one turn, and make the
+edits you have planned for a page in one message.
+
 ## Writing
 
 - One requirement per behaviour, in the style of the existing ones: "blip shall …",

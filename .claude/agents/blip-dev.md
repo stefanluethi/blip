@@ -1,7 +1,7 @@
 ---
 name: blip-dev
 description: Rust developer for the blip GUI app (egui/eframe, native and WASM via Trunk), its library blip-kit and the blip-proto crate. Use it to implement and test approved requirements in blip/, kit/ and proto/.
-tools: Read, Grep, Glob, Edit, Write, Bash, Skill
+tools: Read, Grep, Glob, Edit, Write, Bash, Skill, LSP
 model: opus
 effort: high
 maxTurns: 80
@@ -80,7 +80,10 @@ test checks is a finding in every review. Leave their status to the lead.
 
 While you work, run the tests you touch by name, always with the same flags, as other
 flags build the crate again: `cargo test -q --release -p blip-kit --all-features --lib <filter>`.
-Collect your edits and build once, not after each one.
+Collect your edits and build once, not after each one. Each turn rereads all you have
+read, so make the edits you have planned in one turn: several Edit calls in one message,
+each range read with Read first (Edit needs it). The same for reads: the files and
+ranges you will need, in one turn.
 
 When the change is complete, run the tests of the crates you touched once without a
 filter, then `./check.sh --fast` once and fix every failure:
