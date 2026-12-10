@@ -77,3 +77,16 @@ Tests of the requirements in :doc:`/requirements/system/app`.
    as the layout each exits with status 2 and a message on standard error with the
    words "unknown option", "needs a file", "cannot read", "not a blip recording" and
    "no blip presets file". That no window opens is not checked.
+
+.. test:: The side panels stay collapsed
+   :id: TEST_BLIP_PANELS
+   :status: draft
+   :component: blip
+   :verifies: REQ_APP_PANELS
+
+   ``blip/src/app/tests.rs::the_view_menu_hides_the_panels_and_chooses_the_theme``
+   -- the entries of the View menu collapse and expand the panels. ``TODO`` --
+   checks that the collapsed state survives the saved state of the app (JSON
+   round trip as in ``the_memory_limit_is_saved_with_the_state_and_not_in_presets``)
+   and is not in a preset, and that dragging the edge of a panel to its smallest
+   size collapses it.

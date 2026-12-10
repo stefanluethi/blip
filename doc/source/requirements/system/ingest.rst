@@ -125,6 +125,20 @@ Connections as sources
    status, its notices and the requests sent to it shall be its own, and the
    closing, the failure or the removal of one shall leave the others as they are.
 
+.. req:: A request goes to the source that announced last
+   :id: REQ_LIB_SOURCE_ADDRESSEE
+   :status: approved
+   :component: blip-kit
+   :priority: medium
+   :satisfies: STK_OWN_DATA, STK_LIVE_OBSERVE
+   :rationale: Of two connections of one name, the one the user sees the actions
+      of is the one that announced them last.
+
+   A request for a source name shall go to the open source of that name that
+   announced its actions last, or to the first open one if none did. An invocation
+   of an action that its source no longer announces shall not be sent, and
+   shall be warned of in the log.
+
 .. req:: No change for the user by connections as sources
    :id: REQ_LIB_CONN_NO_CHANGE
    :status: implemented

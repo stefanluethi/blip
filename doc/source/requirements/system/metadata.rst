@@ -20,7 +20,7 @@ description, the labels of integer values and the expected range
    is the name of a log level takes the colour of that level, as such strings
    do today. An integer without a label shall be shown as the plain number, a
    float with a whole value shall get the label of that integer, and a bool
-   shall ignore the labels. The other number formats shall stay as they are.
+   shall ignore the labels. The other number formats (:need:`REQ_META_FORMATS`) shall stay as they are.
 
 .. req:: Facts of the traces in the properties
    :id: REQ_META_PROPS
@@ -131,3 +131,18 @@ description, the labels of integer values and the expected range
    blip shall save the number format of each trace, Labels among them, and the
    Fit to choices with the layout of the preset, and restore them when the
    layout is loaded. A layout saved before shall load without a notice.
+
+.. req:: Number formats
+   :id: REQ_META_FORMATS
+   :status: implemented
+   :component: blip, blip-kit
+   :satisfies: STK_MEANING, STK_LIVE_OBSERVE
+
+   blip shall offer, for each number trace, the number formats Default, Hex,
+   Binary and Scientific, after Labels where the trace has labels
+   (:need:`REQ_META_LABELS`). Default shall write decimals. Hex and Binary shall be
+   offered for integer traces only, and write ``0x1f`` and ``0b101``, with the
+   sign before the prefix; Scientific shall write an exponent, such as ``1.5e3``.
+   A trace of bools shall offer no format and show ``true`` and ``false``, and a
+   missing value shall show ``null`` in every format. The format shall apply
+   wherever the trace shows a value.

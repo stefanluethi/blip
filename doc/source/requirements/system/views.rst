@@ -106,6 +106,28 @@ What the views show and how blip displays values.
    coloured bands, one band for each run of equal values. A name of a row too
    long for the axis shall end in "…".
 
+.. req:: Properties of the bands of States
+   :id: REQ_VIS_STATES_PROPS
+   :status: approved
+   :component: blip
+   :satisfies: STK_LIVE_OBSERVE
+
+   The properties of States shall offer the Height of a band as a fraction of
+   its row, from 0.2 to 1, and Values, which labels each band wide enough, and
+   high enough, with its value.
+
+.. req:: Runs too narrow to tell apart in States
+   :id: REQ_VIS_STATES_NARROW
+   :status: implemented
+   :component: blip
+   :satisfies: STK_LIVE_OBSERVE
+   :rationale: Thousands of runs a pixel wide cannot be read and slow the
+      view; one grey band says that the value changes too often to tell.
+
+   Where neighbouring runs of a trace in States are narrower than a few points
+   on screen, States shall draw them as one grey band, without a label, instead
+   of as the bands of the single runs.
+
 .. req:: Show values in a table
    :id: REQ_VIS_TABLE
    :status: implemented
@@ -186,3 +208,70 @@ What the views show and how blip displays values.
    A view with no trace checked shall say "Check the traces to show in the tree
    on the left", an XY view with a single trace "Check a second trace to plot
    against the first", and a log table the hints of :need:`REQ_VIS_LOG_ROWS`.
+
+.. req:: Traces of a table by tree, path or name
+   :id: REQ_VIS_TABLE_ROWS
+   :status: implemented
+   :component: blip-kit
+   :satisfies: STK_LIVE_OBSERVE
+
+   The properties of a table listing traces shall have the choice Traces: Tree,
+   the default, with the traces as a tree of their paths whose branches can be
+   collapsed and expanded with a button before their name, Paths, with a row for
+   each trace named by its path, or Names, named by the last level of the path
+   and as many more as it takes to tell equal names apart.
+
+.. req:: Columns of a table of records
+   :id: REQ_VIS_TABLE_COLUMNS
+   :status: implemented
+   :component: blip-kit
+   :satisfies: STK_LIVE_OBSERVE
+
+   The properties of a table showing records shall have the section Columns, with
+   a row for each field with a checkbox to show or hide its column and a handle to
+   drag it to another place in the order of the columns. Fields not in the order
+   chosen shall follow by name.
+
+.. req:: Filter the log table by level
+   :id: REQ_VIS_LOG_LEVEL_FILTER
+   :status: approved
+   :component: blip-kit
+   :satisfies: STK_LIVE_OBSERVE
+
+   The header of the level column of a log table shall offer a checkbox for each
+   level, in the colour of the level, and buttons to check all or none. A record
+   of an unchecked level shall be hidden. The header shall show that a filter is on
+   while a level is unchecked.
+
+.. req:: Filter the log table by message
+   :id: REQ_VIS_LOG_MESSAGE_FILTER
+   :status: implemented
+   :component: blip-kit
+   :satisfies: STK_LIVE_OBSERVE
+
+   The header of the message column of a log table shall offer a search field
+   that shows the records whose message matches the regular expression typed,
+   regardless of case unless the button Match case is on. While the text is not a
+   valid regular expression, as while it is being typed, the table shall show the
+   records whose message contains the text instead, with the same case rule.
+
+.. req:: Count and clear the filters of a log table
+   :id: REQ_VIS_LOG_FILTER_CLEAR
+   :status: approved
+   :component: blip-kit
+   :satisfies: STK_LIVE_OBSERVE
+
+   The footer of a log table shall say how many records it shows as "N entries",
+   or "N of M entries" while the filters hide some of the M. While a filter of the
+   level, the path or the message is on, it shall offer a button Clear filters that
+   switches them all off and keeps the autoscroll as it was.
+
+.. req:: Filters of a log table saved with the view
+   :id: REQ_VIS_LOG_FILTER_SAVED
+   :status: approved
+   :component: blip-kit
+   :satisfies: STK_LIVE_OBSERVE
+
+   A log table shall be saved in the layout with its filters: the unchecked
+   levels, the search text, Match case and (:need:`REQ_VIS_LOG_PATH_FILTER`) the
+   unchecked paths, and show the same records after loading.

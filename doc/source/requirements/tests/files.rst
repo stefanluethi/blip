@@ -220,3 +220,33 @@ Tests of the requirements in :doc:`/requirements/system/files`.
    1, load with a layout. ``kept_presets_that_cannot_be_read_are_not_lost``: kept
    presets of a newer version start the default preset and stay as they are after
    a save.
+
+.. test:: A presets file is checked when read
+   :id: TEST_BLIP_PRESETS_CHECKED
+   :status: implemented
+   :component: blip, blip-kit
+   :verifies: REQ_FILE_PRESETS_CHECKED
+
+   ``kit/src/workbench/presets/tests.rs`` --
+   ``presets_of_newer_versions_and_broken_names_are_refused`` checks that a file
+   with no preset, a blank name or two presets of one name (also when they
+   differ only by spaces) is refused with a message that names the file;
+   ``the_connections_of_read_presets_are_kept_apart`` that the connections of
+   the presets read are kept apart as editing keeps them.
+
+.. test:: Recordings of gzip members, plain CBOR and cut-off files
+   :id: TEST_BLIP_RECORDING_CONTAINER
+   :status: implemented
+   :component: blip-kit
+   :verifies: REQ_FILE_CONTAINER
+
+   ``kit/src/store/recording/tests.rs`` --
+   ``recordings_survive_saving_and_loading`` and
+   ``long_recordings_are_compressed_while_recording_and_read_whole`` check that a
+   recording of several gzip members reads back whole;
+   ``uncompressed_and_appended_files_are_read`` that plain CBOR and a file of
+   members appended one after another are read; ``a_cut_off_file_loads_up_to_the_cut``
+   and ``a_damaged_length_ends_the_file_without_reading_all_of_it`` that a file cut
+   off or damaged loads up to the damage with a problem to tell.
+   ``blip/src/app/tests.rs::a_recording_opened_in_part_is_toasted`` -- the warning
+   "a.blip was opened up to message N".

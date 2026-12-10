@@ -29,3 +29,104 @@ The properties of the XY plot and of the Heatmap of an array at the cursor.
    Its y zoom shall stay until a double click. A Heatmap showing a
    two-dimensional array as a grid shall fill its card, with square cells only
    while they fill more than half of it.
+
+.. req:: Equal axes of XY
+   :id: REQ_VIS_XY_EQUAL
+   :status: approved
+   :component: blip-kit
+   :satisfies: STK_LIVE_OBSERVE
+
+   An XY view shall have the property Equal axes, in the section Axes. While it
+   is on, a unit shall have the same length on both axes. It is off by default.
+
+.. req:: Trail of an XY curve
+   :id: REQ_VIS_XY_TRAIL
+   :status: implemented
+   :component: blip-kit
+   :satisfies: STK_LIVE_OBSERVE
+
+   XY shall draw each curve as a trail whose line fades out towards its oldest
+   points. The property Fade in the section Lines
+   shall set how far the oldest part fades out, from 0 % for not at all to 100 %,
+   85 % unless set otherwise. XY plots saved before Fade existed shall fade as
+   before.
+
+.. req:: Points and line styles of XY
+   :id: REQ_VIS_XY_LINES
+   :status: approved
+   :component: blip-kit
+   :satisfies: STK_LIVE_OBSERVE
+
+   The property Points of an XY view shall choose when the points of the curves
+   are marked: Auto, when they are far enough apart to tell them apart, Always or
+   Never. The section Line styles shall have a row for each curve with the choice
+   of Solid, Dashed, Dotted or None; a curve without a line shall always have its
+   points marked.
+
+.. req:: Arrays in an XY view
+   :id: REQ_VIS_XY_ARRAYS
+   :status: approved
+   :component: blip-kit
+   :satisfies: STK_LIVE_OBSERVE
+
+   An XY view showing an array trace of numbers shall plot the elements of the array
+   at the time cursor over their index, one line for each array, and a single array
+   shall need no second trace. Hovering shall show the element under the pointer
+   with its index and value. The curves of the other traces shall come back
+   with the axes they had once no array is shown. The property Fade shall be
+   disabled while arrays are shown, as they have no trail.
+
+.. req:: Thinning of XY curves
+   :id: REQ_VIS_XY_THIN
+   :status: implemented
+   :component: blip-kit
+   :satisfies: STK_LIVE_OBSERVE
+   :rationale: Drawing every point of a long recording makes the view slow without
+      a better picture.
+
+   XY shall draw at most 20 000 points of a curve. Of more points in the shown
+   window it shall draw every second, third, ... one as needed, and always the
+   newest.
+
+.. req:: Show of a one-dimensional array in a Heatmap
+   :id: REQ_VIS_HEATMAP_MODE
+   :status: implemented
+   :component: blip-kit
+   :satisfies: STK_LIVE_OBSERVE
+
+   The properties of a Heatmap showing an array of one dimension shall have the
+   section Array with the choice Show: Over time, the default, with a row of
+   colours for each element over the shown time range, or At cursor, with the
+   elements at the time cursor as a line over their index. A Heatmap showing an
+   array of two dimensions shall have no such choice and always be a grid at the
+   time cursor.
+
+.. req:: Colour map and colour bar of a Heatmap
+   :id: REQ_VIS_HEATMAP_SCALE
+   :status: approved
+   :component: blip-kit
+   :satisfies: STK_LIVE_OBSERVE
+
+   A Heatmap shown as bands or as a grid shall colour a value on the viridis colour
+   map, from the low end of its colour scale (:need:`REQ_VIS_RANGE`) in dark violet
+   to the high end in yellow, and show nothing for a null. A colour bar beside it
+   shall show the map from the low values at the bottom to the high ones at the
+   top, labelled with the lowest, the middle and the highest value.
+
+.. req:: Values in the cells of a Heatmap grid
+   :id: REQ_VIS_HEATMAP_CELLS
+   :status: approved
+   :component: blip-kit
+   :satisfies: STK_LIVE_OBSERVE
+
+   A Heatmap showing a grid shall write the value in each cell, in a colour that
+   reads on the cell, once the cells are at least 40 points wide, and none below.
+
+.. req:: Zoom and pan of a Heatmap grid
+   :id: REQ_VIS_HEATMAP_ZOOM
+   :status: approved
+   :component: blip-kit
+   :satisfies: STK_LIVE_OBSERVE
+
+   The mouse wheel over a Heatmap grid shall zoom it along both axes without Ctrl,
+   and a drag shall pan it. A double click shall fit the grid to its card again.

@@ -77,3 +77,15 @@ the native application.
    ``--layout`` file that is not a presets file and a ``--recording`` file that is
    not a recording shall be told on standard error, and blip shall exit with a
    status other than 0 before a window opens.
+
+.. req:: The side panels stay collapsed
+   :id: REQ_APP_PANELS
+   :status: approved
+   :component: blip
+   :satisfies: STK_LIVE_OBSERVE
+   :rationale: A user who works with a wide layout hides the panels once.
+
+   The traces panel and the properties panel shall each collapse and expand,
+   from the View menu or by dragging the edge of the panel past its smallest size
+   (:need:`REQ_APP_LABELS`). Whether they are collapsed shall be kept across
+   restarts, with the state of blip and not in a preset.

@@ -33,4 +33,6 @@ What the software shall do, one page per area. Each page of
    mcp-tools
    mcp-cli
    outpost
+   outpost-library
+   outpost-cli
    sonde

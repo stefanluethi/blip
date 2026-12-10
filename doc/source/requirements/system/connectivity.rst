@@ -15,7 +15,9 @@ Connections to targets and the wire protocol.
    organization to the user, keep the samples of a path several targets send
    in the order of their timestamps, and send the actions to the connection
    chosen for them, by default each to the first with an open connection
-   announcing it. While recording, blip shall keep
+   announcing it, else to the first announcing it, and of several open
+   connections of one name to the one that announced last
+   (:need:`REQ_LIB_SOURCE_ADDRESSEE`). While recording, blip shall keep
    the user from connecting, disconnecting and editing the connections, but
    for connecting again those that broke. A connection opening while no other is
    open shall start afresh, without the data, traces and actions received or
@@ -175,3 +177,35 @@ Connections to targets and the wire protocol.
    a connection shall ask in its row "Delete <name>?", or "Disconnect and delete
    <name>?" while it is active; Enter shall confirm it while nothing else has the
    focus, and Escape shall cancel it, as it ends an edit first.
+
+.. req:: Add, connect and manage connections
+   :id: REQ_CONN_LIST
+   :status: approved
+   :component: blip, blip-kit
+   :satisfies: STK_LIVE_OBSERVE
+   :rationale: Several targets are watched at once, and a click should be all
+      it takes to connect to one.
+
+   The connections popup shall have a **+** that adds a connection by its
+   address, named after the last part of the address, with a number if another
+   connection has that name. blip shall start with one connection,
+   ``ws://127.0.0.1:3000/ws/outpost``, where an outpost started with its defaults
+   listens, and so shall a new empty preset. A click on the row of a connection
+   shall connect it, or disconnect it while it is open or being opened. Its
+   context menu shall offer Connect or Disconnect, Rename, Edit address and
+   Delete (:need:`REQ_CONN_EDIT`), Rename only while it is disconnected, as the
+   name of the messages received so far stays.
+
+.. req:: The connections chip
+   :id: REQ_CONN_CHIP
+   :status: approved
+   :component: blip
+   :satisfies: STK_LIVE_OBSERVE
+   :rationale: The user sees at a glance that data arrives, and from how many
+      connections.
+
+   While a connection is open, the connections chip shall name it, or say "N
+   connections" when several are open, and show the messages received per
+   second as "N msg/s", measured second by second, with the digits in groups
+   of three. A click on the chip shall show the connections
+   (:need:`REQ_CONN_STATUS`).

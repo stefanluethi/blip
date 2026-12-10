@@ -174,3 +174,29 @@ Tests of the requirements in :doc:`/requirements/system/protocol`.
    ``a_plot_shows_blocks_as_single_samples`` in ``kit/src/widgets/view/plot`` checks
    that a plot shows the samples of a ``Sample`` and of a ``Samples`` message
    alike.
+
+.. test:: A trace keeps its type
+   :id: TEST_BLIP_TRACE_TYPE
+   :status: implemented
+   :component: blip-kit
+   :verifies: REQ_PROTO_TRACE_TYPE
+
+   ``kit/src/store/traces/tests.rs`` -- ``samples_of_another_kind_are_dropped``
+   checks that a string and a bool on a float trace are dropped and warned of;
+   ``a_scalar_trace_does_not_turn_into_a_record``; ``integer_traces_switch_to_float``
+   that integers become floats with the first float, values kept;
+   ``arrays_keep_their_shape`` and ``arrays_hold_numbers_or_bools_only`` the
+   arrays.
+
+.. test:: A record is a trace per field
+   :id: TEST_BLIP_RECORD_FIELDS
+   :status: implemented
+   :component: blip-kit
+   :verifies: REQ_PROTO_RECORD_FIELDS
+
+   ``kit/src/store/traces/tests.rs`` -- ``records_split_into_field_traces``
+   checks the paths ``imu.x`` and ``imu.acc.z``;
+   ``records_keep_the_fields_of_their_first`` that a record with other fields is
+   dropped and a field that does not fit is a gap;
+   ``a_null_record_is_a_gap_in_all_fields``. ``kit/src/store/flatten/tests.rs::a_record_with_a_repeated_field_is_invalid``
+   -- a repeated field makes the value unusable.

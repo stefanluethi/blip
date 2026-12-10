@@ -187,3 +187,31 @@ Tests of the requirements in :doc:`/requirements/system/connectivity`.
    shows for an active connection; ``deleting_a_connection_is_confirmed`` that
    Delete asks "Delete <name>?" or "Disconnect and delete <name>?", Enter
    confirms and Escape or Cancel keeps the connection.
+
+.. test:: Connections are added, named and managed from their row
+   :id: TEST_BLIP_CONN_LIST
+   :status: draft
+   :component: blip, blip-kit
+   :verifies: REQ_CONN_LIST
+
+   ``kit/src/workbench/connections/tests.rs`` --
+   ``an_address_is_added_with_the_plus_button``,
+   ``connections_are_named_after_their_address`` and
+   ``several_connections_are_opened_at_once`` (connect and disconnect).
+   ``blip/src/app/tests.rs::switching_presets_keeps_the_layout_and_connections_of_each``
+   -- a new empty preset has the connection ``ws://127.0.0.1:3000/ws/outpost``.
+   ``TODO`` -- checks that a click on a row connects it and, while it is open,
+   disconnects it; that the context menu offers Connect or Disconnect, Rename,
+   Edit address and Delete, with Rename disabled while the connection is active;
+   and that the first start has the default connection.
+
+.. test:: The connections chip
+   :id: TEST_BLIP_CONN_CHIP
+   :status: draft
+   :component: blip
+   :verifies: REQ_CONN_CHIP
+
+   ``blip/src/app/tests.rs`` -- ``the_message_rate_is_measured_per_second`` checks
+   the rate over a second and ``thousands_are_grouped`` the grouping of its digits.
+   ``TODO`` -- checks that the chip shows the name of the one open connection, "2
+   connections" when two are open, and "N msg/s" while one is open.

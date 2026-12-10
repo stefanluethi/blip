@@ -138,3 +138,99 @@ Tests of the requirements in :doc:`/requirements/system/views`.
    tree on the left". ``kit/src/widgets/view/xy/tests.rs::a_single_array_is_plotted_over_its_indices``
    -- an XY view with one trace that is no array shows "Check a second trace to
    plot against the first", one with a single array shows no hint.
+
+.. test:: Properties of the bands of States
+   :id: TEST_BLIP_STATES_PROPS
+   :status: draft
+   :component: blip
+   :verifies: REQ_VIS_STATES_PROPS
+
+   ``TODO`` -- checks that the height of a band follows the property Height
+   within 0.2 to 1 of its row, and that Values labels a band only if it is wide
+   and high enough for its text, and none with Values off.
+
+.. test:: Narrow runs of States are one grey band
+   :id: TEST_BLIP_STATES_NARROW
+   :status: implemented
+   :component: blip
+   :verifies: REQ_VIS_STATES_NARROW
+
+   ``kit/src/widgets/view/states/tests.rs::neighbouring_narrow_runs_are_merged``
+   -- neighbouring runs narrower than the least width are merged into one run
+   without a value, which is drawn grey, while wide runs and a single narrow run
+   beside them stay.
+
+.. test:: Traces of a table by tree, path or name
+   :id: TEST_BLIP_TABLE_ROWS
+   :status: implemented
+   :component: blip-kit
+   :verifies: REQ_VIS_TABLE_ROWS
+
+   ``kit/src/widgets/view/table/tests.rs`` --
+   ``collapsed_branches_hide_their_rows`` checks the rows of the tree of the
+   paths and that a collapsed branch hides the rows below it;
+   ``traces_are_listed_by_path_or_name_without_empty_ones`` that Paths lists the
+   paths and Names the names, with more levels for equal names.
+
+.. test:: Columns of a table of records
+   :id: TEST_BLIP_TABLE_COLUMNS
+   :status: implemented
+   :component: blip-kit
+   :verifies: REQ_VIS_TABLE_COLUMNS
+
+   ``kit/src/widgets/view/table/tests.rs`` --
+   ``records_have_a_column_per_field_in_the_chosen_order`` checks the columns in
+   the order chosen, the others following by name;
+   ``columns_move_before_or_after_the_one_dropped_on`` the move of a column by
+   drag and drop; ``columns_are_hidden_and_formatted_in_the_properties`` that the
+   checkbox of a column in the section Columns hides it.
+
+.. test:: Level filter of a log table
+   :id: TEST_BLIP_LOG_LEVEL_FILTER
+   :status: draft
+   :component: blip-kit
+   :verifies: REQ_VIS_LOG_LEVEL_FILTER
+
+   ``kit/src/widgets/view/log_table/tests.rs`` --
+   ``the_header_holds_the_filters`` checks that the header of the level column
+   opens a checkbox for each level and ``hidden_levels_are_filtered`` that the
+   records of an unchecked level are hidden. ``TODO`` -- checks that All and None
+   in the level filter check every level and none, and that the header shows the
+   funnel while a level is unchecked.
+
+.. test:: Message filter of a log table
+   :id: TEST_BLIP_LOG_MESSAGE_FILTER
+   :status: implemented
+   :component: blip-kit
+   :verifies: REQ_VIS_LOG_MESSAGE_FILTER
+
+   ``kit/src/widgets/view/log_table/tests.rs::test_regex_filter`` -- a regular
+   expression shows the records it matches, regardless of case unless Match case
+   is on, and a pattern that is not valid (``(3``) is searched as text.
+
+.. test:: Count and clear the filters of a log table
+   :id: TEST_BLIP_LOG_FILTER_CLEAR
+   :status: draft
+   :component: blip-kit
+   :verifies: REQ_VIS_LOG_FILTER_CLEAR
+
+   ``kit/src/widgets/view/log_table/tests.rs::clearing_the_filters_keeps_autoscroll``
+   checks that clearing switches the filters of the message and the path off and
+   keeps the autoscroll, and ``logs_without_entries_or_checked_logs_show_a_hint``
+   the footer "0 entries". ``TODO`` -- checks that the footer reads "N of M
+   entries" while filters hide records, that Clear filters shows only while a
+   filter of the level, the path or the message is on, and that it shows all
+   records again.
+
+.. test:: Filters of a log table saved with the view
+   :id: TEST_BLIP_LOG_FILTER_SAVED
+   :status: draft
+   :component: blip-kit
+   :verifies: REQ_VIS_LOG_FILTER_SAVED
+
+   ``kit/src/widgets/view/log_table/tests.rs`` --
+   ``hidden_paths_are_saved_and_new_paths_show`` checks that the unchecked paths
+   survive saving and loading, and ``an_old_layout_with_components_loads_without_them``
+   that the unchecked levels of a saved layout load. ``TODO`` -- checks that a log
+   table with unchecked levels, a search text and Match case saved as JSON loads
+   with the same filters and shows the same records.

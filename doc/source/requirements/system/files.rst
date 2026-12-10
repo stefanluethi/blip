@@ -167,3 +167,27 @@ Recordings and presets as files.
    recorded to save" when saving with nothing recorded. On the web the items
    Save and Export shall have no ellipsis, as they download at once; natively
    they shall have one, as a dialog asks where to save.
+
+.. req:: A presets file is checked when read
+   :id: REQ_FILE_PRESETS_CHECKED
+   :status: implemented
+   :component: blip, blip-kit
+   :satisfies: STK_REVIEW, STK_CONFIDENCE
+
+   blip shall refuse a presets file that holds no preset, a preset with a blank
+   name or two presets of the same name, and say so in an error notice that
+   names the file. Names shall be taken without the spaces around them, and the
+   connections of each preset as editing keeps them (:need:`REQ_CONN_EDIT`).
+
+.. req:: Container of a recording
+   :id: REQ_FILE_CONTAINER
+   :status: implemented
+   :component: blip-kit
+   :satisfies: STK_REVIEW
+   :rationale: A file from the outpost is appended to member by member, and a
+      recording of a target that stopped is often cut off.
+
+   blip shall write a recording as gzip members, and read one of one or more gzip
+   members or of plain CBOR. A file that is cut off or damaged shall open with
+   the messages up to the damage, and blip shall warn "<file> was opened up to
+   message N" (:need:`REQ_FILE_OPEN`).

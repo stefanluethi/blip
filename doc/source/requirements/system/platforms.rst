@@ -56,3 +56,34 @@ Where blip runs and what it keeps across restarts.
    cancelled with Escape. While the kept presets are of a newer version of blip
    and changes are not kept, the menu shall start with "Changes to presets are
    not kept".
+
+.. req:: Rules of the presets
+   :id: REQ_PRESETS_RULES
+   :status: approved
+   :component: blip, blip-kit
+   :satisfies: STK_LIVE_OBSERVE, STK_CONFIDENCE
+   :rationale: blip always has a preset to show, a name tells presets apart, and a
+      recording keeps the connections it started with.
+
+   The last preset shall not be deleted. After a delete the next preset shall be
+   the active one, or the one before it if the last was deleted. The name of a
+   preset, new or renamed, shall not be blank and shall differ from that of
+   every other preset, and its dialog shall say why a name is refused ("A preset
+   needs a name", "Another preset has this name") and keep its button disabled. While
+   recording, New preset, Delete preset and importing a presets file that
+   replaces the active preset shall be refused, as switching is
+   (:need:`REQ_PRESETS`).
+
+.. req:: Kept presets that cannot be read
+   :id: REQ_PERSIST_UNREAD
+   :status: implemented
+   :component: blip, blip-kit
+   :satisfies: STK_CONFIDENCE
+   :rationale: A start with the wrong presets must not cost the user the ones
+      kept.
+
+   When the presets kept across restarts cannot be read, blip shall start with
+   the default preset and tell the user in a notice. Damaged presets shall be
+   put aside and not overwritten by the next save. Presets of a newer version of
+   blip shall be left as they are, with changes not kept
+   (:need:`REQ_PRESETS_DIALOGS`).

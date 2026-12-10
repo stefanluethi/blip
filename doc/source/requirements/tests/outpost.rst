@@ -189,3 +189,17 @@ Tests of the requirements in :doc:`/requirements/system/outpost`.
    checks that a series with timestamps and one with a period are
    sent as one ``Samples`` message each, with exactly one of them and values of
    the same length.
+
+.. test:: Stress test sends what is due
+   :id: TEST_OUTPOST_STRESS
+   :status: implemented
+   :component: outpost
+   :verifies: REQ_OUTPOST_STRESS
+
+   ``outpost/tests/test_fast.py`` -- ``test_it_sends_what_is_due_once`` and
+   ``test_it_sends_only_what_is_asked_for`` send each sample once and only the
+   traces asked for; ``test_options_are_checked``;
+   ``test_only_history_waits_for_the_start_action`` -- data of the past waits
+   for the action ``fast/start``; the ``test_drain_*`` tests and
+   ``test_the_history_reaches_a_client_without_losing_messages`` -- it waits
+   for room at blip and none of the data is lost.

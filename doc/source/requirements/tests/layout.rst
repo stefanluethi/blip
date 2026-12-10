@@ -469,3 +469,14 @@ Tests of the requirements in :doc:`/requirements/system/layout`.
    ``canvas`` fill) span a rect that lies ``GAP`` from each of the four edges of
    the pane, the top included. The layouts of ``blip/src/app/screenshots.rs``
    take the same margin, ``CENTRE_MARGIN`` in ``blip/src/app.rs``.
+
+.. test:: The views of a split are resized by their splitter
+   :id: TEST_BLIP_SPLIT
+   :status: draft
+   :component: blip-kit
+   :verifies: REQ_LAY_SPLIT
+
+   ``kit/src/workbench/presets/tests.rs::a_layout_is_kept_in_a_preset_as_it_is``
+   -- the shares of a Vertical and a Horizontal group are kept in a preset and
+   come back unchanged. ``TODO`` -- checks that dragging the splitter between two
+   views changes their shares, and that the layout saved after it holds them.
