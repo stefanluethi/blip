@@ -34,5 +34,7 @@ whose requirements the tests verify.
    mcp-tools
    mcp-cli
    outpost
+   outpost-library
+   outpost-cli
    sonde
    documentation

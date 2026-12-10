@@ -3,7 +3,7 @@ Stakeholder Requirements
 
 .. stk:: Observe live target behaviour
    :id: STK_LIVE_OBSERVE
-   :status: implemented
+   :status: approved
    :priority: high
 
    As a firmware developer I want to observe measured values and log output
@@ -35,7 +35,7 @@ Stakeholder Requirements
 
 .. stk:: Review observations later
    :id: STK_REVIEW
-   :status: implemented
+   :status: approved
    :priority: medium
 
    As a developer I want to keep what I observed, look at it again later and
@@ -82,7 +82,7 @@ Stakeholder Requirements
 
 .. stk:: Work with confidence
    :id: STK_CONFIDENCE
-   :status: implemented
+   :status: approved
    :priority: medium
 
    As a developer I want blip to ask before it throws away what I recorded,

@@ -67,3 +67,68 @@ Tests of the requirements in :doc:`/requirements/system/plot`.
    -- the hover of a statistic has all its digits. The unit left out for entries
    that fit, and the legend and tooltip of a Plot showing one sample, are
    checked by hand.
+
+.. test:: The mouse wheel zooms the plot-like views
+   :id: TEST_BLIP_PLOT_WHEEL
+   :status: implemented
+   :component: blip
+   :verifies: REQ_VIS_PLOT_WHEEL
+
+   ``kit/src/widgets/view/time_axis/tests.rs::scrolling_a_time_plot_zooms_the_window``
+   -- scrolling up around the pointer shows a shorter time range, scrolling down
+   a longer one. ``kit/src/widgets/view/plot/tests.rs::the_wheel_with_alt_zooms_the_y_axis_only``
+   -- with Alt the y axis zooms and the time range stays.
+   ``kit/src/widgets/view/tests.rs::the_wheel_zooms_a_plot_along_both_axes_without_panning_it``
+   -- a plot as XY and Heatmap show it zooms along both axes around the pointer
+   without panning; ``kit/src/widgets/view/tests.rs::the_wheel_does_not_zoom_a_disabled_plot``
+   -- a disabled plot does not zoom. States shares the time axis of Plot and is
+   not tested on its own.
+
+.. test:: Properties of the lines of a Plot
+   :id: TEST_BLIP_PLOT_PROPS
+   :status: draft
+   :component: blip
+   :verifies: REQ_VIS_PLOT_PROPS
+
+   ``kit/src/widgets/view/plot/tests.rs::steps_hold_each_value`` -- a curve of
+   steps holds each value until the next sample. ``TODO`` -- checks that Points
+   marks the samples as Auto, Always and Never say, that Nulls leaves a gap or
+   connects over nulls, that a bool trace steps under Linear, that an empty
+   Label shows the shared unit on the y axis and a typed one replaces it, and
+   that the placement of the legend puts it in the title row, a corner or
+   nowhere.
+
+.. test:: Line style of a trace
+   :id: TEST_BLIP_PLOT_LINE_STYLE
+   :status: implemented
+   :component: blip
+   :verifies: REQ_VIS_PLOT_LINE_STYLE
+
+   ``kit/src/widgets/view/plot/tests.rs`` --
+   ``line_styles_of_traces_no_longer_shown_are_forgotten`` checks that the style
+   of a trace is kept per trace and solid for one without;
+   ``patterns_of_long_lines_on_screen_become_solid`` that dashed and dotted
+   lines are drawn with their pattern, solid when too long on screen, and that
+   None draws no line. ``kit/src/widgets/view/tests.rs::per_path_writes_the_bytes_of_the_old_newtypes``
+   -- the styles are saved by path and load back. The row of each trace in the
+   properties is checked by hand.
+
+.. test:: Stats of the traces of a Plot
+   :id: TEST_BLIP_PLOT_STATS
+   :status: implemented
+   :component: blip
+   :verifies: REQ_VIS_PLOT_STATS
+
+   ``kit/src/widgets/view/stats/tests.rs`` --
+   ``levels_are_weighted_by_the_time_each_value_holds`` checks Min, Max, Mean and
+   RMS weighted by the time each value holds; ``frequency_and_duty_come_from_the_edges``,
+   ``a_cycle_needs_three_edges`` and ``noise_around_the_mid_level_makes_no_edges``
+   that Frequency, Period and Duty come from full cycles around the mid level
+   with a hysteresis; ``the_next_stat_starts_anew_for_another_trace`` the stat
+   that a new row starts with; ``stats_are_written_in_their_units`` how they are
+   written. ``kit/src/widgets/view/plot/tests.rs::stats_of_shown_traces_are_shown_below_the_plot``
+   -- the chips below the plot, a dash for a stat without a value, and the stats
+   of a trace not shown kept but not shown;
+   ``kit/src/widgets/view/plot/tests.rs::stats_are_saved_with_the_plot`` -- they
+   are saved with the layout. The buttons that add and remove a stat are
+   checked by hand.

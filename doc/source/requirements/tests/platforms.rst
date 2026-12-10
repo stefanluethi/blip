@@ -39,3 +39,30 @@ Tests of the requirements in :doc:`/requirements/system/platforms`.
    Escape keeps the preset; ``the_presets_menu_tells_while_changes_are_not_kept``
    that the menu says "Changes to presets are not kept" only while kept presets
    of a newer version are not read.
+
+.. test:: Rules of the presets
+   :id: TEST_BLIP_PRESETS_RULES
+   :status: draft
+   :component: blip, blip-kit
+   :verifies: REQ_PRESETS_RULES
+
+   ``kit/src/workbench/presets/tests.rs::deleting_makes_a_neighbour_active_but_keeps_the_last_preset``
+   -- the next preset becomes active, the one before for the last, and the only
+   preset stays. ``the_active_preset_is_not_replaced_while_recording`` -- an
+   import leaves out the active preset while recording.
+   ``blip/src/app/tests.rs::presets_are_not_switched_while_recording`` -- the
+   menu does not switch. ``TODO`` -- checks that the dialogs of New preset and
+   Rename preset tell "A preset needs a name" and "Another preset has this name"
+   and disable their button for a blank name and one that another preset has, and
+   that New preset and Delete preset of the menu are disabled while recording.
+
+.. test:: Kept presets that cannot be read are not lost
+   :id: TEST_BLIP_PERSIST_UNREAD
+   :status: implemented
+   :component: blip, blip-kit
+   :verifies: REQ_PERSIST_UNREAD
+
+   ``kit/src/workbench/presets/tests.rs::kept_presets_that_cannot_be_read_are_not_lost``
+   -- kept presets of a newer version start the default preset with a problem to
+   tell once and stay as they are after a save; damaged ones start it too, are put
+   aside and are not in the way of the next save.

@@ -137,3 +137,30 @@ The contract of the wire protocol and its messages beyond the basics of
    equivalent ``Sample`` messages, one for each value. blip shall reject a
    malformed block, with an error notice, and drop only that block, keeping
    the other messages of the frame.
+
+.. req:: A trace keeps its type
+   :id: REQ_PROTO_TRACE_TYPE
+   :status: implemented
+   :component: blip-kit
+   :satisfies: STK_LIVE_OBSERVE
+   :rationale: A trace that changed its type mid-stream could not be drawn or
+      tabulated as one.
+
+   The first sample of a path that is not null shall fix the type of its trace:
+   numbers, bools, strings, or an array of numbers or bools of one shape. A later
+   value that does not fit, such as a string on a number trace, shall be dropped
+   and the loss warned of once in the log for that trace. An integer trace
+   shall become a float trace with the first float, with its values kept.
+
+.. req:: A record is a trace per field
+   :id: REQ_PROTO_RECORD_FIELDS
+   :status: implemented
+   :component: blip-kit
+   :satisfies: STK_LIVE_OBSERVE
+
+   A ``Sample`` whose value is a record shall give one trace for each field,
+   named ``path.field``, and for each field of a record in it as well, such as
+   ``imu.acc.z``. The first record of a path shall fix its fields: a later record
+   with other fields, or a field repeated, shall be dropped, a field whose value
+   does not fit its trace shall be a gap, and a null record a gap in all fields.
+

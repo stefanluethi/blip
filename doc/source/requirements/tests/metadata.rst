@@ -175,3 +175,15 @@ Tests of the requirements in :doc:`/requirements/system/metadata`.
    tooltip with labels and a description footer, for the documentation.
    ``screenshots_connections`` renders ``popup-connections``, the connections
    popup with two ``Hello`` rows (one with a newer protocol) and an unconnected one.
+
+.. test:: Number formats
+   :id: TEST_BLIP_NUMBER_FORMATS
+   :status: implemented
+   :component: blip-kit
+   :verifies: REQ_META_FORMATS
+
+   ``kit/src/store/numbers/tests.rs`` --
+   ``numbers_are_written_in_their_display_format`` checks Hex, Binary and
+   Scientific, whole floats as integers, bools and null in every format;
+   ``labels_are_offered_first_for_labelled_numbers`` that Hex and Binary are
+   offered for integers only, none for bools, and Labels first.

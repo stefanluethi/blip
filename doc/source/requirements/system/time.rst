@@ -153,3 +153,79 @@ The time cursor, recording and playback.
    inverted as the Record button is (:need:`REQ_VIS_RECORD_HINT`): filled with
    the strong text colour, with its label in the background colour. Otherwise
    it shall be plain. Live and Record shall never be inverted at once.
+
+.. req:: Zoom the timeline
+   :id: REQ_VIS_TIMELINE_ZOOM
+   :status: implemented
+   :component: blip
+   :satisfies: STK_LIVE_OBSERVE
+
+   While the pointer is over the timeline, the mouse wheel shall zoom the part
+   of the data it shows around the pointer, without changing the shown time
+   range; scrolling up shall show a shorter part, and zooming out as far as all
+   data shall show all of it again. Shift with the wheel, or a horizontal
+   wheel, shall move the zoomed timeline along the data, and following the
+   newest data once it reaches its end. While zoomed, a button at the end of the
+   ruler shall show all data again ("Show all data on the timeline").
+
+.. req:: Move and resize the range on the timeline
+   :id: REQ_VIS_TIMELINE_THUMB
+   :status: implemented
+   :component: blip
+   :satisfies: STK_LIVE_OBSERVE
+
+   The timeline shall show the shown time range as a thumb on its track.
+   Dragging the thumb shall move the range. Dragging its left edge shall
+   change the start and so the length of the range and keep its end, a live
+   range staying live. Dragging its right edge shall move the end, within the
+   data, and pause the range there.
+
+.. req:: Jump on the timeline
+   :id: REQ_VIS_TIMELINE_JUMP
+   :status: approved
+   :component: blip
+   :satisfies: STK_LIVE_OBSERVE
+
+   Pressing the track of the timeline beside the thumb shall move the shown
+   time range there, centred on the time pressed, and keep its length. Dragging
+   on from there shall go on moving it.
+
+.. req:: Scrub along the ruler
+   :id: REQ_VIS_TIMELINE_SCRUB
+   :status: approved
+   :component: blip
+   :satisfies: STK_LIVE_OBSERVE
+
+   While the user holds the pointer pressed on the ruler of the timeline and
+   moves it along, the time cursor shall follow the pointer, within the time of
+   the data, with the shown time range moving to keep it in view. The timeline
+   shall keep its scale until the pointer is released, and the pill shall show
+   the time of the cursor meanwhile.
+
+.. req:: Data bars on the timeline
+   :id: REQ_VIS_TIMELINE_BARS
+   :status: implemented
+   :component: blip
+   :satisfies: STK_LIVE_OBSERVE
+   :rationale: The bars show at a glance when data arrived and how much, and
+      the newest bar, which is still filling, must not make the others jump.
+
+   The track of the timeline shall show what arrived, as a bar for each round
+   step of time: the number of values per time in grey, and below it the log
+   records in the colour of their levels, the most severe at the bottom, with
+   warnings and errors stronger than the rest. The bars shall be scaled to the
+   highest of the complete steps, so that the newest step, which is still
+   filling, grows up to the others instead of rescaling them.
+
+.. req:: Log records on the timeline
+   :id: REQ_VIS_TIMELINE_LOGS
+   :status: approved
+   :component: blip
+   :satisfies: STK_LIVE_OBSERVE
+
+   Hovering the bar of log records of a step of the timeline shall list the
+   first of them with their time, level and message, say how many more there
+   are, and say that a click goes to the most severe, or goes there if it is the
+   only one. A click on the bar shall put the time cursor at the most severe
+   record of the step, the first of them, and move the shown time range to show
+   it if it is not shown.

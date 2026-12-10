@@ -142,3 +142,15 @@ The blip-outpost library and command line.
 
    The outpost shall send the many samples of one trace that a script hands
    over, at their timestamps or at a fixed period, as one ``Samples`` message.
+
+.. req:: Stress test of blip
+   :id: REQ_OUTPOST_STRESS
+   :status: implemented
+   :component: outpost
+   :satisfies: STK_LONG_RUN
+
+   The outpost shall come with a stress-test example script that sends many
+   traces at high rates, large arrays and frames, and a flood of log records,
+   with the numbers set on its command line, and optionally data of the past
+   first, once the user starts it with an action. It shall wait for the slowest
+   blip instead of dropping messages.

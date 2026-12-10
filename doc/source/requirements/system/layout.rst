@@ -299,3 +299,14 @@ Views, tabs and groups of the layout, and their properties.
    The empty part of the tab row of any group shown as tabs shall not be
    dragged as the group and shall have no menu. It shall take a drop as
    :need:`REQ_LAY_DROP_TABS` says.
+
+.. req:: Resize the views of a split
+   :id: REQ_LAY_SPLIT
+   :status: approved
+   :component: blip-kit
+   :satisfies: STK_LIVE_OBSERVE
+   :rationale: The user sets the room each view gets, and finds it again.
+
+   Dragging the line between the views of a Vertical or Horizontal group shall
+   resize them. The sizes shall be kept in the active preset and in a presets
+   file with the rest of the layout, and come back with it.

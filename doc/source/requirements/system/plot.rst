@@ -54,3 +54,64 @@ and drags, and the legends.
    and leave out the entries after it for a "…". The value in the legend and
    the tooltip of a Plot shall be those of the same sample. Hovering a value of
    the legend or a statistic below the plot shall show it with all its digits.
+
+.. req:: Zoom the shown time range with the mouse wheel
+   :id: REQ_VIS_PLOT_WHEEL
+   :status: implemented
+   :component: blip
+   :satisfies: STK_LIVE_OBSERVE
+   :rationale: The wheel is the quickest way to zoom, and it must not need a
+      modifier key that the user has to look up.
+
+   In Plot, States and Heatmap over time the mouse wheel shall zoom the shown
+   time range around the pointer, without a modifier key; scrolling up shall
+   show a shorter range. Zooming shall not pan the range. In a Plot, the wheel
+   with Alt held shall zoom the y axis only. In XY the wheel shall zoom both
+   axes. A view that is disabled shall not zoom.
+
+.. req:: Properties of the lines of a Plot
+   :id: REQ_VIS_PLOT_PROPS
+   :status: approved
+   :component: blip
+   :satisfies: STK_LIVE_OBSERVE
+
+   The properties of a Plot shall offer: the Label of the y axis, which shows
+   the unit the traces share while it is empty; the Interpolation of the lines,
+   Linear for a straight line from sample to sample or Step to hold each value
+   until the next sample, where a bool trace always steps; Points, which marks
+   the samples Always, Never, or on Auto only where they are far enough apart
+   to tell them apart; Nulls, which leaves a Gap in the line or lets it
+   Connect over them; the Width of the lines; and the Placement of the legend,
+   in the title row of the view, in one of the four corners of the plot, or
+   Hidden.
+
+.. req:: Line style of a trace
+   :id: REQ_VIS_PLOT_LINE_STYLE
+   :status: implemented
+   :component: blip
+   :satisfies: STK_LIVE_OBSERVE
+
+   The properties of a Plot shall offer for each shown trace the line style
+   Solid, Dashed, Dotted or None, saved with the layout. With None the Plot shall
+   draw the samples of the trace as points only, whatever Points says. A line
+   too long on screen for its pattern to be drawn quickly shall be drawn solid.
+
+.. req:: Stats of the traces of a Plot
+   :id: REQ_VIS_PLOT_STATS
+   :status: implemented
+   :component: blip
+   :satisfies: STK_LIVE_OBSERVE
+   :rationale: Reading a minimum, a mean or a frequency off the curve is slow
+      and imprecise, as the measurements of an oscilloscope are not.
+
+   The properties of a Plot shall let the user add a stat of a shown trace
+   below the plot, and remove it again. The stats shall be Min, Max, Pk-Pk,
+   Mean, RMS, Std dev, Frequency, Period and Duty, each shown as a chip with
+   the colour of its trace, the name of the stat and trace, and the value over
+   the shown time range, a dash while it has none. Mean, RMS and Std dev shall
+   weigh each value by the time it holds until the next sample. Frequency,
+   Period and Duty shall be those of the full cycles in the shown range, found
+   where the trace crosses the level halfway between its lowest and highest
+   value, with a hysteresis so that noise around it makes no cycles. The stats
+   shall be saved with the layout; those of a trace that is not shown shall be
+   kept but not shown.

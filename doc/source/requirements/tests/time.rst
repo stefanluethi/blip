@@ -176,3 +176,75 @@ Tests of the requirements in :doc:`/requirements/system/time`.
    -- of the four states of connected and recording, Record is inverted only
    while connected and not recording, Live only while recording, never both.
    Live never needs the chosen look, as the two cannot be inverted at once.
+
+.. test:: The wheel zooms and moves the timeline
+   :id: TEST_BLIP_TIMELINE_ZOOM
+   :status: implemented
+   :component: blip
+   :verifies: REQ_VIS_TIMELINE_ZOOM
+
+   ``kit/src/widgets/time/timeline/tests.rs`` --
+   ``scrolling_zooms_the_timeline_and_not_the_window`` checks that the wheel
+   zooms the timeline around the pointer and leaves the shown range, that
+   scrolling sideways moves it and follows the newest data at its end, and that
+   zooming out as far as all data shows all data again;
+   ``scrolling_a_little_at_a_time_zooms_in_from_all_data``.
+   ``kit/src/widgets/time/tests.rs::the_wheel_is_taken_for_the_timeline_only_while_it_is_hovered``
+   -- the wheel and Shift with the wheel are the timeline's only while it is
+   hovered, not with Ctrl. The button that shows all data is checked by hand.
+
+.. test:: Dragging the thumb of the timeline
+   :id: TEST_BLIP_TIMELINE_THUMB
+   :status: implemented
+   :component: blip
+   :verifies: REQ_VIS_TIMELINE_THUMB
+
+   ``kit/src/widgets/time/timeline/tests.rs`` --
+   ``dragging_the_thumb_moves_the_window`` checks that a drag of the thumb moves
+   the range; ``dragging_the_start_of_the_thumb_lengthens_the_window_and_stays_live``
+   that its left edge changes the start, keeps the end and stays live;
+   ``dragging_the_end_of_the_thumb_pauses_the_window_there`` that its right edge
+   moves the end and pauses.
+
+.. test:: Pressing beside the thumb moves the range there
+   :id: TEST_BLIP_TIMELINE_JUMP
+   :status: draft
+   :component: blip
+   :verifies: REQ_VIS_TIMELINE_JUMP
+
+   ``TODO`` -- checks that a click on the track beside the thumb centres the
+   shown range on the time pressed and keeps its length, and that a drag from
+   there goes on moving it.
+
+.. test:: Scrubbing along the ruler
+   :id: TEST_BLIP_TIMELINE_SCRUB
+   :status: draft
+   :component: blip
+   :verifies: REQ_VIS_TIMELINE_SCRUB
+
+   ``TODO`` -- checks that dragging along the ruler moves the time cursor with
+   the pointer, within the time of the data, that the shown range follows it,
+   and that the scale of the timeline stays until the release.
+
+.. test:: Data bars of the timeline
+   :id: TEST_BLIP_TIMELINE_BARS
+   :status: implemented
+   :component: blip
+   :verifies: REQ_VIS_TIMELINE_BARS
+
+   ``kit/src/widgets/time/timeline/tests.rs::the_filling_newest_bin_does_not_rescale_the_bars``
+   -- the bars are scaled to the complete steps, so a burst in the newest step
+   rescales none of them. The colours of the levels and the look of the bars
+   are checked by hand.
+
+.. test:: Log records on the timeline
+   :id: TEST_BLIP_TIMELINE_LOGS
+   :status: draft
+   :component: blip
+   :verifies: REQ_VIS_TIMELINE_LOGS
+
+   ``kit/src/widgets/time/timeline/tests.rs::clicking_the_bar_of_a_log_record_goes_to_it``
+   -- a click on the bar of a record puts the cursor at its time and moves the
+   range to show it. ``TODO`` -- checks that hovering the bar lists the records
+   of its step with time, level and message, how many more there are, and the
+   hint to click.
