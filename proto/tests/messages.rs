@@ -259,7 +259,7 @@ fn an_unknown_clock_is_none_and_a_missing_version_fails() {
 
 #[test]
 fn the_version_and_levels() {
-    // verifies REQ_PROTO_HELLO
+    // verifies REQ_PROTO_HELLO, REQ_PROTO_LEVELS
     assert_eq!(blip_proto::VERSION, 1);
     assert_eq!(
         [

@@ -2,7 +2,7 @@ use super::*;
 
 #[test]
 fn a_value_is_written_with_its_shape_digits_format_and_labels() {
-    // verifies REQ_LIB_QUERY_AT
+    // verifies REQ_META_FORMATS, REQ_META_LABELS
     use DisplayFormat::{Default, Hex, Labels as Labelled};
     let labels = Labels::from([(1, "on".to_owned())]);
     let write = |value: Datum, shape: &[usize], max_len, digits, format| {

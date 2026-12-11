@@ -6,7 +6,7 @@ use crate::widgets::testing::harness_builder;
 
 #[test]
 fn collapsed_branches_hide_their_rows() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_TABLE_COLUMNS, REQ_VIS_TABLE_ROWS
+    // verifies REQ_VIS_TABLE_ROWS
     let traces = [
         Trace::leaked("motor.speed", Some(5), Samples::Empty(0)),
         Trace::leaked("motor.state", Some(5), Samples::Empty(0)),
@@ -30,7 +30,7 @@ fn collapsed_branches_hide_their_rows() {
 
 #[test]
 fn records_have_a_column_per_field_in_the_chosen_order() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_TABLE_COLUMNS, REQ_VIS_TABLE_COLUMNS
+    // verifies REQ_VIS_TABLE, REQ_VIS_TABLE_COLUMNS
     let mut model = MemoryStore::default();
     for (path, fields) in [("dev/a", ["temp", "volt"]), ("dev/b", ["temp", "fw"])] {
         append(
@@ -87,7 +87,7 @@ fn records_have_a_column_per_field_in_the_chosen_order() {
 
 #[test]
 fn columns_move_before_or_after_the_one_dropped_on() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_TABLE_COLUMNS, REQ_VIS_TABLE_COLUMNS
+    // verifies REQ_VIS_TABLE_COLUMNS
     let columns = ["a", "b", "c", "d"];
     assert_eq!(moved(&columns, 0, 2), ["b", "c", "a", "d"]);
     assert_eq!(moved(&columns, 3, 1), ["a", "d", "b", "c"]);
@@ -95,7 +95,7 @@ fn columns_move_before_or_after_the_one_dropped_on() {
 
 #[test]
 fn columns_are_hidden_and_formatted_in_the_properties() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_TABLE_COLUMNS, REQ_META_PROPS, REQ_VIS_TABLE_COLUMNS
+    // verifies REQ_META_PROPS, REQ_VIS_TABLE_COLUMNS
     use egui_kittest::kittest::Queryable;
 
     let mut model = MemoryStore::default();
@@ -148,7 +148,7 @@ fn columns_are_hidden_and_formatted_in_the_properties() {
 
 #[test]
 fn traces_are_listed_by_path_or_name_without_empty_ones() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_TABLE_COLUMNS, REQ_VIS_TABLE_ROWS
+    // verifies REQ_VIS_TABLE, REQ_VIS_TABLE_ROWS
     let mut model = MemoryStore::default();
     for (seconds, path) in [(1, "cpu"), (1, "left/speed"), (3, "right/speed")] {
         append(
@@ -185,7 +185,7 @@ fn traces_are_listed_by_path_or_name_without_empty_ones() {
 
 #[test]
 fn labelled_cells_write_the_label_until_the_default_is_chosen() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_TABLE_COLUMNS, REQ_META_LABELS
+    // verifies REQ_META_LABELS
     use crate::store::numbers::DisplayFormat;
     use egui_kittest::kittest::Queryable;
 
@@ -219,7 +219,7 @@ fn labelled_cells_write_the_label_until_the_default_is_chosen() {
 
 #[test]
 fn a_sample_has_the_unit_of_its_trace_unless_it_is_null() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_TABLE_COLUMNS
+    // verifies REQ_VIS_TABLE
     use proto::Data;
     let mut model = MemoryStore::default();
     let samples = [
@@ -290,7 +290,7 @@ fn a_column_of_the_application_invokes_an_action_for_its_row() {
 
 #[test]
 fn the_columns_of_the_application_are_not_saved() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_TABLE_COLUMNS
+    // verifies REQ_LIB_TABLE_COLUMNS
     let table = Table::default().column("Reset", |_, _| {});
     let saved = serde_json::to_value(&table).expect("a saved table");
     assert!(saved.get("custom").is_none());
@@ -299,7 +299,7 @@ fn the_columns_of_the_application_are_not_saved() {
 
 #[test]
 fn the_name_of_a_declared_trace_says_it_has_no_samples_yet() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_TABLE_COLUMNS, REQ_META_HOVER, REQ_SEL_DECLARED_ROW
+    // verifies REQ_META_HOVER, REQ_SEL_DECLARED_ROW
     use crate::widgets::testing::view_harness;
     use egui_kittest::kittest::Queryable;
     let mut model = MemoryStore::default();
@@ -336,8 +336,7 @@ fn the_name_of_a_declared_trace_says_it_has_no_samples_yet() {
 
 #[test]
 fn ctrl_c_copies_the_row_under_the_pointer() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_TABLE_COLUMNS, REQ_VIS_HEATMAP, REQ_VIS_STATES
-    // verifies REQ_VIS_TABLE, REQ_VIS_XY
+    // verifies REQ_VIS_TABLE
     use egui_kittest::kittest::Queryable as _;
     let mut model = MemoryStore::default();
     for path in ["pump/a", "pump/b"] {

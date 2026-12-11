@@ -105,10 +105,9 @@ impl Client {
 
 #[test]
 fn blip_mcp_walks_the_acceptance_over_stdio() {
-    // verifies REQ_LIB_MCP_CONNECT, REQ_LIB_MCP_INVOKE, REQ_LIB_MCP_LAYOUT, REQ_LIB_MCP_LIST
-    // verifies REQ_LIB_MCP_OPEN, REQ_LIB_MCP_PENDING, REQ_LIB_MCP_READ_LOGS, REQ_LIB_MCP_READ_TRACE
-    // verifies REQ_LIB_MCP_RECORD, REQ_LIB_MCP_SMALL, REQ_LIB_MCP_STATUS, REQ_LIB_MCP_TIME
-    // verifies REQ_LIB_MCP_TRANSPORTS, REQ_LIB_MCP_WAIT, REQ_MCP_CLI
+    // verifies REQ_LIB_MCP_INVOKE, REQ_LIB_MCP_LAYOUT, REQ_LIB_MCP_LIST, REQ_LIB_MCP_READ_TRACE
+    // verifies REQ_LIB_MCP_RECORD, REQ_LIB_MCP_STATUS, REQ_LIB_MCP_TRANSPORTS, REQ_LIB_MCP_WAIT
+    // verifies REQ_MCP_CLI
     let target = common::fake_target();
     let mut client = Client::start(&["--connect", &target.fake.url]);
     common::walk(&mut |tool, args| client.call(tool, args), &target);
@@ -117,10 +116,7 @@ fn blip_mcp_walks_the_acceptance_over_stdio() {
 
 #[test]
 fn pending_waits_answer_other_calls_and_send_progress() {
-    // verifies REQ_LIB_MCP_CONNECT, REQ_LIB_MCP_INVOKE, REQ_LIB_MCP_LAYOUT, REQ_LIB_MCP_LIST
-    // verifies REQ_LIB_MCP_OPEN, REQ_LIB_MCP_PENDING, REQ_LIB_MCP_READ_LOGS, REQ_LIB_MCP_READ_TRACE
-    // verifies REQ_LIB_MCP_RECORD, REQ_LIB_MCP_SMALL, REQ_LIB_MCP_STATUS, REQ_LIB_MCP_TIME
-    // verifies REQ_LIB_MCP_TRANSPORTS, REQ_LIB_MCP_WAIT, REQ_MCP_CLI
+    // verifies REQ_LIB_MCP_PENDING, REQ_LIB_MCP_TRANSPORTS, REQ_LIB_MCP_WAIT, REQ_MCP_CLI
     let target = common::fake_target();
     let mut client = Client::start(&["--connect", &target.fake.url]);
     common::start_recording(&mut |tool, args| client.call(tool, args), &target);

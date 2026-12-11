@@ -433,9 +433,8 @@ fn view_shot(
 }
 
 fn view_shots(shots: &mut Shots) {
-    // verifies REQ_LIB_QUERY_VIEWS_SAME, REQ_META_PROPS, REQ_VIS_DIST_BOX, REQ_VIS_DIST_SHOW
-    // verifies REQ_VIS_HIST, REQ_VIS_HIST_MARKERS, REQ_VIS_HIST_ORIENT, REQ_VIS_TOOLTIP
-    // verifies REQ_VIS_HIST_HOVER
+    // verifies REQ_LIB_QUERY_VIEWS_SAME, REQ_VIS_DIST_BOX, REQ_VIS_DIST_SHOW, REQ_VIS_HIST
+    // verifies REQ_VIS_HIST_HOVER, REQ_VIS_HIST_MARKERS, REQ_VIS_TOOLTIP
     let views = [
         (
             "view-plot",
@@ -739,9 +738,8 @@ fn layout_shot(
 
 fn layout_shots(shots: &mut Shots) {
     // verifies REQ_APP_HL_CHOSEN, REQ_APP_HL_STATES, REQ_APP_SF_CLICK_FILLS
-    // verifies REQ_APP_SF_NO_LINES, REQ_LAY_CARD, REQ_LAY_DROP_PREVIEW, REQ_LAY_NEST
-    // verifies REQ_VIS_DIST_BOX, REQ_VIS_DIST_SHOW, REQ_VIS_HIST, REQ_VIS_HIST_MARKERS
-    // verifies REQ_VIS_HIST_ORIENT, REQ_VIS_LEGEND
+    // verifies REQ_APP_SF_NO_LINES, REQ_LAY_CARD, REQ_LAY_DROP_PREVIEW, REQ_VIS_DIST_BOX
+    // verifies REQ_VIS_DIST_SHOW, REQ_VIS_HIST, REQ_VIS_HIST_ORIENT, REQ_VIS_LEGEND
     let size = egui::vec2(1000.0, 380.0);
     // a sideways distribution linked to the plot beside it, view 0, showing its traces,
     // as bars and as boxes
@@ -959,7 +957,7 @@ fn bottom_harness(state: State) -> Harness<'static, State> {
 }
 
 fn panel_shots(shots: &mut Shots) {
-    // verifies REQ_META_PROPS, REQ_VIS_DIST_BOX, REQ_VIS_DIST_SHOW
+    // verifies REQ_META_PROPS, REQ_VIS_DIST_SHOW
     // the traces panel, choosing the traces of a plot
     let mut app = App::default();
     app.state.session.store = demo_model();

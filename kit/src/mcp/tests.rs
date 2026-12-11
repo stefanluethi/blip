@@ -65,7 +65,7 @@ fn notes(answer: &Value) -> Vec<&str> {
 
 #[test]
 fn the_server_answers_through_the_session_of_a_loop() {
-    // verifies REQ_LIB_MCP, REQ_LIB_SESSION
+    // verifies REQ_LIB_MCP
     let mut server = server();
     let mut session = Session::default();
     let source = Scripted::default();
@@ -102,8 +102,7 @@ fn the_server_answers_through_the_session_of_a_loop() {
 
 #[test]
 fn answers_stay_small_whatever_the_data() {
-    // verifies REQ_LIB_MCP_READ_AGGS, REQ_LIB_MCP_READ_BUCKETS, REQ_LIB_MCP_READ_LIMITS
-    // verifies REQ_LIB_MCP_SMALL
+    // verifies REQ_LIB_MCP_LIST, REQ_LIB_MCP_READ_LOGS, REQ_LIB_MCP_READ_TRACE, REQ_LIB_MCP_SMALL
     let mut lengths = vec![];
     for scale in [1_u64, 10] {
         let mut server = server();
@@ -202,7 +201,7 @@ fn times_are_seconds_since_the_origin_and_errors_say_what_is_wrong() {
 
 #[test]
 fn status_tells_the_session() {
-    // verifies REQ_LIB_MCP_CONNECT, REQ_LIB_MCP_LIST, REQ_LIB_MCP_STATUS
+    // verifies REQ_LIB_MCP_STATUS
     let mut server = server();
     let mut session = Session::default();
     assert_eq!(
@@ -222,7 +221,7 @@ fn status_tells_the_session() {
 
 #[test]
 fn list_gives_kinds_prefixes_and_pages() {
-    // verifies REQ_LIB_MCP_CONNECT, REQ_LIB_MCP_LIST, REQ_LIB_MCP_STATUS
+    // verifies REQ_LIB_MCP_LIST
     let mut server = server();
     let mut session = Session::recording_from_start();
     let mut inbox = session.inbox("sim", 0.0);
@@ -370,8 +369,7 @@ fn the_tools_list_and_read_a_declared_trace() {
 
 #[test]
 fn read_trace_thins_reads_changes_and_values() {
-    // verifies REQ_LIB_MCP_READ_AGGS, REQ_LIB_MCP_READ_BUCKETS, REQ_LIB_MCP_READ_LIMITS
-    // verifies REQ_LIB_MCP_READ_LOGS, REQ_LIB_MCP_READ_TRACE
+    // verifies REQ_LIB_MCP_READ_TRACE, REQ_LIB_MCP_SMALL
     let mut server = server();
     let mut session = Session::recording_from_start();
     let mut inbox = session.inbox("sim", 0.0);
@@ -614,7 +612,7 @@ fn read_trace_answers_with_buckets() {
 
 #[test]
 fn read_logs_filters_and_pages() {
-    // verifies REQ_LIB_MCP_READ_LOGS, REQ_LIB_MCP_READ_TRACE
+    // verifies REQ_LIB_MCP_READ_LOGS
     let mut server = server();
     let mut session = Session::recording_from_start();
     let mut inbox = session.inbox("sim", 0.0);
@@ -672,7 +670,7 @@ fn read_logs_filters_and_pages() {
 
 #[test]
 fn read_logs_pages_through_records_of_one_time() {
-    // verifies REQ_LIB_MCP_READ_LOGS, REQ_LIB_MCP_READ_TRACE
+    // verifies REQ_LIB_MCP_READ_LOGS
     let mut server = server();
     let mut session = Session::recording_from_start();
     let mut inbox = session.inbox("sim", 0.0);
@@ -744,7 +742,7 @@ fn temp(name: &str) -> std::path::PathBuf {
 
 #[test]
 fn connect_answers_once_open_or_with_the_failure() {
-    // verifies REQ_LIB_MCP_CONNECT, REQ_LIB_MCP_LIST, REQ_LIB_MCP_STATUS
+    // verifies REQ_LIB_MCP_CONNECT, REQ_LIB_MCP_ERRORS, REQ_LIB_MCP_STATUS
     let sample = sample(1, "x", proto::Data::Float(1.0));
     let address = FakeTarget::serve(
         "127.0.0.1:0/ws",
@@ -799,7 +797,7 @@ fn connect_answers_once_open_or_with_the_failure() {
 
 #[test]
 fn connect_to_a_closed_port_fails() {
-    // verifies REQ_LIB_MCP_CONNECT, REQ_LIB_MCP_LIST, REQ_LIB_MCP_STATUS
+    // verifies REQ_LIB_MCP_CONNECT
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("ws://{}/ws", listener.local_addr().unwrap());
     drop(listener);
@@ -981,7 +979,7 @@ fn invoke_and_wait_need_a_recording() {
 
 #[test]
 fn wait_answers_hits_and_timeouts() {
-    // verifies REQ_LIB_MCP_PENDING, REQ_LIB_MCP_WAIT
+    // verifies REQ_LIB_MCP_WAIT
     let mut server = server();
     let mut session = Session::recording_from_start();
     let wait =
@@ -1068,6 +1066,7 @@ fn wait_answers_hits_and_timeouts() {
 
 #[test]
 fn a_log_wait_window_merges_the_records_of_all_paths() {
+    // verifies REQ_LIB_MCP_WAIT
     let mut server = server();
     let mut session = Session::recording_from_start();
     let args = json!({"condition": {"log": {"pattern": "tick 15"}}, "timeout_s": 5});
@@ -1104,7 +1103,7 @@ fn a_pending_wait_ends_when_recording_stops() {
 
 #[test]
 fn a_pending_wait_blocks_no_call_and_is_dropped_when_cancelled() {
-    // verifies REQ_LIB_MCP_PENDING, REQ_LIB_MCP_WAIT
+    // verifies REQ_LIB_MCP_PENDING
     let mut server = server();
     let mut session = Session::recording_from_start();
     session.inbox("sim", 0.0).sample(0, "x", 0.0);

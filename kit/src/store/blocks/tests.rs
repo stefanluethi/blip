@@ -69,7 +69,7 @@ fn walks_over_a_range_read_the_rows_block_by_block_as_by_row() {
 
 #[test]
 fn a_new_block_is_counted_before_the_row_that_takes_it_and_a_drop_frees_whole_ones() {
-    // verifies REQ_MEM_BLOCKS_SAME
+    // verifies REQ_MEM_BLOCKS_NOCOPY
     let mut blocks = Blocks::<u64>::new(1);
     assert_eq!(blocks.count(0).rows, 0);
     blocks.push([0]);

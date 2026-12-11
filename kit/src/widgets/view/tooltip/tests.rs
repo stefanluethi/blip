@@ -13,7 +13,7 @@ fn trace(name: &str, path: &str, index: usize) -> TraceName {
 
 #[test]
 fn the_values_line_up_right_in_columns_as_wide_as_the_widest() {
-    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
+    // verifies REQ_VIS_TOOLTIP
     let tooltip = Tooltip::new(Header::Text("0:00:30.000".into()))
         .group(vec![
             Row::new(
@@ -48,7 +48,7 @@ fn the_values_line_up_right_in_columns_as_wide_as_the_widest() {
 
 #[test]
 fn columns_are_as_wide_as_their_widest_text() {
-    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
+    // verifies REQ_VIS_TOOLTIP
     let tooltip = Tooltip::default().group(vec![
         Row::new(
             Label::Weak("a".into()),
@@ -81,7 +81,7 @@ fn columns_are_as_wide_as_their_widest_text() {
 
 #[test]
 fn tones_take_their_colours_from_the_theme() {
-    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
+    // verifies REQ_VIS_TOOLTIP
     for theme in [egui::Theme::Dark, egui::Theme::Light] {
         let ctx = egui::Context::default();
         theme::install(&ctx);
@@ -97,7 +97,7 @@ fn tones_take_their_colours_from_the_theme() {
 
 #[test]
 fn missing_and_null_values_are_faint() {
-    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
+    // verifies REQ_VIS_TOOLTIP
     assert_eq!(Value::missing(), Value::new("—", Tone::Faint));
     let number = |number, format, unit| Value::number(number, 4, format, unit);
     let default = DisplayFormat::Default;
@@ -118,8 +118,7 @@ fn missing_and_null_values_are_faint() {
 
 #[test]
 fn labelled_values_have_their_number_faint() {
-    // verifies REQ_META_LABELS, REQ_META_TOOLTIP, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER
-    // verifies REQ_VIS_TOOLTIP
+    // verifies REQ_META_LABELS, REQ_META_TOOLTIP
     use crate::store::numbers::Number::{Null, Uint};
     let labels: Labels = [(0, "off".to_owned()), (1, "on".to_owned())].into();
     let labelled =
@@ -133,7 +132,7 @@ fn labelled_values_have_their_number_faint() {
 
 #[test]
 fn the_footer_has_the_name_and_description_in_at_most_3_lines() {
-    // verifies REQ_META_TOOLTIP, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
+    // verifies REQ_META_TOOLTIP
     let tooltip = Tooltip::default().describe("mode", Some("Operating mode"));
     assert_eq!(
         tooltip.footer,

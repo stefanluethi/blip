@@ -49,7 +49,7 @@ async def test_simulator_outpost():
 
 
 async def test_simulator_outpost_declares_and_blocks():
-    # verifies REQ_OUTPOST_SIM
+    # verifies REQ_OUTPOST_HELLO, REQ_OUTPOST_SIM
     async with serving(3956, interval_ms=10):
         await asyncio.sleep(0.1)
         async with connect(3956) as ws:

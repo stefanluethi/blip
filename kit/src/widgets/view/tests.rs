@@ -28,7 +28,7 @@ pub(in crate::widgets::view) fn properties_harness(
 
 #[test]
 fn the_number_formats_of_a_linked_histogram_are_greyed() {
-    // verifies REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
+    // verifies REQ_VIS_HIST_LINK
     let plots = Plots(vec![PlotInfo {
         id: ViewId(7),
         name: "Errors".to_owned(),
@@ -223,7 +223,7 @@ fn per_path_keeps_only_values_off_the_default() {
 
 #[test]
 fn per_path_writes_the_bytes_of_the_old_newtypes() {
-    // verifies REQ_VIS_PLOT_LINE_STYLE
+    // verifies REQ_META_SAVED, REQ_VIS_PLOT_LINE_STYLE
     use super::plot::{LineStyle, LineStyles};
     #[derive(serde::Serialize)]
     struct OldFormats(BTreeMap<String, DisplayFormat>);

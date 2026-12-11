@@ -80,7 +80,7 @@ fn assert_near(value: f64, expected: f64) {
 
 #[test]
 fn dragging_the_start_of_the_thumb_lengthens_the_window_and_stays_live() {
-    // verifies REQ_LIB_TIME_API, REQ_VIS_TIMELINE_THUMB
+    // verifies REQ_VIS_TIMELINE_THUMB
     let mut harness = harness();
     let (from, _, y, _) = at(&harness, 80.0);
     let (to, ..) = at(&harness, 60.0);
@@ -94,7 +94,7 @@ fn dragging_the_start_of_the_thumb_lengthens_the_window_and_stays_live() {
 
 #[test]
 fn dragging_the_end_of_the_thumb_pauses_the_window_there() {
-    // verifies REQ_LIB_TIME_API, REQ_VIS_TIMELINE_THUMB
+    // verifies REQ_VIS_TIMELINE_THUMB
     let mut harness = harness();
     let (from, _, y, _) = at(&harness, 100.0);
     let (to, ..) = at(&harness, 90.0);
@@ -108,7 +108,7 @@ fn dragging_the_end_of_the_thumb_pauses_the_window_there() {
 
 #[test]
 fn dragging_the_thumb_moves_the_window() {
-    // verifies REQ_LIB_TIME_API, REQ_VIS_TIMELINE_THUMB
+    // verifies REQ_VIS_TIMELINE_THUMB
     let mut harness = harness();
     let (from, _, y, _) = at(&harness, 90.0);
     let (to, ..) = at(&harness, 50.0);
@@ -120,7 +120,7 @@ fn dragging_the_thumb_moves_the_window() {
 
 #[test]
 fn pressing_on_the_ruler_sets_the_cursor() {
-    // verifies REQ_LIB_TIME_API
+    // verifies REQ_VIS_TIMELINE_SCRUB
     let mut harness = harness();
     let (x, y, ..) = at(&harness, 50.0);
     click_at(&mut harness, egui::pos2(x, y));
@@ -136,7 +136,7 @@ fn pressing_on_the_ruler_sets_the_cursor() {
 
 #[test]
 fn pressing_on_the_ruler_within_the_window_keeps_it() {
-    // verifies REQ_LIB_TIME_API, REQ_VIS_TIMELINE
+    // verifies REQ_VIS_TIMELINE
     let mut harness = harness();
     let (x, y, ..) = at(&harness, 90.0);
     click_at(&mut harness, egui::pos2(x, y));
@@ -147,7 +147,7 @@ fn pressing_on_the_ruler_within_the_window_keeps_it() {
 
 #[test]
 fn pressing_the_track_beside_the_thumb_centres_the_window_there() {
-    // verifies REQ_LIB_TIME_API, REQ_VIS_TIMELINE_JUMP
+    // verifies REQ_VIS_TIMELINE_JUMP
     let mut harness = harness();
     let (x, _, y, _) = at(&harness, 50.0);
     click_at(&mut harness, egui::pos2(x, y));
@@ -166,7 +166,7 @@ fn pressing_the_track_beside_the_thumb_centres_the_window_there() {
 
 #[test]
 fn scrubbing_along_the_ruler_moves_the_cursor_within_the_data() {
-    // verifies REQ_LIB_TIME_API, REQ_VIS_TIMELINE_SCRUB
+    // verifies REQ_VIS_TIMELINE_SCRUB
     // 101 seconds of data, shown as 120
     let mut harness = harness_until(101);
     let rect = harness.state().2;
@@ -206,7 +206,7 @@ fn scrubbing_along_the_ruler_moves_the_cursor_within_the_data() {
 
 #[test]
 fn hovering_the_bar_of_log_records_lists_them() {
-    // verifies REQ_LIB_TIME_API, REQ_VIS_TIMELINE_LOGS
+    // verifies REQ_VIS_TIMELINE_LOGS
     use egui_kittest::kittest::Queryable;
     let mut harness = harness();
     let (x, .., y) = at(&harness, 30.1);
@@ -251,7 +251,7 @@ fn hovering_the_bar_of_log_records_lists_them() {
 
 #[test]
 fn the_empty_timeline_says_how_to_get_data() {
-    // verifies REQ_LIB_TIME_API, REQ_VIS_RECORD_HINT, REQ_VIS_TIMELINE
+    // verifies REQ_LIB_TIME_API, REQ_VIS_TIMELINE
     let mut time = TimeRange::default();
     assert_eq!(
         empty_hint(&time),
@@ -265,7 +265,7 @@ fn the_empty_timeline_says_how_to_get_data() {
 
 #[test]
 fn hovering_a_gap_tells_how_long_it_lasts() {
-    // verifies REQ_LIB_TIME_API, REQ_VIS_TIMELINE
+    // verifies REQ_VIS_TIMELINE
     use egui_kittest::kittest::Queryable;
     let mut model = MemoryStore::default();
     for second in (0..=40).chain(70..=100) {
@@ -296,7 +296,7 @@ fn hovering_a_gap_tells_how_long_it_lasts() {
 
 #[test]
 fn the_first_label_of_a_new_day_has_the_date() {
-    // verifies REQ_LIB_TIME_API, REQ_VIS_TIMELINE
+    // verifies REQ_VIS_TIMELINE
     assert_eq!(local_day(TimeBase::SinceBoot, 90_000_000_000_000), None);
     // a day apart in local time
     let day = 86_400_000_000_000;
@@ -307,7 +307,7 @@ fn the_first_label_of_a_new_day_has_the_date() {
 
 #[test]
 fn clicking_the_bar_of_a_log_record_goes_to_it() {
-    // verifies REQ_LIB_TIME_API, REQ_VIS_TIMELINE_LOGS
+    // verifies REQ_VIS_TIMELINE_LOGS
     let mut harness = harness();
     // just after it, in its bin
     let (x, .., y) = at(&harness, 30.1);
@@ -319,7 +319,7 @@ fn clicking_the_bar_of_a_log_record_goes_to_it() {
 
 #[test]
 fn scrolling_zooms_the_timeline_and_not_the_window() {
-    // verifies REQ_LIB_TIME_API, REQ_VIS_TIMELINE_ZOOM
+    // verifies REQ_VIS_TIMELINE_ZOOM
     let mut harness = harness();
     let (x, _, y, _) = at(&harness, 50.0);
     wheel(&mut harness, egui::pos2(x, y), egui::vec2(0.0, 100.0));
@@ -345,7 +345,7 @@ fn scrolling_zooms_the_timeline_and_not_the_window() {
 
 #[test]
 fn scrolling_a_little_at_a_time_zooms_in_from_all_data() {
-    // verifies REQ_LIB_TIME_API, REQ_VIS_TIMELINE_ZOOM
+    // verifies REQ_VIS_TIMELINE_ZOOM
     // 101 seconds of data, shown as 120
     let mut harness = harness_until(101);
     assert_eq!(view(&harness.state().0), Some((0.0, 120.0)));
@@ -359,7 +359,7 @@ fn scrolling_a_little_at_a_time_zooms_in_from_all_data() {
 
 #[test]
 fn zooming_into_the_shortest_span_does_not_panic() {
-    // verifies REQ_LIB_TIME_API
+    // verifies REQ_VIS_TIMELINE_ZOOM
     // Unix times are too coarse to tell apart the ends of a window of 1 ms exactly
     let first = 1.7e9;
     for extra in [0.0, 1.0e-8, 1.0e-7, 2.0e-7, 5.0e-7, 1.0e-6] {
@@ -384,7 +384,7 @@ fn zooming_into_the_shortest_span_does_not_panic() {
 
 #[test]
 fn ruler_ticks_are_round_in_the_shown_time() {
-    // verifies REQ_LIB_TIME_API
+    // verifies REQ_VIS_TIMELINE
     // at whole hours since boot
     assert_eq!(first_tick(100.0, 3600.0, 0.0, 0), 3600.0);
     // at whole local hours half an hour ahead of UTC
@@ -398,7 +398,7 @@ fn ruler_ticks_are_round_in_the_shown_time() {
 
 #[test]
 fn a_zoomed_timeline_follows_the_newest_data_from_its_end() {
-    // verifies REQ_LIB_TIME_API
+    // verifies REQ_VIS_TIMELINE_ZOOM
     let mut time = TimeRange {
         span: Some((0.0, 100.0)),
         ..TimeRange::default()
@@ -420,7 +420,7 @@ fn a_zoomed_timeline_follows_the_newest_data_from_its_end() {
 
 #[test]
 fn showing_all_data_rescales_in_steps() {
-    // verifies REQ_LIB_TIME_API
+    // verifies REQ_VIS_TIMELINE_ZOOM
     assert_eq!(fit_duration(100.0), 100.0);
     assert_eq!(fit_duration(101.0), 120.0);
     assert_eq!(fit_duration(37.0), 40.0);
@@ -429,7 +429,7 @@ fn showing_all_data_rescales_in_steps() {
 
 #[test]
 fn the_filling_newest_bin_does_not_rescale_the_bars() {
-    // verifies REQ_LIB_TIME_API, REQ_VIS_TIMELINE_BARS
+    // verifies REQ_VIS_TIMELINE_BARS
     let value = |seconds: f64| sample((seconds * 1.0e9).round() as u64, "a", 1.0);
     let mut model = MemoryStore::default();
     // 10 values a second for 10 seconds, in bins of a second
@@ -466,7 +466,7 @@ fn the_filling_newest_bin_does_not_rescale_the_bars() {
 
 #[test]
 fn long_runs_without_samples_are_gaps() {
-    // verifies REQ_LIB_TIME_API
+    // verifies REQ_VIS_TIMELINE
     // 70 samples in 10 seconds: a gap lasts 10 / 70 * 10 s, three bins of 0.5 s
     let mut counts = vec![5u32; 20];
     counts[3] = 0;
@@ -481,7 +481,7 @@ fn long_runs_without_samples_are_gaps() {
 
 #[test]
 fn sparse_samples_leave_no_gaps() {
-    // verifies REQ_LIB_TIME_API
+    // verifies REQ_VIS_TIMELINE
     // a sample a second, binned by 10 ms
     let mut counts = vec![0u32; 1000];
     for second in 0..10 {
@@ -492,7 +492,7 @@ fn sparse_samples_leave_no_gaps() {
 
 #[test]
 fn label_steps_are_round() {
-    // verifies REQ_LIB_TIME_API
+    // verifies REQ_VIS_TIMELINE
     let steps = [
         (0.003, 0.005),
         (0.7, 1.0),
@@ -510,7 +510,7 @@ fn label_steps_are_round() {
 
 #[test]
 fn clamp_within_lets_the_lower_bound_win() {
-    // verifies REQ_LIB_TIME_API
+    // verifies REQ_VIS_TIMELINE_THUMB
     assert_eq!(clamp_within(5.0, 0.0, 10.0), 5.0);
     assert_eq!(clamp_within(-1.0, 0.0, 10.0), 0.0);
     assert_eq!(clamp_within(11.0, 0.0, 10.0), 10.0);
@@ -520,7 +520,7 @@ fn clamp_within_lets_the_lower_bound_win() {
 
 #[test]
 fn the_thumb_points_to_where_the_window_goes_on_beyond_the_zoomed_timeline() {
-    // verifies REQ_LIB_TIME_API, REQ_VIS_TIMELINE_BEYOND
+    // verifies REQ_VIS_TIMELINE_BEYOND
     // the timeline shows 10 to 30 seconds on 100 points
     let scale = Scale {
         x: egui::Rangef::new(0.0, 100.0),

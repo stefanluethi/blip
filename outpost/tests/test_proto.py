@@ -51,7 +51,7 @@ def test_metadata_path():
 
 
 def test_log_levels_are_those_of_the_protocol():
-    # verifies REQ_PROTO_NAMES
+    # verifies REQ_PROTO_LEVELS
     assert [int(level) for level in LogLevel] == [0, 1, 2, 3, 4]
     assert [level.name for level in LogLevel] == ["TRACE", "DEBUG", "INFO", "WARN", "ERROR"]
     assert blip_level(0) == LogLevel.TRACE

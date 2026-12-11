@@ -29,7 +29,7 @@ fn keys<'a>(tree: &TraceTree<'a>) -> Vec<&'a str> {
 
 #[test]
 fn wildcard_folders_are_marked_and_tell_their_state() {
-    // verifies REQ_SEL_MARKS, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_SEL_MARKS
     let mut model = MemoryStore::default();
     add_trace(&mut model, "motor/rpm");
     add_trace(&mut model, "imu/x");
@@ -60,7 +60,7 @@ fn wildcard_folders_are_marked_and_tell_their_state() {
 
 #[test]
 fn branches_and_wildcards_below_others_are_known() {
-    // verifies REQ_SEL_MARKS, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_SEL_MARKS
     let mut paths = BTreeSet::new();
     let mut wildcards = set(&["/motor"]);
     let selection = Selection {
@@ -81,7 +81,7 @@ fn branches_and_wildcards_below_others_are_known() {
 
 #[test]
 fn one_trace_views_pick_with_radio_buttons() {
-    // verifies REQ_SEL_MARKS, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_SEL_MARKS
     let mut model = MemoryStore::default();
     add_array(&mut model, "a", 3);
     add_array(&mut model, "b", 3);
@@ -103,7 +103,7 @@ fn one_trace_views_pick_with_radio_buttons() {
 
 #[test]
 fn alt_click_and_the_folders_menu_open_and_close_all_below() {
-    // verifies REQ_SEL_BULK, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_SEL_BULK
     let mut model = MemoryStore::default();
     add_trace(&mut model, "a/b/c");
     add_trace(&mut model, "a/d/e");
@@ -136,8 +136,7 @@ fn alt_click_and_the_folders_menu_open_and_close_all_below() {
 
 #[test]
 fn ctrl_f_focuses_the_search() {
-    // verifies REQ_APP_SHORTCUTS, REQ_SEL_KEYS, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER
-    // verifies REQ_VIS_LOG_PICK
+    // verifies REQ_SEL_KEYS
     let mut harness = tree_harness(ViewType::Plot);
     request_search_focus(&harness.ctx);
     harness.run_steps(2);
@@ -148,7 +147,7 @@ fn ctrl_f_focuses_the_search() {
 
 #[test]
 fn the_arrow_keys_move_the_focus_and_open_and_close_folders() {
-    // verifies REQ_SEL_KEYS, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_SEL_KEYS
     let mut model = MemoryStore::default();
     add_trace(&mut model, "motor/rpm");
     add_trace(&mut model, "motor/temp");
@@ -169,7 +168,7 @@ fn the_arrow_keys_move_the_focus_and_open_and_close_folders() {
 
 #[test]
 fn trace_tree_branches_at_slashes() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_PICK
     let traces: Vec<Trace<'_>> = ["acc/x", "acc/y", "/cpu", "acc"]
         .into_iter()
         .map(|path| Trace::leaked(path, None, Samples::Empty(0)))
@@ -191,7 +190,7 @@ fn trace_tree_branches_at_slashes() {
 
 #[test]
 fn trace_tree_branches_at_record_fields() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_PICK
     let traces = [
         Trace::leaked("sensors/imu.acc.z", Some(11), Samples::Empty(0)),
         Trace::leaked("sensors/imu.ok", Some(11), Samples::Empty(0)),
@@ -214,7 +213,7 @@ fn trace_tree_branches_at_record_fields() {
 
 #[test]
 fn trace_tree_paths_list_array_elements() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_PICK
     let array = |path: &str, len| {
         let samples = Samples::Arrays {
             shape: vec![len],
@@ -236,7 +235,7 @@ fn trace_tree_paths_list_array_elements() {
 
 #[test]
 fn pruning_keeps_only_what_the_view_can_show() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_SEL_FILTER
     let array = |path: &str, shape: Vec<usize>| {
         let samples = Samples::Arrays {
             shape,
@@ -271,7 +270,7 @@ fn pruning_keeps_only_what_the_view_can_show() {
 
 #[test]
 fn searches_match_each_word_ignoring_case() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_SEL_FILTER
     assert!(matches("motor/left.Speed", ""));
     assert!(matches("motor/left.Speed", "  LEFT speed "));
     assert!(matches("motor/left.Speed", "speed motor"));
@@ -280,7 +279,7 @@ fn searches_match_each_word_ignoring_case() {
 
 #[test]
 fn searching_shows_and_selects_only_the_matching_traces() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_SEL_FILTER
     let mut model = MemoryStore::default();
     for path in ["motor/speed", "motor/current", "sensor/temp"] {
         append(&mut model.traces, 0, path, proto::Data::Uint(1));
@@ -312,7 +311,7 @@ fn searching_shows_and_selects_only_the_matching_traces() {
 
 #[test]
 fn actions_join_the_traces_in_the_tree() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_CTRL_VIEW
     let traces = [Trace::leaked("motor/speed", None, Samples::Empty(0))];
     let mut tree = TraceTree::build(traces.iter().copied());
     tree.add_actions(["motor/speed", "motor/stop", "reboot"].into_iter());
@@ -332,7 +331,7 @@ fn actions_join_the_traces_in_the_tree() {
 
 #[test]
 fn logs_join_the_traces_in_the_tree() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_PICK
     let traces = [Trace::leaked("motor/speed", None, Samples::Empty(0))];
     let mut tree = TraceTree::build(traces.iter().copied());
     tree.add_logs(["log", "motor"].into_iter());
@@ -353,7 +352,7 @@ fn logs_join_the_traces_in_the_tree() {
 #[test]
 #[ignore = "a benchmark, run with `cargo test --release -p blip tree_frame -- --ignored --nocapture`"]
 fn tree_frame_time() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_PICK
     let mut model = MemoryStore::default();
     for branch in 0..20 {
         for leaf in 0..100 {
@@ -438,7 +437,7 @@ fn tree_harness(view_type: ViewType) -> Harness<'static, (String, BTreeSet<Strin
 
 #[test]
 fn actions_views_check_the_actions_in_the_tree() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_CTRL_VIEW
     let mut harness = tree_harness(ViewType::Actions);
     assert!(
         harness
@@ -472,7 +471,7 @@ fn actions_views_check_the_actions_in_the_tree() {
 
 #[test]
 fn shown_actions_no_outpost_announces_can_be_unchecked() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_SEL_STALE
     let mut harness = tree_harness(ViewType::Actions);
     harness.state_mut().1 = BTreeSet::from(["gone/reset".to_owned()]);
     harness.run();
@@ -486,7 +485,7 @@ fn shown_actions_no_outpost_announces_can_be_unchecked() {
 
 #[test]
 fn actions_are_disabled_for_other_views() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_CTRL_VIEW
     let mut harness = tree_harness(ViewType::Plot);
     assert!(
         harness
@@ -558,7 +557,7 @@ fn set(paths: &[&str]) -> BTreeSet<String> {
 
 #[test]
 fn checking_a_branch_also_picks_what_is_added_to_it_later() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_SEL_MARKS
     let mut model = MemoryStore::default();
     for path in ["motor/a", "motor/b", "cpu"] {
         add_trace(&mut model, path);
@@ -604,7 +603,7 @@ fn add_log(model: &mut MemoryStore, path: &str) {
 
 #[test]
 fn new_log_views_check_the_logs_of_all_paths_also_later_ones() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PICK
     let mut model = MemoryStore::default();
     add_trace(&mut model, "motor/rpm");
     add_log(&mut model, "motor");
@@ -631,7 +630,7 @@ fn new_log_views_check_the_logs_of_all_paths_also_later_ones() {
 
 #[test]
 fn checking_the_log_folder_picks_the_log_paths_below_it_also_later_ones() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PICK
     let mut model = MemoryStore::default();
     for path in ["", "log/imu", "motor"] {
         add_log(&mut model, path);
@@ -652,7 +651,7 @@ fn checking_the_log_folder_picks_the_log_paths_below_it_also_later_ones() {
 
 #[test]
 fn shown_logs_of_paths_without_records_can_be_unchecked() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_SEL_STALE
     let mut model = MemoryStore::default();
     add_log(&mut model, "motor");
     let mut harness = pick_harness(model, ViewType::Logs.into());
@@ -675,7 +674,7 @@ fn add_array(model: &mut MemoryStore, path: &str, len: usize) {
 
 #[test]
 fn xy_views_check_arrays_as_a_whole_apart_from_other_traces() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_XY_ARRAYS
     let mut model = MemoryStore::default();
     add_trace(&mut model, "sensors/rpm");
     add_array(&mut model, "sensors/adc", MAX_LISTED_ELEMENTS + 1);
@@ -727,7 +726,7 @@ fn xy_views_check_arrays_as_a_whole_apart_from_other_traces() {
 
 #[test]
 fn tables_of_records_pick_records_and_folders_of_records() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_TABLE
     let mut model = MemoryStore::default();
     add_record(&mut model, "devices/x");
     add_record(&mut model, "devices/y");
@@ -760,7 +759,7 @@ fn tables_of_records_pick_records_and_folders_of_records() {
 
 #[test]
 fn records_are_checked_as_a_whole_in_tables_of_records() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_TABLE
     let mut model = MemoryStore::default();
     add_record(&mut model, "devices/x");
     add_trace(&mut model, "cpu");
@@ -783,7 +782,7 @@ fn records_are_checked_as_a_whole_in_tables_of_records() {
 
 #[test]
 fn element_indices_are_row_major() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_PICK
     assert_eq!(element_indices(&[2, 3], 0), [0, 0]);
     assert_eq!(element_indices(&[2, 3], 4), [1, 1]);
     assert_eq!(element_indices(&[4], 3), [3]);
@@ -791,7 +790,7 @@ fn element_indices_are_row_major() {
 
 #[test]
 fn the_tree_row_of_a_described_trace_has_its_description_on_hover() {
-    // verifies REQ_META_HOVER, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_META_HOVER
     let mut harness = tree_harness(ViewType::Plot);
     let at = harness.get_by_label(HASH).rect().center();
     hover_tooltip(&mut harness, at);
@@ -853,7 +852,7 @@ fn shown<'a, S>(harness: &Harness<'_, S>, labels: &[&'a str]) -> Vec<&'a str> {
 
 #[test]
 fn the_scope_narrows_the_tree_and_the_x_clears_it() {
-    // verifies REQ_SEL_FILTER, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_SEL_EMPTY, REQ_SEL_FILTER
     let mut harness = scope_harness(scope_model(), 300.0);
     let all = ["rpm", "temp", "mode", "speed"];
     assert_eq!(shown(&harness, &all), all);
@@ -904,7 +903,7 @@ fn the_scope_narrows_the_tree_and_the_x_clears_it() {
 
 #[test]
 fn the_field_counts_the_checked_ones_the_search_hides() {
-    // verifies REQ_SEL_HIDDEN, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_SEL_HIDDEN
     let two = "2 checked traces don't match the search: motor/rpm, motor/temp";
     for (width, view_type, checked, search, count, hover) in [
         (
@@ -975,7 +974,7 @@ type Change = fn(&mut StayState);
 
 #[test]
 fn a_row_unchecked_under_checked_stays_until_the_pointer_leaves() {
-    // verifies REQ_SEL_STAY, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_SEL_STAY
     let ends: [(&str, Change); 4] = [
         ("the pointer leaves", |_| {}),
         ("the search changes", |state| state.0 = "motor".to_owned()),
@@ -1028,7 +1027,7 @@ fn a_row_unchecked_under_checked_stays_until_the_pointer_leaves() {
 
 #[test]
 fn the_empty_tree_says_why_in_five_sentences() {
-    // verifies REQ_SEL_EMPTY, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_SEL_EMPTY
     let mut declared = MemoryStore::default();
     declare(&mut declared, "motor/volt", "V");
     let sentences = [
@@ -1094,7 +1093,7 @@ fn the_empty_tree_says_why_in_five_sentences() {
 
 #[test]
 fn without_a_view_the_folders_still_open_and_close() {
-    // verifies REQ_SEL_NO_VIEW, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_SEL_NO_VIEW
     let mut harness = scope_harness(scope_model(), 300.0);
     // the scope is kept for the next view, but not used
     harness.state_mut().1 = Scope::Checked;
@@ -1139,7 +1138,7 @@ fn icons<S>(harness: &Harness<'_, S>, icon: &str) -> usize {
 
 #[test]
 fn declared_traces_are_rows_from_their_metadata_on() {
-    // verifies REQ_SEL_DECLARED, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_SEL_DECLARED
     let mut model = MemoryStore::default();
     for path in ["motor/volt", "motor/temp"] {
         declare(&mut model, path, "V");
@@ -1189,7 +1188,7 @@ fn declared_traces_are_rows_from_their_metadata_on() {
 
 #[test]
 fn the_row_of_a_declared_trace_has_a_dashed_circle_until_its_first_sample() {
-    // verifies REQ_SEL_DECLARED_ROW, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_SEL_DECLARED_ROW
     let mut model = MemoryStore::default();
     for path in ["motor/volt", "motor/acc", "motor/rpm"] {
         declare(&mut model, path, "V");
@@ -1244,8 +1243,7 @@ fn the_row_of_a_declared_trace_has_a_dashed_circle_until_its_first_sample() {
 
 #[test]
 fn declared_traces_can_be_checked_into_the_views_of_numbers() {
-    // verifies REQ_SEL_DECLARED_PICK, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER
-    // verifies REQ_VIS_LOG_PICK
+    // verifies REQ_SEL_DECLARED_PICK
     for view_type in [
         ViewType::Plot,
         ViewType::States,
@@ -1299,7 +1297,7 @@ fn declared_traces_can_be_checked_into_the_views_of_numbers() {
 
 #[test]
 fn a_checked_trace_neither_received_nor_declared_has_a_row_to_uncheck() {
-    // verifies REQ_SEL_STALE, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_SEL_STALE
     let mut harness = scope_harness(scope_model(), 300.0);
     harness.state_mut().1 = Scope::Checked;
     harness.state_mut().3 = set(&["gone/x"]);

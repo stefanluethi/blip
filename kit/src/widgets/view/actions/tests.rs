@@ -17,7 +17,7 @@ fn param(kind: ParamKind) -> Param {
 
 #[test]
 fn values_fit_the_kind_and_bounds_of_parameters() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_VIEW
     let int = param(ParamKind::Int {
         min: Some(-5),
         max: Some(5),
@@ -33,7 +33,7 @@ fn values_fit_the_kind_and_bounds_of_parameters() {
 
 #[test]
 fn integers_fit_exactly_and_bounds_the_wrong_way_round_do_not_panic() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_VIEW
     let unbounded = param(register());
     let big = Data::Uint((1 << 53) + 1);
     assert_eq!(fit(&unbounded, &big), Some(big.clone()));
@@ -56,7 +56,7 @@ fn integers_fit_exactly_and_bounds_the_wrong_way_round_do_not_panic() {
 
 #[test]
 fn inputs_start_from_the_readback_the_default_or_the_lowest_value() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_VIEW
     let mut speed = param(ParamKind::Int {
         min: Some(100),
         max: Some(3000),
@@ -79,7 +79,7 @@ fn inputs_start_from_the_readback_the_default_or_the_lowest_value() {
 
 #[test]
 fn steps_show_their_decimals() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_VIEW
     assert_eq!(decimals(1.0), 0);
     assert_eq!(decimals(0.5), 1);
     assert_eq!(decimals(0.25), 2);
@@ -171,7 +171,7 @@ fn sent_to(harness: &mut egui_kittest::Harness<'_, State>) -> Vec<(String, Strin
 
 #[test]
 fn buttons_and_toggles_send_right_away() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_VIEW
     let mut harness = harness(vec![
         action("reset", vec![]),
         action("enable", vec![named("on", ParamKind::Bool)]),
@@ -194,7 +194,7 @@ fn buttons_and_toggles_send_right_away() {
 
 #[test]
 fn several_parameters_are_sent_with_the_send_button() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_SENDING, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_SENDING, REQ_CTRL_VIEW
     let mut harness = harness(vec![action(
         "move",
         vec![
@@ -216,7 +216,7 @@ fn several_parameters_are_sent_with_the_send_button() {
 
 #[test]
 fn several_parameters_chosen_to_be_sent_on_change_are_sent_at_most_every_interval() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_SENDING, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_SENDING
     let mut harness = stepped_harness(
         vec![action(
             "move",
@@ -260,7 +260,7 @@ fn several_parameters_chosen_to_be_sent_on_change_are_sent_at_most_every_interva
 
 #[test]
 fn confirmed_actions_keep_their_send_button() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_SENDING
     let confirmed = ActionDescriptor {
         confirm: true,
         ..action(
@@ -288,7 +288,7 @@ fn reboot() -> ActionDescriptor {
 
 #[test]
 fn confirmed_actions_are_selected_then_carried_out_in_their_row() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_CONFIRM, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_CONFIRM, REQ_CTRL_SAFE
     let mut harness = harness(vec![reboot()]);
     click(&mut harness, &format!("{PLAY} Run…"));
     assert!(sent(&mut harness).is_empty());
@@ -302,7 +302,7 @@ fn confirmed_actions_are_selected_then_carried_out_in_their_row() {
 
 #[test]
 fn selected_actions_are_cancelled_or_lapse() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_CONFIRM, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_CONFIRM
     let mut harness = harness(vec![reboot()]);
     let run = format!("{PLAY} Run…");
     click(&mut harness, &run);
@@ -325,7 +325,7 @@ fn selected_actions_are_cancelled_or_lapse() {
 
 #[test]
 fn selected_actions_lapse_once_disabled() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_CONFIRM, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_CONFIRM
     let mut harness = harness(vec![reboot()]);
     click(&mut harness, &format!("{PLAY} Run…"));
     // the target disables the action while it is selected
@@ -345,7 +345,7 @@ fn selected_actions_lapse_once_disabled() {
 
 #[test]
 fn confirmed_forms_send_their_values_and_lapse_when_changed() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_CONFIRM, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_CONFIRM
     let move_to = ActionDescriptor {
         confirm: true,
         ..action("move", vec![named("far", ParamKind::Bool)])
@@ -364,7 +364,7 @@ fn confirmed_forms_send_their_values_and_lapse_when_changed() {
 
 #[test]
 fn the_reason_of_a_disabled_action_shows_below_it_while_connected() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_SAFE
     let calibrating = ActionDescriptor {
         enabled: false,
         disabled_reason: Some("calibrating".to_owned()),
@@ -389,7 +389,7 @@ fn the_reason_of_a_disabled_action_shows_below_it_while_connected() {
 
 #[test]
 fn actions_are_carried_out_only_while_recording() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_SAFE
     let mut harness = harness(vec![action("reset", vec![])]);
     let run = format!("{PLAY} Run");
     assert!(harness.query_by_label(START_RECORDING).is_none());
@@ -412,7 +412,7 @@ fn actions_are_carried_out_only_while_recording() {
 
 #[test]
 fn buttons_are_disabled_while_disconnected_or_disabled() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_SAFE
     let disabled = ActionDescriptor {
         enabled: false,
         ..action("off", vec![])
@@ -440,7 +440,7 @@ fn buttons_are_disabled_while_disconnected_or_disabled() {
 
 #[test]
 fn chosen_actions_show_also_when_not_announced() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_MISSING, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_MISSING, REQ_CTRL_VIEW
     let mut harness = harness(vec![action("a", vec![]), action("b", vec![])]);
     harness.state_mut().view.shown = ["b".to_owned(), "gone".to_owned()].into();
     harness.run_steps(2);
@@ -458,7 +458,7 @@ fn chosen_actions_show_also_when_not_announced() {
 
 #[test]
 fn only_the_actions_checked_in_the_tree_show() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_VIEW
     let mut harness = harness(vec![action("a", vec![])]);
     harness.state_mut().view.shown = BTreeSet::new();
     harness.run_steps(2);
@@ -467,7 +467,7 @@ fn only_the_actions_checked_in_the_tree_show() {
 
 #[test]
 fn new_views_show_no_actions_until_checked() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_VIEW
     use crate::widgets::view::{View, ViewType};
 
     let mut view = View::new(ViewType::Actions, "actions".to_owned());
@@ -504,7 +504,7 @@ fn announced_by(outposts: &[&str], connected: &[&str]) -> egui_kittest::Harness<
 
 #[test]
 fn actions_are_sent_to_the_chosen_outpost() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     let mut harness = announced_by(&["a", "b"], &["a", "b"]);
     let run = format!("{PLAY} Run");
     // by default to the first outpost announcing it
@@ -530,7 +530,7 @@ fn actions_are_sent_to_the_chosen_outpost() {
 
 #[test]
 fn by_default_actions_are_sent_to_an_open_connection() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_SAFE
     // the outpost connected before, whose actions are still known, and the one now
     let mut harness = announced_by(&["old", "new"], &["new"]);
     let run = format!("{PLAY} Run");
@@ -547,7 +547,7 @@ fn by_default_actions_are_sent_to_an_open_connection() {
 
 #[test]
 fn the_announced_readback_shows_and_starts_the_inputs_unless_off() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_VIEW
     let enable = ActionDescriptor {
         readback: Some("on".to_owned()),
         ..action("enable", vec![named("on", ParamKind::Bool)])
@@ -640,7 +640,7 @@ fn readback_checkbox<'a>(
 
 #[test]
 fn the_outpost_of_the_actions_is_chosen_among_those_announcing_actions() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_VIEW
     let mut harness = properties_harness();
     choose(&mut harness, "First announcing", "b");
     assert_eq!(harness.state().0.outpost.as_deref(), Some("b"));
@@ -661,7 +661,7 @@ fn the_outpost_of_the_actions_is_chosen_among_those_announcing_actions() {
 
 #[test]
 fn the_announced_readback_is_turned_off_and_on() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_VIEW
     let mut harness = properties_harness();
     let toggled = |harness: &egui_kittest::Harness<'_, (Actions, MemoryStore)>| {
         readback_checkbox(harness).accesskit_node().toggled()
@@ -679,7 +679,7 @@ fn the_announced_readback_is_turned_off_and_on() {
 
 #[test]
 fn actions_with_several_parameters_are_switched_to_be_sent_on_change() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_SENDING, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_SENDING
     let mut harness = properties_harness();
     assert!(harness.query_by_label("On change").is_none());
     let point = action(
@@ -707,7 +707,7 @@ fn gain() -> ParamKind {
 
 #[test]
 fn number_inputs_list_bounded_numbers_as_sliders_until_field_is_chosen() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_NUMBER, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_NUMBER
     let mut harness = properties_harness();
     assert!(harness.query_by_label("Number inputs").is_none());
     let half = |min, max| ParamKind::Int { min, max };
@@ -751,7 +751,7 @@ fn number_inputs_list_bounded_numbers_as_sliders_until_field_is_chosen() {
 
 #[test]
 fn a_number_field_keeps_its_number_within_the_bounds() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_NUMBER, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_NUMBER
     use egui::accesskit::Role;
     for (kind, role, typed, kept) in [
         (percent(), Role::TextInput, "250", Data::Uint(100)),
@@ -776,7 +776,7 @@ fn a_number_field_keeps_its_number_within_the_bounds() {
 
 #[test]
 fn layouts_of_older_versions_load() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_VIEW
     let all: Actions = serde_json::from_str(r#"{"shown": null, "fields": []}"#).unwrap();
     assert!(all.shown.is_empty() && all.outpost.is_none());
     let chosen: Actions = serde_json::from_str(
@@ -799,7 +799,7 @@ fn layouts_of_older_versions_load() {
 
 #[test]
 fn clicking_a_slider_sends_its_new_value_once() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_VIEW
     let mut harness = harness(vec![action("level", vec![named("p", percent())])]);
     harness.get_by_role(egui::accesskit::Role::Slider).click();
     harness.run_steps(3);
@@ -852,7 +852,7 @@ fn field_text(harness: &egui_kittest::Harness<'_, State>) -> String {
 
 #[test]
 fn rejected_values_go_back() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_FEEDBACK
     let read_back = ActionDescriptor {
         readback: Some("rb".to_owned()),
         ..action("poke", vec![named("v", register())])
@@ -945,7 +945,7 @@ fn rejected_values_go_back() {
 
 #[test]
 fn a_dragged_slider_goes_back_only_once_let_go() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_FEEDBACK, REQ_CTRL_VIEW
     let mut harness = harness(vec![action("level", vec![named("p", percent())])]);
     let input = |harness: &egui_kittest::Harness<'_, State>| {
         let key = (ActionId::new("", "level"), "p".to_owned());
@@ -979,8 +979,7 @@ fn a_dragged_slider_goes_back_only_once_let_go() {
 
 #[test]
 fn an_array_readback_is_written_in_the_shape_of_its_trace() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW, REQ_LIB_STORE
-    // verifies REQ_LIB_STORE_ONLY
+    // verifies REQ_CTRL_VIEW
     use crate::store::testing::{receive, receive_unrecorded};
     let mut model = MemoryStore::default();
     let set = ActionDescriptor {
@@ -1002,7 +1001,7 @@ fn an_array_readback_is_written_in_the_shape_of_its_trace() {
 
 #[test]
 fn changed_inputs_of_a_form_are_marked_until_sent() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_VIEW
     let mut harness = harness(vec![action(
         "message",
         vec![
@@ -1027,7 +1026,7 @@ fn changed_inputs_of_a_form_are_marked_until_sent() {
 
 #[test]
 fn forms_sent_on_change_and_inputs_sent_at_once_are_not_marked() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_VIEW
     let mut harness = harness(vec![
         action("enable", vec![named("on", ParamKind::Bool)]),
         action(
@@ -1052,8 +1051,7 @@ fn forms_sent_on_change_and_inputs_sent_at_once_are_not_marked() {
 
 #[test]
 fn typed_values_are_sent_on_enter() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_PENDING, REQ_CTRL_SAFE, REQ_CTRL_TYPED
-    // verifies REQ_CTRL_VIEW
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_TYPED
     use egui::accesskit::Role::{Label, SpinButton, TextInput};
     let marked = |harness: &Harness<'_, State>, shown: bool, text: &str| {
         for label in ["Enter to send", "Changed"] {
@@ -1161,8 +1159,7 @@ fn typed_values_are_sent_on_enter() {
 
 #[test]
 fn pending_invocations() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_PENDING, REQ_CTRL_SAFE, REQ_CTRL_TYPED
-    // verifies REQ_CTRL_VIEW
+    // verifies REQ_CTRL_FEEDBACK, REQ_CTRL_PENDING
     let mut harness = harness(vec![action("reset", vec![])]);
     let run = format!("{PLAY} Run");
     let disabled =
@@ -1199,7 +1196,7 @@ fn pending_invocations() {
 
 #[test]
 fn the_handle_of_a_slider_is_opaque_in_both_themes() {
-    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    // verifies REQ_CTRL_VIEW
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
         let ctx = egui::Context::default();
         theme::install(&ctx);

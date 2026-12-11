@@ -4,7 +4,7 @@ use model::testing::{frame, sample};
 
 #[test]
 fn the_message_rate_is_measured_per_second() {
-    // verifies REQ_CONN_CHIP, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_CONN_CHIP
     let mut rate = MessageRate::default();
     rate.update(10.0, 0);
     rate.update(10.5, 300);
@@ -17,7 +17,7 @@ fn the_message_rate_is_measured_per_second() {
 
 #[test]
 fn thousands_are_grouped() {
-    // verifies REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_CONN_CHIP
     assert_eq!(group_thousands(7), "7");
     assert_eq!(group_thousands(1284), "1\u{202f}284");
     assert_eq!(group_thousands(1_234_567), "1\u{202f}234\u{202f}567");
@@ -42,7 +42,7 @@ fn unit_of(path: &str) -> proto::Message {
 
 #[test]
 fn the_record_button_is_disabled_until_connected() {
-    // verifies REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_VIS_PLAYBACK
     use egui_kittest::kittest::Queryable;
 
     let mut harness = harness_builder(egui::vec2(600.0, 60.0)).build_ui_state(
@@ -71,7 +71,7 @@ fn the_record_button_is_disabled_until_connected() {
 
 #[test]
 fn record_and_live_are_never_inverted_at_once() {
-    // verifies REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_VIS_LIVE_LOOK
+    // verifies REQ_VIS_LIVE_LOOK
     use egui_kittest::kittest::Queryable;
 
     for (connected, recording) in [(false, false), (true, false), (true, true), (false, true)] {
@@ -104,7 +104,7 @@ fn record_and_live_are_never_inverted_at_once() {
 
 #[test]
 fn opening_a_recording_stops_recording_and_starts_afresh() {
-    // verifies REQ_FILE_RECORDING, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_SEL_SCOPE_LIFE
+    // verifies REQ_FILE_RECORDING, REQ_SEL_SCOPE_LIFE, REQ_VIS_PLAYBACK
     let mut recorded = Session::recording_from_start();
     recorded.inbox("a", 0.0).message(&value(1));
     let file = files::File {
@@ -138,7 +138,7 @@ fn opening_a_recording_stops_recording_and_starts_afresh() {
 
 #[test]
 fn the_first_connection_to_open_starts_afresh_unless_recording() {
-    // verifies REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_CONN_WS
     let mut state = State::default();
     state.set_recording(true, true);
     state.session.inbox("old", 0.0).message(&unit());
@@ -164,7 +164,7 @@ fn the_first_connection_to_open_starts_afresh_unless_recording() {
 
 #[test]
 fn starting_afresh_opens_the_branches_of_the_traces_again() {
-    // verifies REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_LIB_INGEST_NO_CHANGE
     use egui_kittest::kittest::Queryable;
 
     let mut app = App {
@@ -200,7 +200,7 @@ fn starting_afresh_opens_the_branches_of_the_traces_again() {
 
 #[test]
 fn the_scope_stays_with_another_view_and_is_not_saved() {
-    // verifies REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_SEL_NO_VIEW, REQ_SEL_SCOPE_LIFE
+    // verifies REQ_SEL_NO_VIEW, REQ_SEL_SCOPE_LIFE
     use egui_kittest::kittest::Queryable;
     use view::trace_selection::Scope;
 
@@ -235,7 +235,7 @@ fn the_scope_stays_with_another_view_and_is_not_saved() {
 
 #[test]
 fn a_linked_histogram_shows_the_traces_of_the_plot_greyed() {
-    // verifies REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
+    // verifies REQ_VIS_HIST_LINK
     use egui_kittest::kittest::{NodeT, Queryable};
 
     let saved = serde_json::from_str(
@@ -277,7 +277,7 @@ fn a_linked_histogram_shows_the_traces_of_the_plot_greyed() {
 
 #[test]
 fn the_connections_open_from_the_chip_and_stay_open_in_their_menus() {
-    // verifies REQ_CONN_CHIP, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_CONN_CHIP
     use egui_kittest::kittest::Queryable;
 
     let mut harness = harness_builder(egui::vec2(900.0, 500.0))
@@ -311,8 +311,7 @@ fn the_connections_open_from_the_chip_and_stay_open_in_their_menus() {
 
 #[test]
 fn a_recording_is_opened_across_frames_and_can_be_cancelled() {
-    // verifies REQ_FILE_OPEN, REQ_FILE_UNSAVED, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
-    // verifies REQ_VIS_PLAYBACK
+    // verifies REQ_FILE_OPEN, REQ_FILE_UNSAVED
     use egui_kittest::kittest::Queryable;
 
     let mut recorded = Session::recording_from_start();
@@ -398,7 +397,7 @@ fn whole(app: App) -> egui_kittest::Harness<'static, App> {
 
 #[test]
 fn clearing_asks_before_it_drops_an_unsaved_recording() {
-    // verifies REQ_FILE_UNSAVED, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_VIS_PLAYBACK
+    // verifies REQ_FILE_UNSAVED
     use egui_kittest::kittest::Queryable;
 
     let mut harness = whole(unsaved());
@@ -443,7 +442,7 @@ fn clearing_asks_before_it_drops_an_unsaved_recording() {
 
 #[test]
 fn record_asks_before_it_drops_an_unsaved_recording() {
-    // verifies REQ_FILE_UNSAVED, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_VIS_PLAYBACK
+    // verifies REQ_FILE_UNSAVED, REQ_VIS_PLAYBACK
     let mut app = unsaved();
     // connected, starting would clear the data: it waits for the answer
     assert!(app.state.toggle_recording(true));
@@ -459,8 +458,7 @@ fn record_asks_before_it_drops_an_unsaved_recording() {
 
 #[test]
 fn the_record_key_asks_like_the_button() {
-    // verifies REQ_APP_SHORTCUTS, REQ_FILE_UNSAVED, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
-    // verifies REQ_VIS_PLAYBACK
+    // verifies REQ_APP_SHORTCUTS, REQ_VIS_PLAYBACK
     let mut harness = whole(unsaved());
     harness.run();
     // not connected, R starts nothing and asks nothing
@@ -472,8 +470,7 @@ fn the_record_key_asks_like_the_button() {
 
 #[test]
 fn shortcuts_wait_while_a_question_is_open() {
-    // verifies REQ_APP_SHORTCUTS, REQ_FILE_UNSAVED, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
-    // verifies REQ_VIS_PLAYBACK
+    // verifies REQ_APP_SHORTCUTS
     use egui_kittest::kittest::Queryable;
 
     let mut harness = whole(unsaved());
@@ -487,7 +484,7 @@ fn shortcuts_wait_while_a_question_is_open() {
 
 #[test]
 fn saving_nothing_tells_so() {
-    // verifies REQ_APP_SHORTCUTS, REQ_FILE_SAVED, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_APP_SHORTCUTS, REQ_FILE_SAVED
     let mut harness = whole(App::default());
     harness.run();
     harness.key_press_modifiers(Modifiers::COMMAND, Key::S);
@@ -498,7 +495,7 @@ fn saving_nothing_tells_so() {
 
 #[test]
 fn an_opened_recording_is_named_in_the_chip_until_other_data_replaces_it() {
-    // verifies REQ_CONN_STATUS, REQ_FILE_OPEN, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_CONN_STATUS, REQ_FILE_OPEN
     use egui_kittest::kittest::Queryable;
 
     let mut recorded = Session::recording_from_start();
@@ -528,7 +525,7 @@ fn menu_bar(app: App) -> egui_kittest::Harness<'static, App> {
 
 #[test]
 fn file_names_drop_their_folders() {
-    // verifies REQ_FILE_OPEN, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_FILE_OPEN
     assert_eq!(file_name("/home/me/a.blip"), "a.blip");
     assert_eq!(file_name("C:\\runs\\a.blip"), "a.blip");
     assert_eq!(file_name("a.blip"), "a.blip");
@@ -538,7 +535,7 @@ fn file_names_drop_their_folders() {
 
 #[test]
 fn a_recording_opened_in_part_is_toasted() {
-    // verifies REQ_FILE_CONTAINER, REQ_FILE_OPEN, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_FILE_CONTAINER
     let mut recorded = Session::recording_from_start();
     for timestamp in 0..1000 {
         recorded.inbox("a", 0.0).message(&value(timestamp));
@@ -569,8 +566,7 @@ fn has_views(app: &App) -> bool {
 
 #[test]
 fn switching_presets_keeps_the_layout_and_connections_of_each() {
-    // verifies REQ_CONN_LIST, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_PERSIST_STATE
-    // verifies REQ_PRESETS
+    // verifies REQ_CONN_LIST, REQ_PRESETS, REQ_PRESETS_RULES
     let ctx = Context::default();
     let mut app = App::default();
     app.layout.add_view(view::ViewType::Plot);
@@ -604,7 +600,7 @@ fn switching_presets_keeps_the_layout_and_connections_of_each() {
 
 #[test]
 fn add_view_in_the_view_menu_lists_the_view_types_and_adds_the_one_chosen() {
-    // verifies REQ_LAY_ADD_VIEW, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_LAY_ADD_VIEW
     use egui_kittest::kittest::Queryable;
 
     let mut harness = harness_builder(egui::vec2(900.0, 500.0))
@@ -628,7 +624,7 @@ fn add_view_in_the_view_menu_lists_the_view_types_and_adds_the_one_chosen() {
 
 #[test]
 fn the_view_menu_hides_the_panels_and_chooses_the_theme() {
-    // verifies REQ_APP_LABELS, REQ_APP_PANELS, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_APP_LABELS, REQ_APP_PANELS
     use egui_kittest::kittest::Queryable;
     use egui_phosphor::regular::MOON;
 
@@ -661,7 +657,7 @@ fn the_view_menu_hides_the_panels_and_chooses_the_theme() {
 
 #[test]
 fn a_presets_file_is_imported_as_chosen_in_its_dialog() {
-    // verifies REQ_FILE_PRESETS, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_FILE_PRESETS
     use egui_kittest::kittest::Queryable;
 
     let mut source = App::default();
@@ -706,7 +702,7 @@ fn a_presets_file_is_imported_as_chosen_in_its_dialog() {
 
 #[test]
 fn presets_are_not_switched_while_recording() {
-    // verifies REQ_APP_LABELS, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_PRESETS_RULES
+    // verifies REQ_APP_LABELS, REQ_PRESETS
     use egui_kittest::kittest::Queryable;
 
     let mut app = App::default();
@@ -758,7 +754,7 @@ fn recorded() -> App {
 
 #[test]
 fn space_plays_and_pauses() {
-    // verifies REQ_APP_SHORTCUTS, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_VIS_PLAY
+    // verifies REQ_APP_SHORTCUTS
     let mut harness = whole(recorded());
     harness.run();
     // playing repaints all the time
@@ -772,7 +768,7 @@ fn space_plays_and_pauses() {
 
 #[test]
 fn escape_releases_the_cursor_once_the_connections_are_closed() {
-    // verifies REQ_APP_SHORTCUTS, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_VIS_CURSOR
+    // verifies REQ_APP_SHORTCUTS, REQ_VIS_CURSOR
     let mut harness = whole(recorded());
     harness.state_mut().state.time.set_cursor(2.0);
     harness.state_mut().connections_shown = true;
@@ -788,7 +784,7 @@ fn escape_releases_the_cursor_once_the_connections_are_closed() {
 
 #[test]
 fn delete_deletes_the_selected_view_until_undone_from_its_toast() {
-    // verifies REQ_APP_SHORTCUTS, REQ_LAY_UNDO, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_APP_SHORTCUTS, REQ_LAY_UNDO
     use egui_kittest::kittest::Queryable;
 
     let mut harness = whole(recorded());
@@ -804,7 +800,7 @@ fn delete_deletes_the_selected_view_until_undone_from_its_toast() {
 
 #[test]
 fn no_shortcut_fires_while_a_text_field_has_the_focus() {
-    // verifies REQ_APP_SHORTCUTS, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_APP_SHORTCUTS
     let mut harness = whole(recorded());
     harness.state_mut().state.time.set_cursor(2.0);
     harness.run();
@@ -831,7 +827,7 @@ fn no_shortcut_fires_while_a_text_field_has_the_focus() {
 
 #[test]
 fn delete_waits_while_a_menu_is_open() {
-    // verifies REQ_APP_SHORTCUTS, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_APP_SHORTCUTS
     use egui_kittest::kittest::Queryable;
 
     let mut harness = whole(recorded());
@@ -846,7 +842,7 @@ fn delete_waits_while_a_menu_is_open() {
 
 #[test]
 fn recording_cancels_a_recording_being_opened() {
-    // verifies REQ_FILE_OPEN, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_FILE_OPEN
     let mut recorded = Session::recording_from_start();
     recorded.inbox("a", 0.0).message(&value(1));
     let file = files::File {
@@ -877,7 +873,7 @@ fn recording_cancels_a_recording_being_opened() {
 
 #[test]
 fn only_the_last_delete_offers_to_be_undone() {
-    // verifies REQ_LAY_UNDO, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_LAY_UNDO
     use egui_kittest::kittest::Queryable;
 
     let mut harness = whole(recorded());
@@ -899,7 +895,7 @@ fn only_the_last_delete_offers_to_be_undone() {
 
 #[test]
 fn a_cancelled_quit_asks_the_question_before_it_again() {
-    // verifies REQ_FILE_UNSAVED, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_VIS_PLAYBACK
+    // verifies REQ_FILE_UNSAVED
     use egui_kittest::kittest::Queryable;
 
     let mut app = unsaved();
@@ -915,7 +911,7 @@ fn a_cancelled_quit_asks_the_question_before_it_again() {
 
 #[test]
 fn a_reopened_recording_is_saved_as_it_was_opened() {
-    // verifies REQ_FILE_REOPEN, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_FILE_REOPEN
     // a file of version 2: the header, then each message after the name of its source
     let mut bytes = vec![0xa2, 0x66];
     bytes.extend(b"format");
@@ -940,7 +936,7 @@ fn a_reopened_recording_is_saved_as_it_was_opened() {
 
 #[test]
 fn a_connection_that_cannot_connect_is_toasted_with_its_address() {
-    // verifies REQ_LIB_CONN_NO_CHANGE, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_CONN_ERRORS, REQ_LIB_CONN_NO_CHANGE
     let ctx = Context::default();
     let mut app = App::default();
     app.connections.set_saved(
@@ -971,7 +967,7 @@ fn a_connection_that_cannot_connect_is_toasted_with_its_address() {
 
 #[test]
 fn starting_with_a_layout_and_a_recording_shows_it() {
-    // verifies REQ_APP_ARGS, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_APP_ARGS
     const S: u64 = 1_000_000_000;
     let mut recorded = Session::recording_from_start();
     for t in 0..=2 {
@@ -1026,7 +1022,7 @@ fn starting_with_a_layout_and_a_recording_shows_it() {
 
 #[test]
 fn blip_names_no_accent() {
-    // verifies REQ_APP_HL_NO_HUE, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_APP_HL_NO_HUE
     // the chrome is grey: the accent tokens of blip-kit are for other applications
     let mut dirs = vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src")];
     while let Some(dir) = dirs.pop() {
@@ -1044,7 +1040,7 @@ fn blip_names_no_accent() {
 
 #[test]
 fn the_memory_limit_is_saved_with_the_state_and_not_in_presets() {
-    // verifies REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_MEM_SETTING
+    // verifies REQ_MEM_SETTING
     let default = model::MemoryStore::DEFAULT_MEMORY_LIMIT;
     let mut app = App::default();
     assert_eq!(app.memory_limit, MemoryLimit(default));
@@ -1073,7 +1069,7 @@ fn the_memory_limit_is_saved_with_the_state_and_not_in_presets() {
 
 #[test]
 fn a_lower_limit_drops_at_once_without_asking() {
-    // verifies REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_MEM_SIZES
+    // verifies REQ_MEM_SIZES
     #[cfg(not(target_arch = "wasm32"))]
     assert_eq!(MEMORY_SIZES, [1 << 30, 2 << 30, 4 << 30, 8 << 30, 16 << 30]);
     let mut app = App::default();
@@ -1093,7 +1089,7 @@ fn a_lower_limit_drops_at_once_without_asking() {
 
 #[test]
 fn the_gauge_in_the_menu_bar_sets_the_limit() {
-    // verifies REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_MEM_CHIP
+    // verifies REQ_MEM_CHIP
     use egui_kittest::kittest::Queryable;
     let first = if cfg!(target_arch = "wasm32") {
         "2"
@@ -1131,8 +1127,7 @@ fn opened_over_the_limit(samples: u64) -> (App, Vec<u8>) {
 
 #[test]
 fn a_recording_larger_than_the_limit_opens_with_its_end_and_warns_once() {
-    // verifies REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_MEM_OPEN_NEWEST
-    // verifies REQ_MEM_OPEN_NOTICE
+    // verifies REQ_MEM_OPEN_NEWEST, REQ_MEM_OPEN_NOTICE
     use egui_kittest::kittest::Queryable;
     let (app, bytes) = opened_over_the_limit(200_000);
     let store = &app.state.session.store;
@@ -1165,7 +1160,7 @@ fn a_recording_larger_than_the_limit_opens_with_its_end_and_warns_once() {
 
 #[test]
 fn blip_starts_with_a_connection_to_an_outpost_with_its_defaults() {
-    // verifies REQ_CONN_LIST, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_CONN_LIST
     let outpost = connections::Connection {
         name: "outpost".to_owned(),
         address: "ws://127.0.0.1:3000/ws/outpost".to_owned(),
@@ -1178,7 +1173,7 @@ fn blip_starts_with_a_connection_to_an_outpost_with_its_defaults() {
 
 #[test]
 fn the_chip_names_the_open_connection_or_counts_them_with_the_rate() {
-    // verifies REQ_CONN_CHIP, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_CONN_CHIP
     use egui_kittest::kittest::Queryable;
 
     let open = connections::Status::Open { problem: false };
@@ -1225,7 +1220,7 @@ fn the_chip_names_the_open_connection_or_counts_them_with_the_rate() {
 
 #[test]
 fn the_collapsed_panels_are_saved_with_the_state_and_not_in_presets() {
-    // verifies REQ_APP_PANELS, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_APP_PANELS
     for (left, right) in [(true, false), (false, true)] {
         let mut app = App {
             left_collapsed: left,
@@ -1255,7 +1250,7 @@ fn the_collapsed_panels_are_saved_with_the_state_and_not_in_presets() {
 
 #[test]
 fn dragging_the_edge_of_a_panel_past_its_smallest_size_collapses_it() {
-    // verifies REQ_APP_PANELS, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_APP_PANELS
     use egui_kittest::kittest::Queryable;
 
     for left in [true, false] {

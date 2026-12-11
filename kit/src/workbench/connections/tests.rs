@@ -40,7 +40,7 @@ fn addresses(connections: &Connections) -> Vec<&str> {
 
 #[test]
 fn connections_of_a_preset_keep_their_addresses_and_names_apart() {
-    // verifies REQ_LIB_SOURCE_WS, REQ_PERSIST_STATE, REQ_PRESETS
+    // verifies REQ_PRESETS
     let connection = |name: &str, address: &str| Connection {
         name: name.to_owned(),
         address: address.to_owned(),
@@ -62,14 +62,14 @@ fn connections_of_a_preset_keep_their_addresses_and_names_apart() {
 
 #[test]
 fn connections_are_named_after_their_address() {
-    // verifies REQ_CONN_LIST, REQ_LIB_SOURCE_WS
+    // verifies REQ_CONN_LIST
     let connections = connections(&["ws://a/ws/outpost", "ws://b/ws/outpost", "ws://c/robby"]);
     assert_eq!(names(&connections), ["outpost", "outpost 2", "robby"]);
 }
 
 #[test]
 fn names_differ_unless_they_are_empty() {
-    // verifies REQ_LIB_SOURCE_WS
+    // verifies REQ_CONN_EDIT
     let mut connections = connections(&["ws://a/x", "ws://b/y", "ws://c/z"]);
     connections.rename(0, "y");
     connections.rename(0, "");
@@ -80,7 +80,7 @@ fn names_differ_unless_they_are_empty() {
 
 #[test]
 fn blank_and_listed_addresses_are_not_added() {
-    // verifies REQ_LIB_SOURCE_WS
+    // verifies REQ_CONN_EDIT
     let mut connections = connections(&["ws://a"]);
     let session = &mut Session::default();
     connections.set_address(Edited::New, "", session);
@@ -114,7 +114,7 @@ fn changing_or_removing_a_failed_address_forgets_the_failure() {
 
 #[test]
 fn several_connections_are_opened_at_once() {
-    // verifies REQ_CONN_LIST, REQ_LIB_SOURCE_WS
+    // verifies REQ_CONN_WS
     let mut connections = connections(&["ws://127.0.0.1:1/a", "ws://127.0.0.1:1/b"]);
     let ctx = egui::Context::default();
     let mut session = Session::default();
@@ -135,7 +135,7 @@ fn several_connections_are_opened_at_once() {
 
 #[test]
 fn an_address_is_added_with_the_plus_button() {
-    // verifies REQ_CONN_LIST, REQ_LIB_SOURCE_WS
+    // verifies REQ_CONN_LIST
     let mut harness = harness_builder(egui::vec2(300.0, 300.0)).build_ui_state(
         |ui, (connections, session): &mut (Connections, Session)| {
             connections.ui(ui, session);
@@ -162,7 +162,7 @@ fn an_address_is_added_with_the_plus_button() {
 
 #[test]
 fn the_connections_cannot_be_changed_while_recording() {
-    // verifies REQ_LIB_SOURCE_WS
+    // verifies REQ_CONN_WS
     let mut harness = harness_builder(egui::vec2(300.0, 300.0)).build_ui_state(
         |ui, (connections, session): &mut (Connections, Session)| {
             connections.ui(ui, session);
@@ -193,7 +193,7 @@ fn the_connections_cannot_be_changed_while_recording() {
 
 #[test]
 fn connections_that_broke_while_recording_can_be_connected_again() {
-    // verifies REQ_LIB_SOURCE_WS
+    // verifies REQ_CONN_WS
     let (a, b) = ("ws://127.0.0.1:1/a", "ws://127.0.0.1:1/b");
     let mut harness = harness_builder(egui::vec2(300.0, 300.0)).build_ui_state(
         |ui, (connections, session): &mut (Connections, Session)| {
@@ -219,7 +219,7 @@ fn connections_that_broke_while_recording_can_be_connected_again() {
 
 #[test]
 fn a_connection_that_broke_while_the_list_was_closed_can_be_connected_again() {
-    // verifies REQ_LIB_SOURCE_WS
+    // verifies REQ_CONN_WS
     let (a, b) = ("ws://127.0.0.1:1/a", "ws://127.0.0.1:1/b");
     // the list is shown only once the recording runs
     let mut harness = harness_builder(egui::vec2(300.0, 300.0)).build_ui_state(
@@ -290,7 +290,7 @@ fn listing(addresses: &[&str]) -> Harness<'static, (Connections, Session)> {
 
 #[test]
 fn a_click_on_a_row_connects_it_and_another_disconnects_it() {
-    // verifies REQ_CONN_LIST, REQ_LIB_SOURCE_WS
+    // verifies REQ_CONN_LIST
     let a = "ws://127.0.0.1:1/a";
     let mut harness = listing(&[a]);
     harness.get_by_label_contains(a).click();
@@ -304,7 +304,7 @@ fn a_click_on_a_row_connects_it_and_another_disconnects_it() {
 
 #[test]
 fn the_menu_of_a_row_offers_rename_only_while_disconnected() {
-    // verifies REQ_CONN_LIST, REQ_LIB_SOURCE_WS
+    // verifies REQ_CONN_LIST
     use egui_kittest::kittest::NodeT;
 
     let a = "ws://127.0.0.1:1/a";
@@ -362,7 +362,7 @@ fn announce(path: &str) -> Vec<u8> {
 
 #[test]
 fn the_first_connection_to_open_is_passed_on_before_its_messages() {
-    // verifies REQ_LIB_CONN_SOURCES, REQ_LIB_SOURCE_WS
+    // verifies REQ_CONN_WS, REQ_LIB_CONN_SOURCES, REQ_LIB_SOURCE_WS
     let mut connections = connections(&[
         &FakeTarget::serve("127.0.0.1:0/a", FakeTarget::frames(&[announce("x")], false)).url,
         &FakeTarget::serve("127.0.0.1:0/b", FakeTarget::frames(&[announce("y")], false)).url,
@@ -388,7 +388,7 @@ fn the_first_connection_to_open_is_passed_on_before_its_messages() {
 
 #[test]
 fn an_invalid_address_fails_to_connect() {
-    // verifies REQ_CONN_ERRORS, REQ_CONN_WS, REQ_LIB_SOURCE_WS
+    // verifies REQ_CONN_ERRORS, REQ_LIB_SOURCE_WS
     let mut connections = connections(&["no address"]);
     let mut session = Session::default();
     connections.apply(Action::Connect(0), &egui::Context::default(), &mut session);
@@ -418,7 +418,7 @@ fn hellos_frame(hellos: &[proto::Hello]) -> Vec<u8> {
 
 #[test]
 fn hello_lines_name_the_target_sender_and_clock() {
-    // verifies REQ_CONN_HELLO, REQ_CONN_HELLO_SHOW, REQ_LIB_SOURCE_WS
+    // verifies REQ_CONN_HELLO, REQ_CONN_HELLO_SHOW, REQ_CONN_NEWER
     let sonde = proto::Hello {
         sender: Some("sonde 1.2".to_owned()),
         ..hello(1, Some("rig-7"), Some(proto::Clock::Boot))
@@ -464,7 +464,7 @@ fn hello_lines_name_the_target_sender_and_clock() {
 
 #[test]
 fn a_hello_is_kept_and_replaced() {
-    // verifies REQ_CONN_HELLO, REQ_CONN_HELLO_SHOW, REQ_LIB_SOURCE_WS
+    // verifies REQ_CONN_HELLO, REQ_CONN_HELLO_SHOW
     let sonde = |name| proto::Hello {
         sender: Some("sonde 1.2".to_owned()),
         ..hello(1, Some(name), Some(proto::Clock::Boot))
@@ -519,7 +519,7 @@ fn a_hello_is_kept_and_replaced() {
 
 #[test]
 fn a_newer_protocol_is_warned_once_per_connect() {
-    // verifies REQ_CONN_NEWER, REQ_LIB_SOURCE_WS
+    // verifies REQ_CONN_NEWER
     let sample = frame(&proto::Message::Samples(block(
         "x",
         vec![proto::Data::Uint(1)],
@@ -721,7 +721,7 @@ fn receive_until_idle(connections: &mut Connections, session: &mut Session) {
 
 #[test]
 fn a_connection_closed_by_the_other_side_is_lost() {
-    // verifies REQ_CONN_STATUS, REQ_LIB_SOURCE_WS
+    // verifies REQ_CONN_ERRORS, REQ_CONN_STATUS, REQ_LIB_SOURCE_WS
     let address = FakeTarget::serve("127.0.0.1:0/a", FakeTarget::frames(&[vec![1]], true)).url;
     let mut connections = connections(&[&address]);
     let mut session = Session::default();
@@ -741,7 +741,7 @@ fn a_connection_closed_by_the_other_side_is_lost() {
 
 #[test]
 fn the_status_sums_up_the_connections() {
-    // verifies REQ_CONN_STATUS, REQ_LIB_CONN_STATUS, REQ_LIB_SOURCE_WS
+    // verifies REQ_CONN_STATUS, REQ_LIB_CONN_STATUS
     let (a, b) = ("ws://127.0.0.1:1/a", "ws://127.0.0.1:1/b");
     let ctx = egui::Context::default();
     let mut session = Session::default();
@@ -777,7 +777,7 @@ fn the_status_sums_up_the_connections() {
 
 #[test]
 fn a_preset_keeps_the_open_connections_it_also_has() {
-    // verifies REQ_LIB_SOURCE_WS, REQ_PERSIST_STATE, REQ_PRESETS
+    // verifies REQ_PRESETS
     let (a, b, c) = (
         "ws://127.0.0.1:1/a",
         "ws://127.0.0.1:1/b",
@@ -815,7 +815,7 @@ fn a_preset_keeps_the_open_connections_it_also_has() {
 
 #[test]
 fn an_address_without_a_scheme_gets_ws() {
-    // verifies REQ_CONN_EDIT, REQ_LIB_SOURCE_WS
+    // verifies REQ_CONN_EDIT
     assert_eq!(with_scheme("target:3000/ws"), "ws://target:3000/ws");
     assert_eq!(with_scheme("wss://target/ws"), "wss://target/ws");
     let ctx = egui::Context::default();
@@ -852,7 +852,7 @@ fn finish(
 
 #[test]
 fn a_refused_edit_stays_open_and_tells_why() {
-    // verifies REQ_CONN_EDIT, REQ_LIB_SOURCE_WS
+    // verifies REQ_CONN_EDIT
     let mut connections = connections(&["ws://a/x", "ws://b/y"]);
     let (new, first) = (Edited::New, Edited::Connection(0));
     let address = Field::Address;
@@ -884,7 +884,7 @@ fn a_refused_edit_stays_open_and_tells_why() {
 
 #[test]
 fn a_refused_address_is_shown_in_the_list() {
-    // verifies REQ_CONN_EDIT, REQ_LIB_SOURCE_WS
+    // verifies REQ_CONN_EDIT
     let mut harness = harness_builder(egui::vec2(300.0, 300.0)).build_ui_state(
         |ui, (connections, session): &mut (Connections, Session)| {
             connections.ui(ui, session);
@@ -913,7 +913,7 @@ fn a_refused_address_is_shown_in_the_list() {
 
 #[test]
 fn editing_the_address_of_a_connection_tells_it_disconnects() {
-    // verifies REQ_CONN_EDIT, REQ_LIB_SOURCE_WS
+    // verifies REQ_CONN_EDIT
     let mut harness = harness_builder(egui::vec2(300.0, 300.0)).build_ui_state(
         |ui, (connections, session): &mut (Connections, Session)| {
             connections.ui(ui, session);
@@ -938,7 +938,7 @@ fn editing_the_address_of_a_connection_tells_it_disconnects() {
 
 #[test]
 fn deleting_a_connection_is_confirmed() {
-    // verifies REQ_CONN_EDIT, REQ_LIB_SOURCE_WS
+    // verifies REQ_CONN_EDIT
     let (a, b) = ("ws://127.0.0.1:1/a", "ws://127.0.0.1:1/b");
     let mut harness = harness_builder(egui::vec2(300.0, 300.0)).build_ui_state(
         |ui, (connections, session): &mut (Connections, Session)| {
@@ -989,7 +989,7 @@ fn deleting_a_connection_is_confirmed() {
 
 #[test]
 fn clearing_the_failures_leaves_no_status() {
-    // verifies REQ_CONN_STATUS, REQ_FILE_OPEN, REQ_LIB_CONN_STATUS, REQ_LIB_SOURCE_WS
+    // verifies REQ_CONN_STATUS, REQ_LIB_CONN_STATUS
     let address = "ws://127.0.0.1:1/a";
     let mut connections = connections(&[address]);
     (connections.failed).insert(address.to_owned(), failure("broke", true));

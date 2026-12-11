@@ -66,6 +66,7 @@ REQ_PLAT_WEB: no test verifies it
 REQ_PROTO_SEQUENCE: no architecture element satisfies it
 REQ_VIS_INT: no architecture element satisfies it
 REQ_VIS_PLAYBACK: no architecture element satisfies it
+REQ_VIS_RECORD_HINT: no test verifies it
 REQ_VIS_ZOOM: no architecture element satisfies it
 REQ_VIS_ZOOM: no test verifies it
 REQ_VIS_ZOOM: satisfies no stakeholder need

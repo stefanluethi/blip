@@ -69,7 +69,7 @@ TEST_CASE("a message takes the expected bytes") {
 }
 
 TEST_CASE("batches are ready on commit") {
-    // verifies REQ_SONDE_HANDOVER, REQ_SONDE_STORAGE
+    // verifies REQ_SONDE_HANDOVER
     sonde::Storage<256, 2> storage;
     sonde::Queue queue{storage, nullptr};
     skip_hello(queue);
@@ -121,7 +121,7 @@ TEST_CASE("a message that does not fit goes to the next batch") {
 }
 
 TEST_CASE("a message larger than a batch is dropped") {
-    // verifies REQ_SONDE_DROP, REQ_SONDE_STORAGE
+    // verifies REQ_SONDE_DROP
     sonde::Storage<message_bytes + 4, 2> storage;
     sonde::Queue queue{storage, nullptr};
     skip_hello(queue);
@@ -135,7 +135,7 @@ TEST_CASE("a message larger than a batch is dropped") {
 }
 
 TEST_CASE("a block larger than a batch is dropped") {
-    // verifies REQ_SONDE_SAMPLES, REQ_SONDE_STORAGE
+    // verifies REQ_SONDE_DROP
     sonde::MemorySink sink;
     sonde::Storage<64, 1> storage;
     sonde::Queue queue{storage, sink, nullptr};
@@ -159,7 +159,7 @@ TEST_CASE("a message as large as a batch fits") {
 }
 
 TEST_CASE("the consumer requests a commit") {
-    // verifies REQ_SONDE_HANDOVER, REQ_SONDE_STORAGE
+    // verifies REQ_SONDE_HANDOVER
     sonde::Storage<256, 2> storage;
     sonde::Queue queue{storage, nullptr};
     skip_hello(queue);
@@ -218,7 +218,7 @@ TEST_CASE("the indices wrap around") {
 }
 
 TEST_CASE("a sink takes the batches") {
-    // verifies REQ_SONDE_HANDOVER, REQ_SONDE_STORAGE
+    // verifies REQ_SONDE_HANDOVER
     sonde::MemorySink sink;
     sonde::Storage<2 * message_bytes + 10, 1> storage;
     sonde::Queue queue{storage, sink, nullptr};
@@ -244,7 +244,7 @@ TEST_CASE("a sink takes the batches") {
 }
 
 TEST_CASE("the messages of a batch the sink fails to take are dropped") {
-    // verifies REQ_SONDE_DROP, REQ_SONDE_STORAGE
+    // verifies REQ_SONDE_DROP
     FailingSink sink;
     sonde::Storage<2 * message_bytes + 10, 1> storage;
     sonde::Queue queue{storage, sink, nullptr};
@@ -290,7 +290,7 @@ void encode(sonde::Encoder& encoder, const Samples& samples) {
 }  // namespace changing
 
 TEST_CASE("a message that encodes differently in the next batch is checked again") {
-    // verifies REQ_SONDE_DROP, REQ_SONDE_STORAGE
+    // verifies REQ_SONDE_DROP
     sonde::Storage<2 * message_bytes + 10, 2> storage;
     sonde::Queue queue{storage, nullptr};
     skip_hello(queue);
@@ -327,7 +327,7 @@ std::uint64_t counting_clock() {
 }  // namespace
 
 TEST_CASE("the clock is not read for a message without a batch") {
-    // verifies REQ_SONDE_CLOCK, REQ_SONDE_STORAGE
+    // verifies REQ_SONDE_CLOCK
     sonde::Storage<message_bytes, 1> storage;
     sonde::Queue queue{storage, &counting_clock};
     clock_reads = 0;

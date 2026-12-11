@@ -20,7 +20,7 @@ fn model(samples: &[(&str, Data)]) -> MemoryStore {
 
 #[test]
 fn runs_start_before_the_range() {
-    // verifies REQ_LIB_QUERY_RUNS, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
+    // verifies REQ_LIB_QUERY_RUNS
     let model = model(&[
         ("b", Data::Bool(true)),
         ("b", Data::Bool(true)),
@@ -47,7 +47,7 @@ fn runs_start_before_the_range() {
 
 #[test]
 fn integer_states_get_distinct_colors() {
-    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
+    // verifies REQ_VIS_STATES
     let colors: BTreeSet<[u8; 4]> = (0..4)
         .map(|state| {
             let color = state_color(&state.to_string(), false, &egui::Visuals::light());
@@ -63,7 +63,7 @@ fn integer_states_get_distinct_colors() {
 
 #[test]
 fn false_bools_are_empty_and_log_levels_take_their_colors() {
-    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
+    // verifies REQ_VIS_STATES
     let visuals = egui::Visuals::dark();
     assert_eq!(state_color("false", true, &visuals), None);
     assert!(state_color("true", true, &visuals).is_some());
@@ -97,7 +97,7 @@ fn tooltip_view_model() -> (States, MemoryStore) {
 
 #[test]
 fn the_row_under_the_pointer_is_found_by_its_height() {
-    // verifies REQ_META_TOOLTIP, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
+    // verifies REQ_META_TOOLTIP
     assert_eq!(row_at(2.2, 3), Some(0));
     assert_eq!(row_at(0.0, 3), Some(2));
     assert_eq!(row_at(-0.6, 3), None);
@@ -106,8 +106,7 @@ fn the_row_under_the_pointer_is_found_by_its_height() {
 
 #[test]
 fn the_tooltip_describes_the_row_and_writes_labels_with_the_number() {
-    // verifies REQ_META_LABELS, REQ_META_TOOLTIP, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER
-    // verifies REQ_VIS_TOOLTIP
+    // verifies REQ_META_LABELS, REQ_META_TOOLTIP
     use super::super::tooltip::{Footer, Label, Row, Value};
     let (states, mut model) = tooltip_view_model();
     model.traces.set_metadata(&proto::TraceMetadata {
@@ -150,7 +149,7 @@ fn the_tooltip_describes_the_row_and_writes_labels_with_the_number() {
 
 #[test]
 fn the_tooltip_has_the_time_and_the_state_of_each_trace() {
-    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
+    // verifies REQ_VIS_TOOLTIP
     use super::super::tooltip::{Header, Label, Row, Value};
     let (states, model) = tooltip_view_model();
     let tooltip = |t| {
@@ -180,7 +179,7 @@ fn the_tooltip_has_the_time_and_the_state_of_each_trace() {
 
 #[test]
 fn hovering_the_states_shows_the_tooltip() {
-    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
+    // verifies REQ_VIS_TOOLTIP
     let (states, model) = tooltip_view_model();
     let mut harness = view_harness(states, model, egui::vec2(400.0, 300.0), false);
     harness.run();
@@ -197,7 +196,7 @@ fn hovering_the_states_shows_the_tooltip() {
 
 #[test]
 fn bands_write_labels_and_keep_the_colour_of_the_number() {
-    // verifies REQ_META_LABELS, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
+    // verifies REQ_META_LABELS
     let mut model = model(&[
         ("m", Data::Uint(0)),
         ("m", Data::Uint(1)),
@@ -230,8 +229,7 @@ fn bands_write_labels_and_keep_the_colour_of_the_number() {
 
 #[test]
 fn long_names_are_cut_off_to_the_width_of_the_axis() {
-    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HEATMAP, REQ_VIS_HIST_HOVER, REQ_VIS_STATES
-    // verifies REQ_VIS_TABLE, REQ_VIS_TOOLTIP, REQ_VIS_XY
+    // verifies REQ_VIS_STATES
     // each character 10 points wide, "…" too
     let width_of = |text: &str| 10.0 * text.chars().count() as f32;
     assert_eq!(cut_off("state", 50.0, width_of), "state");
@@ -289,7 +287,7 @@ fn painted<State>(harness: &egui_kittest::Harness<'_, State>) -> (f32, Vec<Strin
 
 #[test]
 fn the_band_height_is_a_fraction_of_the_row_from_a_fifth_to_all() {
-    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_STATES_PROPS, REQ_VIS_TOOLTIP
+    // verifies REQ_VIS_STATES_PROPS
     let size = egui::vec2(400.0, 300.0);
     let (row, _) = painted(&banded(1.0, true, size));
     for band_height in [0.2, 0.5, 0.8] {
@@ -320,7 +318,7 @@ fn the_band_height_is_a_fraction_of_the_row_from_a_fifth_to_all() {
 
 #[test]
 fn values_label_only_the_bands_wide_and_high_enough() {
-    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_STATES_PROPS, REQ_VIS_TOOLTIP
+    // verifies REQ_VIS_STATES_PROPS
     let (tall, low) = (egui::vec2(400.0, 300.0), egui::vec2(400.0, 80.0));
     // busy is too narrow for its text, and a fifth of the low row too low
     for (band_height, show_values, size, values) in [

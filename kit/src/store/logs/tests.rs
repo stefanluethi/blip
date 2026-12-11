@@ -6,7 +6,7 @@ fn at(time: u64, message: &str) -> LogEntry {
 
 #[test]
 fn records_are_kept_by_path() {
-    // verifies REQ_VIS_LOG, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_DEFAULT
     let mut logs = Logs::default();
     assert!(logs.push("motor", at(1, "a")));
     assert!(!logs.push("motor", at(2, "b")));
@@ -21,7 +21,7 @@ fn records_are_kept_by_path() {
 
 #[test]
 fn move_all_to_keeps_no_span_without_records() {
-    // verifies REQ_VIS_LOG, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_PROTO_LOG_NOW
     let mut logs = Logs::default();
     logs.move_all_to(7);
     assert_eq!(logs.time_span(), None);
@@ -33,7 +33,7 @@ fn move_all_to_keeps_no_span_without_records() {
 
 #[test]
 fn a_late_record_changes_the_order_of_its_path_only() {
-    // verifies REQ_VIS_LOG, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG
     let mut logs = Logs::default();
     logs.push("motor", at(2, "a"));
     logs.push("robot", at(1, "b"));
@@ -53,7 +53,7 @@ fn a_late_record_changes_the_order_of_its_path_only() {
 
 #[test]
 fn records_between_two_times_are_found_in_each_path() {
-    // verifies REQ_VIS_LOG, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG
     let mut logs = Logs::default();
     for (path, time) in [("motor", 1), ("motor", 5), ("robot", 2), ("robot", 9)] {
         logs.push(path, at(time, ""));
@@ -70,7 +70,7 @@ fn records_between_two_times_are_found_in_each_path() {
 
 #[test]
 fn the_first_and_the_most_severe_records_are_of_all_paths() {
-    // verifies REQ_VIS_LOG, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_TIMELINE_LOGS
     let mut logs = Logs::default();
     let record = |time, level, message| LogEntry::new(time, level, message, None);
     logs.push("motor", record(1, 2, "a"));
@@ -99,7 +99,7 @@ fn the_first_and_the_most_severe_records_are_of_all_paths() {
 
 #[test]
 fn a_record_without_a_path_is_at_log_default() {
-    // verifies REQ_VIS_LOG, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_DEFAULT
     assert_eq!(DEFAULT_PATH, "log/default");
     let mut logs = Logs::default();
     for path in ["", "log/imu", "motor", "robot/arm"] {
@@ -114,8 +114,7 @@ fn a_record_without_a_path_is_at_log_default() {
 
 #[test]
 fn records_at_0_are_placed_and_levels_above_4_are_errors() {
-    // verifies REQ_PROTO_LEVELS, REQ_PROTO_LOG_NOW, REQ_VIS_LOG, REQ_VIS_LOG_DEFAULT
-    // verifies REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_PROTO_LEVELS, REQ_PROTO_LOG_NOW
     assert_eq!(
         LogEntry::new(0, 2, "x", Some(7_000_000_000)).time,
         7_000_000_000
@@ -145,7 +144,7 @@ fn records_at_0_are_placed_and_levels_above_4_are_errors() {
 
 #[test]
 fn drop_before_drains_each_path_and_bumps_its_order() {
-    // verifies REQ_VIS_LOG, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_MEM_LIMIT, REQ_MEM_WINDOW
     let mut logs = Logs::default();
     for (path, time, message) in [
         ("p", 1, "aa"),

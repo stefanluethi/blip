@@ -111,7 +111,7 @@ async def test_several_messages_of_one_datagram_are_sent_one_by_one():
 
 
 async def test_actions_and_action_results_within_a_batch_are_told_apart(tmp_path):
-    # verifies REQ_OUTPOST_SOCKET
+    # verifies REQ_CTRL_ANNOUNCE, REQ_OUTPOST_SOCKET
     path = tmp_path / "batch.blip"
     actions = Message.create_actions([{"path": "motor/stop", "enabled": True}]).encode_cbor()
     result = Message.create_action_result(7).encode_cbor()
@@ -134,7 +134,7 @@ async def test_invocations_are_forwarded_to_the_target():
 
 
 async def test_unexpected_errors_reconnect_instead_of_stopping(monkeypatch):
-    # verifies REQ_OUTPOST_SOCKET, REQ_OUTPOST_SOCKET_RETRY
+    # verifies REQ_OUTPOST_SOCKET_RETRY
     attempts = []
 
     async def open_connection(host, port):
@@ -153,7 +153,7 @@ async def test_unexpected_errors_reconnect_instead_of_stopping(monkeypatch):
 
 
 async def test_failing_udp_endpoints_are_retried(monkeypatch):
-    # verifies REQ_OUTPOST_SOCKET, REQ_OUTPOST_SOCKET_RETRY
+    # verifies REQ_OUTPOST_SOCKET_RETRY
     attempts = []
     loop = asyncio.get_running_loop()
 
@@ -173,7 +173,7 @@ async def test_failing_udp_endpoints_are_retried(monkeypatch):
 
 
 async def test_a_target_that_restarts_continues_after_its_time_before():
-    # verifies REQ_OUTPOST_SOCKET
+    # verifies REQ_CONN_TIMELINE
     protocol, frames = passthrough()
     first = Message.create_value("speed", 1, timestamp_ns=5_000_000_000).encode_cbor()
     await protocol._forward(Reads(first))
@@ -188,7 +188,7 @@ async def test_a_target_that_restarts_continues_after_its_time_before():
 
 
 async def test_a_restart_shifts_the_timestamps_of_blocks():
-    # verifies REQ_CONN_TIMELINE, REQ_OUTPOST_SOCKET
+    # verifies REQ_CONN_TIMELINE
     protocol, frames = passthrough()
     first = Message.create_samples("adc", [1, 2], timestamp_ns=5_000_000_000, period_ns=1_000_000).encode_cbor()
     again = Message.create_samples("adc", [1, 2], timestamps_ns=[1_000_000, 1_001_000]).encode_cbor()
@@ -212,7 +212,7 @@ async def test_a_restart_shifts_the_timestamps_of_blocks():
 
 
 def test_the_messages_of_a_datagram_are_retimed():
-    # verifies REQ_OUTPOST_SOCKET
+    # verifies REQ_CONN_TIMELINE
     protocol, frames = passthrough()
     late = Message.create_value("speed", 1, timestamp_ns=9_000_000_000).encode_cbor()
     early = Message.create_value("speed", 2, timestamp_ns=1_000).encode_cbor()
@@ -223,7 +223,7 @@ def test_the_messages_of_a_datagram_are_retimed():
 
 
 def test_each_host_has_a_clock_of_its_own():
-    # verifies REQ_OUTPOST_SOCKET
+    # verifies REQ_CONN_TIMELINE
     protocol, frames = passthrough()
     protocol._datagram(Message.create_value("a", 1, timestamp_ns=9_000_000_000).encode_cbor(), "10.0.0.1")
     protocol._datagram(Message.create_value("b", 2, timestamp_ns=1_000_000).encode_cbor(), "10.0.0.2")
@@ -233,7 +233,7 @@ def test_each_host_has_a_clock_of_its_own():
 
 
 def test_what_the_script_sends_untimed_has_the_time_of_the_target():
-    # verifies REQ_OUTPOST_SOCKET, REQ_OUTPOST_UNTIMED
+    # verifies REQ_OUTPOST_UNTIMED
     protocol, frames = passthrough()
     outpost = protocol.outpost
     # before the target sent a timestamp: dropped, not at the time of this computer
@@ -246,7 +246,7 @@ def test_what_the_script_sends_untimed_has_the_time_of_the_target():
 
 
 def test_what_is_sent_untimed_before_the_first_timestamp_of_the_target_warns_once(caplog):
-    # verifies REQ_OUTPOST_SOCKET, REQ_OUTPOST_UNTIMED
+    # verifies REQ_OUTPOST_UNTIMED
     protocol, frames = passthrough()
     for _ in range(3):
         protocol.outpost.value("pc/load", 0.5)
@@ -258,7 +258,7 @@ def test_what_is_sent_untimed_before_the_first_timestamp_of_the_target_warns_onc
 
 @pytest.mark.parametrize("mode", ["tcp", "udp"])
 async def test_a_listening_passthrough_receives_the_target_and_does_not_connect(mode, monkeypatch):
-    # verifies REQ_OUTPOST_SOCKET, REQ_OUTPOST_SOCKET_LISTEN
+    # verifies REQ_OUTPOST_SOCKET_LISTEN
     port = free_port()
     message = Message.create_value("speed", 7, timestamp_ns=1_000).encode_cbor()
     loop = asyncio.get_running_loop()
@@ -303,7 +303,7 @@ async def test_a_listening_passthrough_receives_the_target_and_does_not_connect(
 
 
 async def test_old_names_of_a_target_are_forwarded_unchanged_and_the_metadata_is_kept():
-    # verifies REQ_OUTPOST_HELLO, REQ_OUTPOST_SOCKET, REQ_PROTO_NAMES
+    # verifies REQ_OUTPOST_HELLO, REQ_PROTO_NAMES
     outpost = Outpost(port=3957, path="/ws/test")
     protocol = SocketPassthrough(outpost)
     old_meta = cbor2.dumps({"ValueMetadata": {"path": "speed", "unit": "rpm"}})
@@ -319,7 +319,7 @@ async def test_old_names_of_a_target_are_forwarded_unchanged_and_the_metadata_is
 
 
 async def test_a_restart_shifts_the_timestamps_of_an_old_named_value():
-    # verifies REQ_OUTPOST_SOCKET, REQ_PROTO_NAMES
+    # verifies REQ_CONN_TIMELINE, REQ_OUTPOST_HELLO, REQ_PROTO_NAMES
     protocol, frames = passthrough()
     first = cbor2.dumps({"Value": {"timestamp": 5_000_000_000, "path": "speed", "value": 1}})
     again = cbor2.dumps({"Value": {"timestamp": 1_000_000, "path": "speed", "value": 2}})
@@ -332,7 +332,7 @@ async def test_a_restart_shifts_the_timestamps_of_an_old_named_value():
 
 
 async def test_the_latest_hello_of_a_target_reaches_blips_connecting_later_and_a_new_one_is_forwarded():
-    # verifies REQ_OUTPOST_HELLO, REQ_OUTPOST_SOCKET
+    # verifies REQ_OUTPOST_HELLO
     hello1 = Message.create_hello(name="a", clock="boot", sender="sonde 1.2").encode_cbor()
     hello2 = Message.create_hello(name="b", clock="epoch").encode_cbor()
     outpost = Outpost(port=3953)
@@ -351,7 +351,7 @@ async def test_the_latest_hello_of_a_target_reaches_blips_connecting_later_and_a
 
 
 def test_the_passthrough_the_replay_and_the_protobuf_link_send_no_hello_of_their_own(tmp_path):
-    # verifies REQ_OUTPOST_HELLO, REQ_OUTPOST_SOCKET
+    # verifies REQ_OUTPOST_HELLO
     path = tmp_path / "tiny.blip"
     writer = RecordingWriter(path)
     writer.write(messages()[1])

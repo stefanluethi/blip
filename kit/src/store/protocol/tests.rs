@@ -117,7 +117,7 @@ fn leaves(value: Data) -> Vec<(String, String)> {
 
 #[test]
 fn values_are_flattened_into_their_leaves() {
-    // verifies REQ_PROTO_LOG, REQ_PROTO_SEQUENCE
+    // verifies REQ_PROTO_RECORD_FIELDS, REQ_VIS_INT
     let value = fields(&[
         ("x", Data::Float(0.5)),
         (
@@ -155,7 +155,7 @@ fn values_are_flattened_into_their_leaves() {
 
 #[test]
 fn arrays_keep_their_shape() {
-    // verifies REQ_PROTO_LOG, REQ_PROTO_SEQUENCE
+    // verifies REQ_PROTO_TRACE_TYPE
     let row = |values: &[f64]| Data::Array(values.iter().map(|&v| Data::Float(v)).collect());
     let matrix = Data::Array(vec![row(&[1.0, 2.0]), Data::Null, row(&[3.0, 4.0])]);
     assert_eq!(
@@ -188,7 +188,7 @@ fn arrays_keep_their_shape() {
 
 #[test]
 fn logs_are_read_and_other_messages_decoded_with_serde() {
-    // verifies REQ_PROTO_LOG, REQ_PROTO_SEQUENCE
+    // verifies REQ_LIB_INGEST_LATEST, REQ_PROTO_LOG
     let log = frame(&record(3, "robot/arm", 4, "hot"));
     assert_eq!(
         said_of(&log, true),
@@ -219,7 +219,7 @@ fn logs_are_read_and_other_messages_decoded_with_serde() {
 
 #[test]
 fn a_component_of_an_old_log_record_is_skipped() {
-    // verifies REQ_PROTO_LOG, REQ_PROTO_SEQUENCE
+    // verifies REQ_PROTO_LOG
     #[derive(serde::Serialize)]
     enum OldMessage {
         Log {
@@ -244,7 +244,7 @@ fn a_component_of_an_old_log_record_is_skipped() {
 
 #[test]
 fn broken_values_are_refused() {
-    // verifies REQ_PROTO_LOG, REQ_PROTO_SEQUENCE
+    // verifies REQ_PROTO_RECORD_FIELDS, REQ_PROTO_TYPES
     // a byte string, a map with an integer key and a duplicate field
     for raw in [
         &[0x41, 0x00][..],
@@ -280,7 +280,7 @@ fn adc() -> Vec<u8> {
 
 #[test]
 fn old_and_new_names_decode_alike() {
-    // verifies REQ_PROTO_LOG, REQ_PROTO_NAMES, REQ_PROTO_SEQUENCE
+    // verifies REQ_LIB_INGEST_LATEST, REQ_PROTO_NAMES
     #[derive(serde::Serialize)]
     enum Old {
         Value(proto::Sample),
@@ -326,7 +326,7 @@ fn old_and_new_names_decode_alike() {
 
 #[test]
 fn blocks_are_read_in_one_pass() {
-    // verifies REQ_PROTO_LOG, REQ_PROTO_SAMPLES_APPLY, REQ_PROTO_SEQUENCE, REQ_VIS_PLOT
+    // verifies REQ_PROTO_SAMPLES
     let bytes = adc();
     let mut parser = Parser::default();
     let mut given = 0;
@@ -369,7 +369,7 @@ fn blocks_are_read_in_one_pass() {
 
 #[test]
 fn a_block_is_read_only_up_to_its_last_value_while_not_recording() {
-    // verifies REQ_LIB_INGEST_LATEST, REQ_PROTO_LOG, REQ_PROTO_SEQUENCE
+    // verifies REQ_LIB_INGEST_LATEST
     // {"Samples": {"path": "a", "values": [h'00', 5], "timestamps": [1, 2]}}
     let mut bytes = vec![0xa1, 0x67];
     bytes.extend(b"Samples");
@@ -404,7 +404,7 @@ fn a_block_is_read_only_up_to_its_last_value_while_not_recording() {
 
 #[test]
 fn malformed_blocks_are_refused() {
-    // verifies REQ_PROTO_LOG, REQ_PROTO_SAMPLES_APPLY, REQ_PROTO_SEQUENCE, REQ_VIS_PLOT
+    // verifies REQ_PROTO_SAMPLES, REQ_PROTO_SAMPLES_APPLY
     use proto::SampleTimes::Each;
     let values = |len: usize| vec![Data::Uint(1); len];
     let both = {
@@ -511,7 +511,7 @@ fn raw(name: &str, fields: &[(&str, &[u8])]) -> Vec<u8> {
 
 #[test]
 fn repeated_fields_are_refused() {
-    // verifies REQ_PROTO_LOG, REQ_PROTO_SEQUENCE
+    // verifies REQ_PROTO_ENCODING
     let (path, one) = (&[0x61, b'a'][..], &[0x01][..]);
     let values = &[0x81, 0x01][..];
     let message = &[0x61, b'm'][..];
@@ -536,7 +536,7 @@ fn repeated_fields_are_refused() {
 
 #[test]
 fn samples_and_logs_in_another_encoding_are_refused() {
-    // verifies REQ_PROTO_ENCODING, REQ_PROTO_LOG, REQ_PROTO_SEQUENCE
+    // verifies REQ_PROTO_ENCODING
     let log = frame(&record(7, "", 4, "hot"));
     for mut bytes in [value_frame(Data::Uint(1)), adc(), log] {
         assert!(unreadable(&bytes).is_none());
@@ -550,7 +550,7 @@ fn samples_and_logs_in_another_encoding_are_refused() {
 
 #[test]
 fn samples_and_logs_of_indefinite_length_are_refused() {
-    // verifies REQ_PROTO_ENCODING, REQ_PROTO_LOG, REQ_PROTO_SEQUENCE
+    // verifies REQ_PROTO_ENCODING
     let text = |text: &str| serde_cbor_2::to_vec(&text).unwrap();
     let fields = [text("timestamp"), vec![0x07], text("path"), text("a")].concat();
     // the message, its fields, an array and a text string of indefinite length
@@ -610,7 +610,7 @@ fn samples_and_logs_of_indefinite_length_are_refused() {
 
 #[test]
 fn samples_are_read_only_up_to_their_latest_value_while_not_recording() {
-    // verifies REQ_LIB_INGEST_LATEST, REQ_PROTO_LOG, REQ_PROTO_SEQUENCE
+    // verifies REQ_LIB_INGEST_LATEST, REQ_PROTO_NAMES
     #[derive(serde::Serialize)]
     enum Old {
         Value(proto::Sample),
@@ -649,7 +649,7 @@ fn samples_are_read_only_up_to_their_latest_value_while_not_recording() {
 
 #[test]
 fn unreadable_messages_keep_their_bytes() {
-    // verifies REQ_PROTO_ENCODING, REQ_PROTO_LOG, REQ_PROTO_SEQUENCE
+    // verifies REQ_FILE_UNREADABLE
     let mut both = vec![0xa1, 0x67];
     both.extend(b"Samples");
     both.extend([0xa5, 0x64]);
@@ -712,7 +712,7 @@ fn leaves_of(item: &[u8]) -> Vec<(String, Leaf)> {
 
 #[test]
 fn the_writer_writes_what_serde_writes() {
-    // verifies REQ_FILE_SHORTEST, REQ_PROTO_LOG, REQ_PROTO_SEQUENCE
+    // verifies REQ_FILE_REENCODE, REQ_FILE_SHORTEST
     use proto::{ActionDescriptor, Param, ParamKind};
     let matrix = Data::Array(vec![
         Data::Array(vec![Data::Float(1.0), Data::Float(2.0)]),
@@ -877,7 +877,7 @@ fn said_of_frame(bytes: &[u8]) -> (usize, Vec<Heard>) {
 
 #[test]
 fn a_frame_gives_its_messages_in_order() {
-    // verifies REQ_PROTO_LOG, REQ_PROTO_SEQUENCE
+    // verifies REQ_PROTO_SEQUENCE
     let log = frame(&record(3, "", 2, "hi"));
     let sample = frame(&sample(4, "a", Data::Uint(1)));
     let heard_log = Heard::Log(3, String::new(), 2, "hi".to_owned());
@@ -967,7 +967,7 @@ fn mixed_messages() -> Vec<Vec<u8>> {
 
 #[test]
 fn a_frame_is_read_as_its_items_are() {
-    // verifies REQ_PROTO_LOG, REQ_PROTO_SEQUENCE
+    // verifies REQ_PROTO_SEQUENCE
     let messages = mixed_messages();
     for full in [true, false] {
         let one_by_one = |messages: &[Vec<u8>]| -> Vec<Heard> {

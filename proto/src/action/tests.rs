@@ -21,7 +21,7 @@ fn cbor(value: &impl Serialize) -> Cbor {
 
 #[test]
 fn invocation_is_a_plain_cbor_map() {
-    // verifies REQ_CTRL_ANNOUNCE, REQ_CTRL_FEEDBACK
+    // verifies REQ_PROTO_CBOR
     let request = Request::Invoke(Invocation {
         id: 7,
         path: "motor/speed".to_owned(),
@@ -40,7 +40,7 @@ fn invocation_is_a_plain_cbor_map() {
 
 #[test]
 fn results_are_ok_or_err() {
-    // verifies REQ_CTRL_ANNOUNCE, REQ_CTRL_FEEDBACK
+    // verifies REQ_CTRL_FEEDBACK
     let ok = Message::ActionResult(ActionResult {
         id: 1,
         result: Ok(()),
@@ -61,7 +61,7 @@ fn results_are_ok_or_err() {
 
 #[test]
 fn param_kinds_are_strings_or_maps() {
-    // verifies REQ_CTRL_ANNOUNCE, REQ_CTRL_FEEDBACK
+    // verifies REQ_CTRL_ANNOUNCE
     assert_eq!(cbor(&ParamKind::Bool), text("Bool"));
     assert_eq!(cbor(&ParamKind::String), text("String"));
     assert_eq!(
@@ -82,7 +82,7 @@ fn param_kinds_are_strings_or_maps() {
 
 #[test]
 fn descriptor_fields_may_be_left_out() {
-    // verifies REQ_CTRL_ANNOUNCE, REQ_CTRL_FEEDBACK
+    // verifies REQ_CTRL_ANNOUNCE
     let bytes = serde_cbor_2::to_vec(&map(vec![(
         "Actions",
         Cbor::Array(vec![map(vec![

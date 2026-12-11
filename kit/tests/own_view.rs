@@ -75,7 +75,7 @@ type Shown = (Dial, Plot, MemoryStore, TimeRange, Invoker);
 
 #[test]
 fn a_view_of_the_application_follows_the_time_of_the_plot_beside_it() {
-    // verifies REQ_LIB_INGEST_PRIVATE, REQ_LIB_REGISTRY, REQ_LIB_WIDGETS_OWN
+    // verifies REQ_LIB_WIDGETS_OWN
     let dial: Dial = view::showing(["tank/level"]);
     let plot: Plot = view::showing(["tank/level"]);
     let state = (
@@ -105,7 +105,7 @@ fn a_view_of_the_application_follows_the_time_of_the_plot_beside_it() {
 
 #[test]
 fn a_registered_view_type_is_kept_by_the_layout() {
-    // verifies REQ_LIB_INGEST_PRIVATE, REQ_LIB_REGISTRY, REQ_LIB_WIDGETS_OWN
+    // verifies REQ_LIB_REGISTRY
     custom::register::<Dial>();
     let dial = ViewType::all()
         .into_iter()
@@ -129,7 +129,7 @@ fn a_registered_view_type_is_kept_by_the_layout() {
 
 #[test]
 fn queries_find_the_samples_at_closest_to_and_within_a_time() {
-    // verifies REQ_LIB_INGEST_PRIVATE, REQ_LIB_REGISTRY, REQ_LIB_WIDGETS_OWN
+    // verifies REQ_LIB_INGEST_PRIVATE, REQ_LIB_QUERY_AT, REQ_LIB_QUERY_RAW
     let store = store();
     let (one, three) = (1_000_000_000, 3_000_000_000);
     let at = |t, pick| from("tank/level").at(t, pick).of(&store).data;

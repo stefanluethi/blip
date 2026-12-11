@@ -27,7 +27,7 @@ fn read_sourced(file: &[u8]) -> (Sourced, Result<Loaded, String>) {
 
 #[test]
 fn recordings_survive_saving_and_loading() {
-    // verifies REQ_FILE_CONTAINER, REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
+    // verifies REQ_FILE_CONTAINER, REQ_FILE_REENCODE
     let mut recording = Recorder::default();
     let sent = [sample_frame(1), sample_frame(2), sample_frame(1 << 40)];
     for frame in &sent {
@@ -50,7 +50,7 @@ fn recordings_survive_saving_and_loading() {
 
 #[test]
 fn long_recordings_are_compressed_while_recording_and_read_whole() {
-    // verifies REQ_FILE_CONTAINER, REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
+    // verifies REQ_FILE_CONTAINER, REQ_FILE_REENCODE
     let mut recording = Recorder::default();
     let mut sent = vec![];
     let mut timestamp = 0;
@@ -74,7 +74,7 @@ fn long_recordings_are_compressed_while_recording_and_read_whole() {
 
 #[test]
 fn a_file_read_in_parts_reads_as_whole() {
-    // verifies REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
+    // verifies REQ_FILE_CONTAINER
     let mut recording = Recorder::default();
     let mut sent = vec![];
     while sent.len() * 30 < 4 * READ_CHUNK {
@@ -111,7 +111,7 @@ fn a_file_read_in_parts_reads_as_whole() {
 
 #[test]
 fn the_sources_of_the_frames_are_recorded() {
-    // verifies REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
+    // verifies REQ_FILE_REENCODE, REQ_FILE_VERSION
     let mut recording = Recorder::default();
     recording.push("", &sample_frame(0));
     recording.push("a", &sample_frame(1));
@@ -128,7 +128,7 @@ fn the_sources_of_the_frames_are_recorded() {
 
 #[test]
 fn uncompressed_and_appended_files_are_read() {
-    // verifies REQ_FILE_CONTAINER, REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
+    // verifies REQ_FILE_CONTAINER
     let mut file = serde_cbor_2::to_vec(&Header {
         format: FORMAT.to_owned(),
         version: 1,
@@ -152,7 +152,7 @@ fn uncompressed_and_appended_files_are_read() {
 
 #[test]
 fn a_cut_off_file_loads_up_to_the_cut() {
-    // verifies REQ_FILE_CONTAINER, REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
+    // verifies REQ_FILE_CONTAINER
     let mut recording = Recorder::default();
     for timestamp in 0..1000 {
         recording.push("", &sample_frame(timestamp));
@@ -168,7 +168,7 @@ fn a_cut_off_file_loads_up_to_the_cut() {
 
 #[test]
 fn a_damaged_length_ends_the_file_without_reading_all_of_it() {
-    // verifies REQ_FILE_CONTAINER, REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
+    // verifies REQ_FILE_CONTAINER
     let mut recording = Recorder::default();
     recording.push("", &sample_frame(1));
     // a byte string claiming 2^40 bytes
@@ -204,7 +204,7 @@ fn outpost_file() -> Vec<u8> {
 
 #[test]
 fn reads_recordings_of_the_python_outpost() {
-    // verifies REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
+    // verifies REQ_FILE_VERSION, REQ_PROTO_LOG
     let file = outpost_file();
     let (frames, loaded) = read(&file);
     assert_eq!(loaded.unwrap().problem, None);
@@ -225,7 +225,7 @@ fn reads_recordings_of_the_python_outpost() {
 
 #[test]
 fn recordings_are_written_as_version_3() {
-    // verifies REQ_FILE_VERSION, REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
+    // verifies REQ_FILE_VERSION
     let file = Recorder::default().to_file();
     let mut plain = vec![];
     MultiGzDecoder::new(Cursor::new(file))
@@ -241,7 +241,7 @@ fn recordings_are_written_as_version_3() {
 
 #[test]
 fn recordings_of_versions_1_to_3_are_read() {
-    // verifies REQ_FILE_VERSION, REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
+    // verifies REQ_FILE_VERSION, REQ_PROTO_NAMES
     let encode = |message: proto::Message| serde_cbor_2::to_vec(&message).unwrap();
     let metadata = encode(proto::Message::TraceMetadata(proto::TraceMetadata {
         path: "a".to_owned(),
@@ -310,7 +310,7 @@ fn recordings_of_versions_1_to_3_are_read() {
 
 #[test]
 fn other_files_are_no_recordings() {
-    // verifies REQ_FILE_VERSION, REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
+    // verifies REQ_FILE_VERSION
     assert!(!is_recording(b"{\"version\": 3}"));
     assert!(read(b"{\"version\": 3}").1.is_err());
     assert!(read(&sample_frame(1)).1.is_err());
@@ -324,7 +324,7 @@ fn other_files_are_no_recordings() {
 
 #[test]
 fn read_header_finds_the_header() {
-    // verifies REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
+    // verifies REQ_FILE_VERSION
     let header = |format: &str| {
         serde_cbor_2::to_vec(&Header {
             format: format.to_owned(),
@@ -401,7 +401,7 @@ fn digest_of(file: &[u8]) -> (usize, Vec<String>) {
 
 #[test]
 fn kept_recordings_show_the_same_data() {
-    // verifies REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
+    // verifies REQ_FILE_VERSION, REQ_LIB_COMPAT
     let demo = include_bytes!("../../../../blip/tests/data/demo.blip").to_vec();
     let sonde = include_bytes!("../../../../sonde/tests/data/recording.blip").to_vec();
     // the demo without its version 1 header, as a file of version 2 with a source
@@ -508,7 +508,7 @@ fn float_bits(item: &[u8]) -> Vec<u64> {
 
 #[test]
 fn a_recording_is_not_longer_than_the_messages_it_was_made_from() {
-    // verifies REQ_FILE_SHORTEST, REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
+    // verifies REQ_FILE_SHORTEST
     // the half precision float of 21.0 in the shortest form
     let mut shortest = sample_f64(21.0);
     shortest.truncate(33);
@@ -578,8 +578,7 @@ fn a_recording_is_not_longer_than_the_messages_it_was_made_from() {
 
 #[test]
 fn unreadable_messages_are_recorded_as_they_are() {
-    // verifies REQ_FILE_REENCODE, REQ_FILE_UNREADABLE, REQ_LIB_COMPAT, REQ_PROTO_LOG
-    // verifies REQ_PROTO_NAMES
+    // verifies REQ_FILE_UNREADABLE
     let mut future = vec![0xa1, 0x66];
     future.extend_from_slice(b"Future");
     future.push(0x01);
@@ -610,7 +609,7 @@ fn opened(file: &[u8]) -> (Recorder, Loaded) {
 
 #[test]
 fn an_opened_recording_is_saved_as_it_was_opened() {
-    // verifies REQ_FILE_REOPEN, REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
+    // verifies REQ_FILE_REOPEN
     let metadata = frame(&proto::Message::TraceMetadata(proto::TraceMetadata {
         path: "a".to_owned(),
         unit: "rpm".to_owned(),
@@ -673,7 +672,7 @@ fn an_opened_recording_is_saved_as_it_was_opened() {
 
 #[test]
 fn a_recording_after_opening_starts_with_the_descriptions_of_the_file() {
-    // verifies REQ_FILE_REOPEN, REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
+    // verifies REQ_FILE_REENCODE
     let sonde = include_bytes!("../../../../sonde/tests/data/recording.blip").to_vec();
     // the descriptions of the file in the order they first arrived, each the latest
     let mut expected: Vec<(String, proto::Message)> = vec![];
@@ -720,7 +719,7 @@ fn a_recording_after_opening_starts_with_the_descriptions_of_the_file() {
 
 #[test]
 fn a_recording_that_starts_later_begins_with_the_latest_descriptions() {
-    // verifies REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
+    // verifies REQ_FILE_REENCODE
     let hello = |name: &str| {
         proto::Message::Hello(proto::Hello {
             version: 1,
