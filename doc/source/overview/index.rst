@@ -47,8 +47,8 @@ The parts
      - A command, ``blip-mcp``, on the library of blip, without a window: an
        MCP server (Model Context Protocol) that an agent or a script steers.
      - Connect to an outpost, record, carry out actions, wait for a condition in
-       the data and read only a small part of it; save the run and a layout that
-       blip opens with ``--layout`` and ``--recording``.
+       the data and read only a small part of it; save the run, which blip opens
+       with ``--recording``.
 
 They exchange **messages**: samples of traces, what the traces mean (unit, description, labels), log records, the list of actions and
 the answers to invocations, as CBOR over WebSockets (see

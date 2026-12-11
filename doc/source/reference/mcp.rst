@@ -434,7 +434,8 @@ plain, without TLS, see :ref:`mcp-http`.
 blip options
 ------------
 
-The native ``blip`` takes two options to show what an agent collected, see
+The native ``blip`` takes two options to start with a layout and a recording, e.g. one an agent
+saved, see
 :doc:`/blip/files`; the web app takes none.
 
 .. list-table::
