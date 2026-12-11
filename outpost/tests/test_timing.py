@@ -135,7 +135,7 @@ def test_the_timestamp_of_a_value_or_log_is_changed_in_place():
 
 @pytest.mark.parametrize("variant", ["Sample", "Value"])
 def test_a_timestamp_after_other_fields_is_changed_in_place_too(variant):
-    # verifies REQ_CONN_TIMELINE
+    # verifies REQ_CONN_TIMELINE, REQ_PROTO_NAMES
     value = {"a": [1.5, {"b": b"\x00\x01"}], "c": "x"}
     frame = cbor2.dumps({variant: {"path": "speed", "value": value, "timestamp": 10}})
     retimed = retime(frame, lambda t: t * 2)
@@ -148,7 +148,7 @@ def test_a_timestamp_after_other_fields_is_changed_in_place_too(variant):
 
 @pytest.mark.parametrize("variant", ["Sample", "Value"])
 def test_a_timestamp_in_a_map_of_indefinite_length_is_found(variant):
-    # verifies REQ_CONN_TIMELINE
+    # verifies REQ_CONN_TIMELINE, REQ_PROTO_NAMES
     fields = b"".join(cbor2.dumps(item) for item in ["path", "p", "value", 1, "timestamp", 7])
     frame = b"\xa1" + cbor2.dumps(variant) + b"\xbf" + fields + b"\xff"
     assert cbor2.loads(retime(frame, lambda t: t + 1))[variant]["timestamp"] == 8

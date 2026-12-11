@@ -341,7 +341,7 @@ fn the_live_window_runs_on_without_data_while_recording_and_connected() {
 
 #[test]
 fn the_buttons_pause_and_go_live() {
-    // verifies REQ_VIS_LIVE
+    // verifies REQ_VIS_LIVE, REQ_VIS_PLAY
     fn time<'a>(harness: &'a egui_kittest::Harness<'_, (TimeRange, bool)>) -> &'a TimeRange {
         &harness.state().0
     }
@@ -470,7 +470,7 @@ fn the_window_presets_set_round_lengths() {
 
 #[test]
 fn live_releases_a_set_cursor_in_a_recording() {
-    // verifies REQ_LIB_TIME_API, REQ_VIS_LIVE
+    // verifies REQ_VIS_LIVE
     let mut time = time_range(100.0, 150.0, 20.0);
     assert!(!time.can_go_live(false));
     time.set_cursor(140.0);

@@ -66,6 +66,7 @@ fn a_trigger_sees_only_what_arrives_after_its_start() {
 
 #[test]
 fn crossing_a_level() {
+    // verifies REQ_LIB_TRIGGER_CROSS
     type Row<'a> = (&'a [(u64, f64)], f64, Edge, u64, Option<u64>);
     let rows: &[Row<'_>] = &[
         (
@@ -252,7 +253,7 @@ fn a_trigger_goes_on_after_a_drop() {
 
 #[test]
 fn a_slow_trace_crosses_from_a_number_the_store_dropped() {
-    // verifies REQ_LIB_TRIGGER_CROSS
+    // verifies REQ_LIB_TRIGGER_CROSS, REQ_MEM_CONSISTENT
     // the last sample of x before the start, and one at the start of a trigger from it
     for (x, from) in [((5, 1.0), 10), ((10, 1.0), 10)] {
         let mut store = fed(&floats("x", &[x]));

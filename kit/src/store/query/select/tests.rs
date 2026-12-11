@@ -5,7 +5,7 @@ use crate::store::{MemoryStore, Store};
 
 #[test]
 fn a_chain_gives_the_query_and_the_type_of_its_answer() {
-    // verifies REQ_LIB_QUERY_BUILDER, REQ_LIB_QUERY_CHECKED, REQ_LIB_QUERY_RAW, REQ_LIB_QUERY_TYPED
+    // verifies REQ_LIB_QUERY_BUILDER, REQ_LIB_QUERY_TYPED
     let query = from("a")
         .range(1, 2)
         .aggregate_window(Every::Count(3), M4)

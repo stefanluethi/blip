@@ -138,7 +138,7 @@ fn long_hold() -> MemoryStore {
 
 #[test]
 fn counts_add_up_to_the_samples_of_the_shown_window() {
-    // verifies REQ_VIS_HIST, REQ_VIS_HIST_EMPTY
+    // verifies REQ_VIS_HIST
     let mut model = with_nulls();
     let distribution = distribution_of(&["a"]);
     let mut time = live(&model);
@@ -169,7 +169,7 @@ fn counts_add_up_to_the_samples_of_the_shown_window() {
 
 #[test]
 fn traces_share_one_set_of_bins_and_nulls_are_not_counted() {
-    // verifies REQ_VIS_HIST, REQ_VIS_HIST_EMPTY
+    // verifies REQ_VIS_HIST
     let mut model = MemoryStore::default();
     append(&mut model, "a", (0.0, 0.5), &floats((0..40).map(f64::from)));
     let mut b = floats((0..40).map(|i| f64::from(i) + 7.5));
@@ -188,7 +188,7 @@ fn traces_share_one_set_of_bins_and_nulls_are_not_counted() {
 
 #[test]
 fn numbers_and_elements_of_small_arrays_are_checked_but_not_bools_or_strings() {
-    // verifies REQ_VIS_HIST, REQ_VIS_HIST_EMPTY
+    // verifies REQ_VIS_HIST
     let mut model = MemoryStore::default();
     let array = |len: usize, value: Data| Data::Array(vec![value; len]);
     for (path, value) in [
@@ -249,7 +249,7 @@ fn pose(x_unit: &str, y_unit: &str) -> MemoryStore {
 
 #[test]
 fn the_legend_names_the_traces_in_the_title_row_or_in_a_corner() {
-    // verifies REQ_VIS_HIST, REQ_VIS_HIST_EMPTY, REQ_VIS_LEGEND
+    // verifies REQ_VIS_HIST, REQ_VIS_LEGEND
     let distribution = distribution_of(&["pose.x", "pose.y"]);
     // in the title row, with the unit both share and without values
     let mut harness = view_harness(
@@ -304,7 +304,7 @@ fn the_legend_names_the_traces_in_the_title_row_or_in_a_corner() {
 
 #[test]
 fn values_are_written_in_the_format_the_traces_share() {
-    // verifies REQ_VIS_HIST, REQ_VIS_HIST_EMPTY
+    // verifies REQ_VIS_HIST
     let mut formats = Formats::default();
     formats.set("a", DisplayFormat::Hex);
     formats.set("b", DisplayFormat::Hex);
@@ -320,7 +320,7 @@ fn values_are_written_in_the_format_the_traces_share() {
 
 #[test]
 fn bins_show_the_unit_only_if_all_traces_share_one() {
-    // verifies REQ_VIS_HIST, REQ_VIS_HIST_EMPTY, REQ_VIS_HIST_HOVER
+    // verifies REQ_VIS_HIST, REQ_VIS_HIST_HOVER
     let counted = Counted {
         bins: Bins {
             start: 0.0,
@@ -346,7 +346,7 @@ fn bins_show_the_unit_only_if_all_traces_share_one() {
 
 #[test]
 fn without_traces_or_samples_the_view_says_so() {
-    // verifies REQ_VIS_EMPTY, REQ_VIS_HIST, REQ_VIS_HIST_EMPTY
+    // verifies REQ_VIS_EMPTY, REQ_VIS_HIST_EMPTY
     let mut harness = view_harness(
         Distribution::default(),
         MemoryStore::default(),
@@ -373,7 +373,7 @@ fn without_traces_or_samples_the_view_says_so() {
 
 #[test]
 fn samples_of_one_value_are_one_bar_centred_on_it() {
-    // verifies REQ_VIS_HIST, REQ_VIS_HIST_EMPTY
+    // verifies REQ_VIS_HIST_EMPTY
     let mut model = MemoryStore::default();
     append(&mut model, "t", (0.0, 1.0), &floats([23.4; 30]));
     append(&mut model, "n", (0.0, 1.0), &vec![Data::Int(5); 30]);
@@ -392,8 +392,7 @@ fn samples_of_one_value_are_one_bar_centred_on_it() {
 
 #[test]
 fn bins() {
-    // verifies REQ_LIB_QUERY_AGGREGATES, REQ_LIB_QUERY_BOXES, REQ_LIB_QUERY_HISTOGRAM
-    // verifies REQ_VIS_HIST_BINS
+    // verifies REQ_LIB_QUERY_AGGREGATES, REQ_LIB_QUERY_HISTOGRAM, REQ_VIS_HIST_BINS
     let auto = Distribution::default;
     let number = Distribution {
         bins: BinMode::Number,
@@ -652,6 +651,7 @@ fn the_tooltip_shows_the_share_and_the_count_of_each_trace() {
 
 #[test]
 fn the_tooltip_of_a_bin_has_its_range_and_a_row_per_trace() {
+    // verifies REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
     let counted = two_traces();
     let bin = bin_of(&counted, 0, None);
     let name = |name: &str, index| TraceName {
@@ -709,8 +709,7 @@ fn the_bin_tooltip_describes_the_trace_only_with_one() {
 
 #[test]
 fn mean_and_sigma_count_each_binned_sample_once() {
-    // verifies REQ_LIB_QUERY_AGGREGATES, REQ_LIB_QUERY_BOXES, REQ_LIB_QUERY_HISTOGRAM
-    // verifies REQ_VIS_HIST_MARKERS
+    // verifies REQ_LIB_QUERY_AGGREGATES, REQ_VIS_HIST_MARKERS
     assert_eq!(Distribution::default().markers, Markers::Off);
     let bins = Bins {
         start: 0.0,
@@ -763,7 +762,7 @@ fn markers_are_a_dot_or_a_dot_and_a_whisker_in_a_row_per_trace() {
 
 #[test]
 fn upright_values_run_along_x_and_sideways_along_y() {
-    // verifies REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
+    // verifies REQ_VIS_HIST_ORIENT
     let mut distribution = Distribution::default();
     assert_eq!(distribution.orientation, Orientation::Upright);
     assert_eq!(distribution.axis_side, AxisSide::Left);
@@ -795,7 +794,7 @@ fn plots(y_range: (f64, f64)) -> Plots {
 
 #[test]
 fn a_linked_histogram_bins_the_y_range_of_the_plot_in_either_orientation() {
-    // verifies REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
+    // verifies REQ_VIS_HIST_LINK
     let model = ramp();
     let time = live(&model);
     let mut distribution = Distribution {
@@ -1001,7 +1000,7 @@ fn the_wheel_zooms_and_a_drag_pans_the_values_without_binning_anew() {
 
 #[test]
 fn settings_are_saved_with_defaults_for_those_missing() {
-    // verifies REQ_VIS_DIST_SHOW, REQ_VIS_DIST_WHISKERS, REQ_VIS_HIST_SAVED
+    // verifies REQ_VIS_HIST_SAVED
     let distribution: Distribution = serde_json::from_str(r#"{"traces": ["a"]}"#).unwrap();
     assert_eq!(distribution.bins, BinMode::Auto);
     assert_eq!(distribution.bin_count, 20);
@@ -1047,7 +1046,7 @@ fn infinite_samples_are_counted_beyond_the_bins_also_without_a_fixed_range() {
 
 #[test]
 fn a_link_to_a_plot_without_a_range_yet_turns_off_the_own_range_and_zoom() {
-    // verifies REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
+    // verifies REQ_VIS_HIST_LINK
     let model = ramp();
     let distribution = Distribution {
         orientation: Orientation::Sideways,
@@ -1080,7 +1079,7 @@ fn a_link_to_a_plot_without_a_range_yet_turns_off_the_own_range_and_zoom() {
 
 #[test]
 fn the_room_beyond_the_bars_holds_the_markers_and_the_outside_counts() {
-    // verifies REQ_VIS_HIST_COUNTS
+    // verifies REQ_VIS_HIST_BINS, REQ_VIS_HIST_MARKERS
     let room = Room {
         orientation: Orientation::Upright,
         markers: 23.0,
@@ -1123,7 +1122,7 @@ fn the_room_beyond_the_bars_holds_the_markers_and_the_outside_counts() {
 
 #[test]
 fn outlines_run_over_the_bins_that_are_not_empty() {
-    // verifies REQ_VIS_HIST, REQ_VIS_HIST_EMPTY
+    // verifies REQ_VIS_HIST
     let bins = Bins {
         start: 0.0,
         width: 1.0,
@@ -1152,7 +1151,7 @@ fn outlines_run_over_the_bins_that_are_not_empty() {
 
 #[test]
 fn the_value_axis_of_a_sideways_histogram_is_on_the_side_chosen() {
-    // verifies REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
+    // verifies REQ_VIS_HIST_ORIENT
     for (side, on_left) in [(AxisSide::Left, true), (AxisSide::Right, false)] {
         let distribution = Distribution {
             orientation: Orientation::Sideways,
@@ -1179,7 +1178,7 @@ fn the_value_axis_of_a_sideways_histogram_is_on_the_side_chosen() {
 
 #[test]
 fn plots_of_the_same_name_are_told_apart_by_a_number() {
-    // verifies REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
+    // verifies REQ_VIS_HIST_LINK
     let plot = |id, name: &str| PlotInfo {
         id: ViewId(id),
         name: name.to_owned(),
@@ -1191,7 +1190,7 @@ fn plots_of_the_same_name_are_told_apart_by_a_number() {
 
 #[test]
 fn infinite_samples_alone_show_their_counts_on_empty_axes() {
-    // verifies REQ_VIS_HIST, REQ_VIS_HIST_EMPTY
+    // verifies REQ_VIS_HIST_BINS
     let mut model = MemoryStore::default();
     let values = floats([f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY]);
     append(&mut model, "a", (0.0, 1.0), &values);
@@ -1228,7 +1227,7 @@ fn boxes_of(
 
 #[test]
 fn boxes_count_each_sample_once_over_the_shown_window() {
-    // verifies REQ_VIS_DIST_BOX_EMPTY, REQ_VIS_DIST_STATS, REQ_VIS_DIST_WHISKERS
+    // verifies REQ_VIS_DIST_STATS
     let mut model = with_nulls();
     let mut distribution = Distribution {
         show: Show::Boxes,
@@ -1274,8 +1273,7 @@ fn boxes_count_each_sample_once_over_the_shown_window() {
 
 #[test]
 fn the_form_is_bars_by_default_and_boxes_give_each_trace_a_row() {
-    // verifies REQ_VIS_DIST_BOX, REQ_VIS_DIST_BOX_EMPTY, REQ_VIS_DIST_PROPS, REQ_VIS_DIST_SHOW
-    // verifies REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
+    // verifies REQ_VIS_DIST_SHOW, REQ_VIS_HIST_ORIENT
     assert_eq!(Distribution::default().show, Show::Bars);
     for orientation in Orientation::ALL {
         let distribution = Distribution {
@@ -1321,8 +1319,7 @@ fn the_form_is_bars_by_default_and_boxes_give_each_trace_a_row() {
 
 #[test]
 fn both_puts_a_box_per_trace_in_the_strip_of_the_markers() {
-    // verifies REQ_VIS_DIST_BOX, REQ_VIS_DIST_BOX_EMPTY, REQ_VIS_DIST_PROPS, REQ_VIS_DIST_SHOW
-    // verifies REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
+    // verifies REQ_VIS_DIST_BOX, REQ_VIS_DIST_SHOW
     let distribution = Distribution {
         show: Show::Both,
         markers: Markers::MeanSigma,
@@ -1351,8 +1348,7 @@ fn both_puts_a_box_per_trace_in_the_strip_of_the_markers() {
 
 #[test]
 fn a_trace_without_samples_keeps_its_row() {
-    // verifies REQ_VIS_DIST_BOX, REQ_VIS_DIST_BOX_EMPTY, REQ_VIS_DIST_PROPS, REQ_VIS_DIST_SHOW
-    // verifies REQ_VIS_DIST_STATS, REQ_VIS_DIST_WHISKERS, REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
+    // verifies REQ_VIS_DIST_BOX_EMPTY
     let model = || {
         let mut model = MemoryStore::default();
         append(&mut model, "a", (0.0, 1.0), &floats((0..40).map(f64::from)));
@@ -1386,8 +1382,7 @@ fn a_trace_without_samples_keeps_its_row() {
 
 #[test]
 fn the_properties_hide_the_rows_that_do_not_apply_to_the_form() {
-    // verifies REQ_VIS_DIST_BOX, REQ_VIS_DIST_BOX_EMPTY, REQ_VIS_DIST_PROPS, REQ_VIS_DIST_SHOW
-    // verifies REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
+    // verifies REQ_VIS_DIST_PROPS, REQ_VIS_DIST_SHOW, REQ_VIS_DIST_WHISKERS
     let mut harness = properties_harness(
         Distribution {
             bins: BinMode::Width,
@@ -1455,8 +1450,7 @@ fn the_properties_hide_the_rows_that_do_not_apply_to_the_form() {
 
 #[test]
 fn a_linked_view_follows_the_plot_in_all_forms() {
-    // verifies REQ_VIS_DIST_BOX, REQ_VIS_DIST_BOX_EMPTY, REQ_VIS_DIST_PROPS, REQ_VIS_DIST_SHOW
-    // verifies REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
+    // verifies REQ_VIS_HIST_LINK
     for show in Show::ALL {
         for orientation in Orientation::ALL {
             let distribution = Distribution {
@@ -1656,7 +1650,7 @@ fn hovering_the_strip_of_both_shows_a_box_and_below_it_a_bin() {
 
 #[test]
 fn show_and_whiskers_are_saved_and_old_histograms_load_as_bars() {
-    // verifies REQ_VIS_DIST_SHOW, REQ_VIS_DIST_WHISKERS, REQ_VIS_HIST_SAVED
+    // verifies REQ_VIS_DIST_SHOW, REQ_VIS_DIST_WHISKERS, REQ_VIS_HIST, REQ_VIS_HIST_SAVED
     // a view saved by the name it had before it showed boxes
     let old = r#"{"name": "Spread", "kind": {"Histogram": {"traces": ["a"], "markers": "Mean"}}}"#;
     let view: crate::widgets::view::View = serde_json::from_str(old).unwrap();
@@ -1675,6 +1669,7 @@ fn show_and_whiskers_are_saved_and_old_histograms_load_as_bars() {
 
 #[test]
 fn orientation_picks_and_swaps() {
+    // verifies REQ_VIS_HIST_ORIENT
     assert_eq!(Orientation::Upright.pick(1, 2), 1);
     assert_eq!(Orientation::Sideways.pick(1, 2), 2);
     assert_eq!(Orientation::Upright.xy(1, 2), [1, 2]);

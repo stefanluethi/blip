@@ -116,7 +116,7 @@ fn value_message_is_a_plain_cbor_map() {
 
 #[test]
 fn decodes_values_of_the_python_outpost() {
-    // verifies REQ_PROTO_CBOR, REQ_PROTO_TYPES
+    // verifies REQ_PROTO_CBOR, REQ_PROTO_NAMES, REQ_PROTO_TYPES
     let value = |hex: &str| {
         let bytes: Vec<u8> = (0..hex.len())
             .step_by(2)

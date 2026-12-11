@@ -231,7 +231,7 @@ fn the_outpost_writes_what_the_schema_says() {
 
 #[test]
 fn the_old_names_are_legacy_messages() {
-    // verifies REQ_PROTO_ENCODING, REQ_PROTO_SCHEMA
+    // verifies REQ_PROTO_SCHEMA
     #[derive(Serialize)]
     struct OldMetadata {
         path: &'static str,

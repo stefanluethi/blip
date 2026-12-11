@@ -72,7 +72,7 @@ fn clicking_a_time_plot_sets_the_cursor_which_can_be_dragged() {
 
 #[test]
 fn a_double_click_leaves_the_time_as_it_was() {
-    // verifies REQ_VIS_CURSOR, REQ_VIS_PLOT_AXES
+    // verifies REQ_VIS_PLOT_AXES
     // fast enough for double clicks
     let mut harness = time_plot_harness_stepping(1.0 / 60.0);
     harness.run();
@@ -114,7 +114,7 @@ fn a_vertical_drag_pans_no_time() {
 
 #[test]
 fn time_decimals_follow_the_zoom() {
-    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
+    // verifies REQ_VIS_TOOLTIP
     assert_eq!(time_decimals(2.0), 0);
     assert_eq!(time_decimals(0.05), 2);
     assert_eq!(time_decimals(0.002), 3);

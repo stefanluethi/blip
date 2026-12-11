@@ -182,7 +182,7 @@ pub(super) fn nested() -> Nested {
 
 #[test]
 fn the_default_layout_is_empty() {
-    // verifies REQ_LAY_BARE, REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
+    // verifies REQ_LAY_BARE
     let layout = Layout::default();
     assert!(layout.tree.is_empty());
     assert!(layout.to_saved().is_none());
@@ -191,7 +191,7 @@ fn the_default_layout_is_empty() {
 
 #[test]
 fn a_view_added_at_a_side_across_the_group_is_grouped_with_the_view() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
+    // verifies REQ_LAY_ADD_MENU
     let (mut layout, tab, plot, logs) = default_layout();
     let table = layout.add_view_beside(plot, Side::Right, ViewType::Table);
     let group = children(&layout, tab)[0];
@@ -204,7 +204,7 @@ fn a_view_added_at_a_side_across_the_group_is_grouped_with_the_view() {
 
 #[test]
 fn a_view_added_at_a_side_along_the_group_goes_next_to_the_view() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
+    // verifies REQ_LAY_ADD_MENU
     let (mut layout, tab, plot, logs) = default_layout();
     let states = layout.add_view_beside(plot, Side::Bottom, ViewType::States);
     assert_eq!(children(&layout, tab), [plot, states, logs]);
@@ -236,7 +236,7 @@ fn deleting_the_last_view_of_the_layout_leaves_the_empty_layout() {
 
 #[test]
 fn double_clicking_a_tab_renames_it_and_a_click_only_selects_it() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_TABS, REQ_LIB_COMPAT
+    // verifies REQ_LAY_TABS
     let mut layout = Layout::with_plot_and_logs();
     let main = children(&layout, root(&layout))[0];
     add_tab(&mut layout);
@@ -345,7 +345,7 @@ fn saved_shares(layout: &Layout) -> Vec<f32> {
 
 #[test]
 fn dragging_the_line_between_two_views_resizes_them_and_is_saved() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_SPLIT, REQ_LIB_COMPAT
+    // verifies REQ_LAY_SPLIT
     let (layout, _, plot, logs) = default_layout();
     let layout = Rc::new(RefCell::new(layout));
     let mut harness = center_harness(layout.clone());
@@ -383,7 +383,7 @@ fn dragging_the_line_between_two_views_resizes_them_and_is_saved() {
 
 #[test]
 fn the_plus_after_the_tabs_adds_a_tab_and_opens_it() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
+    // verifies REQ_LAY_TABS
     let (layout, tab, _, _) = default_layout();
     let layout = Rc::new(RefCell::new(layout));
     let mut harness = center_harness(layout.clone());
@@ -416,7 +416,7 @@ fn a_view_type_clicked_in_an_empty_tab_is_added_to_it() {
 
 #[test]
 fn a_view_type_clicked_in_the_empty_layout_is_the_whole_layout() {
-    // verifies REQ_LAY_BARE, REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
+    // verifies REQ_LAY_BARE
     let layout = Rc::new(RefCell::new(Layout::default()));
     let mut harness = center_harness(layout.clone());
     harness.run();
@@ -442,7 +442,7 @@ fn a_view_type_clicked_in_the_empty_layout_is_the_whole_layout() {
 
 #[test]
 fn the_menu_of_a_title_adds_a_view_below() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
+    // verifies REQ_LAY_ADD_MENU
     let (layout, tab, plot, logs) = default_layout();
     let layout = Rc::new(RefCell::new(layout));
     let mut harness = center_harness(layout.clone());
@@ -463,7 +463,7 @@ fn the_menu_of_a_title_adds_a_view_below() {
 
 #[test]
 fn deleting_a_view_while_renaming_it_ends_the_renaming() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
+    // verifies REQ_LAY_NEST
     let (mut layout, _, plot, _) = default_layout();
     layout.start_rename(plot);
     layout.remove(plot);
@@ -490,7 +490,7 @@ fn the_menu_of_a_title_deletes_the_view() {
 
 #[test]
 fn the_menu_of_a_tab_deletes_the_tab_with_its_views() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
+    // verifies REQ_LAY_TABS
     let (mut layout, tab, plot, _) = default_layout();
     let second = add_tab(&mut layout);
     let second = layout.add_view_into(second, ViewType::Table);
@@ -510,7 +510,7 @@ fn the_menu_of_a_tab_deletes_the_tab_with_its_views() {
 
 #[test]
 fn the_menu_of_a_tab_renames_it() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
+    // verifies REQ_LAY_NEST
     let (layout, tab, _, _) = default_layout();
     let layout = Rc::new(RefCell::new(layout));
     let mut harness = center_harness(layout.clone());
@@ -529,7 +529,7 @@ fn the_menu_of_a_tab_renames_it() {
 
 #[test]
 fn switching_tabs_keeps_the_selected_view_and_the_open_tab_is_selected_by_a_click() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
+    // verifies REQ_LAY_TABS
     let (mut layout, tab, plot, _) = default_layout();
     let second = add_tab(&mut layout);
     layout.add_view_into(second, ViewType::Table);
@@ -654,7 +654,7 @@ fn the_menu_button_of_a_title_opens_its_menu() {
 
 #[test]
 fn clicking_a_title_renames_the_view_without_moving_it() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
+    // verifies REQ_LAY_NEST
     let (layout, tab, plot, logs) = default_layout();
     let layout = Rc::new(RefCell::new(layout));
     let mut harness = center_harness(layout.clone());
@@ -671,7 +671,7 @@ fn clicking_a_title_renames_the_view_without_moving_it() {
 
 #[test]
 fn removing_a_group_removes_its_views() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_PRUNE, REQ_LIB_COMPAT
+    // verifies REQ_LAY_PRUNE
     let (mut layout, tab, plot, _) = default_layout();
     layout.remove(tab);
     assert!(layout.tree.is_empty());
@@ -705,7 +705,7 @@ fn plot(layout: &mut Layout, tile_id: TileId) -> &mut crate::widgets::view::plot
 
 #[test]
 fn the_plots_of_the_layout_are_listed_with_the_y_ranges_they_show() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT, REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
+    // verifies REQ_VIS_HIST_LINK
     let (mut layout, tab, first, _) = default_layout();
     let distribution = layout.add_view_into(tab, ViewType::Distribution);
     layout.add_view_into(tab, ViewType::Plot);
@@ -730,7 +730,7 @@ fn the_plots_of_the_layout_are_listed_with_the_y_ranges_they_show() {
 
 #[test]
 fn deleting_a_plot_drops_the_links_to_it() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT, REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
+    // verifies REQ_VIS_HIST_LINK
     let (mut layout, tab, plot, logs) = default_layout();
     let shown = layout.add_view_into(tab, ViewType::Distribution);
     distribution(&mut layout, shown).link = Some(view_id(plot));
@@ -742,7 +742,7 @@ fn deleting_a_plot_drops_the_links_to_it() {
 
 #[test]
 fn a_linked_histogram_takes_the_traces_of_the_plot() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT, REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
+    // verifies REQ_VIS_HIST_LINK
     let (mut layout, tab, source, logs) = default_layout();
     let shown = layout.add_view_into(tab, ViewType::Distribution);
     let view = |layout: &mut Layout, tile_id| match layout.tree.tiles.get_mut(tile_id) {
@@ -803,8 +803,7 @@ fn a_linked_histogram_takes_the_traces_of_the_plot() {
 
 #[test]
 fn links_between_views_survive_saving_and_loading() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT, REQ_VIS_DIST_SHOW
-    // verifies REQ_VIS_DIST_WHISKERS, REQ_VIS_HIST_SAVED
+    // verifies REQ_VIS_HIST_SAVED
     let (mut layout, tab, first, _) = default_layout();
     let second = layout.add_view_into(tab, ViewType::Plot);
     let shown = layout.add_view_into(tab, ViewType::Distribution);
@@ -828,7 +827,7 @@ fn links_between_views_survive_saving_and_loading() {
 
 #[test]
 fn a_deleted_view_comes_back_by_undo_with_its_links() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_UNDO, REQ_LIB_COMPAT
+    // verifies REQ_LAY_UNDO, REQ_LIB_LAYOUT_UNDO
     let (mut layout, tab, plot, logs) = default_layout();
     let shown = layout.add_view_into(tab, ViewType::Distribution);
     distribution(&mut layout, shown).link = Some(view_id(plot));
@@ -852,7 +851,7 @@ fn a_deleted_view_comes_back_by_undo_with_its_links() {
 
 #[test]
 fn a_deleted_tab_comes_back_by_undo_and_opens() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_UNDO, REQ_LIB_COMPAT
+    // verifies REQ_LAY_UNDO
     let (mut layout, tab, plot, logs) = default_layout();
     let second = add_tab(&mut layout);
     let second = layout.add_view_into(second, ViewType::Table);
@@ -881,7 +880,7 @@ fn undo_brings_back_the_layout_before_the_last_delete() {
 
 #[test]
 fn changing_the_layout_after_a_delete_forgets_the_undo() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_UNDO, REQ_LIB_COMPAT
+    // verifies REQ_LAY_UNDO
     // the tab that held the plot is gone, the rows change the outermost group
     let changes: [fn(&mut Layout); 4] = [
         |layout| layout.add_view(ViewType::Table),
@@ -904,8 +903,7 @@ fn changing_the_layout_after_a_delete_forgets_the_undo() {
 
 #[test]
 fn clearing_the_layout_can_be_undone() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_PRUNE, REQ_LAY_UNDO, REQ_LIB_COMPAT
-    // verifies REQ_LIB_LAYOUT_UNDO
+    // verifies REQ_LAY_UNDO, REQ_LIB_LAYOUT_UNDO
     let (mut layout, tab, plot, logs) = default_layout();
     layout.select(logs);
     layout.clear();
@@ -921,7 +919,7 @@ fn clearing_the_layout_can_be_undone() {
 
 #[test]
 fn clearing_an_empty_layout_keeps_the_undo_of_the_last_delete() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_UNDO, REQ_LIB_COMPAT
+    // verifies REQ_LAY_UNDO
     let (mut layout, tab, _, _) = default_layout();
     layout.delete(tab);
     layout.take_deleted();
@@ -933,7 +931,7 @@ fn clearing_an_empty_layout_keeps_the_undo_of_the_last_delete() {
 
 #[test]
 fn deleting_without_a_selection_does_nothing() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT, REQ_LIB_LAYOUT_UNDO
+    // verifies REQ_LIB_LAYOUT_UNDO
     let (mut layout, tab, plot, logs) = default_layout();
     layout.selected = None;
     layout.delete_selected();
@@ -944,7 +942,7 @@ fn deleting_without_a_selection_does_nothing() {
 
 #[test]
 fn renaming_the_selected_view_opens_its_tab() {
-    // verifies REQ_APP_SHORTCUTS, REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT, REQ_LIB_LAYOUT_UNDO
+    // verifies REQ_LIB_LAYOUT_UNDO
     let (mut layout, _, plot, _) = default_layout();
     let second = add_tab(&mut layout);
     layout.add_view_into(second, ViewType::Table);
@@ -959,7 +957,7 @@ fn renaming_the_selected_view_opens_its_tab() {
 
 #[test]
 fn the_cross_on_a_hovered_tab_deletes_it() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_TABS, REQ_LIB_COMPAT
+    // verifies REQ_LAY_TABS, REQ_LAY_UNDO
     let (mut layout, tab, _, _) = default_layout();
     let second = add_tab(&mut layout);
     let layout = Rc::new(RefCell::new(layout));
@@ -981,7 +979,7 @@ fn the_cross_on_a_hovered_tab_deletes_it() {
 
 #[test]
 fn a_tab_tells_how_to_rename_and_move_it() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_TABS, REQ_LIB_COMPAT
+    // verifies REQ_LAY_TABS
     let (layout, _, _, _) = default_layout();
     let layout = Rc::new(RefCell::new(layout));
     let mut harness = center_harness(layout);
@@ -993,7 +991,7 @@ fn a_tab_tells_how_to_rename_and_move_it() {
 
 #[test]
 fn each_delete_has_its_own_undo_number() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_UNDO, REQ_LIB_COMPAT, REQ_LIB_LAYOUT_UNDO
+    // verifies REQ_LIB_LAYOUT_UNDO
     let mut layout = Layout::with_plot_and_logs();
     assert_eq!(layout.undo_number(), None);
     layout.select_view_showing_traces();
@@ -1008,7 +1006,7 @@ fn each_delete_has_its_own_undo_number() {
 
 #[test]
 fn undoing_a_delete_keeps_the_changes_of_the_other_views() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_UNDO, REQ_LIB_COMPAT
+    // verifies REQ_LAY_UNDO
     let mut layout = Layout::with_plot_and_logs();
     layout.select_view_showing_traces();
     let plot = layout.selected.unwrap();
@@ -1147,7 +1145,7 @@ fn saved_group(layout: &Layout) -> Group {
 
 #[test]
 fn a_presets_file_with_nested_groups_from_before_loads_as_it_did() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
+    // verifies REQ_LAY_NEST_SAVED, REQ_LIB_COMPAT
     let layout = old_layout(BEFORE_NESTING);
     let main = named(&layout, "Main");
     assert_eq!(kind(&layout, main), GroupKind::Vertical);
@@ -1344,7 +1342,7 @@ fn assert_new_tab(layout: &Layout, group: TileId, tab: TileId, name: &str) {
 
 #[test]
 fn the_plus_adds_an_empty_tab_at_the_end_of_its_group() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_TABS, REQ_LIB_COMPAT
+    // verifies REQ_LAY_TABS
     let mut n = nested();
     let new = n.layout.add_tab_to(n.tabs3);
     assert_eq!(children(&n.layout, n.tabs3), [n.states, n.empty, new]);
@@ -1356,7 +1354,7 @@ fn the_plus_adds_an_empty_tab_at_the_end_of_its_group() {
 
 #[test]
 fn the_plus_of_a_nested_tab_bar_adds_a_tab_and_opens_it() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_TABS, REQ_LIB_COMPAT
+    // verifies REQ_LAY_TABS
     let (layout, n, mut harness) = nested_harness(default_builder());
     let plus = egui_phosphor::regular::PLUS;
     button_in(&harness, plus, rect_of(&layout, n.tabs3)).click();
@@ -1443,7 +1441,7 @@ fn a_nested_tab_tells_how_to_rename_and_move_it() {
 
 #[test]
 fn empty_group_from_the_menu_adds_a_tab_group_with_one_empty_tab() {
-    // verifies REQ_LAY_ADD_MENU, REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
+    // verifies REQ_LAY_ADD_MENU, REQ_LAY_NEST
     let check = |n: &Nested, new: TileId, group_name: &str| {
         let g = n.layout.parent(new).unwrap();
         assert_eq!(kind(&n.layout, g), GroupKind::Tabs);
@@ -1906,7 +1904,7 @@ fn an_empty_nested_tab_stays_until_filled_or_deleted() {
 
 #[test]
 fn the_plus_of_a_nested_tab_bar_opens_a_tab_that_shows_the_view_types() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_TABS, REQ_LIB_COMPAT
+    // verifies REQ_LAY_EMPTY, REQ_LAY_TABS
     let (layout, n, mut harness) = nested_harness(default_builder());
     let plus = egui_phosphor::regular::PLUS;
     button_in(&harness, plus, rect_of(&layout, n.tabs2)).click();

@@ -16,7 +16,7 @@ fn announce(path: &str) -> proto::Message {
 
 #[test]
 fn a_source_of_the_application_feeds_the_store() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
+    // verifies REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
     let source = Scripted::default();
     let mut session = Session::recording_from_start();
     session.add_source("sim", source.clone());
@@ -34,7 +34,7 @@ fn a_source_of_the_application_feeds_the_store() {
 
 #[test]
 fn a_frame_may_hold_several_messages() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
+    // verifies REQ_LIB_SOURCE, REQ_PROTO_SEQUENCE
     let source = Scripted::default();
     let mut session = Session::recording_from_start();
     session.add_source("sim", source.clone());
@@ -49,7 +49,7 @@ fn a_frame_may_hold_several_messages() {
 
 #[test]
 fn invocations_go_to_the_source_that_announced_the_action() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE
     let source = Scripted::default();
     let other = Scripted::default();
     let mut session = Session::recording_from_start();
@@ -80,7 +80,7 @@ fn invocations_go_to_the_source_that_announced_the_action() {
 
 #[test]
 fn a_source_that_ends_is_dropped_with_a_notice() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
+    // verifies REQ_CONN_ERRORS, REQ_LIB_SOURCE
     let source = Scripted::default();
     let mut session = Session::recording_from_start();
     session.add_source("sim", source.clone());
@@ -101,8 +101,7 @@ fn a_source_that_ends_is_dropped_with_a_notice() {
 
 #[test]
 fn sources_of_the_same_name_are_told_apart() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_CONN_SOURCES, REQ_LIB_SESSION, REQ_LIB_SOURCE
-    // verifies REQ_LIB_SOURCE_OWN, REQ_LIB_SOURCE_SAME_NAME
+    // verifies REQ_LIB_SOURCE_SAME_NAME
     let (a, b, c) = (
         Scripted::default(),
         Scripted::default(),
@@ -166,8 +165,7 @@ fn sources_of_the_same_name_are_told_apart() {
 
 #[test]
 fn the_notices_of_a_source_name_its_label() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
-    // verifies REQ_LIB_SOURCE_SAME_NAME
+    // verifies REQ_CONN_ERRORS, REQ_LIB_SOURCE_SAME_NAME
     let (x, y, z) = (
         Scripted::default(),
         Scripted::default(),
@@ -200,8 +198,7 @@ fn the_notices_of_a_source_name_its_label() {
 
 #[test]
 fn an_update_tells_the_messages_and_a_fresh_start() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_CONN_SOURCES, REQ_LIB_SESSION, REQ_LIB_SOURCE
-    // verifies REQ_LIB_SOURCE_OWN
+    // verifies REQ_CONN_WS
     let (first, second) = (Scripted::default(), Scripted::default());
     let mut session = Session::default();
     session.add_source("one", first.clone());
@@ -234,8 +231,7 @@ fn an_update_tells_the_messages_and_a_fresh_start() {
 
 #[test]
 fn a_request_goes_to_the_source_that_announced_last() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_ADDRESSEE
-    // verifies REQ_LIB_SOURCE_OWN, REQ_LIB_SOURCE_SAME_NAME
+    // verifies REQ_LIB_SOURCE_ADDRESSEE, REQ_LIB_SOURCE_SAME_NAME
     use crate::store::actions::ActionId;
     let (a, b, c, d) = (
         Scripted::default(),
@@ -288,8 +284,7 @@ fn a_request_goes_to_the_source_that_announced_last() {
 
 #[test]
 fn an_action_its_source_no_longer_announces_is_not_requested() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_ADDRESSEE
-    // verifies REQ_LIB_SOURCE_OWN
+    // verifies REQ_LIB_SOURCE_ADDRESSEE
     let source = Scripted::default();
     let mut session = Session::recording_from_start();
     session.add_source("sim", source.clone());
@@ -313,7 +308,7 @@ fn an_action_its_source_no_longer_announces_is_not_requested() {
 
 #[test]
 fn removing_a_source_closes_it() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
+    // verifies REQ_LIB_SOURCE
     let source = Scripted::default();
     let mut session = Session::default();
     let id = session.add_source("sim", source.clone());
@@ -323,7 +318,7 @@ fn removing_a_source_closes_it() {
 
 #[test]
 fn the_first_source_to_open_starts_afresh_unless_recording() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
+    // verifies REQ_CONN_WS
     let mut session = Session::default();
     session.inbox("old", 0.0).message(&announce("reset"));
     assert!(!session.store.actions.is_empty());
@@ -336,7 +331,7 @@ fn the_first_source_to_open_starts_afresh_unless_recording() {
 
 #[test]
 fn a_source_that_opens_after_the_last_one_ended_starts_afresh() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
+    // verifies REQ_CONN_WS
     let first = Scripted::default();
     let second = Scripted::default();
     let mut session = Session::default();
@@ -359,7 +354,7 @@ fn a_source_that_opens_after_the_last_one_ended_starts_afresh() {
 
 #[test]
 fn a_source_of_the_application_delivers_traces_logs_and_actions() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
+    // verifies REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
     let source = Scripted::default();
     let mut session = Session::recording_from_start();
     session.add_source("sim", source.clone());
@@ -382,7 +377,7 @@ fn a_source_of_the_application_delivers_traces_logs_and_actions() {
 
 #[test]
 fn the_progress_and_the_answer_of_an_invocation_are_readable() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION
     use crate::store::actions::{ActionId, Outcome};
     let source = Scripted::default();
     let mut session = Session::recording_from_start();
@@ -421,7 +416,7 @@ fn the_progress_and_the_answer_of_an_invocation_are_readable() {
 
 #[test]
 fn typed_calls_reach_the_store_and_the_recording() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
+    // verifies REQ_LIB_INGEST_LATEST, REQ_LIB_SESSION, REQ_LIB_SOURCE
     let mut session = Session::recording_from_start();
     let mut inbox = session.inbox("sim", 0.0);
     inbox.sample(1, "a", 3.2);
@@ -454,7 +449,7 @@ fn typed_calls_reach_the_store_and_the_recording() {
 
 #[test]
 fn a_block_that_does_not_fit_is_cut_to_its_rows() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
+    // verifies REQ_LIB_SOURCE
     let mut session = Session::recording_from_start();
     let mut inbox = session.inbox("sim", 0.0);
     inbox.samples("a", Times::Each(&[1, 2, 3]), [1.0, 2.0]);
@@ -465,7 +460,7 @@ fn a_block_that_does_not_fit_is_cut_to_its_rows() {
 
 #[test]
 fn a_block_of_endless_values_ends_with_its_timestamps() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
+    // verifies REQ_LIB_SOURCE
     let mut session = Session::recording_from_start();
     let mut inbox = session.inbox("sim", 0.0);
     inbox.samples("adc", Times::Each(&[10, 20]), std::iter::repeat(1.5));
@@ -477,7 +472,7 @@ fn a_block_of_endless_values_ends_with_its_timestamps() {
 
 #[test]
 fn an_ended_inbox_ignores_calls_and_frames_count() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
+    // verifies REQ_LIB_SOURCE
     let mut session = Session::recording_from_start();
     let mut inbox = session.inbox("sim", 0.0);
     inbox.hello(&proto::Hello::default());
@@ -572,7 +567,6 @@ impl Source for Typed {
 #[test]
 fn a_store_of_the_application_takes_typed_data() {
     // verifies REQ_LIB_ACTIONS, REQ_LIB_INGEST_TYPED, REQ_LIB_SESSION, REQ_LIB_SOURCE
-    // verifies REQ_LIB_SOURCE_OWN
     use crate::store::actions::{ActionId, Outcome};
     use proto::Data::{Array, Bool, Float, Int, Null, Record, String as Text, Uint};
     let sent = Rc::new(RefCell::new(Vec::new()));
@@ -951,8 +945,7 @@ fn hold(recording: bool, typed: bool) -> Held {
 
 #[test]
 fn the_parser_and_the_typed_way_agree() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_INGEST_SAME, REQ_LIB_SESSION, REQ_LIB_SOURCE
-    // verifies REQ_LIB_SOURCE_OWN
+    // verifies REQ_LIB_INGEST_LATEST, REQ_LIB_INGEST_SAME
     use proto::Data::{Bool, Uint};
     for recording in [true, false] {
         let typed = hold(recording, true);
@@ -1130,8 +1123,7 @@ impl Source for Feeder {
 
 #[test]
 fn samples_are_not_kept_while_not_recording_but_the_latest_value_is() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_INGEST_LATEST, REQ_LIB_SESSION, REQ_LIB_SOURCE
-    // verifies REQ_LIB_SOURCE_OWN, REQ_LIB_STORE_DECLARED
+    // verifies REQ_FILE_REENCODE, REQ_LIB_INGEST_LATEST, REQ_LIB_SESSION, REQ_VIS_PLAYBACK
     use crate::store::actions::{ActionId, Outcome};
     for bytes in [true, false] {
         let mut session = Session::default();
@@ -1171,8 +1163,7 @@ fn samples_are_not_kept_while_not_recording_but_the_latest_value_is() {
 
 #[test]
 fn what_arrives_live_is_recorded_without_loss() {
-    // verifies REQ_FILE_REENCODE, REQ_FILE_UNREADABLE, REQ_LIB_ACTIONS, REQ_LIB_SESSION
-    // verifies REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
+    // verifies REQ_FILE_REENCODE, REQ_FILE_UNREADABLE
     use proto::Data::{Array, Float, String as Text, Uint};
     #[derive(serde::Serialize)]
     enum Old {
@@ -1351,8 +1342,7 @@ fn what_arrives_live_is_recorded_without_loss() {
 
 #[test]
 fn a_malformed_block_is_dropped_alone() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
-    // verifies REQ_PROTO_SAMPLES_APPLY, REQ_VIS_PLOT
+    // verifies REQ_PROTO_SAMPLES_APPLY
     let both = malformed_block();
     let mut sequence = frame(&record(10, "", 2, "hi"));
     sequence.extend(&both);
@@ -1382,8 +1372,7 @@ fn a_malformed_block_is_dropped_alone() {
 
 #[test]
 fn recorded_samples_are_unsaved_until_saved_cleared_or_replaced() {
-    // verifies REQ_FILE_UNSAVED, REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE
-    // verifies REQ_LIB_SOURCE_OWN, REQ_LIB_UNSAVED, REQ_VIS_PLAYBACK
+    // verifies REQ_FILE_UNSAVED, REQ_LIB_UNSAVED
     let message = sample(1_000, "rpm", 1.0);
     let mut session = Session::default();
     // samples dropped while not recording are nothing to save
@@ -1412,8 +1401,7 @@ fn recorded_samples_are_unsaved_until_saved_cleared_or_replaced() {
 
 #[test]
 fn the_first_source_to_open_keeps_an_unsaved_recording() {
-    // verifies REQ_CONN_ERRORS, REQ_CONN_WS, REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE
-    // verifies REQ_LIB_SOURCE_OWN, REQ_LIB_UNSAVED
+    // verifies REQ_CONN_WS, REQ_FILE_UNSAVED, REQ_LIB_UNSAVED
     let message = sample(1_000, "rpm", 1.0);
     let mut session = Session::default();
     session.set_recording(true, true);
@@ -1430,8 +1418,7 @@ fn the_first_source_to_open_keeps_an_unsaved_recording() {
 
 #[test]
 fn a_session_waits_for_record_while_connected_without_samples() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
-    // verifies REQ_LIB_UNSAVED, REQ_VIS_RECORD_HINT
+    // verifies REQ_LIB_UNSAVED
     let source = Scripted::default();
     let mut session = Session::default();
     assert!(!session.waiting_for_record());
@@ -1452,8 +1439,7 @@ fn a_session_waits_for_record_while_connected_without_samples() {
 
 #[test]
 fn a_kept_recording_takes_no_logs_of_a_new_connection() {
-    // verifies REQ_CONN_ERRORS, REQ_CONN_WS, REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE
-    // verifies REQ_LIB_SOURCE_OWN, REQ_LIB_UNSAVED
+    // verifies REQ_CONN_WS, REQ_FILE_UNSAVED, REQ_LIB_UNSAVED
     let mut session = Session::default();
     session.set_recording(true, true);
     session
@@ -1469,7 +1455,6 @@ fn a_kept_recording_takes_no_logs_of_a_new_connection() {
 
 #[test]
 fn the_recording_holds_what_the_store_dropped() {
-    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
     // verifies REQ_MEM_RECORDING
     let mut session = Session::recording_from_start();
     session.store.set_memory_limit(1 << 18);

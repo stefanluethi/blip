@@ -65,7 +65,7 @@ fn open_popup(harness: &mut Harness<'_, Option<u64>>) {
 
 #[test]
 fn the_amounts_are_in_the_unit_of_the_limit() {
-    // verifies REQ_MEM_GAUGE, REQ_MEM_GAUGE_DROPPED
+    // verifies REQ_MEM_GAUGE, REQ_MEM_GAUGE_POPUP
     let cases = [
         (644_245_094, 2 * GIB, "0.6 / 2 GB", "0.6 GB of 2 GB in use"),
         (
@@ -100,7 +100,7 @@ fn the_amounts_are_in_the_unit_of_the_limit() {
 
 #[test]
 fn a_drop_adds_the_time_kept_since() {
-    // verifies REQ_MEM_GAUGE, REQ_MEM_GAUGE_DROPPED
+    // verifies REQ_MEM_GAUGE_DROPPED
     let kept = Some((TimeBase::SinceBoot, 12_345_678_901));
     let plain = "1.0 / 2 GB of memory in use by the samples and logs.";
     let mut fills = vec![];
@@ -139,7 +139,7 @@ fn a_drop_adds_the_time_kept_since() {
 
 #[test]
 fn the_gauge_shows_the_count_of_the_store() {
-    // verifies REQ_MEM_GAUGE, REQ_MEM_GAUGE_DROPPED
+    // verifies REQ_MEM_GAUGE
     let mut store = MemoryStore::default();
     store.set_memory_limit(2 * GIB);
     for i in 0..1000 {

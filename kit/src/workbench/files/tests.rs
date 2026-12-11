@@ -11,7 +11,7 @@ fn read_names_the_file_it_cannot_read() {
 
 #[test]
 fn a_save_label_has_an_ellipsis_only_where_a_dialog_follows() {
-    // verifies REQ_APP_NOTICES, REQ_FILE_SAVED, REQ_LIB_NOTICES
+    // verifies REQ_FILE_SAVED, REQ_LIB_NOTICES
     let label = save_label("Save recording");
     if cfg!(target_arch = "wasm32") {
         assert_eq!(label, "Save recording");

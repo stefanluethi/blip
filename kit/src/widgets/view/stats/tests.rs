@@ -40,8 +40,7 @@ fn assert_near(actual: f64, expected: f64) {
 
 #[test]
 fn levels_are_weighted_by_the_time_each_value_holds() {
-    // verifies REQ_LIB_QUERY_AGGREGATES, REQ_LIB_QUERY_BOXES, REQ_LIB_QUERY_HISTOGRAM
-    // verifies REQ_VIS_PLOT_STATS
+    // verifies REQ_LIB_QUERY_AGGREGATES, REQ_VIS_PLOT_STATS
     // 0 for 1 ms, 10 for 3 ms (the last sample holds for no time)
     let values = [0.0, 10.0, 10.0, 10.0, 10.0];
     let stats = stats_of(&values, (0, 4), false).unwrap();
@@ -53,7 +52,7 @@ fn levels_are_weighted_by_the_time_each_value_holds() {
 
 #[test]
 fn the_sample_before_the_window_holds_into_it() {
-    // verifies REQ_LIB_QUERY_AGGREGATES, REQ_LIB_QUERY_BOXES, REQ_LIB_QUERY_HISTOGRAM
+    // verifies REQ_LIB_QUERY_AGGREGATES, REQ_VIS_PLOT_STATS
     let values = [4.0, 4.0, 8.0];
     // from 0.5 ms to 2 ms: 4 for 1.5 ms, then 8 at the end
     let timestamps = [0, MS, 2 * MS];
@@ -67,7 +66,7 @@ fn the_sample_before_the_window_holds_into_it() {
 
 #[test]
 fn a_window_without_time_between_samples_averages_their_values() {
-    // verifies REQ_LIB_QUERY_AGGREGATES, REQ_LIB_QUERY_BOXES, REQ_LIB_QUERY_HISTOGRAM
+    // verifies REQ_LIB_QUERY_AGGREGATES
     let stats = stats_of(&[2.0, 6.0], (1, 1), false).unwrap();
     assert_eq!((stats.min, stats.max, stats.mean), (6.0, 6.0, 6.0));
     let timestamps = [0, 0, 0];
@@ -78,7 +77,7 @@ fn a_window_without_time_between_samples_averages_their_values() {
 
 #[test]
 fn nulls_are_left_out() {
-    // verifies REQ_LIB_QUERY_AGGREGATES, REQ_LIB_QUERY_BOXES, REQ_LIB_QUERY_HISTOGRAM
+    // verifies REQ_LIB_QUERY_AGGREGATES
     let values = [1.0, f64::NAN, 3.0, 3.0];
     let stats = stats_of(&values, (0, 3), false).unwrap();
     assert_eq!((stats.min, stats.max), (1.0, 3.0));
@@ -90,7 +89,7 @@ fn nulls_are_left_out() {
 
 #[test]
 fn values_far_from_zero_keep_a_precise_spread() {
-    // verifies REQ_LIB_QUERY_AGGREGATES, REQ_LIB_QUERY_BOXES, REQ_LIB_QUERY_HISTOGRAM
+    // verifies REQ_LIB_QUERY_AGGREGATES
     let values: Vec<f64> = (0..100).map(|i| 1.0e9 + (i % 2) as f64).collect();
     let stats = stats_of(&values, (0, 99), false).unwrap();
     // 50 zeros and 49 ones above 1e9 hold for 1 ms each
@@ -106,8 +105,7 @@ fn square(high: usize, low: usize, cycles: usize) -> Vec<f64> {
 
 #[test]
 fn frequency_and_duty_come_from_the_edges() {
-    // verifies REQ_LIB_QUERY_AGGREGATES, REQ_LIB_QUERY_BOXES, REQ_LIB_QUERY_HISTOGRAM
-    // verifies REQ_VIS_PLOT_STATS
+    // verifies REQ_LIB_QUERY_BOXES, REQ_VIS_PLOT_STATS
     // period 4 ms, high 1 ms of it
     let values = square(1, 3, 10);
     let stats = stats_of(&values, (0, 39), false).unwrap();
@@ -119,7 +117,7 @@ fn frequency_and_duty_come_from_the_edges() {
 
 #[test]
 fn linear_edges_are_where_the_line_crosses_the_mid_level() {
-    // verifies REQ_LIB_QUERY_AGGREGATES, REQ_LIB_QUERY_BOXES, REQ_LIB_QUERY_HISTOGRAM
+    // verifies REQ_LIB_QUERY_BOXES, REQ_VIS_PLOT_STATS
     // rising from 0 to 4 over 1 ms crosses 2 halfway
     let values = [0.0, 4.0, 4.0, 0.0, 0.0, 4.0, 4.0, 0.0];
     let (period, duty) = stats_of(&values, (0, 7), true).unwrap().cycles.unwrap();
@@ -132,8 +130,7 @@ fn linear_edges_are_where_the_line_crosses_the_mid_level() {
 
 #[test]
 fn a_cycle_needs_three_edges() {
-    // verifies REQ_LIB_QUERY_AGGREGATES, REQ_LIB_QUERY_BOXES, REQ_LIB_QUERY_HISTOGRAM
-    // verifies REQ_VIS_PLOT_STATS
+    // verifies REQ_LIB_QUERY_BOXES, REQ_VIS_PLOT_STATS
     // rising and falling once is no full cycle
     let values = [0.0, 5.0, 5.0, 0.0, 0.0];
     assert_eq!(stats_of(&values, (0, 4), false).unwrap().cycles, None);
@@ -150,8 +147,7 @@ fn a_cycle_needs_three_edges() {
 
 #[test]
 fn noise_around_the_mid_level_makes_no_edges() {
-    // verifies REQ_LIB_QUERY_AGGREGATES, REQ_LIB_QUERY_BOXES, REQ_LIB_QUERY_HISTOGRAM
-    // verifies REQ_VIS_PLOT_STATS
+    // verifies REQ_LIB_QUERY_BOXES, REQ_VIS_PLOT_STATS
     let values = [0.0, 10.0, 5.2, 4.8, 5.1, 4.9, 10.0, 0.0, 10.0, 0.0];
     let (period, _) = stats_of(&values, (0, 9), false).unwrap().cycles.unwrap();
     // the edges rise at 1 ms, fall at 7 ms (the last crossing before going low) and
@@ -161,7 +157,7 @@ fn noise_around_the_mid_level_makes_no_edges() {
 
 #[test]
 fn edges_outside_the_window_are_left_out() {
-    // verifies REQ_LIB_QUERY_AGGREGATES, REQ_LIB_QUERY_BOXES, REQ_LIB_QUERY_HISTOGRAM
+    // verifies REQ_LIB_QUERY_BOXES, REQ_VIS_PLOT_STATS
     let values = square(2, 2, 10);
     let (period, duty) = stats_of(&values, (5, 30), false).unwrap().cycles.unwrap();
     assert_near(period, 0.004);
@@ -170,7 +166,7 @@ fn edges_outside_the_window_are_left_out() {
 
 #[test]
 fn a_gap_ends_a_cycle() {
-    // verifies REQ_LIB_QUERY_AGGREGATES, REQ_LIB_QUERY_BOXES, REQ_LIB_QUERY_HISTOGRAM
+    // verifies REQ_LIB_QUERY_BOXES
     let values = [0.0, 5.0, f64::NAN, 0.0, 5.0, 0.0];
     // the rise before the gap and the rise and fall after it make no full cycle
     assert_eq!(stats_of(&values, (0, 5), false).unwrap().cycles, None);
@@ -184,7 +180,7 @@ fn a_gap_ends_a_cycle() {
 
 #[test]
 fn cycles_are_found_only_when_asked() {
-    // verifies REQ_LIB_QUERY_AGGREGATES, REQ_LIB_QUERY_BOXES, REQ_LIB_QUERY_HISTOGRAM
+    // verifies REQ_LIB_QUERY_BOXES
     let values = square(2, 2, 4);
     let timestamps: Vec<u64> = (0..values.len() as u64).map(|i| i * MS).collect();
     let window = (0, (values.len() as u64 - 1) * MS);

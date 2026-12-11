@@ -444,7 +444,7 @@ fn means_and_histograms_hold_what_a_plain_pass_over_the_samples_gives() {
 
 #[test]
 fn buckets_of_texts_count_them_and_no_range_or_step_has_no_answer() {
-    // verifies REQ_LIB_QUERY_BUCKETS, REQ_LIB_QUERY_FILL, REQ_LIB_QUERY_SELECTORS
+    // verifies REQ_LIB_QUERY_BUCKETS, REQ_LIB_QUERY_SELECTORS
     let mut store = MemoryStore::default();
     for (time, text) in [(10, Some("on")), (20, None), (30, Some("off"))] {
         let value = text.map_or(Data::Null, |text| Data::String(text.into()));

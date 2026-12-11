@@ -7,7 +7,7 @@ use crate::store::traces::Samples;
 
 #[test]
 fn paths_are_kept_as_the_outposts_send_them() {
-    // verifies REQ_LIB_STORE_DECLARED
+    // verifies REQ_VIS_LOG_DEFAULT
     let value = |path: &str| frame(&sample(1, path, proto::Data::Uint(1)));
     let log = |path: &str| frame(&record(1, path, 2, "hi"));
     let mut session = Session::recording_from_start();
@@ -34,7 +34,7 @@ fn paths_are_kept_as_the_outposts_send_them() {
 
 #[test]
 fn activity_is_counted_per_bin_with_records_once() {
-    // verifies REQ_LIB_STORE_DECLARED
+    // verifies REQ_VIS_TIMELINE_BARS
     let imu = proto::Data::Record(
         [("x", 1.0), ("y", 2.0)]
             .into_iter()
@@ -78,7 +78,7 @@ fn activity_is_counted_per_bin_with_records_once() {
 
 #[test]
 fn actions_are_kept_with_their_source_and_answers_returned() {
-    // verifies REQ_LIB_STORE_DECLARED
+    // verifies REQ_CTRL_ANNOUNCE
     let actions = proto::Message::Actions(vec![proto::ActionDescriptor {
         readback: Some("motor/rpm".to_owned()),
         ..action("motor/speed", vec![])
@@ -101,7 +101,7 @@ fn actions_are_kept_with_their_source_and_answers_returned() {
 #[test]
 #[ignore = "a benchmark, run with `cargo test --release -p blip ingest -- --ignored --nocapture`"]
 fn ingest_rate() {
-    // verifies REQ_LIB_STORE_DECLARED
+    // verifies REQ_PROTO_RECORD_FIELDS
     let scalar = |timestamp: u64, path: &str| {
         frame(&sample(
             timestamp,
@@ -155,7 +155,7 @@ fn ingest_rate() {
 
 #[test]
 fn the_origin_is_the_first_timestamp_a_target_sent() {
-    // verifies REQ_LIB_STORE_DECLARED
+    // verifies REQ_LIB_MCP_TIME
     let log = |timestamp| record(timestamp, "", 2, "hi");
     let mut model = MemoryStore::default();
     // a record without a timestamp gets the wall clock, which is no origin
@@ -172,7 +172,7 @@ fn the_origin_is_the_first_timestamp_a_target_sent() {
 
 #[test]
 fn samples_of_another_time_base_than_the_origin_are_dropped() {
-    // verifies REQ_LIB_STORE_DECLARED
+    // verifies REQ_CONN_TIMELINE
     let utc = 1_700_000_000_000_000_000;
     let mut model = MemoryStore::default();
     receive(
@@ -235,7 +235,7 @@ fn readback_value(model: &MemoryStore, path: &str) -> Option<String> {
 
 #[test]
 fn readbacks_are_kept_also_while_not_recording() {
-    // verifies REQ_LIB_STORE_DECLARED
+    // verifies REQ_LIB_INGEST_LATEST
     let motor = |timestamp, speed| {
         let fields = vec![
             ("speed".to_owned(), proto::Data::Uint(speed)),
@@ -265,7 +265,7 @@ fn readbacks_are_kept_also_while_not_recording() {
 
 #[test]
 fn values_announced_as_readbacks_later_show() {
-    // verifies REQ_LIB_STORE_DECLARED
+    // verifies REQ_LIB_INGEST_LATEST
     let mut model = MemoryStore::default();
     receive_unrecorded(
         &mut model,
@@ -282,7 +282,7 @@ fn values_announced_as_readbacks_later_show() {
 
 #[test]
 fn values_hold_their_fields_and_elements() {
-    // verifies REQ_LIB_STORE_DECLARED
+    // verifies REQ_LIB_INGEST_LATEST
     use crate::store::actions::holds;
     assert!(holds("motor", "motor"));
     assert!(holds("motor", "motor.speed"));
@@ -293,7 +293,7 @@ fn values_hold_their_fields_and_elements() {
 
 #[test]
 fn clearing_keeps_the_latest_units_and_actions_and_records_them_again() {
-    // verifies REQ_LIB_STORE_DECLARED
+    // verifies REQ_FILE_REENCODE, REQ_LIB_STORE_DECLARED
     let unit = |unit: &str| {
         frame(&proto::Message::TraceMetadata(proto::TraceMetadata {
             path: "rpm".to_owned(),
@@ -347,7 +347,7 @@ fn block_and_samples(block: &proto::Samples) -> (MemoryStore, MemoryStore) {
 
 #[test]
 fn blocks_give_the_traces_of_single_samples() {
-    // verifies REQ_LIB_STORE_DECLARED, REQ_PROTO_SAMPLES_APPLY, REQ_VIS_PLOT
+    // verifies REQ_PROTO_SAMPLES, REQ_PROTO_SAMPLES_APPLY
     use proto::Data::{Null, Uint};
     let adc = block(
         "adc",
@@ -384,7 +384,7 @@ fn blocks_give_the_traces_of_single_samples() {
 
 #[test]
 fn an_empty_block_gives_nothing() {
-    // verifies REQ_LIB_STORE_DECLARED, REQ_PROTO_SAMPLES_APPLY, REQ_VIS_PLOT
+    // verifies REQ_PROTO_SAMPLES_APPLY
     let empty = block(
         "adc",
         vec![],
@@ -402,7 +402,7 @@ fn an_empty_block_gives_nothing() {
 
 #[test]
 fn the_latest_value_of_a_block_is_its_last() {
-    // verifies REQ_LIB_STORE_DECLARED, REQ_PROTO_SAMPLES_APPLY, REQ_VIS_PLOT
+    // verifies REQ_LIB_INGEST_LATEST
     use proto::Data::Uint;
     let mut model = MemoryStore::default();
     receive_unrecorded(&mut model, "a", &announce("adc"));
@@ -418,7 +418,7 @@ fn the_latest_value_of_a_block_is_its_last() {
 
 #[test]
 fn a_block_counts_once_for_readbacks() {
-    // verifies REQ_LIB_STORE_DECLARED
+    // verifies REQ_LIB_INGEST_LATEST
     use proto::Data::Uint;
     let mut model = MemoryStore::default();
     receive(&mut model, "a", &announce("adc"));
@@ -434,7 +434,7 @@ fn a_block_counts_once_for_readbacks() {
 
 #[test]
 fn a_declared_clock_decides_the_time_base() {
-    // verifies REQ_CONN_TIMELINE, REQ_LIB_STORE_DECLARED, REQ_PROTO_TIME
+    // verifies REQ_CONN_TIMELINE, REQ_PROTO_TIME
     use proto::Clock;
     let uint = proto::Data::Uint(1);
     let mut model = MemoryStore::default();
@@ -500,7 +500,7 @@ fn a_declared_clock_decides_the_time_base() {
 
 #[test]
 fn different_clocks_share_the_utc_axis() {
-    // verifies REQ_CONN_TIMELINE, REQ_LIB_STORE_DECLARED
+    // verifies REQ_CONN_TIMELINE
     use proto::Clock;
     let uint = proto::Data::Uint(1);
     let notice = (
@@ -581,7 +581,7 @@ fn different_clocks_share_the_utc_axis() {
 
 #[test]
 fn a_record_at_0_follows_the_newest_data() {
-    // verifies REQ_LIB_STORE_DECLARED, REQ_PROTO_LEVELS, REQ_PROTO_LOG_NOW
+    // verifies REQ_PROTO_LOG_NOW
     let mut model = MemoryStore::default();
     receive(
         &mut model,
@@ -594,7 +594,7 @@ fn a_record_at_0_follows_the_newest_data() {
 
 #[test]
 fn a_record_at_0_without_data_shows_the_time_of_day() {
-    // verifies REQ_LIB_STORE_DECLARED, REQ_PROTO_LEVELS, REQ_PROTO_LOG_NOW
+    // verifies REQ_PROTO_LOG_NOW
     let mut model = MemoryStore::default();
     receive(&mut model, "a", &record(0, "", 2, "hi"));
     assert!(model.logs.entries().next().unwrap().time >= 1_000_000_000_000_000_000);
@@ -603,7 +603,7 @@ fn a_record_at_0_without_data_shows_the_time_of_day() {
 
 #[test]
 fn the_store_takes_typed_input() {
-    // verifies REQ_LIB_STORE_DECLARED
+    // verifies REQ_LIB_INGEST_TYPED
     let action = proto::ActionDescriptor {
         readback: Some("rpm".to_owned()),
         ..action("set", vec![])
@@ -793,7 +793,7 @@ const MS: u64 = 1_000_000;
 
 #[test]
 fn a_new_store_has_the_default_limit() {
-    // verifies REQ_LIB_STORE_DECLARED, REQ_MEM_LIMIT, REQ_MEM_STEP
+    // verifies REQ_MEM_LIMIT
     // the wasm value is checked by the wasm build and the review only
     let expected: u64 = if cfg!(target_arch = "wasm32") {
         1 << 31
@@ -806,8 +806,7 @@ fn a_new_store_has_the_default_limit() {
 
 #[test]
 fn the_store_stays_within_its_limit() {
-    // verifies REQ_LIB_STORE_DECLARED, REQ_MEM_BLOCKS_FILL, REQ_MEM_CONSISTENT, REQ_MEM_LIMIT
-    // verifies REQ_MEM_STEP
+    // verifies REQ_MEM_BLOCKS_FILL, REQ_MEM_CONSISTENT, REQ_MEM_LIMIT, REQ_MEM_STEP
     // the bytes of new data of the mixed content: a drop takes at least a tenth of the limit
     let ticks: u64 = (0..1_000_000u64)
         .step_by(20)
@@ -934,7 +933,7 @@ fn the_store_stays_within_its_limit() {
 
 #[test]
 fn the_oldest_data_goes_by_time_from_every_trace_and_log() {
-    // verifies REQ_LIB_STORE_DECLARED, REQ_MEM_KEPT, REQ_MEM_WINDOW
+    // verifies REQ_MEM_KEPT, REQ_MEM_WINDOW
     let mut model = MemoryStore::default();
     model.set_memory_limit(1 << 20);
     receive(
@@ -1012,7 +1011,7 @@ fn the_oldest_data_goes_by_time_from_every_trace_and_log() {
 
 #[test]
 fn ranges_count_the_kept_samples_only() {
-    // verifies REQ_LIB_STORE_DECLARED, REQ_MEM_CONSISTENT
+    // verifies REQ_MEM_CONSISTENT
     let mut model = MemoryStore::default();
     for i in 0..1000u64 {
         put(
@@ -1032,7 +1031,7 @@ fn ranges_count_the_kept_samples_only() {
 
 #[test]
 fn a_sample_older_than_the_window_is_dropped_silently() {
-    // verifies REQ_LIB_STORE_DECLARED, REQ_MEM_LATE
+    // verifies REQ_MEM_LATE
     let mut model = MemoryStore::default();
     model.set_memory_limit(1 << 18);
     let mut i = 0;
@@ -1065,7 +1064,7 @@ fn a_sample_older_than_the_window_is_dropped_silently() {
 
 #[test]
 fn the_limit_is_set_read_and_lowered() {
-    // verifies REQ_LIB_STORE_DECLARED, REQ_MEM_API, REQ_MEM_REPORT
+    // verifies REQ_MEM_API, REQ_MEM_REPORT
     let mut model = MemoryStore::default();
     for i in 0..100_000u64 {
         put(&mut model, i * MS, "a", i as f64);
@@ -1096,7 +1095,7 @@ fn the_limit_is_set_read_and_lowered() {
 
 #[test]
 fn a_late_text_after_a_trim_is_dropped() {
-    // verifies REQ_LIB_STORE_DECLARED, REQ_MEM_LATE
+    // verifies REQ_MEM_LATE
     let mut model = MemoryStore::default();
     model.set_memory_limit(1 << 20);
     put(&mut model, 50 * MS, "t", "first");
@@ -1112,7 +1111,7 @@ fn a_late_text_after_a_trim_is_dropped() {
 
 #[test]
 fn a_copy_that_no_cut_lowers_keeps_a_window() {
-    // verifies REQ_LIB_STORE_DECLARED, REQ_MEM_LIMIT, REQ_MEM_STEP
+    // verifies REQ_MEM_LIMIT
     const LIMIT: u64 = 5 << 20;
     let mut model = MemoryStore::default();
     model.set_memory_limit(LIMIT);
@@ -1134,7 +1133,7 @@ fn a_copy_that_no_cut_lowers_keeps_a_window() {
 
 #[test]
 fn a_column_grows_by_whole_blocks_and_frees_them_at_the_front() {
-    // verifies REQ_LIB_STORE_DECLARED, REQ_MEM_BLOCKS_NOCOPY
+    // verifies REQ_MEM_BLOCKS_NOCOPY
     const LIMIT: u64 = 8 << 20;
     const N: usize = 2_000_000;
     let mut model = MemoryStore::default();
@@ -1159,7 +1158,7 @@ fn a_column_grows_by_whole_blocks_and_frees_them_at_the_front() {
 
 #[test]
 fn a_trace_is_described_by_its_kind_shape_and_range() {
-    // verifies REQ_LIB_STORE, REQ_LIB_STORE_DECLARED, REQ_LIB_STORE_ONLY
+    // verifies REQ_LIB_STORE_DECLARED
     use crate::store::numbers::NumberKind::{Bool, Float, Integer};
     use proto::Data;
     let mut model = MemoryStore::default();

@@ -55,7 +55,7 @@ fn logs_harness(
 
 #[test]
 fn new_entries_are_filtered_and_all_again_when_the_filter_or_order_changes() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_LEVEL_FILTER
     let mut logs = Logs::default();
     logs.push("", at(1, LogLevel::Info, "message"));
     logs.push("", at(2, LogLevel::Warn, "message"));
@@ -92,7 +92,7 @@ fn logs_of_two_paths() -> Logs {
 
 #[test]
 fn entries_gone_from_the_store_leave_the_table() {
-    // verifies REQ_MEM_CONSISTENT, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_MEM_CONSISTENT
     let mut store = crate::store::MemoryStore::default();
     for time in 1..=5 {
         let message = record(time, "", 2, &format!("message {time}"));
@@ -113,7 +113,7 @@ fn entries_gone_from_the_store_leave_the_table() {
 
 #[test]
 fn only_the_logs_of_the_picked_paths_are_shown() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_PICK
     let logs = logs_of_two_paths();
     let mut table = LogTable {
         paths: BTreeSet::from(["motor".to_owned()]),
@@ -132,7 +132,7 @@ fn only_the_logs_of_the_picked_paths_are_shown() {
 
 #[test]
 fn the_entries_of_several_paths_are_shown_in_the_order_of_their_times() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_PICK
     let mut logs = Logs::default();
     logs.push("motor", at(1, LogLevel::Info, "message"));
     logs.push("robot", at(2, LogLevel::Info, "message"));
@@ -181,7 +181,7 @@ fn paths_of(paths: &[&str]) -> BTreeSet<String> {
 
 #[test]
 fn paths_are_written_relative_to_the_folder_they_share() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_PATH_FILTER
     let folder = |paths: &[&str]| common_folder_len(paths.iter().copied());
     assert_eq!(folder(&["log/default", "log/imu", "log/motor/left"]), 4);
     assert_eq!(folder(&["log/imu"]), 4);
@@ -197,7 +197,7 @@ fn paths_are_written_relative_to_the_folder_they_share() {
 
 #[test]
 fn the_path_is_always_shown_relative_to_the_folder() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_PATH_FILTER
     let harness = |paths: &[&str]| {
         let mut logs = Logs::default();
         for path in ["log/default", "log/imu", "log/motor/left", "motor"] {
@@ -225,7 +225,7 @@ fn the_path_is_always_shown_relative_to_the_folder() {
 
 #[test]
 fn hidden_paths_hide_all_their_entries() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_PATH_FILTER
     let mut logs = Logs::default();
     logs.push("log/default", at(1, LogLevel::Info, "a"));
     logs.push("log/imu", at(2, LogLevel::Warn, "b"));
@@ -256,7 +256,7 @@ fn filters_harness(table: LogTable, logs: Logs) -> Harness<'static, (LogTable, L
 
 #[test]
 fn the_path_filter_checks_paths_and_all_or_none() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_PATH_FILTER
     let mut logs = Logs::default();
     logs.push("log/default", at(1, LogLevel::Info, "a"));
     logs.push("log/imu", at(2, LogLevel::Warn, "b"));
@@ -293,8 +293,7 @@ fn the_path_filter_checks_paths_and_all_or_none() {
 
 #[test]
 fn hidden_paths_are_saved_and_new_paths_show() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_FILTER_SAVED, REQ_VIS_LOG_PATH_FILTER
-    // verifies REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_FILTER_SAVED, REQ_VIS_LOG_PATH_FILTER
     let mut table = LogTable {
         paths: paths_of(&["log/default", "log/imu"]),
         ..LogTable::default()
@@ -314,8 +313,7 @@ fn hidden_paths_are_saved_and_new_paths_show() {
 
 #[test]
 fn levels_search_and_match_case_are_saved_and_show_the_same_records() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_FILTER_SAVED, REQ_VIS_LOG_PATH_FILTER
-    // verifies REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_FILTER_SAVED
     let mut logs = Logs::default();
     for (time, level, message) in [
         (1, LogLevel::Info, "Motor on"),
@@ -340,7 +338,7 @@ fn levels_search_and_match_case_are_saved_and_show_the_same_records() {
 
 #[test]
 fn autoscroll_button_stays_visible_in_a_small_view() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_FOLLOW
     let mut logs = Logs::default();
     for _ in 0..100 {
         logs.push("", create_entry(LogLevel::Info, "message"));
@@ -353,7 +351,7 @@ fn autoscroll_button_stays_visible_in_a_small_view() {
 
 #[test]
 fn autoscroll_keeps_up_with_new_entries() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_FOLLOW
     let mut logs = Logs::default();
     let mut table = table();
     let mut time = TimeRange::default();
@@ -385,8 +383,7 @@ fn autoscroll_keeps_up_with_new_entries() {
 
 #[test]
 fn the_header_holds_the_filters() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_LEVEL_FILTER, REQ_VIS_LOG_PATH_FILTER
-    // verifies REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_LEVEL_FILTER
     let mut harness = logs_harness(
         table(),
         Logs::default(),
@@ -403,8 +400,7 @@ fn the_header_holds_the_filters() {
 
 #[test]
 fn the_level_filter_checks_all_or_none_and_shows_the_funnel() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_LEVEL_FILTER, REQ_VIS_LOG_PATH_FILTER
-    // verifies REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_LEVEL_FILTER
     let mut harness = filters_harness(table(), Logs::default());
     let header = |icon: &str| format!("Level {icon}");
     harness.get_by_label(&header(regular::CARET_DOWN)).click();
@@ -429,8 +425,7 @@ fn the_level_filter_checks_all_or_none_and_shows_the_funnel() {
 
 #[test]
 fn hidden_levels_are_filtered() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_LEVEL_FILTER, REQ_VIS_LOG_PATH_FILTER
-    // verifies REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_LEVEL_FILTER
     let mut table = table();
     let debug_entry = create_entry(LogLevel::Debug, "debug message");
     let warn_entry = create_entry(LogLevel::Warn, "warn message");
@@ -445,7 +440,7 @@ fn hidden_levels_are_filtered() {
 
 #[test]
 fn the_columns_follow_the_properties() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG
     let harness = |columns: LogColumns| {
         let mut logs = Logs::default();
         let entry = LogEntry {
@@ -478,7 +473,7 @@ fn the_columns_follow_the_properties() {
 
 #[test]
 fn the_properties_show_the_date_and_no_component() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG
     let mut harness = harness_builder(egui::vec2(300.0, 300.0)).build_ui_state(
         |ui, (table, model): &mut (LogTable, crate::store::MemoryStore)| {
             let connected = std::collections::HashSet::new();
@@ -498,8 +493,7 @@ fn the_properties_show_the_date_and_no_component() {
 
 #[test]
 fn an_old_layout_with_components_loads_without_them() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_FILTER_SAVED, REQ_VIS_LOG_PATH_FILTER
-    // verifies REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_PATH_FILTER
     use crate::widgets::view::{View, ViewKind};
     let json = r#"{"name": "Log", "kind": {"Logs": {"paths": ["log/imu"], "filter": {"hidden_levels": ["Debug"], "hidden_components": ["adc"], "message_regex": "", "case_sensitive": false, "auto_scroll": true}, "columns": {"date": true, "component": false}}}}"#;
     let view = serde_json::from_str::<View>(json).unwrap();
@@ -517,8 +511,7 @@ fn an_old_layout_with_components_loads_without_them() {
 
 #[test]
 fn the_footer_counts_the_shown_records_and_clear_filters_shows_all() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_FILTER_CLEAR, REQ_VIS_LOG_PATH_FILTER
-    // verifies REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_FILTER_CLEAR, REQ_VIS_LOG_PATH_FILTER
     let mut logs = Logs::default();
     logs.push("", at(1, LogLevel::Info, "motor on"));
     logs.push("", at(2, LogLevel::Debug, "motor speed"));
@@ -562,8 +555,7 @@ fn the_footer_counts_the_shown_records_and_clear_filters_shows_all() {
 
 #[test]
 fn clearing_the_filters_keeps_autoscroll() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_FILTER_CLEAR, REQ_VIS_LOG_PATH_FILTER
-    // verifies REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_FILTER_CLEAR, REQ_VIS_LOG_PATH_FILTER
     let mut filter = LogFilter {
         auto_scroll: false,
         message_regex: "x".to_string(),
@@ -585,8 +577,7 @@ fn clearing_the_filters_keeps_autoscroll() {
 
 #[test]
 fn test_regex_filter() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_MESSAGE_FILTER, REQ_VIS_LOG_PATH_FILTER
-    // verifies REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_MESSAGE_FILTER
     let mut table = table();
     let entry1 = create_entry(LogLevel::Info, "connection established to ws://localhost");
     let entry2 = create_entry(LogLevel::Warn, "failed connection retrying");
@@ -681,8 +672,7 @@ fn follows(harness: &Harness<'_, Timed>) -> bool {
 
 #[test]
 fn scrolling_up_stops_following_until_back_at_the_bottom() {
-    // verifies REQ_VIS_LOG_CURSOR, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_FOLLOW, REQ_VIS_LOG_PATH_FILTER
-    // verifies REQ_VIS_LOG_PICK, REQ_VIS_LOG_ROWS
+    // verifies REQ_VIS_LOG_FOLLOW
     let mut harness = timed_harness(true);
     assert!(shows(&harness, "message 99"));
     assert!(follows(&harness));
@@ -712,8 +702,7 @@ fn scrolling_up_stops_following_until_back_at_the_bottom() {
 
 #[test]
 fn a_moved_range_scrolls_only_while_following() {
-    // verifies REQ_VIS_LOG_CURSOR, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_FOLLOW, REQ_VIS_LOG_PATH_FILTER
-    // verifies REQ_VIS_LOG_PICK, REQ_VIS_LOG_ROWS
+    // verifies REQ_VIS_LOG_FOLLOW
     let mut harness = timed_harness(true);
     // live, the table starts at the newest entry
     assert!(shows(&harness, "message 99"));
@@ -734,8 +723,7 @@ fn a_moved_range_scrolls_only_while_following() {
 
 #[test]
 fn a_click_on_an_entry_puts_the_cursor_there() {
-    // verifies REQ_LIB_TIME_API, REQ_VIS_LOG_CURSOR, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_FOLLOW
-    // verifies REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK, REQ_VIS_LOG_ROWS
+    // verifies REQ_LIB_TIME_API, REQ_VIS_LOG_CURSOR
     let mut harness = timed_harness(true);
     harness.get_by_label("message 95").click();
     harness.run_steps(4);
@@ -749,8 +737,7 @@ fn a_click_on_an_entry_puts_the_cursor_there() {
 
 #[test]
 fn the_entry_at_a_cursor_put_elsewhere_scrolls_into_view() {
-    // verifies REQ_VIS_LOG_CURSOR, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_FOLLOW, REQ_VIS_LOG_PATH_FILTER
-    // verifies REQ_VIS_LOG_PICK, REQ_VIS_LOG_ROWS
+    // verifies REQ_VIS_LOG_CURSOR
     let mut harness = timed_harness(true);
     assert!(!shows(&harness, "message 10"));
     // e.g. on a plot
@@ -767,8 +754,7 @@ fn the_entry_at_a_cursor_put_elsewhere_scrolls_into_view() {
 
 #[test]
 fn logs_without_entries_or_checked_logs_show_a_hint() {
-    // verifies REQ_VIS_LOG_CURSOR, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_FILTER_CLEAR
-    // verifies REQ_VIS_LOG_FOLLOW, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK, REQ_VIS_LOG_ROWS
+    // verifies REQ_VIS_LOG_FILTER_CLEAR, REQ_VIS_LOG_ROWS
     let mut harness = harness_builder(egui::vec2(600.0, 300.0)).build_ui_state(
         |ui, table: &mut LogTable| {
             let mut time = TimeRange::default();
@@ -786,8 +772,7 @@ fn logs_without_entries_or_checked_logs_show_a_hint() {
 
 #[test]
 fn long_messages_are_cut_to_one_line() {
-    // verifies REQ_VIS_LOG_CURSOR, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_FOLLOW, REQ_VIS_LOG_PATH_FILTER
-    // verifies REQ_VIS_LOG_PICK, REQ_VIS_LOG_ROWS
+    // verifies REQ_VIS_LOG_ROWS
     let mut logs = Logs::default();
     let long = format!("first line\n{}", "and more ".repeat(100));
     logs.push("", create_entry(LogLevel::Info, &long));
@@ -805,8 +790,7 @@ fn long_messages_are_cut_to_one_line() {
 
 #[test]
 fn a_followed_log_shows_whole_rows_only() {
-    // verifies REQ_VIS_LOG_CURSOR, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_FOLLOW, REQ_VIS_LOG_PATH_FILTER
-    // verifies REQ_VIS_LOG_PICK, REQ_VIS_LOG_ROWS
+    // verifies REQ_VIS_LOG_FOLLOW
     // rows 20 high and 2 apart: 4 rows fit in 90, leaving 2 under them
     assert_eq!(whole_rows_height(90.0, 20.0, 2.0, 10), Some(86.0));
     // all rows fit, or not even one: the body keeps its height
@@ -816,7 +800,7 @@ fn a_followed_log_shows_whole_rows_only() {
 
 #[test]
 fn the_autoscroll_button_stays_put_when_clicked() {
-    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_PATH_FILTER, REQ_VIS_LOG_PICK
+    // verifies REQ_VIS_LOG_FOLLOW
     let mut harness = timed_harness(true);
     // a height that holds no whole number of rows
     harness.set_size(egui::vec2(600.0, 311.0));
@@ -832,8 +816,7 @@ fn the_autoscroll_button_stays_put_when_clicked() {
 
 #[test]
 fn ctrl_c_copies_the_entry_under_the_pointer() {
-    // verifies REQ_VIS_LOG_CURSOR, REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_FOLLOW, REQ_VIS_LOG_PATH_FILTER
-    // verifies REQ_VIS_LOG_PICK, REQ_VIS_LOG_ROWS
+    // verifies REQ_VIS_LOG_DEFAULT, REQ_VIS_LOG_ROWS
     let mut harness = timed_harness(true);
     harness.get_by_label("message 98").hover();
     harness.run();

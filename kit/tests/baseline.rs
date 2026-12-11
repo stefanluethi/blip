@@ -29,7 +29,7 @@ fn frame(i: u64) -> Vec<u8> {
 #[test]
 #[ignore = "a measurement, run on its own"]
 fn ingest_rate() {
-    // verifies REQ_LIB_STORE_MEMORY, REQ_MEM_BLOCKS_SPEED, REQ_MEM_SPEED, REQ_VIS_LIVE_RUNS
+    // verifies REQ_LIB_STORE_MEMORY, REQ_MEM_BLOCKS_SPEED, REQ_MEM_SPEED
     const COUNT: u64 = 2_000_000;
     let frames: Vec<_> = (0..COUNT).map(frame).collect();
     let mut session = Session::recording_from_start();

@@ -151,7 +151,7 @@ struct State {
 #[test]
 fn a_plot_reads_another_store_and_asks_for_what_it_shows() {
     // verifies REQ_LIB_QUERY_ONE, REQ_LIB_QUERY_OWNED, REQ_LIB_QUERY_RANGE, REQ_LIB_QUERY_READERS
-    // verifies REQ_LIB_WIDGETS, REQ_MEM_GAUGE, REQ_MEM_GAUGE_DROPPED, REQ_VIS_PLOT_M4
+    // verifies REQ_LIB_STORE, REQ_LIB_STORE_ONLY, REQ_LIB_WIDGETS, REQ_VIS_PLOT_M4
     // verifies REQ_VIS_PLOT_SPARSE
     let mut store = Loading::default();
     for second in 0..=40u64 {
@@ -253,7 +253,7 @@ fn every_kind() -> Loading {
 #[test]
 fn every_view_reads_another_store_through_bounded_queries() {
     // verifies REQ_LIB_QUERY_ONE, REQ_LIB_QUERY_OWNED, REQ_LIB_QUERY_RANGE, REQ_LIB_QUERY_READERS
-    // verifies REQ_LIB_WIDGETS, REQ_MEM_GAUGE, REQ_MEM_GAUGE_DROPPED
+    // verifies REQ_LIB_STORE_ONLY, REQ_LIB_WIDGETS
     use blip_kit::widgets::view::distribution::{Distribution, Show};
     use blip_kit::widgets::view::heatmap::{ArrayMode, Heatmap};
     use blip_kit::widgets::view::stats::{Measurement, Stat};
@@ -343,9 +343,7 @@ fn every_view_reads_another_store_through_bounded_queries() {
 
 #[test]
 fn a_trigger_reads_another_store_from_its_start() {
-    // verifies REQ_LIB_QUERY_FIND, REQ_LIB_QUERY_ONE, REQ_LIB_QUERY_OWNED, REQ_LIB_QUERY_RANGE
-    // verifies REQ_LIB_QUERY_READERS, REQ_LIB_TRIGGERS, REQ_LIB_WIDGETS, REQ_MEM_GAUGE
-    // verifies REQ_MEM_GAUGE_DROPPED
+    // verifies REQ_LIB_QUERY_ONE, REQ_LIB_QUERY_READERS, REQ_LIB_TRIGGERS
     let mut store = Loading::default();
     for second in 0..=40u64 {
         let mut value = Value::default();
@@ -379,8 +377,7 @@ fn a_trigger_reads_another_store_from_its_start() {
 
 #[test]
 fn an_answer_that_does_not_fit_the_query_is_none() {
-    // verifies REQ_LIB_QUERY_BUILDER, REQ_LIB_QUERY_CHECKED, REQ_LIB_QUERY_RUNS
-    // verifies REQ_LIB_QUERY_TYPED, REQ_LIB_WIDGETS, REQ_MEM_GAUGE, REQ_MEM_GAUGE_DROPPED
+    // verifies REQ_LIB_QUERY_CHECKED, REQ_LIB_QUERY_TYPED
     let mut store = Loading::default();
     let query = from("a")
         .range(0, 10)
@@ -463,13 +460,13 @@ fn an_answer_that_does_not_fit_the_query_is_none() {
 
 #[test]
 fn a_store_that_does_not_count_its_memory_reports_none() {
-    // verifies REQ_LIB_WIDGETS, REQ_MEM_API, REQ_MEM_GAUGE, REQ_MEM_GAUGE_DROPPED, REQ_MEM_REPORT
+    // verifies REQ_MEM_REPORT
     assert_eq!(Loading::default().memory(), None);
 }
 
 #[test]
 fn the_gauge_shows_nothing_for_a_store_without_memory() {
-    // verifies REQ_LIB_WIDGETS, REQ_MEM_GAUGE, REQ_MEM_GAUGE_DROPPED
+    // verifies REQ_MEM_GAUGE
     use egui_kittest::kittest::Queryable as _;
     let mut chosen = Some(0);
     let mut harness = egui_kittest::Harness::new_ui(|ui| {

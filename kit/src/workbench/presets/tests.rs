@@ -29,7 +29,7 @@ impl Storage for Memory {
 
 #[test]
 fn presets_survive_a_file() {
-    // verifies REQ_LIB_COMPAT
+    // verifies REQ_FILE_PRESETS
     let mut layout = Layout::default();
     layout.add_view(ViewType::Plot);
     let mut first = preset("Bench");
@@ -59,7 +59,7 @@ fn the_demo_presets_are_read() {
 
 #[test]
 fn presets_of_newer_versions_and_broken_names_are_refused() {
-    // verifies REQ_FILE_PRESETS_CHECKED, REQ_LIB_COMPAT
+    // verifies REQ_FILE_PRESETS_CHECKED, REQ_FILE_PRESETS_V3
     let newer = format!(r#"{{"version": {}, "presets": []}}"#, VERSION + 1);
     assert_eq!(
         refused(newer.as_bytes()),
@@ -75,7 +75,7 @@ fn presets_of_newer_versions_and_broken_names_are_refused() {
 
 #[test]
 fn layout_files_of_earlier_versions_are_told_apart() {
-    // verifies REQ_LIB_COMPAT
+    // verifies REQ_FILE_PRESETS_V3
     let layout = br#"{"version": 5, "root": {"name": "", "kind": "Tabs", "children": []}}"#;
     assert!(is_presets(layout));
     assert_eq!(
@@ -90,7 +90,7 @@ fn layout_files_of_earlier_versions_are_told_apart() {
 
 #[test]
 fn the_connections_of_read_presets_are_kept_apart() {
-    // verifies REQ_FILE_PRESETS_CHECKED, REQ_LIB_COMPAT
+    // verifies REQ_FILE_PRESETS_CHECKED
     let file = br#"{"version": 1, "presets": [{"name": "A", "connections": [
         {"name": "a", "address": "ws://a"},
         {"name": "b", "address": " ws://a "},
@@ -142,7 +142,7 @@ fn importing(recording: bool) -> egui_kittest::Harness<'static, ImportState> {
 
 #[test]
 fn the_active_preset_is_not_replaced_while_recording() {
-    // verifies REQ_LIB_COMPAT, REQ_PRESETS_RULES
+    // verifies REQ_FILE_PRESETS, REQ_PRESETS_RULES
     use egui_kittest::kittest::Queryable;
 
     let mut harness = importing(true);
@@ -171,7 +171,7 @@ fn a_generated_preset_needs_only_a_name() {
 
 #[test]
 fn presets_are_kept_with_the_active_one() {
-    // verifies REQ_LIB_COMPAT
+    // verifies REQ_PERSIST_STATE
     let mut storage = Memory::default();
     assert_eq!(Presets::load(&storage).names(), [DEFAULT_NAME]);
 
@@ -187,7 +187,7 @@ fn presets_are_kept_with_the_active_one() {
 
 #[test]
 fn kept_presets_that_cannot_be_read_are_not_lost() {
-    // verifies REQ_FILE_PRESETS_V3, REQ_LIB_COMPAT, REQ_PERSIST_UNREAD
+    // verifies REQ_PERSIST_UNREAD
     // those of a newer blip are left as they are
     let mut storage = Memory::default();
     let newer = format!(r#"{{"version": {}, "presets": []}}"#, VERSION + 1);
@@ -223,7 +223,7 @@ fn add_empty(presets: &mut Presets) {
 
 #[test]
 fn new_presets_are_empty_or_copies_with_unused_names_and_become_active() {
-    // verifies REQ_LIB_COMPAT
+    // verifies REQ_CONN_LIST, REQ_PRESETS_DIALOGS
     let mut presets = Presets::default();
     presets.list[0].connections.clear();
     assert_eq!(presets.new_name(None), "Preset 1");
@@ -242,7 +242,7 @@ fn new_presets_are_empty_or_copies_with_unused_names_and_become_active() {
 
 #[test]
 fn deleting_makes_a_neighbour_active_but_keeps_the_last_preset() {
-    // verifies REQ_LIB_COMPAT, REQ_PRESETS_RULES
+    // verifies REQ_PRESETS_RULES
     let mut presets = Presets::default();
     add_empty(&mut presets);
     add_empty(&mut presets);
@@ -258,7 +258,7 @@ fn deleting_makes_a_neighbour_active_but_keeps_the_last_preset() {
 
 #[test]
 fn importing_replaces_presets_of_the_same_name() {
-    // verifies REQ_LIB_COMPAT
+    // verifies REQ_FILE_PRESETS
     let mut presets = Presets::default();
     add_empty(&mut presets);
     presets.switch(0);
@@ -274,7 +274,7 @@ fn importing_replaces_presets_of_the_same_name() {
 
 #[test]
 fn exports_hold_the_chosen_presets() {
-    // verifies REQ_LIB_COMPAT
+    // verifies REQ_FILE_PRESETS
     let mut presets = Presets::default();
     add_empty(&mut presets);
     add_empty(&mut presets);
@@ -317,8 +317,7 @@ fn presets_are_written_as_version_3_and_versions_1_and_2_are_read() {
 
 #[test]
 fn a_layout_is_kept_in_a_preset_as_it_is() {
-    // verifies REQ_FILE_PRESETS_V3, REQ_LAY_BARE_SAVED, REQ_LAY_SPLIT, REQ_LIB_COMPAT
-    // verifies REQ_LIB_LAYOUT_SAVED
+    // verifies REQ_LAY_BARE_SAVED, REQ_LAY_SPLIT, REQ_LIB_LAYOUT_SAVED
     let view = r#"{"View": {"name": "P", "kind": {"Plot": {"traces": ["m"]}}}}"#;
     let group = |kind: &str, extra: &str, children: [&str; 2]| {
         let [a, b] = children;
@@ -401,7 +400,7 @@ fn showing(dialog: Dialog) -> egui_kittest::Harness<'static, DialogState> {
 
 #[test]
 fn the_rename_field_takes_the_focus_once_with_the_name_selected() {
-    // verifies REQ_LIB_COMPAT, REQ_PRESETS_DIALOGS
+    // verifies REQ_PRESETS_DIALOGS
     use egui_kittest::kittest::Queryable;
 
     let name = DEFAULT_NAME.to_owned();
@@ -432,7 +431,7 @@ fn the_rename_field_takes_the_focus_once_with_the_name_selected() {
 
 #[test]
 fn a_new_preset_starts_from_the_chosen_one_with_a_name_that_follows_it() {
-    // verifies REQ_LIB_COMPAT, REQ_PRESETS_DIALOGS
+    // verifies REQ_PRESETS_DIALOGS
     use egui_kittest::kittest::Queryable;
 
     let new = |name: &str, focused| Dialog::New {
@@ -472,7 +471,7 @@ fn a_new_preset_starts_from_the_chosen_one_with_a_name_that_follows_it() {
 
 #[test]
 fn deleting_a_preset_is_confirmed_with_enter_or_kept_with_escape() {
-    // verifies REQ_LIB_COMPAT, REQ_PRESETS_DIALOGS
+    // verifies REQ_PRESETS_DIALOGS
     use egui_kittest::kittest::Queryable;
 
     // the Enter that opened the dialog does not confirm it
@@ -517,7 +516,7 @@ fn menu(presets: Presets, recording: bool) -> egui_kittest::Harness<'static, Pre
 
 #[test]
 fn the_presets_menu_tells_while_changes_are_not_kept() {
-    // verifies REQ_LIB_COMPAT, REQ_PRESETS_DIALOGS
+    // verifies REQ_PRESETS_DIALOGS
     use egui_kittest::kittest::Queryable;
 
     let menu = |presets| {
@@ -536,7 +535,7 @@ fn the_presets_menu_tells_while_changes_are_not_kept() {
 
 #[test]
 fn new_and_delete_are_disabled_while_recording() {
-    // verifies REQ_LIB_COMPAT, REQ_PRESETS_RULES
+    // verifies REQ_PRESETS_RULES
     use egui_kittest::kittest::{NodeT, Queryable};
 
     for recording in [false, true] {
@@ -552,7 +551,7 @@ fn new_and_delete_are_disabled_while_recording() {
 
 #[test]
 fn a_blank_or_taken_name_is_refused_with_its_reason() {
-    // verifies REQ_LIB_COMPAT, REQ_PRESETS_RULES
+    // verifies REQ_PRESETS_RULES
     use egui_kittest::kittest::{NodeT, Queryable};
 
     let new = |name: &str| Dialog::New {
@@ -589,7 +588,7 @@ fn a_blank_or_taken_name_is_refused_with_its_reason() {
 
 #[test]
 fn the_demo_plots_fit_to_the_expected_range() {
-    // verifies REQ_LIB_COMPAT, REQ_META_SAVED
+    // verifies REQ_LIB_COMPAT, REQ_META_FIT_PLOT
     let bytes = include_bytes!("../../../../blip/tests/data/demo-presets.json");
     let json: serde_json::Value =
         serde_json::from_slice(&write(&read("demo-presets.json", bytes).unwrap())).unwrap();

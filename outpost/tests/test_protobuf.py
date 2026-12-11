@@ -68,7 +68,7 @@ def units(sent: List[dict]) -> dict:
 
 
 def test_the_protobuf_link_sends_no_hello_of_its_own(schema):
-    # verifies REQ_CONN_TIMELINE, REQ_OUTPOST_HELLO
+    # verifies REQ_OUTPOST_HELLO
     outpost = Outpost()
     ProtobufLink(outpost, schema, "ws://127.0.0.1:9/ws/robby", "test.link.Up")
     assert outpost.send_hello is False
@@ -76,7 +76,7 @@ def test_the_protobuf_link_sends_no_hello_of_its_own(schema):
 
 
 def test_what_is_sent_untimed_before_the_first_timestamp_of_the_target_warns_once(schema, caplog):
-    # verifies REQ_CONN_TIMELINE, REQ_OUTPOST_UNTIMED
+    # verifies REQ_OUTPOST_UNTIMED
     outpost, sent = capture()
     ProtobufLink(outpost, schema, "ws://127.0.0.1:9/ws/robby", "test.link.Up")
     for _ in range(3):
@@ -88,7 +88,7 @@ def test_what_is_sent_untimed_before_the_first_timestamp_of_the_target_warns_onc
 
 
 def test_a_series_in_a_record_is_one_value_per_sample(schema):
-    # verifies REQ_CONN_TIMELINE, REQ_OUTPOST_PROTOBUF
+    # verifies REQ_OUTPOST_PROTOBUF
     t, sent = translator(schema)
     imu = schema.message_class("test.link.Imu")(t_first_ns=1000, period_ns=10, x=[2, 4, 6], y=[-2, 0, 2])
     t.feed(up(schema, imu=imu))
@@ -101,7 +101,7 @@ def test_a_series_in_a_record_is_one_value_per_sample(schema):
 
 
 def test_a_series_without_a_record_is_a_trace_per_field_with_scaled_times(schema):
-    # verifies REQ_CONN_TIMELINE
+    # verifies REQ_OUTPOST_PROTOBUF
     t, sent = translator(schema)
     axes = schema.message_class("test.link.Axes")(t_us=1, period_us=2, a=[1, 2], b=[3, 4])
     t.feed(up(schema, axes=axes))
@@ -114,7 +114,7 @@ def test_a_series_without_a_record_is_a_trace_per_field_with_scaled_times(schema
 
 
 def test_a_repeated_field_is_shaped_and_values_below_the_limit_are_null(schema):
-    # verifies REQ_CONN_TIMELINE
+    # verifies REQ_OUTPOST_PROTOBUF
     t, sent = translator(schema)
     image = schema.message_class("test.link.Image")(t_us=5, mm=[1, -1, 3, 4, 5, -7])
     t.feed(up(schema, image=image))
@@ -123,7 +123,7 @@ def test_a_repeated_field_is_shaped_and_values_below_the_limit_are_null(schema):
 
 
 def test_a_shape_that_does_not_fit_sends_the_values_flat(schema, caplog):
-    # verifies REQ_CONN_TIMELINE
+    # verifies REQ_OUTPOST_PROTOBUF
     t, sent = translator(schema)
     image = schema.message_class("test.link.Image")(t_us=5, mm=[1, 2])
     t.feed(up(schema, image=image))
@@ -132,7 +132,7 @@ def test_a_shape_that_does_not_fit_sends_the_values_flat(schema, caplog):
 
 
 def test_fields_are_traces_with_their_names_units_and_scale(schema):
-    # verifies REQ_CONN_TIMELINE, REQ_OUTPOST_PROTOBUF
+    # verifies REQ_OUTPOST_PROTOBUF
     t, sent = translator(schema)
     battery = schema.message_class("test.link.Battery")(t_ns=7, voltage_mv=7400, current_ma=-250, internal=9, state=1)
     t.feed(up(schema, battery=battery))
@@ -146,7 +146,7 @@ def test_fields_are_traces_with_their_names_units_and_scale(schema):
 
 
 def test_an_optional_field_is_sent_when_set(schema):
-    # verifies REQ_CONN_TIMELINE
+    # verifies REQ_OUTPOST_PROTOBUF
     t, sent = translator(schema)
     battery = schema.message_class("test.link.Battery")(t_ns=7, temperature=0)
     t.feed(up(schema, battery=battery))
@@ -155,7 +155,7 @@ def test_an_optional_field_is_sent_when_set(schema):
 
 
 def test_a_path_template_takes_field_values_and_units_go_once_per_path(schema):
-    # verifies REQ_CONN_TIMELINE
+    # verifies REQ_OUTPOST_PROTOBUF
     t, sent = translator(schema)
     task = schema.message_class("test.link.Task")
     t.feed(up(schema, task=task(t_ns=1, name="idle", runtime_bp=9950, priority=0)))
@@ -171,7 +171,7 @@ def test_a_path_template_takes_field_values_and_units_go_once_per_path(schema):
 
 
 def test_a_map_of_values_is_a_record_and_a_map_of_messages_a_level_per_key(schema):
-    # verifies REQ_CONN_TIMELINE
+    # verifies REQ_OUTPOST_PROTOBUF
     t, sent = translator(schema)
     maps = schema.message_class("test.link.Maps")(t_ns=4)
     maps.temps_dc.update({"motor": 415, "board": 300})
@@ -190,7 +190,7 @@ def test_a_map_of_values_is_a_record_and_a_map_of_messages_a_level_per_key(schem
 
 
 def test_log_records_take_level_text_and_the_component_as_a_path_level(schema):
-    # verifies REQ_CONN_TIMELINE, REQ_OUTPOST_LOGGING, REQ_OUTPOST_PROTOBUF
+    # verifies REQ_OUTPOST_LOGGING, REQ_OUTPOST_PROTOBUF
     t, sent = translator(schema)
     log = schema.message_class("test.link.Log")
     t.feed(up(schema, log=log(t_ns=9, level=5, component=1, text="overflow")))
@@ -208,7 +208,7 @@ def test_log_records_take_level_text_and_the_component_as_a_path_level(schema):
 
 
 def test_action_results_go_to_the_callback(schema):
-    # verifies REQ_CONN_TIMELINE
+    # verifies REQ_OUTPOST_PROTOBUF
     results = []
     t, sent = translator(schema, on_action_result=lambda id, error: results.append((id, error)))
     result = schema.message_class("test.link.Result")
@@ -237,7 +237,7 @@ def test_messages_without_a_timestamp_get_the_estimated_time_of_the_target(schem
 
 
 def test_sequence_gaps_and_restarts_are_counted(schema):
-    # verifies REQ_CONN_TIMELINE, REQ_OUTPOST_PROTOBUF_STATS
+    # verifies REQ_OUTPOST_PROTOBUF_STATS
     t, _ = translator(schema)
     for seq in [5, 6, 9, 10, 0, 1, 3]:
         t.feed(up(schema, seq=seq))
@@ -292,7 +292,7 @@ def test_a_reset_sequence_number_makes_a_small_step_back_a_restart(schema):
 
 
 def test_sequence_numbers_wrap(schema):
-    # verifies REQ_CONN_TIMELINE
+    # verifies REQ_OUTPOST_PROTOBUF_STATS
     t, _ = translator(schema)
     for seq in [0xFFFFFFFE, 0xFFFFFFFF, 1]:
         t.feed(up(schema, seq=seq))
@@ -301,7 +301,7 @@ def test_sequence_numbers_wrap(schema):
 
 
 def test_bytes_that_are_no_message_are_counted(schema):
-    # verifies REQ_CONN_TIMELINE, REQ_OUTPOST_PROTOBUF_STATS
+    # verifies REQ_OUTPOST_PROTOBUF_STATS
     t, sent = translator(schema)
     t.feed(b"\xff\xff\xff")
     assert t.counters["decode_errors"] == 1
@@ -309,7 +309,7 @@ def test_bytes_that_are_no_message_are_counted(schema):
 
 
 def test_a_period_without_a_timestamp_is_an_error(tmp_path):
-    # verifies REQ_CONN_TIMELINE
+    # verifies REQ_OUTPOST_PROTOBUF
     proto = tmp_path / "bad.proto"
     proto.write_text(
         'syntax = "proto3"; package bad; import "blip/options.proto";\n'
@@ -328,7 +328,7 @@ def test_a_period_without_a_timestamp_is_an_error(tmp_path):
     ("uint32 m = 1 [(blip.field).role = ROLE_MESSAGE];", "message needs a single string"),
 ])
 def test_a_role_on_a_field_of_the_wrong_type_is_an_error(tmp_path, field, needs):
-    # verifies REQ_CONN_TIMELINE
+    # verifies REQ_OUTPOST_PROTOBUF
     proto = tmp_path / "bad.proto"
     proto.write_text(
         'syntax = "proto3"; package bad; import "blip/options.proto";\n'
@@ -339,7 +339,7 @@ def test_a_role_on_a_field_of_the_wrong_type_is_an_error(tmp_path, field, needs)
 
 
 def test_a_series_leaves_out_fields_without_a_path(tmp_path):
-    # verifies REQ_CONN_TIMELINE
+    # verifies REQ_OUTPOST_PROTOBUF
     proto = tmp_path / "series.proto"
     proto.write_text(
         'syntax = "proto3"; package series; import "blip/options.proto";\n'
@@ -357,7 +357,7 @@ def test_a_series_leaves_out_fields_without_a_path(tmp_path):
 
 
 def test_a_template_naming_a_missing_field_is_an_error(tmp_path):
-    # verifies REQ_CONN_TIMELINE
+    # verifies REQ_OUTPOST_PROTOBUF
     proto = tmp_path / "bad.proto"
     proto.write_text(
         'syntax = "proto3"; package bad; import "blip/options.proto";\n'
@@ -368,7 +368,7 @@ def test_a_template_naming_a_missing_field_is_an_error(tmp_path):
 
 
 def test_a_schema_that_does_not_compile_is_an_error(tmp_path):
-    # verifies REQ_CONN_TIMELINE
+    # verifies REQ_OUTPOST_PROTOBUF
     proto = tmp_path / "bad.proto"
     proto.write_text('syntax = "proto3"; message M { nonsense }')
     with pytest.raises(SchemaError, match="protoc failed"):
@@ -376,7 +376,7 @@ def test_a_schema_that_does_not_compile_is_an_error(tmp_path):
 
 
 def test_a_schema_without_annotations_works(tmp_path):
-    # verifies REQ_CONN_TIMELINE, REQ_OUTPOST_PROTOBUF
+    # verifies REQ_OUTPOST_PROTOBUF
     proto = tmp_path / "plain.proto"
     proto.write_text('syntax = "proto3"; package plain; message M { uint32 a = 1; Sub sub = 2; }\n'
                      "message Sub { repeated float f = 1; }\n")
@@ -400,7 +400,7 @@ def invoker(schema: Schema, sent: List[bytes], **kwargs: Any) -> Invoker:
 
 
 def test_the_members_of_the_invoke_oneof_are_the_actions(schema):
-    # verifies REQ_CONN_TIMELINE, REQ_OUTPOST_PROTOBUF
+    # verifies REQ_OUTPOST_PROTOBUF
     outpost, _ = capture()
     invoker(schema, []).install(outpost.actions)
     descriptors = {a["path"]: a for a in outpost.actions.descriptors()}
@@ -423,7 +423,7 @@ def test_the_members_of_the_invoke_oneof_are_the_actions(schema):
 
 
 async def test_an_invocation_sends_a_downlink_message_and_waits_for_the_answer(schema):
-    # verifies REQ_CONN_TIMELINE, REQ_OUTPOST_PROTOBUF
+    # verifies REQ_OUTPOST_PROTOBUF
     outpost, _ = capture()
     payloads: List[bytes] = []
     inv = invoker(schema, payloads, timeout=1.0)
@@ -457,7 +457,7 @@ async def test_an_invocation_sends_a_downlink_message_and_waits_for_the_answer(s
 
 
 def test_a_rejected_argument_uses_up_no_sequence_number_or_id(schema):
-    # verifies REQ_CONN_TIMELINE
+    # verifies REQ_OUTPOST_PROTOBUF
     inv = invoker(schema, [])
     speed = next(action for action in inv.actions if action.path == "motor/speed")
     # in the range of the parameter, which has no max, but not of the uint32 field
@@ -473,7 +473,7 @@ def test_a_rejected_argument_uses_up_no_sequence_number_or_id(schema):
     ('"motor/{id}"', "the path of an action names no fields"),
 ])
 def test_an_action_path_must_be_a_plain_path(tmp_path, path, error):
-    # verifies REQ_CONN_TIMELINE
+    # verifies REQ_OUTPOST_PROTOBUF
     proto = tmp_path / "bad.proto"
     proto.write_text(
         'syntax = "proto3"; package bad; import "blip/options.proto";\n'
@@ -492,7 +492,7 @@ def test_an_action_path_must_be_a_plain_path(tmp_path, path, error):
 
 
 async def test_an_invocation_without_an_answer_times_out(schema):
-    # verifies REQ_CONN_TIMELINE, REQ_OUTPOST_PROTOBUF
+    # verifies REQ_OUTPOST_PROTOBUF
     outpost, _ = capture()
     inv = invoker(schema, [], timeout=0.05)
     inv.install(outpost.actions)
@@ -501,7 +501,7 @@ async def test_an_invocation_without_an_answer_times_out(schema):
 
 
 async def test_without_action_results_an_invocation_succeeds_once_sent(schema):
-    # verifies REQ_CONN_TIMELINE
+    # verifies REQ_OUTPOST_PROTOBUF
     outpost, _ = capture()
     payloads: List[bytes] = []
     invoker(schema, payloads, wait_for_results=False).install(outpost.actions)
@@ -510,7 +510,7 @@ async def test_without_action_results_an_invocation_succeeds_once_sent(schema):
 
 
 async def test_invalid_arguments_are_rejected_before_sending(schema):
-    # verifies REQ_CONN_TIMELINE
+    # verifies REQ_CTRL_ACTION
     outpost, _ = capture()
     payloads: List[bytes] = []
     invoker(schema, payloads).install(outpost.actions)
@@ -523,7 +523,7 @@ async def test_invalid_arguments_are_rejected_before_sending(schema):
 
 
 async def test_the_link_translates_the_target_and_forwards_actions(schema):
-    # verifies REQ_CONN_TIMELINE, REQ_OUTPOST_PROTOBUF, REQ_OUTPOST_PROTOBUF_STATS
+    # verifies REQ_OUTPOST_PROTOBUF, REQ_OUTPOST_PROTOBUF_STATS
     received: List[bytes] = []
     result = schema.message_class("test.link.Result")
     battery = schema.message_class("test.link.Battery")
@@ -569,7 +569,7 @@ async def test_the_link_translates_the_target_and_forwards_actions(schema):
 
 
 async def test_actions_are_disabled_while_the_target_is_not_connected(schema):
-    # verifies REQ_CONN_TIMELINE, REQ_OUTPOST_PROTOBUF_LINK
+    # verifies REQ_OUTPOST_PROTOBUF_LINK
     async with Outpost(port=3963, path="/ws/test") as outpost:
         # nothing listens there
         ProtobufLink(outpost, schema, "ws://127.0.0.1:9/ws/robby", "test.link.Up", "test.link.Down")
@@ -579,7 +579,7 @@ async def test_actions_are_disabled_while_the_target_is_not_connected(schema):
 
 
 async def test_a_target_that_falls_silent_is_connected_again(schema, monkeypatch):
-    # verifies REQ_CONN_TIMELINE, REQ_OUTPOST_PROTOBUF_LINK
+    # verifies REQ_OUTPOST_PROTOBUF_LINK
     monkeypatch.setattr(protolink, "RETRY_DELAY_SEC", 0.05)
     connections = []
 

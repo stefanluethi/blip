@@ -62,7 +62,7 @@ async def test_a_script_hands_a_block_over_as_one_message():
 
 
 def test_a_batch_hands_a_block_over_with_its_messages():
-    # verifies REQ_OUTPOST_SAMPLES
+    # verifies REQ_OUTPOST_BATCH, REQ_OUTPOST_SAMPLES
     outpost = Outpost()
     messages = sent(outpost)
     with outpost.batch(timestamp_ns=5):
