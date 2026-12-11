@@ -1,57 +1,25 @@
-//! The store as the widgets read it: the [`Store`] trait, the [`Trace`] it describes,
-//! the [`Query`] it answers and the [`Loaded`] answer.
+//! The store as the widgets read it: the [`Store`] trait, the [`Trace`] it describes
+//! and the reads of its samples.
 
-pub(crate) mod aggregate;
 mod answer;
+pub(crate) mod checked;
 pub(crate) mod engine;
+#[cfg(any(feature = "widgets", feature = "mcp"))]
+pub(crate) mod reduce;
 mod select;
 
-pub use answer::{Answer, Buckets, Column, Counts, Datum, Rows, Run, Runs, Sample};
-pub use select::{
-    Agg, Bins, Every, Fill, M4, Match, Pick, Query, Ranged, Reply, Select, Source, Weight, from,
-};
+#[cfg(any(feature = "widgets", feature = "mcp"))]
+pub(crate) use answer::Counts;
+pub use answer::{Datum, M4, Rows, Run, Runs, Sample};
+#[cfg(any(feature = "widgets", feature = "mcp"))]
+pub(crate) use select::Bins;
+pub use select::{Every, Pick};
 
 use super::actions::Actions;
 use super::logs::Logs;
 use super::numbers::{Labels, NumberKind};
 use super::time_base::TimeBase;
 use super::{Activity, Version};
-
-/// The answer of a [`Store`]: what it has now, and whether more is on its way.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Loaded<T> {
-    /// What the store has of what was asked for.
-    pub data: T,
-    /// Whether the store is still loading what was asked for. It asks for a repaint
-    /// when more arrived; the widget then asks again.
-    pub pending: bool,
-}
-
-impl<T> Loaded<T> {
-    /// All of what was asked for.
-    pub fn complete(data: T) -> Self {
-        Self {
-            data,
-            pending: false,
-        }
-    }
-
-    /// What the store has so far, with more on its way.
-    pub fn partial(data: T) -> Self {
-        Self {
-            data,
-            pending: true,
-        }
-    }
-
-    /// What the store has, made into another value by `f`, as pending as before.
-    pub fn map<U>(self, f: impl FnOnce(T) -> U) -> Loaded<U> {
-        Loaded {
-            data: f(self.data),
-            pending: self.pending,
-        }
-    }
-}
 
 /// What a trace is, without its samples: what views can show of it and what its
 /// values are written as, see [`Store::trace`].
@@ -123,12 +91,13 @@ pub struct Memory {
 /// e.g. in a database, and load what the widgets ask for.
 ///
 /// The widgets ask each frame, so no call may block. A store that has to load what is
-/// asked for answers with what it has, says so in [`Loaded::pending`], loads the rest
+/// asked for answers with what it has, says so in [`Store::pending`], loads the rest
 /// on its own (it takes `&self`, so it notes what was asked for behind a `Cell` or a
 /// lock) and asks for a repaint when it arrived.
 ///
-/// The samples are read through [`Store::query`], whose answers are owned and as small
-/// as the query asks for; a store keeps its samples as it likes. The log records are
+/// The samples are read through [`Store::at`], [`Store::raw`], [`Store::runs`],
+/// [`Store::m4`] and [`Store::scan`], whose answers are owned and as small as asked
+/// for; a store keeps its samples as it likes. The log records are
 /// lent as [`Logs`].
 pub trait Store {
     /// Changes whenever a trace, the first log record of a path or a list of actions
@@ -173,10 +142,29 @@ pub trait Store {
     /// the element, e.g. `imu.acc[0]`.
     fn trace(&self, path: &str) -> Option<Trace<'_>>;
 
-    /// The answer to `query`, `None` for a path the store does not hold. Readers call
-    /// [`Query::of`], which checks the answer; a store answers each [`Select`] for the
-    /// samples in [`Query::range`] only, see the variants.
-    fn query(&self, query: &Query<'_>) -> Loaded<Option<Answer>>;
+    /// The sample at `time` nanoseconds as `pick` says, as it is, also a null; `None`
+    /// for a path the store does not hold and while there is no such sample.
+    fn at(&self, path: &str, time: u64, pick: Pick) -> Option<Sample>;
+
+    /// The samples in `range` (ns, both ends included) as they are, at most `limit`, see
+    /// [`Rows`]; `None` for a path the store does not hold.
+    fn raw(&self, path: &str, range: (u64, u64), limit: usize) -> Option<Rows>;
+
+    /// The runs of equal values in `range`, at most `limit`, see [`Runs`]. Neighbouring
+    /// runs narrower than `min_width` nanoseconds merge into one without a value; a run
+    /// of nulls is a gap and merges with none. `None` for a path the store does not hold.
+    fn runs(&self, path: &str, range: (u64, u64), min_width: u64, limit: usize) -> Option<Runs>;
+
+    /// Every bucket of `range` cut as `every` says, also an empty one, see [`M4`];
+    /// `None` for a path the store does not hold, a range that ends before it starts and
+    /// a step of 0.
+    fn m4(&self, path: &str, range: (u64, u64), every: Every) -> Option<M4>;
+
+    /// Hands the numbers in `range` of the trace, or the element of an array trace, at
+    /// `path` to `visit` in the order of their times, in parts of as many times as
+    /// values, a null as NaN. False, without a call, for a path the store does not hold,
+    /// a whole array trace and a trace of texts or nulls.
+    fn scan(&self, path: &str, range: (u64, u64), visit: &mut dyn FnMut(&[u64], &[f64])) -> bool;
 
     /// The paths of the fields of the record at `path`, also of nested records.
     fn field_paths<'a>(&'a self, path: &str) -> Box<dyn Iterator<Item = &'a str> + 'a>;
@@ -199,7 +187,7 @@ pub trait Store {
 
     /// The log records in `range` (ns, both ends included), all of them with `None`,
     /// by path.
-    fn logs_in(&self, range: Option<(u64, u64)>) -> Loaded<&Logs>;
+    fn logs(&self, range: Option<(u64, u64)>) -> &Logs;
 
     /// The actions the targets announced.
     fn announced_actions(&self) -> &Actions;

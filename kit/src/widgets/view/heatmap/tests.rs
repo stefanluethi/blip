@@ -54,6 +54,10 @@ fn over_time_holds_each_sample_until_the_next() {
     let shown = grid(&store);
     assert_eq!(bits(&shown[..6]), bits(&[nan, 2.0, 2.0, 4.0, nan, nan]));
     assert_eq!(bits(&shown[6..]), bits(&[nan, 1.0, 1.0, 3.0, nan, nan]));
+    // from after the first sample: the first column holds it, from 2.5 s
+    let shown = over_time(&store, "a", 2, (2.0, 6.0), 4.0, 4, 0);
+    assert_eq!(bits(&shown[..4]), bits(&[2.0, 4.0, nan, nan]));
+    assert_eq!(bits(&shown[4..]), bits(&[1.0, 3.0, nan, nan]));
 
     // an element null in the sample current at a column shows none, not the value
     // before it, also where that sample holds on into the next column

@@ -108,8 +108,8 @@ web too. In the browser a source cannot block: a ``Source`` never does, see
 Limits
 ------
 
-* No widget shows a loading state yet. ``Store::pending`` and
-  ``Loaded::pending`` are there for the application to show one.
+* No widget shows a loading state yet. ``Store::pending`` is there for the
+  application to show one.
 * A value is one of the protocol's data model: null, integer, float, bool,
   text, array or record. A source whose data has another form converts it,
   e.g. bytes into a number or a text.

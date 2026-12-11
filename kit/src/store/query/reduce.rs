@@ -1,8 +1,10 @@
-//! The aggregates of a bucket that take a pass over its values: the sums of the mean,
-//! RMS and standard deviation, the histogram and the cycles across a level.
+//! The aggregates that take a pass over the values of a range: the sums of the mean,
+//! RMS and standard deviation, the histogram and the cycles across a level, and these
+//! over the numbers a store hands over.
+// the MCP server without the widgets takes the moments and the quantiles only
+#![cfg_attr(not(feature = "widgets"), allow(dead_code))]
 
-use super::answer::Counts;
-use super::select::Bins;
+use super::{Bins, Counts, Pick, Store, checked};
 use crate::store::time_base::seconds_since;
 
 /// How far above and below the mid level a signal must go to count as high or low, as
@@ -138,6 +140,11 @@ impl Ranked {
             .iter()
             .fold(f64::INFINITY, |next, &value| next.min(value));
         low + fraction * (next - low)
+    }
+
+    /// The values, in the order the quantiles left them.
+    pub(crate) fn values(&self) -> &[f64] {
+        &self.values
     }
 
     /// Puts `rank` in place, and returns the next rank in place after it, else the
@@ -331,3 +338,112 @@ impl Edges {
             .then(|| (self.length / self.full as f64, self.high / self.length))
     }
 }
+
+/// The sums of the finite numbers at `path` in `[start, stop]` by count, and by the
+/// time each holds until the next sample, at most until `until`, with the one held into
+/// the range from before it; the newest sample holds none. `None` without numbers.
+pub(crate) fn moments(
+    store: &dyn Store,
+    path: &str,
+    (start, stop): (u64, u64),
+    until: u64,
+) -> Option<[Sums; 2]> {
+    let [mut by_count, mut by_time] = [Sums::default(); 2];
+    let after = (stop.checked_add(1))
+        .and_then(|time| store.at(path, time, Pick::AtOrAfter))
+        .map_or(0, |sample| sample.time);
+    let mut hold = |(time, value): (u64, f64), next: u64| {
+        by_time.add(value, next.min(until).saturating_sub(time) as f64);
+    };
+    // a finite value with its time, which holds until the next sample
+    let (mut holds, mut first) = (None, None);
+    let scanned = checked::scan(store, path, (start, stop), &mut |times, values| {
+        first = first.or(times.first().copied());
+        for (&time, &value) in times.iter().zip(values) {
+            if let Some(held) = holds.take() {
+                hold(held, time);
+            }
+            if value.is_finite() {
+                by_count.add(value, 1.0);
+                holds = Some((time, value));
+            }
+        }
+    });
+    if let Some(held) = holds {
+        hold(held, after);
+    }
+    // the sample before the range holds until the first one from its start on
+    let before = start
+        .checked_sub(1)
+        .and_then(|time| store.at(path, time, Pick::AtOrBefore));
+    let before = before.map(|sample| sample.value.number().as_f64());
+    let held = first.unwrap_or(after).min(until).saturating_sub(start);
+    if let Some(value) = before.filter(|value| value.is_finite() && held > 0) {
+        by_time.add(value, held as f64);
+    }
+    scanned.then_some([by_count, by_time])
+}
+
+/// The cycles of the numbers at `path` in `[start, stop]` across the middle of `min`
+/// and `max`, from the sample before the range to the one after it, see [`Cycles`];
+/// `None` without a full cycle or numbers.
+pub(crate) fn cycles(
+    store: &dyn Store,
+    path: &str,
+    (start, stop): (u64, u64),
+    (min, max): (f64, f64),
+    linear: bool,
+) -> Option<(f64, f64)> {
+    if max <= min {
+        return None;
+    }
+    let (mid, hysteresis) = ((min + max) / 2.0, (max - min) * HYSTERESIS);
+    let length = seconds_since(start, stop);
+    let mut cycles = Cycles::new(mid, hysteresis, start, length, linear);
+    let timed = |sample: super::Sample| (sample.time, sample.value.number().as_f64());
+    let before = start
+        .checked_sub(1)
+        .and_then(|time| store.at(path, time, Pick::AtOrBefore));
+    let after = stop
+        .checked_add(1)
+        .and_then(|time| store.at(path, time, Pick::AtOrAfter));
+    if let Some((time, value)) = before.map(timed) {
+        cycles.add(time, value);
+    }
+    let scanned = checked::scan(store, path, (start, stop), &mut |times, values| {
+        (times.iter().zip(values)).for_each(|(&time, &value)| cycles.add(time, value));
+    });
+    if let Some((time, value)) = after.map(timed) {
+        cycles.add(time, value);
+    }
+    scanned.then(|| cycles.cycles()).flatten()
+}
+
+/// The finite numbers at `path` in `range` in the order of time, `None` without
+/// numbers.
+pub(crate) fn finite(store: &dyn Store, path: &str, range: (u64, u64)) -> Option<Vec<f64>> {
+    let mut finite = Vec::new();
+    let scanned = checked::scan(store, path, range, &mut |_, values| {
+        finite.extend(values.iter().filter(|value| value.is_finite()));
+    });
+    scanned.then_some(finite)
+}
+
+/// The numbers at `path` in `range` counted in `bins`, see [`Histogram`]; none counted
+/// without numbers.
+pub(crate) fn histogram(
+    store: &dyn Store,
+    path: &str,
+    range: (u64, u64),
+    bins: &Bins,
+    within: Option<(f64, f64)>,
+) -> Counts {
+    let mut histogram = Histogram::new(bins, within);
+    checked::scan(store, path, range, &mut |_, values| {
+        values.iter().for_each(|&value| histogram.add(value));
+    });
+    histogram.counts()
+}
+
+#[cfg(all(test, feature = "widgets"))]
+mod tests;

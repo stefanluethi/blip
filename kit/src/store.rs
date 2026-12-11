@@ -31,16 +31,15 @@ pub mod websocket;
 use crate::store::actions::Actions;
 use crate::store::blocks::Count;
 use crate::store::logs::{LogEntry, Logs};
+use crate::store::query::engine::Held;
 use crate::store::time_base::TimeBase;
 use crate::store::traces::{Inserted, Traces};
 use std::collections::HashMap;
 
 pub use ingest::{Ingest, Input, Times};
-pub use query::{
-    Agg, Answer, Bins, Buckets, Column, Counts, Datum, Every, Fill, Loaded, M4, Match, Memory,
-    Pick, Query, Ranged, Reply, Rows, Run, Runs, Sample, Select, Source, Store, Trace, TraceKind,
-    Weight, from,
-};
+#[cfg(feature = "widgets")]
+pub(crate) use query::{Bins, Counts};
+pub use query::{Datum, Every, M4, Memory, Pick, Rows, Run, Runs, Sample, Store, Trace, TraceKind};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Identifies a state of a part of a model, e.g. the paths of its traces: a new one
@@ -65,7 +64,7 @@ pub enum Level {
 }
 
 /// A store that keeps what it receives in memory, within a limit: it takes input
-/// through [`Ingest`] and answers the queries of [`Store`].
+/// through [`Ingest`] and answers the reads of [`Store`].
 ///
 /// The limit counts the heap of the samples and log records (not the metadata, paths,
 /// actions or the recorder), which is read in one walk over the traces and log paths.
@@ -500,11 +499,8 @@ impl MemoryStore {
     /// announced action.
     pub fn readback(&self, readback: &str) -> Option<(Trace<'_>, Sample)> {
         let traces = self.latest_holding(readback)?.traces.as_ref()?;
-        let latest = from(readback).at(u64::MAX, Pick::AtOrBefore).untyped();
-        match query::engine::answer(traces, &latest)? {
-            Answer::Sample(sample) => Some((traces.describe(readback)?, sample)),
-            _ => None,
-        }
+        let latest = Held::of(traces, readback)?.at(u64::MAX, Pick::AtOrBefore)?;
+        Some((traces.describe(readback)?, latest))
     }
 
     /// The number of values received at the path holding the readback trace at
@@ -594,8 +590,24 @@ impl Store for MemoryStore {
         self.traces.describe(path)
     }
 
-    fn query(&self, query: &Query<'_>) -> Loaded<Option<Answer>> {
-        Loaded::complete(query::engine::answer(&self.traces, query))
+    fn at(&self, path: &str, time: u64, pick: Pick) -> Option<Sample> {
+        Held::of(&self.traces, path)?.at(time, pick)
+    }
+
+    fn raw(&self, path: &str, range: (u64, u64), limit: usize) -> Option<Rows> {
+        Some(Held::of(&self.traces, path)?.raw(range, limit))
+    }
+
+    fn runs(&self, path: &str, range: (u64, u64), min_width: u64, limit: usize) -> Option<Runs> {
+        Some(Held::of(&self.traces, path)?.runs(range, min_width, limit))
+    }
+
+    fn m4(&self, path: &str, range: (u64, u64), every: Every) -> Option<M4> {
+        Held::of(&self.traces, path)?.m4(range, every)
+    }
+
+    fn scan(&self, path: &str, range: (u64, u64), visit: &mut dyn FnMut(&[u64], &[f64])) -> bool {
+        Held::of(&self.traces, path).is_some_and(|held| held.scan(range, visit))
     }
 
     fn field_paths<'a>(&'a self, path: &str) -> Box<dyn Iterator<Item = &'a str> + 'a> {
@@ -622,8 +634,8 @@ impl Store for MemoryStore {
         self.traces.expected(path)
     }
 
-    fn logs_in(&self, _range: Option<(u64, u64)>) -> Loaded<&Logs> {
-        Loaded::complete(&self.logs)
+    fn logs(&self, _range: Option<(u64, u64)>) -> &Logs {
+        &self.logs
     }
 
     fn announced_actions(&self) -> &Actions {

@@ -1,118 +1,46 @@
-//! What a store answers to a [`Query`](super::Query): owned values, as small as the
-//! query asked for.
+//! What the reads of a [`Store`](super::Store) answer: owned values, as small as
+//! asked for.
 
 use crate::store::numbers::{DisplayFormat, Labels, Number};
 
-/// The answer to a [`Query`](super::Query) of any selection, as a store gives it.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Answer {
-    /// To [`Select::Buckets`](super::Select::Buckets).
-    Buckets(Buckets),
-    /// To [`Select::At`](super::Select::At).
-    Sample(Sample),
-    /// To [`Select::Runs`](super::Select::Runs).
-    Runs(Runs),
-    /// To [`Select::Join`](super::Select::Join): the pairs `[x, y]`.
-    Points(Vec<[f64; 2]>),
-    /// To [`Select::Find`](super::Select::Find): the time of the first match in
-    /// nanoseconds.
-    Hit(u64),
-    /// To [`Select::Raw`](super::Select::Raw).
-    Rows(Rows),
-}
-
-/// The buckets of a range, a column per aggregate asked for, in its order.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Buckets {
+/// The buckets of a range as a plot draws them, see [`Store::m4`](super::Store::m4).
+/// Each list but `starts` holds `starts.len() × lanes` entries, by bucket and then by
+/// lane: the entry of lane `l` in bucket `b` is at `b × lanes + l`.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct M4 {
     /// The time each bucket starts at in nanoseconds, the first clipped to the range.
     pub starts: Vec<u64>,
     /// The values per bucket: the elements of an array trace, else 1.
     pub lanes: usize,
-    /// Of `starts.len() × lanes` values each, by bucket and then by lane: the value of
-    /// lane `l` in bucket `b` is at `b × lanes + l`.
-    pub columns: Vec<Column>,
+    /// The first sample with a finite value, with its own time, `None` without one.
+    pub first: Vec<Option<(u64, Number)>>,
+    /// The sample with the lowest finite value, the first of equal ones.
+    pub min: Vec<Option<(u64, Number)>>,
+    /// The sample with the highest finite value, the first of equal ones.
+    pub max: Vec<Option<(u64, Number)>>,
+    /// The last sample with a finite value.
+    pub last: Vec<Option<(u64, Number)>>,
+    /// The samples with a finite value, also the texts that are not null.
+    pub count: Vec<u64>,
+    /// The samples without a finite value (null, infinite), which a plot shows as a gap.
+    pub gaps: Vec<u64>,
 }
 
-impl Buckets {
-    /// The `i`th column, of an aggregate that gives values (count, gap, mean, RMS,
-    /// standard deviation).
-    ///
-    /// # Panics
-    ///
-    /// If the `i`th column holds another kind, which [`Query::of`](super::Query::of)
-    /// rules out for the aggregate asked for.
-    pub fn values(&self, i: usize) -> &[f64] {
-        match &self.columns[i] {
-            Column::Values(values) => values,
-            _ => panic!("column {i} holds no values"),
-        }
-    }
-
-    /// The `i`th column, of a histogram.
-    ///
-    /// # Panics
-    ///
-    /// If the `i`th column holds another kind, which [`Query::of`](super::Query::of)
-    /// rules out for the histogram asked for.
-    pub fn histograms(&self, i: usize) -> &[Counts] {
-        match &self.columns[i] {
-            Column::Histograms(histograms) => histograms,
-            _ => panic!("column {i} holds no histograms"),
-        }
-    }
-
-    /// The `i`th column, of the values outside a band.
-    ///
-    /// # Panics
-    ///
-    /// If the `i`th column holds another kind, which [`Query::of`](super::Query::of)
-    /// rules out for the values outside asked for.
-    pub fn lists(&self, i: usize) -> &[Vec<f64>] {
-        match &self.columns[i] {
-            Column::Lists(lists) => lists,
-            _ => panic!("column {i} holds no lists"),
-        }
-    }
-
-    /// The `i`th column, of cycles.
-    ///
-    /// # Panics
-    ///
-    /// If the `i`th column holds another kind, which [`Query::of`](super::Query::of)
-    /// rules out for the cycles asked for.
-    pub fn cycles(&self, i: usize) -> &[Option<(f64, f64)>] {
-        match &self.columns[i] {
-            Column::Cycles(cycles) => cycles,
-            _ => panic!("column {i} holds no cycles"),
-        }
-    }
-
-    /// The `i`th column, of a selector (first, last, min, max).
-    ///
-    /// # Panics
-    ///
-    /// If the `i`th column holds another kind, which [`Query::of`](super::Query::of)
-    /// rules out for the selector asked for.
-    pub fn selected(&self, i: usize) -> &[Option<(u64, Number)>] {
-        match &self.columns[i] {
-            Column::Selected(selected) => selected,
-            _ => panic!("column {i} holds no selected samples"),
-        }
-    }
-
-    /// The points of a curve through the buckets of one lane whose first columns are
-    /// [`M4`](super::M4), in seconds since `origin`: the selectors of each bucket by
-    /// their time, those of one time in the order of M4, each sample once, after a NaN
-    /// at the start of a bucket with a gap.
+impl M4 {
+    /// The points of a curve through the buckets of one lane, in seconds since
+    /// `origin`: the selectors of each bucket by their time, those of one time in the
+    /// order first, min, max, last, each sample once, after a NaN at the start of a
+    /// bucket with a gap.
     #[cfg(any(feature = "widgets", feature = "mcp"))]
     pub(crate) fn curve(&self, origin: u64) -> Vec<[f64; 2]> {
         use crate::store::time_base::seconds_since;
         let mut points = Vec::with_capacity(self.starts.len() * 5);
-        for (bucket, (&start, &gaps)) in self.starts.iter().zip(self.values(4)).enumerate() {
-            if gaps > 0.0 {
+        for (bucket, (&start, &gaps)) in self.starts.iter().zip(&self.gaps).enumerate() {
+            if gaps > 0 {
                 points.push([seconds_since(origin, start), f64::NAN]);
             }
-            let mut selected: [_; 4] = std::array::from_fn(|i| self.selected(i)[bucket]);
+            let mut selected =
+                [&self.first, &self.min, &self.max, &self.last].map(|list| list[bucket]);
             // stable, so that the first comes first and the last last among samples of
             // one time, of which only a repeat of the one before is left out
             selected.sort_by_key(|selected| selected.map(|(time, _)| time));
@@ -129,25 +57,10 @@ impl Buckets {
     }
 }
 
-/// A column of [`Buckets`], of the kind its [`Agg`](super::Agg) gives.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Column {
-    /// A number per bucket and lane, NaN for none.
-    Values(Vec<f64>),
-    /// A sample per bucket and lane, with its time in nanoseconds, `None` for none.
-    Selected(Vec<Option<(u64, Number)>>),
-    /// Values per bucket and lane, see [`Agg::Outside`](super::Agg::Outside), none for an
-    /// empty bucket.
-    Lists(Vec<Vec<f64>>),
-    /// The counts per bucket and lane, of no sample for an empty bucket.
-    Histograms(Vec<Counts>),
-    /// The cycles per bucket and lane, see [`Agg::Cycles`](super::Agg::Cycles).
-    Cycles(Vec<Option<(f64, f64)>>),
-}
-
-/// The samples of a bucket counted in the bins of [`Agg::Histogram`](super::Agg::Histogram).
+/// The samples of a range counted in [`Bins`](super::Bins).
+#[cfg(any(feature = "widgets", feature = "mcp"))]
 #[derive(Clone, Default, PartialEq, Debug)]
-pub struct Counts {
+pub(crate) struct Counts {
     /// The samples in each bin.
     pub bins: Vec<u64>,
     /// The samples below and above the range binned, which are not binned.
@@ -159,14 +72,15 @@ pub struct Counts {
     pub std_dev: Option<f64>,
 }
 
+#[cfg(feature = "widgets")]
 impl Counts {
     /// All samples counted, binned or below or above the bins.
-    pub fn total(&self) -> u64 {
+    pub(crate) fn total(&self) -> u64 {
         self.bins.iter().sum::<u64>() + self.below + self.above
     }
 
     /// The share of `count` samples in percent of all samples counted.
-    pub fn share(&self, count: u64) -> f64 {
+    pub(crate) fn share(&self, count: u64) -> f64 {
         match self.total() {
             0 => 0.0,
             total => 100.0 * count as f64 / total as f64,
@@ -174,12 +88,12 @@ impl Counts {
     }
 
     /// The share of each bin in percent.
-    pub fn shares(&self) -> Vec<f64> {
+    pub(crate) fn shares(&self) -> Vec<f64> {
         self.bins.iter().map(|&count| self.share(count)).collect()
     }
 }
 
-/// The runs of a range, at most the limit of the query, in the order of their times.
+/// The runs of a range, at most the limit asked for, in the order of their times.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Runs {
     pub runs: Vec<Run>,
@@ -199,12 +113,12 @@ pub struct Run {
     pub value: Option<Datum>,
 }
 
-/// The samples of a range as they are, at most the limit of the query.
+/// The samples of a range as they are, at most the limit asked for.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Rows {
     /// The samples in the order of their times.
     pub samples: Vec<Sample>,
-    /// The time in nanoseconds to go on from if the range holds more: the next query
+    /// The time in nanoseconds to go on from if the range holds more: the next read
     /// from it gives the samples after these, each once. The samples of one time are
     /// not split between two answers, unless more than the limit share it: then the
     /// rest of them is left out.
@@ -230,7 +144,6 @@ pub enum Datum {
 
 impl Datum {
     /// The number of a number, null of a text or an array.
-    #[cfg(any(feature = "widgets", feature = "mcp"))]
     pub(crate) fn number(&self) -> Number {
         match self {
             Datum::Number(number) => *number,

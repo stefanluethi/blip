@@ -145,16 +145,16 @@ satisfies. How each is built is described on the internals page of its part.
      requests; and reports the events of the last update (opened, ``Hello``,
      closed, failed) with the id of the source.
    * ``triggers`` -- the conditions an application can wait for, built on the
-     queries of the ``Store`` trait, see :need:`ARCH_KIT_TRIGGERS`.
+     reads of the ``Store`` trait, see :need:`ARCH_KIT_TRIGGERS`.
    * ``Traces`` -- the in-memory ``Traces`` also yields each path with metadata
      and no column or table as a trace without samples (``TraceKind::Declared``),
      so that ``all_traces`` and ``trace`` of the ``Store`` trait include it with
      no change of a signature;
      ``set_metadata`` tells whether the set of paths changed, and only then does the
      store bump ``paths_version``.
-   * ``query`` -- the one method of the ``Store`` trait, ``query(&Query)``, with
-     the query value, its builder and its owned answers (:need:`ARCH_KIT_QUERY`).
-     The plot of the ``widgets`` and the MCP server read through it, so that a
+   * ``query`` -- the five reads of the ``Store`` trait, ``at``, ``raw``, ``runs``,
+     ``m4`` and ``scan``, with their owned answers (:need:`ARCH_KIT_QUERY`).
+     The plot of the ``widgets`` and the MCP server read through them, so that a
      window reads the same in blip and for an agent.
    * ``Session::update`` is called once per frame, or per turn of the loop of an
      application without frames, as ``blip-mcp`` does.
@@ -185,65 +185,68 @@ satisfies. How each is built is described on the internals page of its part.
      ``memory_limit``, ``memory_used`` and ``dropped_before``. The ``Store`` trait
      has ``memory()``, with a default that gives ``None`` for a store that does not
      know its memory, and ``MemoryStore`` answers it. The public read API of the
-     store is the descriptor of a trace and the queries; ``Series``, ``Window`` and
+     store is the descriptor of a trace and the reads; ``Series``, ``Window`` and
      ``Traces::tables`` are not public.
    * ``cbor``, ``protocol``, ``flatten`` and ``blocks`` are private, and
      ``sorted`` is private to the crate; the lookups of a view of an
-     application are queries (the value at a time, a bounded range of raw
+     application are reads (the value at a time, a bounded range of raw
      samples).
 
 .. arch:: blip-kit store queries
    :id: ARCH_KIT_QUERY
-   :status: draft
+   :status: implemented
    :component: blip-kit
-   :satisfies: REQ_LIB_QUERY_ONE, REQ_LIB_QUERY_OWNED, REQ_LIB_QUERY_BUILDER, REQ_LIB_QUERY_TYPED, REQ_LIB_QUERY_CHECKED, REQ_LIB_QUERY_RANGE, REQ_LIB_QUERY_BUCKETS, REQ_LIB_QUERY_SELECTORS, REQ_LIB_QUERY_AGGREGATES, REQ_LIB_QUERY_QUANTILES, REQ_LIB_QUERY_HISTOGRAM, REQ_LIB_QUERY_FILL, REQ_LIB_QUERY_BOXES, REQ_LIB_QUERY_AT, REQ_LIB_QUERY_RUNS, REQ_LIB_QUERY_JOIN, REQ_LIB_QUERY_FIND, REQ_LIB_QUERY_RAW, REQ_LIB_STORE, REQ_LIB_INGEST_PRIVATE
+   :satisfies: REQ_LIB_QUERY_ONE, REQ_LIB_QUERY_OWNED, REQ_LIB_QUERY_CHECKED, REQ_LIB_QUERY_RANGE, REQ_LIB_QUERY_SCAN, REQ_LIB_QUERY_BUCKETS, REQ_LIB_QUERY_SELECTORS, REQ_LIB_QUERY_AGGREGATES, REQ_LIB_QUERY_QUANTILES, REQ_LIB_QUERY_HISTOGRAM, REQ_LIB_QUERY_FILL, REQ_LIB_QUERY_BOXES, REQ_LIB_QUERY_AT, REQ_LIB_QUERY_RUNS, REQ_LIB_QUERY_JOIN, REQ_LIB_QUERY_FIND, REQ_LIB_QUERY_RAW, REQ_LIB_QUERY_PRIVATE, REQ_LIB_STORE, REQ_LIB_INGEST_PRIVATE
 
-   The queries of the store, in ``store/query`` of ``kit/src/store``, public and
+   The reads of the store, in ``store/query`` of ``kit/src/store``, public and
    re-exported from ``store``, always built and with no GUI. The ``Store`` trait
-   stays object-safe and answers one method, ``query(&Query)``, with an owned
-   ``Answer``; ``trace(path)`` gives the descriptor of a trace (path, kind, number of
-   samples, range), and ``logs_in`` takes an optional range of time.
+   stays object-safe and has five reads of samples: ``at(path, time, pick)``,
+   ``raw(path, range, limit)``, ``runs(path, range, min_width, limit)``,
+   ``m4(path, range, every)`` and ``scan(path, range, visit)``; ``trace(path)`` gives
+   the descriptor of a trace (path, kind, number of samples, range), ``logs`` takes
+   an optional range of time and ``pending`` tells whether more is being loaded. A
+   second store implements these and no aggregate.
 
-   * ``select`` -- the query value ``Query<A>``, whose phantom ``A`` is the type of
-     the answer, and the ``Select`` that an application store matches: ``Buckets``
-     (``Every`` a step with an offset, a count or all, with the ``Agg`` list and the
-     ``Fill``), ``At`` (with ``Pick``: at or before, at or after, nearest), ``Runs``,
-     ``Join``, ``Find`` (a ``Match``: crosses a level on an edge, or equals a
-     state) and ``Raw``, all with a range and the limits that the store honours.
-   * The builder, in the same module: ``from(path)``, then ``range`` or ``at``, then
-     the selection (``aggregate_window``, ``runs``, ``join``, ``find``, ``raw``)
-     and ``fill``; each stage is a type, so a selection needs its range and ``at``
-     takes none, and the type of the answer follows from the selection.
-     ``of(&store)`` runs a query on any ``Store``, also a ``dyn Store``, and checks
-     the answer once (the variant, and for buckets a column of the kind that each
-     ``Agg`` fixes and as long as the buckets times the lanes), so that a wrong
-     answer is none.
-   * ``answer`` -- ``Answer``: ``Buckets`` (starts and a column for each ``Agg``:
-     values, selected samples with their times, lists, histograms or cycles),
-     ``Sample`` (a time and a ``Datum``: number, text or array), ``Runs`` and
-     ``Rows`` with the time to go on from, the pairs of a join and the time of a
-     hit. ``Agg`` holds the count, first, last, min, max and gap of a bucket, mean,
-     RMS and standard deviation each by count or by time, quantiles, the smallest
-     above and the greatest below a bound, the values outside a band at a
-     resolution, histograms and cycles; ``M4`` is the list that the plot asks for.
-   * A quantile of a bucket is exact (type 7): the finite values of the bucket are
-     collected and sorted or selected on each query, with no digest and no cache of
-     them kept between queries.
-   * ``engine`` (private) -- what ``MemoryStore::query`` calls for each ``Select``,
-     reading columns by row and never as a slice, with the passes that moved from the
-     views (the runs and the merge of narrow runs, the pairs and the thinning of a
-     join, the statistics, the counts of the bins, the quantiles of the boxes, the scan
-     of the triggers). The kinds that are no more than a pass are ``Raw``, ``Join``,
-     ``Find``, the histogram, the cycles, the smallest above and greatest below a
-     bound, and the values outside a band: they read their rows, with no shortcut
-     over the summaries of whole groups. The mean, RMS and standard deviation, by
-     count and by time, come from one pass over the rows. Only the fold of the
-     buckets (count, gaps, smallest and greatest) and the M4 of the plot read whole
-     groups from their summaries; the fold finds the row of a smallest or greatest
-     by a scan of the one group that holds it.
+   * ``select`` -- the arguments of the reads: ``Every`` (a step with an offset, a
+     count or all), ``Pick`` (at or before, at or after, nearest). ``Bins``, the bins of a
+     histogram, is private to the crate. There is no query value, builder or
+     selection to match.
+   * ``answer`` -- the owned answers: ``M4`` (the starts of the buckets, the number of
+     lanes, and for each bucket and lane the first, smallest, greatest and last sample
+     with their times, the count and the gaps; every bucket of the cut, also an
+     empty one), ``Sample`` (a time and a ``Datum``: number, text or array), ``Runs``
+     and ``Rows`` with the time to go on from, and, private to the crate, ``Counts`` of the bins.
+   * ``scan`` lends the times and the values of a range block by block in time order
+     to a closure; a null is NaN. It answers false for a path not held and for one
+     that is not numeric. A reader that needs them all collects them in a ``Vec``.
+   * ``reduce`` (private to the crate) -- the maths that was the aggregates of the
+     engine, with no store: the sums for the mean, RMS and standard deviation, the
+     ranked values for the quantiles, the histogram, the values outside a band, the
+     cycles across a level, and the moments of a trace weighted by count or by time,
+     shared by the stats and the MCP tools. Where each aggregate is computed: the
+     quantiles, the fences and the outliers of a box plot in the distribution view
+     (one ``scan``); the cycles and the time-weighted moments of the stats; the join
+     of the XY plot (the count from ``m4`` over the whole range, every n-th ``y`` from
+     ``scan``, ``x`` by ``at``); the crossing of a trigger over ``scan`` and ``Equals``
+     over ``runs``; the fill by the previous bucket in the heatmap; the aggregates of
+     each bucket of ``read_trace`` by one ``scan`` per bucket, at most the cap of
+     buckets, with ``reduce``. A quantile is exact (type 7): the finite values are
+     collected and sorted or selected on each read, with no digest and no cache
+     kept between reads.
+   * ``engine`` (private) -- what ``MemoryStore`` calls for each read, reading columns
+     by row and never as a slice: ``at``, ``raw``, ``runs``, the fold of ``m4`` that
+     reads whole groups from their summaries (count, gaps, smallest and greatest; the
+     row of a smallest or greatest found by a scan of the one group that holds it) and
+     the ``scan`` of the blocks of a range, with the cuts of a range into buckets.
+   * A reader that is given a wrong answer of an application's store takes what fits
+     (:need:`REQ_LIB_QUERY_CHECKED`): it indexes no list beyond its length and takes no
+     time out of order; there is no checking layer between the store and the reader.
    * A widget knows no row, column, index or ``Samples``; the store knows no
      pixel: the plot passes a number of buckets, the boxes a resolution in time
      or in value. ``Window``, ``Series`` and the public ``Samples`` are removed.
+   * Removed with the query: ``Query``, ``Select``, ``Reply``, ``Answer``, ``Agg``,
+     ``Weight``, ``Fill``, ``Column``, ``Loaded`` and the builder chain ``from(path)``;
+     the fill of a bucket is a choice of the reader.
 
 .. arch:: blip-kit blocks
    :id: ARCH_KIT_BLOCKS
@@ -252,7 +255,7 @@ satisfies. How each is built is described on the internals page of its part.
    :satisfies: REQ_MEM_BLOCKS_FILL, REQ_MEM_BLOCKS_NOCOPY, REQ_MEM_BLOCKS_SAME, REQ_MEM_BLOCKS_SUMMARIES, REQ_MEM_BLOCKS_SPEED, REQ_MEM_LIMIT, REQ_MEM_STEP
 
    The storage of the columns of ``MemoryStore``, in ``store/blocks.rs`` and its
-   users ``traces``, ``numbers`` and ``strings``, behind the queries of
+   users ``traces``, ``numbers`` and ``strings``, behind the reads of
    :need:`ARCH_KIT_QUERY`, which do not change with it.
 
    * ``Blocks<T>`` replaces ``Growing<T>``: a queue of boxed blocks of 4 KiB (512
@@ -273,7 +276,7 @@ satisfies. How each is built is described on the internals page of its part.
 
 .. arch:: blip-kit recorder
    :id: ARCH_KIT_RECORDER
-   :status: implemented
+   :status: draft
    :component: blip-kit
    :satisfies: REQ_FILE_RECORDING, REQ_FILE_REENCODE, REQ_FILE_UNREADABLE, REQ_FILE_REOPEN, REQ_FILE_VERSION, REQ_LIB_COMPAT, REQ_LIB_INGEST_SAME, REQ_FILE_CONTAINER
 
@@ -370,8 +373,9 @@ satisfies. How each is built is described on the internals page of its part.
    scanned. ``check`` reads what arrived since the last call through the
    ``Store`` trait and gives the timestamp of the first hit, so that it works for
    any store and for an opened recording. The condition on a trace is the
-   ``Find`` query of the store from the time scanned to the newest sample, with the
-   scan in the store (:need:`ARCH_KIT_QUERY`); the log condition reads the logs. Nothing is done on the intake of data;
+   first match from the time scanned to the newest sample, found by the trigger over
+   ``scan`` of the store (a crossing) or its ``runs`` (an equals,
+   :need:`ARCH_KIT_QUERY`); the log condition reads the logs. Nothing is done on the intake of data;
    the timeout belongs to whoever waits. ``regex`` is a dependency of the store
    for the log condition.
 
@@ -408,10 +412,11 @@ satisfies. How each is built is described on the internals page of its part.
      views, without the types of the workbench; a test loads it with the reader
      of the workbench.
    * ``wait`` uses the triggers of :need:`ARCH_KIT_TRIGGERS`. ``read_trace`` reads
-     through the queries of :need:`ARCH_KIT_QUERY`: the samples of a range by
-     ``Count`` buckets or raw, the changes by runs, the value ``at`` by the value
-     at a time, and with ``every_s`` or ``buckets`` the buckets of the aggregates,
-     quantiles and fill asked for. ``ReadTrace`` stays a structure of its own,
+     through the reads of :need:`ARCH_KIT_QUERY`: the samples of a range by
+     the count of one bucket (``m4``) or raw, the changes by runs, the value ``at`` by
+     the value at a time, and with ``every_s`` or ``buckets`` the aggregates,
+     quantiles and fill asked for, computed for each bucket from one ``scan`` of it
+     with the shared maths of the store. ``ReadTrace`` stays a structure of its own,
      with the arguments in seconds since the origin and the names of the aggregates
      as the tool lists them; more than 1000 buckets is an error and not a cut.
 

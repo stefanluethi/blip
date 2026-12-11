@@ -4,10 +4,10 @@
 use crate::store::actions::Announced;
 use crate::store::logs::{LogEntry, LogLevel};
 use crate::store::numbers::{Labels, Number, NumberKind};
+use crate::store::query::checked;
+use crate::store::query::reduce::{self, Ranked};
 use crate::store::time_base::{seconds_since, timestamp_at};
-use crate::store::{
-    Agg, Buckets, Datum, Every, Fill, M4, Pick, Store, Trace, TraceKind, Weight, from,
-};
+use crate::store::{Datum, Every, M4, Pick, Sample, Store, Trace, TraceKind};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -120,21 +120,29 @@ pub(super) enum Aggregate {
 }
 
 impl Aggregate {
-    /// The aggregate of the store and its name in the answer.
-    fn agg(self) -> (Agg, &'static str) {
+    /// Its name in the answer.
+    fn name(self) -> &'static str {
         match self {
-            Self::Count => (Agg::Count, "count"),
-            Self::First => (Agg::First, "first"),
-            Self::Last => (Agg::Last, "last"),
-            Self::Min => (Agg::Min, "min"),
-            Self::Max => (Agg::Max, "max"),
-            Self::Mean => (Agg::Mean(Weight::Count), "mean"),
-            Self::Rms => (Agg::Rms(Weight::Count), "rms"),
-            Self::Stddev => (Agg::StdDev(Weight::Count), "stddev"),
-            Self::MeanTime => (Agg::Mean(Weight::Time), "mean_time"),
-            Self::RmsTime => (Agg::Rms(Weight::Time), "rms_time"),
-            Self::StddevTime => (Agg::StdDev(Weight::Time), "stddev_time"),
+            Self::Count => "count",
+            Self::First => "first",
+            Self::Last => "last",
+            Self::Min => "min",
+            Self::Max => "max",
+            Self::Mean => "mean",
+            Self::Rms => "rms",
+            Self::Stddev => "stddev",
+            Self::MeanTime => "mean_time",
+            Self::RmsTime => "rms_time",
+            Self::StddevTime => "stddev_time",
         }
+    }
+
+    /// Whether it is of the mean and the variance.
+    fn of_moments(self) -> bool {
+        !matches!(
+            self,
+            Self::Count | Self::First | Self::Last | Self::Min | Self::Max
+        )
     }
 }
 
@@ -224,7 +232,7 @@ pub(super) fn list(store: &dyn Store, args: List, waiting: bool) -> Result<Value
     let cursor = cursor(args.cursor.as_deref())?;
     let prefix = args.prefix.as_deref().unwrap_or_default();
     let wants = |kind| args.kind.is_none_or(|asked| asked == kind);
-    let logs = store.logs_in(None).data;
+    let logs = store.logs(None);
     let actions = store.announced_actions();
     let traces = wants(Kind::Traces).then(|| {
         (store.all_traces())
@@ -369,10 +377,7 @@ pub(super) fn trace_window(
             "points": points,
         }));
     }
-    let runs = (from(path).range(range.0, range.1).runs(0, max_points))
-        .of(store)
-        .data
-        .unwrap_or_default();
+    let runs = checked::runs(store, path, range, 0, max_points).unwrap_or_default();
     let labels = labels_of(store, path);
     let changes: Vec<Value> = (runs.runs.into_iter())
         .map(|run| {
@@ -396,17 +401,10 @@ pub(super) fn trace_window(
 
 /// How many samples the trace at `path` has in `range` nanoseconds, those without a
 /// value too.
-fn samples(store: &dyn Store, path: &str, (start, stop): (u64, u64)) -> usize {
-    let counted = (from(path).range(start, stop))
-        .aggregate_window(Every::All, &[Agg::Count, Agg::Gap])
-        .of(store)
-        .data;
-    counted.map_or(0, |buckets| {
-        buckets
-            .values(0)
-            .iter()
-            .chain(buckets.values(1))
-            .sum::<f64>() as usize
+fn samples(store: &dyn Store, path: &str, range: (u64, u64)) -> usize {
+    let m4 = checked::m4(store, path, range, Every::All, 1);
+    m4.map_or(0, |m4| {
+        m4.count.iter().chain(&m4.gaps).sum::<u64>() as usize
     })
 }
 
@@ -427,31 +425,39 @@ fn buckets(store: &dyn Store, args: &ReadTrace, range: (u64, u64)) -> Result<Val
         Aggregate::Max,
         Aggregate::Mean,
     ]);
-    let (mut aggs, mut names): (Vec<Agg>, Vec<String>) = (aggregates.iter())
-        .map(|aggregate| {
-            let (agg, name) = aggregate.agg();
-            (agg, name.to_owned())
-        })
-        .unzip();
-    for &q in quantiles {
-        aggs.push(Agg::Quantile(q));
-        // 0.999 as p99.9, without the digits of the binary fraction
-        names.push(format!("p{}", (q * 1e8).round() / 1e6));
-    }
-    let fill = match args.fill.unwrap_or_default() {
-        EmptyBuckets::None => Fill::None,
-        EmptyBuckets::Null => Fill::Null,
-        EmptyBuckets::Previous => Fill::Previous,
-    };
-    let answer = (from(path).range(range.0, range.1))
-        .aggregate_window(every, &aggs)
-        .fill(fill)
-        .of(store)
-        .data;
+    let mut names: Vec<String> = (aggregates.iter())
+        .map(|aggregate| aggregate.name().to_owned())
+        .collect();
+    // 0.999 as p99.9, without the digits of the binary fraction
+    names.extend(
+        quantiles
+            .iter()
+            .map(|q| format!("p{}", (q * 1e8).round() / 1e6)),
+    );
+    let moments = aggregates.iter().any(|aggregate| aggregate.of_moments());
     let labels = labels_of(store, path);
-    let buckets: Vec<Value> = answer.map_or_else(Vec::new, |answer| {
-        (0..answer.starts.len())
-            .map(|i| bucket(&answer, i, &aggs, &names, origin, labels))
+    let numbers =
+        (store.trace(path)).is_some_and(|trace| matches!(trace.kind, TraceKind::Numbers(_)));
+    let m4 = checked::m4(store, path, range, every, 1);
+    let buckets: Vec<Value> = m4.map_or_else(Vec::new, |m4| {
+        (0..m4.starts.len())
+            .filter_map(|i| {
+                let start = m4.starts[i];
+                let span = (start, m4.starts.get(i + 1).map_or(range.1, |next| next - 1));
+                let summary = match args.fill.unwrap_or_default() {
+                    _ if m4.count[i] + m4.gaps[i] > 0 => {
+                        let wants = (moments, !quantiles.is_empty());
+                        Summary::of(store, path, &m4, i, span, wants)
+                    }
+                    EmptyBuckets::None => return None,
+                    EmptyBuckets::Null => Summary::previous(None, false),
+                    EmptyBuckets::Previous => Summary::previous(
+                        (start.checked_sub(1)).and_then(|t| store.at(path, t, Pick::AtOrBefore)),
+                        numbers,
+                    ),
+                };
+                Some(summary.bucket(start, aggregates, quantiles, &names, origin, labels))
+            })
             .collect()
     });
     let mut answer = json!({
@@ -465,36 +471,113 @@ fn buckets(store: &dyn Store, args: &ReadTrace, range: (u64, u64)) -> Result<Val
     Ok(answer)
 }
 
-/// The `i`th bucket of `buckets` of one lane as JSON: its start and each of `aggs` by
-/// its name, a selected sample as `[t, value]`.
-fn bucket(
-    buckets: &Buckets,
-    i: usize,
-    aggs: &[Agg],
-    names: &[String],
-    origin: u64,
-    labels: Option<&Labels>,
-) -> Value {
-    let mut bucket = json!({"t": seconds_since(origin, buckets.starts[i])});
-    for (column, (agg, name)) in aggs.iter().zip(names).enumerate() {
-        bucket[name] = match agg {
-            Agg::First | Agg::Last | Agg::Min | Agg::Max => buckets.selected(column)[i]
-                .map_or(Value::Null, |(t, number)| {
-                    json!([seconds_since(origin, t), number_value(number, labels)])
-                }),
-            // NaN in a bucket kept without samples
-            Agg::Count => {
-                let count = buckets.values(column)[i];
-                if count.is_finite() {
-                    json!(count as u64)
-                } else {
-                    Value::Null
-                }
-            }
-            _ => json!(buckets.values(column)[i]),
-        };
+/// What a bucket of `read_trace` gives its aggregates from.
+struct Summary {
+    /// `None` in a bucket kept without samples.
+    count: Option<u64>,
+    /// The first, last, lowest and highest sample.
+    selected: [Option<(u64, Number)>; 4],
+    /// The mean and the variance by count and by time.
+    moments: [Option<(f64, f64)>; 2],
+    ranked: Ranked,
+}
+
+impl Summary {
+    /// Of the `i`th bucket of `m4` of the trace at `path` over `span`, with the moments
+    /// and the values ranked for the quantiles if `wants` them.
+    fn of(
+        store: &dyn Store,
+        path: &str,
+        m4: &M4,
+        i: usize,
+        span: (u64, u64),
+        (moments, quantiles): (bool, bool),
+    ) -> Self {
+        // a value holds until the next bucket, as far as the range in the last
+        let until = m4.starts.get(i + 1).copied().unwrap_or(span.1);
+        let moments = moments
+            .then(|| reduce::moments(store, path, span, until))
+            .flatten();
+        let finite = quantiles
+            .then(|| reduce::finite(store, path, span))
+            .flatten();
+        Self {
+            count: Some(m4.count[i]),
+            selected: [m4.first[i], m4.last[i], m4.min[i], m4.max[i]],
+            // by time only where a value holds for some time
+            moments: moments.map_or([None; 2], |[by_count, by_time]| {
+                let by_count = by_count.mean_variance();
+                let by_time = by_time.mean_variance().filter(|_| by_time.weight > 0.0);
+                [by_count, by_time.or(by_count)]
+            }),
+            ranked: Ranked::new(finite.unwrap_or_default()),
+        }
     }
-    bucket
+
+    /// Of a bucket without samples: the sample `previous` to it with a count of 0 and
+    /// the moments of its value alone, else nulls; selected only of a trace of `numbers`.
+    fn previous(previous: Option<Sample>, numbers: bool) -> Self {
+        let selected = previous.as_ref().and_then(|sample| match sample.value {
+            Datum::Number(number) if numbers => Some((sample.time, number)),
+            _ => None,
+        });
+        let value = previous
+            .as_ref()
+            .map(|sample| sample.value.number().as_f64());
+        let value = value.filter(|value| value.is_finite());
+        Self {
+            count: previous.map(|_| 0),
+            selected: [selected; 4],
+            moments: [value.map(|value| (value, 0.0)); 2],
+            ranked: Ranked::new(value.into_iter().collect()),
+        }
+    }
+
+    /// The bucket that starts at `start` as JSON: its start and each of `aggregates` and
+    /// `quantiles` by its name in `names`, a selected sample as `[t, value]`.
+    fn bucket(
+        mut self,
+        start: u64,
+        aggregates: &[Aggregate],
+        quantiles: &[f64],
+        names: &[String],
+        origin: u64,
+        labels: Option<&Labels>,
+    ) -> Value {
+        let mut bucket = json!({"t": seconds_since(origin, start)});
+        let sample = |selected: Option<(u64, Number)>| {
+            selected.map_or(Value::Null, |(t, number)| {
+                json!([seconds_since(origin, t), number_value(number, labels)])
+            })
+        };
+        let moment = |weight: usize, of: fn(f64, f64) -> f64| {
+            json!((self.moments[weight]).map_or(f64::NAN, |(mean, variance)| of(mean, variance)))
+        };
+        let [mean, rms, stddev]: [fn(f64, f64) -> f64; 3] = [
+            |mean, _| mean,
+            |mean, variance| (variance + mean * mean).sqrt(),
+            |_, variance| variance.sqrt(),
+        ];
+        for (aggregate, name) in aggregates.iter().zip(names) {
+            bucket[name] = match aggregate {
+                Aggregate::Count => json!(self.count),
+                Aggregate::First => sample(self.selected[0]),
+                Aggregate::Last => sample(self.selected[1]),
+                Aggregate::Min => sample(self.selected[2]),
+                Aggregate::Max => sample(self.selected[3]),
+                Aggregate::Mean => moment(0, mean),
+                Aggregate::Rms => moment(0, rms),
+                Aggregate::Stddev => moment(0, stddev),
+                Aggregate::MeanTime => moment(1, mean),
+                Aggregate::RmsTime => moment(1, rms),
+                Aggregate::StddevTime => moment(1, stddev),
+            };
+        }
+        for (&q, name) in quantiles.iter().zip(&names[aggregates.len()..]) {
+            bucket[name] = json!(self.ranked.quantile(q));
+        }
+        bucket
+    }
 }
 
 /// The cut of `range` nanoseconds that `every_s` or `buckets` of `args` ask for, the
@@ -573,8 +656,8 @@ fn points(
     origin: u64,
     max_points: usize,
 ) -> Vec<[f64; 2]> {
-    let ranged = from(path).range(start, stop);
-    let rows = ranged.raw(max_points).of(store).data.unwrap_or_default();
+    let range = (start, stop);
+    let rows = checked::raw(store, path, range, max_points).unwrap_or_default();
     if rows.more_from.is_none() {
         let point = |sample: &crate::store::Sample| {
             [
@@ -584,11 +667,9 @@ fn points(
         };
         return rows.samples.iter().map(point).collect();
     }
-    let buckets = ranged.aggregate_window(Every::Count((max_points / 5).max(1)), M4);
-    let mut points = buckets
-        .of(store)
-        .data
-        .map_or_else(Vec::new, |b| b.curve(origin));
+    let every = Every::Count((max_points / 5).max(1));
+    let m4 = checked::m4(store, path, range, every, 1);
+    let mut points = m4.map_or_else(Vec::new, |m4| m4.curve(origin));
     // one bucket of 4 points at most
     points.truncate(max_points);
     points
@@ -613,7 +694,7 @@ pub(super) fn read_trace(store: &dyn Store, args: ReadTrace) -> Result<Value, St
         }
         let t = timestamp_at(origin, at);
         plain(store, path)?;
-        let sample = |pick| from(path).at(t, pick).of(store).data;
+        let sample = |pick| store.at(path, t, pick);
         let sample = sample(Pick::AtOrBefore).ok_or_else(|| match sample(Pick::AtOrAfter) {
             None => format!("{path} has no samples yet."),
             Some(_) => format!(
@@ -654,7 +735,7 @@ pub(super) fn read_logs(store: &dyn Store, args: ReadLogs) -> Result<Value, Stri
     let to = (args.to).map_or(u64::MAX, |seconds| {
         timestamp_at(origin, seconds).saturating_add(1)
     });
-    let logs = store.logs_in(Some((from, to))).data;
+    let logs = store.logs(Some((from, to)));
     let paths: Vec<&str> = match &args.paths {
         Some(paths) => paths.iter().map(String::as_str).collect(),
         None => logs.paths().collect(),
@@ -703,7 +784,7 @@ fn record(origin: u64, path: &str, entry: &LogEntry) -> Value {
 pub(super) fn records_before(store: &dyn Store, t: u64, path: Option<&str>) -> Value {
     let origin = store.origin().unwrap_or(0);
     let end = t.saturating_add(1);
-    let logs = store.logs_in(Some((0, end))).data;
+    let logs = store.logs(Some((0, end)));
     let paths: Vec<&str> = path.map_or_else(|| logs.paths().collect(), |path| vec![path]);
     let mut records: Vec<(&str, &LogEntry)> = (paths.into_iter())
         .filter_map(|path| Some((path, logs.get(path)?)))

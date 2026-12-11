@@ -13,6 +13,7 @@ use blip_kit::store::session::Session;
 use blip_kit::widgets::time::TimeRange;
 use blip_kit::widgets::view::distribution::Distribution;
 use blip_kit::widgets::view::plot::Plot;
+use blip_kit::widgets::view::xy::Xy;
 use blip_kit::widgets::view::{ViewContext, Viewable};
 use std::time::{Duration, Instant};
 
@@ -185,10 +186,31 @@ struct State<V> {
     invoker: Invoker,
 }
 
-/// Times the frames of `view`, 1200 by 600 points, over `count` samples of the trace
-/// `a`, with `block` more samples taken in before each frame, and prints the mean in
-/// ms. The window shows as long a time as all first samples and follows the newest.
-fn frame_time<V: Viewable + 'static>(what: &str, view: V, count: u64, block: u64) {
+/// The frame of the record sample `i` of the trace `p`, its fields `x` and `y`, the
+/// samples 1 ms apart.
+fn xy_frame(i: u64) -> Vec<u8> {
+    let field = |name: &str, value| (name.to_owned(), proto::Data::Float(value));
+    let sample = proto::Message::Sample(proto::Sample {
+        timestamp: i * 1_000_000,
+        path: "p".to_owned(),
+        value: proto::Data::Record(vec![
+            field("x", (i % 1000) as f64),
+            field("y", (i % 777) as f64),
+        ]),
+    });
+    serde_cbor_2::to_vec(&sample).expect("a frame")
+}
+
+/// Times the frames of `view`, 1200 by 600 points, over `count` samples made by
+/// `frame`, with `block` more samples taken in before each frame, and prints the mean
+/// in ms. The window shows as long a time as all first samples and follows the newest.
+fn frame_time<V: Viewable + 'static>(
+    what: &str,
+    view: V,
+    frame: fn(u64) -> Vec<u8>,
+    count: u64,
+    block: u64,
+) {
     let mut session = Session::recording_from_start();
     for i in 0..count {
         session.inbox("target", 0.0).frame(&frame(i));
@@ -255,7 +277,7 @@ fn view_of<V: serde::de::DeserializeOwned>(json: serde_json::Value) -> V {
 fn plot_frame_time() {
     // verifies REQ_LIB_STORE_MEMORY, REQ_MEM_BLOCKS_SPEED, REQ_MEM_SPEED, REQ_VIS_LIVE_RUNS
     let plot: Plot = view_of(serde_json::json!({ "traces": ["a"] }));
-    frame_time("plot", plot, 10_000_000, 0);
+    frame_time("plot", plot, frame, 10_000_000, 0);
 }
 
 /// The frame time of a plot with all stats of its trace, while samples arrive, so
@@ -279,7 +301,7 @@ fn stats_frame_time() {
     for count in [1_000_000, 10_000_000] {
         for (what, stats) in [("plot live", vec![]), ("stats", stats.clone())] {
             let plot: Plot = view_of(serde_json::json!({ "traces": ["a"], "stats": stats }));
-            frame_time(what, plot, count, 100);
+            frame_time(what, plot, frame, count, 100);
         }
     }
 }
@@ -295,8 +317,22 @@ fn distribution_frame_time() {
         frame_time(
             &format!("distribution {show}"),
             distribution,
+            frame,
             10_000_000,
             100,
         );
     }
+}
+
+/// The frame time of an XY plot of 1 million samples of `x` and `y`, of which it joins
+/// at most 20 000, while samples arrive.
+#[test]
+#[ignore = "a measurement, run on its own"]
+fn xy_frame_time() {
+    let xy: Xy = view_of(serde_json::json!({
+        "traces": ["p.x", "p.y"],
+        "xs": ["p.x"],
+        "against": { "p.y": "p.x" },
+    }));
+    frame_time("xy", xy, xy_frame, 1_000_000, 100);
 }

@@ -3,22 +3,22 @@
 
 use blip_kit::store::actions::{Actions, Invoker};
 use blip_kit::store::logs::Logs;
-use blip_kit::store::numbers::{Labels, Number};
+use blip_kit::store::numbers::Labels;
 use blip_kit::store::time_base::TimeBase;
 use blip_kit::store::triggers::{Condition, Edge, Trigger};
 use blip_kit::store::value::Value;
 use blip_kit::store::{
-    Activity, Agg, Answer, Buckets, Column, Datum, Every, Ingest as _, Input, Loaded, Match,
-    MemoryStore, Pick, Query, Rows, Run, Runs, Sample, Select, Store, Trace, Version, from,
+    Activity, Every, Ingest as _, Input, M4, MemoryStore, Pick, Rows, Runs, Sample, Store, Trace,
+    Version,
 };
 use blip_kit::widgets::memory::gauge;
 use blip_kit::widgets::time::TimeRange;
 use blip_kit::widgets::view::plot::Plot;
-use blip_kit::widgets::view::{ViewContext, Viewable as _};
+use blip_kit::widgets::view::{ViewContext, Viewable};
 use std::cell::RefCell;
 
-/// A query as [`Loading`] notes it, with how many buckets, samples, runs or points its
-/// answer held.
+/// A read as [`Loading`] notes it, with how many buckets, samples, runs or
+/// points its answer held.
 #[derive(Debug)]
 struct Queried {
     path: String,
@@ -27,26 +27,25 @@ struct Queried {
     answered: usize,
 }
 
-/// The selection of a query, owned.
+/// The read asked for.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Asked {
-    Buckets(Every),
+    M4(Every),
+    Scan,
     At,
     Runs(usize),
-    Join(usize),
-    Find,
     Raw(usize),
 }
 
 /// A store that loads: it keeps what it loaded so far in an in-memory store, notes
-/// the queries it is asked for and says that more is on its way.
+/// the reads it is asked for and says that more is on its way.
 #[derive(Default)]
 struct Loading {
     loaded: MemoryStore,
     queried: RefCell<Vec<Queried>>,
-    /// An answer to every query in place of the loaded one, as a store with a mistake
-    /// gives it.
-    answer: Option<Answer>,
+    /// Whether it answers wrong, as a store with a mistake: each list of buckets one
+    /// entry short, the times of each part of a pass turned back.
+    wrong: bool,
 }
 
 impl Store for Loading {
@@ -80,34 +79,47 @@ impl Store for Loading {
     fn trace(&self, path: &str) -> Option<Trace<'_>> {
         self.loaded.trace(path)
     }
-    fn query(&self, query: &Query<'_>) -> Loaded<Option<Answer>> {
-        let answer = match &self.answer {
-            Some(answer) => Some(answer.clone()),
-            None => self.loaded.query(query).data,
-        };
-        let select = match query.select {
-            Select::Buckets { every, .. } => Asked::Buckets(every),
-            Select::At { .. } => Asked::At,
-            Select::Runs { limit, .. } => Asked::Runs(limit),
-            Select::Join { max_points, .. } => Asked::Join(max_points),
-            Select::Find(_) => Asked::Find,
-            Select::Raw { limit } => Asked::Raw(limit),
-        };
-        let answered = match &answer {
-            Some(Answer::Buckets(buckets)) => buckets.starts.len(),
-            Some(Answer::Runs(runs)) => runs.runs.len(),
-            Some(Answer::Points(points)) => points.len(),
-            Some(Answer::Rows(rows)) => rows.samples.len(),
-            Some(Answer::Sample(_) | Answer::Hit(_)) => 1,
-            None => 0,
-        };
-        self.queried.borrow_mut().push(Queried {
-            path: query.path.to_owned(),
-            range: query.range,
-            select,
-            answered,
+    fn at(&self, path: &str, time: u64, pick: Pick) -> Option<Sample> {
+        let sample = self.loaded.at(path, time, pick);
+        self.note(path, (0, u64::MAX), Asked::At, sample.iter().count());
+        sample
+    }
+    fn raw(&self, path: &str, range: (u64, u64), limit: usize) -> Option<Rows> {
+        let rows = self.loaded.raw(path, range, limit);
+        let answered = rows.as_ref().map_or(0, |rows| rows.samples.len());
+        self.note(path, range, Asked::Raw(limit), answered);
+        rows
+    }
+    fn runs(&self, path: &str, range: (u64, u64), min_width: u64, limit: usize) -> Option<Runs> {
+        let runs = self.loaded.runs(path, range, min_width, limit);
+        let answered = runs.as_ref().map_or(0, |runs| runs.runs.len());
+        self.note(path, range, Asked::Runs(limit), answered);
+        runs
+    }
+    fn m4(&self, path: &str, range: (u64, u64), every: Every) -> Option<M4> {
+        let mut m4 = self.loaded.m4(path, range, every);
+        if let Some(m4) = m4.as_mut().filter(|_| self.wrong) {
+            for list in [&mut m4.first, &mut m4.min, &mut m4.max, &mut m4.last] {
+                list.pop();
+            }
+            m4.count.pop();
+            m4.gaps.pop();
+        }
+        let answered = m4.as_ref().map_or(0, |m4| m4.starts.len());
+        self.note(path, range, Asked::M4(every), answered);
+        m4
+    }
+    fn scan(&self, path: &str, range: (u64, u64), visit: &mut dyn FnMut(&[u64], &[f64])) -> bool {
+        let mut answered = 0;
+        let held = self.loaded.scan(path, range, &mut |times, values| {
+            answered += times.len();
+            match self.wrong {
+                true => visit(&times.iter().rev().copied().collect::<Vec<_>>(), values),
+                false => visit(times, values),
+            }
         });
-        Loaded::partial(answer)
+        self.note(path, range, Asked::Scan, answered);
+        held
     }
     fn field_paths<'a>(&'a self, path: &str) -> Box<dyn Iterator<Item = &'a str> + 'a> {
         self.loaded.field_paths(path)
@@ -127,8 +139,8 @@ impl Store for Loading {
     fn expected(&self, path: &str) -> Option<(f64, f64)> {
         self.loaded.expected(path)
     }
-    fn logs_in(&self, range: Option<(u64, u64)>) -> Loaded<&Logs> {
-        Loaded::partial(self.loaded.logs_in(range).data)
+    fn logs(&self, range: Option<(u64, u64)>) -> &Logs {
+        self.loaded.logs(range)
     }
     fn announced_actions(&self) -> &Actions {
         self.loaded.announced_actions()
@@ -138,6 +150,17 @@ impl Store for Loading {
     }
     fn readback_samples(&self, readback: Option<&str>) -> usize {
         self.loaded.readback_samples(readback)
+    }
+}
+
+impl Loading {
+    fn note(&self, path: &str, range: (u64, u64), select: Asked, answered: usize) {
+        self.queried.borrow_mut().push(Queried {
+            path: path.to_owned(),
+            range,
+            select,
+            answered,
+        });
     }
 }
 
@@ -201,7 +224,7 @@ fn a_plot_reads_another_store_and_asks_for_what_it_shows() {
     assert!(queried.iter().any(|queried| {
         queried.path == "a"
             && queried.range == shown
-            && matches!(queried.select, Asked::Buckets(Every::Count(count)) if (2..=2 * 400).contains(&count))
+            && matches!(queried.select, Asked::M4(Every::Count(count)) if (2..=2 * 400).contains(&count))
     }));
     // and for raw samples only up to a limit
     assert!(queried.iter().all(|queried| match queried.select {
@@ -250,14 +273,15 @@ fn every_kind() -> Loading {
     store
 }
 
-#[test]
-fn every_view_reads_another_store_through_bounded_queries() {
-    // verifies REQ_LIB_QUERY_ONE, REQ_LIB_QUERY_OWNED, REQ_LIB_QUERY_RANGE, REQ_LIB_QUERY_READERS
-    // verifies REQ_LIB_STORE_ONLY, REQ_LIB_WIDGETS
+type Shown = (Vec<Box<dyn Viewable>>, Loading, TimeRange, Invoker);
+
+/// Every kind of view over `store`, drawn, then with a cursor drawn again after the
+/// reads noted so far are cleared.
+fn every_view(store: Loading) -> egui_kittest::Harness<'static, Shown> {
     use blip_kit::widgets::view::distribution::{Distribution, Show};
     use blip_kit::widgets::view::heatmap::{ArrayMode, Heatmap};
     use blip_kit::widgets::view::stats::{Measurement, Stat};
-    use blip_kit::widgets::view::{Viewable, showing, states::States, table::Table, xy::Xy};
+    use blip_kit::widgets::view::{showing, states::States, table::Table, xy::Xy};
     let mut plot: Plot = showing(["f", "i", "b", "a[0]", "r.x"]);
     plot.stats = [Stat::Mean, Stat::Max, Stat::Frequency, Stat::Duty]
         .map(|stat| Measurement {
@@ -278,13 +302,7 @@ fn every_view_reads_another_store_through_bounded_queries() {
         Box::new(boxes),
         Box::new(showing::<Xy>(["r.x", "r.y"])),
     ];
-    type Shown = (Vec<Box<dyn Viewable>>, Loading, TimeRange, Invoker);
-    let state: Shown = (
-        views,
-        every_kind(),
-        TimeRange::default(),
-        Invoker::default(),
-    );
+    let state: Shown = (views, store, TimeRange::default(), Invoker::default());
     let mut harness = egui_kittest::Harness::builder()
         .with_context_setup(blip_kit::widgets::theme::install)
         .with_size(egui::vec2(400.0, 1400.0))
@@ -303,16 +321,25 @@ fn every_view_reads_another_store_through_bounded_queries() {
     harness.state_mut().2.set_cursor(5.0);
     harness.state().1.queried.borrow_mut().clear();
     harness.run();
+    harness
+}
+
+#[test]
+fn every_view_reads_another_store_through_bounded_queries() {
+    // verifies REQ_LIB_QUERY_ONE, REQ_LIB_QUERY_OWNED, REQ_LIB_QUERY_RANGE, REQ_LIB_QUERY_READERS
+    // verifies REQ_LIB_STORE_ONLY, REQ_LIB_WIDGETS
+    let harness = every_view(every_kind());
 
     let (_, store, time, _) = harness.state();
     let shown = time.timestamps().expect("data to show");
     let cursor = time.cursor_timestamp().expect("a cursor");
     let queried = store.queried.borrow();
     let asked = |select: fn(&Asked) -> bool| queried.iter().any(|queried| select(&queried.select));
-    // each view asked: buckets, runs, the sample at the cursor, a join
-    assert!(asked(|select| matches!(select, Asked::Buckets(_))));
+    // each view asked: buckets, runs, the sample at the cursor, a pass (the stats, the
+    // distribution and the XY plot)
+    assert!(asked(|select| matches!(select, Asked::M4(_))));
     assert!(asked(|select| matches!(select, Asked::Runs(_))));
-    assert!(asked(|select| matches!(select, Asked::Join(_))));
+    assert!(asked(|select| matches!(select, Asked::Scan)));
     assert!(
         queried
             .iter()
@@ -327,15 +354,14 @@ fn every_view_reads_another_store_through_bounded_queries() {
         );
         // each answer within its limit or buckets
         let fits = match queried.select {
-            Asked::Buckets(Every::All) => queried.answered <= 1,
-            Asked::Buckets(Every::Count(count)) => queried.answered <= count,
-            Asked::Buckets(Every::Step { step, .. }) => {
+            Asked::M4(Every::All) => queried.answered <= 1,
+            Asked::M4(Every::Count(count)) => queried.answered <= count,
+            Asked::M4(Every::Step { step, .. }) => {
                 queried.answered as u64 <= (shown.1 - shown.0) / step + 2
             }
-            Asked::Runs(limit) | Asked::Join(limit) | Asked::Raw(limit) => {
-                queried.answered <= limit
-            }
-            Asked::At | Asked::Find => queried.answered <= 1,
+            Asked::Scan => true,
+            Asked::Runs(limit) | Asked::Raw(limit) => queried.answered <= limit,
+            Asked::At => queried.answered <= 1,
         };
         assert!(fits, "{queried:?}");
     }
@@ -376,86 +402,22 @@ fn a_trigger_reads_another_store_from_its_start() {
 }
 
 #[test]
-fn an_answer_that_does_not_fit_the_query_is_none() {
-    // verifies REQ_LIB_QUERY_CHECKED, REQ_LIB_QUERY_TYPED
-    let mut store = Loading::default();
-    let query = from("a")
-        .range(0, 10)
-        .aggregate_window(Every::All, &[Agg::Count, Agg::Min]);
-    let count = Column::Values(vec![1.0]);
-    let min = Column::Selected(vec![Some((5, Number::Float(2.0)))]);
-    let buckets = |columns: Vec<Column>, starts: Vec<u64>| {
-        Answer::Buckets(Buckets {
-            starts,
-            lanes: 1,
-            columns,
-        })
-    };
-    let sample = Answer::Sample(Sample {
-        time: 5,
-        value: Datum::Number(Number::Float(2.0)),
-    });
-    let wrong = [
-        sample.clone(),
-        buckets(vec![count.clone()], vec![0]),
-        buckets(vec![count.clone(), count.clone()], vec![0]),
-        buckets(vec![count.clone(), min.clone()], vec![0, 5]),
-        Answer::Hit(5),
-    ];
-    for answer in wrong {
-        store.answer = Some(answer.clone());
-        assert_eq!(query.of(&store), Loaded::partial(None), "{answer:?}");
-    }
-    let right = Buckets {
-        starts: vec![0],
-        lanes: 1,
-        columns: vec![count, min],
-    };
-    store.answer = Some(Answer::Buckets(right.clone()));
-    assert_eq!(query.of(&store), Loaded::partial(Some(right)));
-    assert_eq!(from("a").at(5, Pick::AtOrBefore).of(&store).data, None);
-    store.answer = Some(sample.clone());
-    assert!(from("a").at(5, Pick::AtOrBefore).of(&store).data.is_some());
-    // more raw samples than the limit
-    let Answer::Sample(one) = sample else {
-        unreachable!()
-    };
-    let samples = vec![one.clone(), one];
-    store.answer = Some(Answer::Rows(Rows {
-        samples,
-        more_from: None,
-    }));
-    let raw = |limit| from("a").range(0, 10).raw(limit).of(&store).data;
-    assert_eq!(
-        (raw(1), raw(2).map(|rows| rows.samples.len())),
-        (None, Some(2))
+fn every_view_takes_what_fits_of_a_wrong_store() {
+    // verifies REQ_LIB_QUERY_CHECKED
+    let mut store = every_kind();
+    store.wrong = true;
+    // the views draw from the wrong answers without a panic
+    let harness = every_view(store);
+    let queried = harness.state().1.queried.borrow();
+    assert!(
+        queried
+            .iter()
+            .any(|queried| queried.select == Asked::Scan && queried.answered > 0)
     );
-    // more runs or points than the limit
-    let run = Run {
-        start: 0,
-        end: None,
-        value: None,
-    };
-    store.answer = Some(Answer::Runs(Runs {
-        runs: vec![run.clone(), run],
-        more_from: None,
-    }));
-    let runs = |limit| from("a").range(0, 10).runs(0, limit).of(&store).data;
-    assert_eq!(
-        (runs(1), runs(2).map(|runs| runs.runs.len())),
-        (None, Some(2))
+    assert!(
+        (queried.iter())
+            .any(|queried| matches!(queried.select, Asked::M4(_)) && queried.answered > 0)
     );
-    store.answer = Some(Answer::Points(vec![[0.0, 1.0]; 2]));
-    let join = |max_points| from("a").range(0, 10).join("b", max_points).of(&store).data;
-    assert_eq!(
-        (join(1), join(2).map(|points| points.len())),
-        (None, Some(2))
-    );
-    // a match outside the range
-    store.answer = Some(Answer::Hit(11));
-    let condition = Match::Equals(blip_kit::store::triggers::State::Number(2.0));
-    let find = |stop| from("a").range(0, stop).find(&condition).of(&store).data;
-    assert_eq!((find(10), find(11)), (None, Some(11)));
 }
 
 #[test]

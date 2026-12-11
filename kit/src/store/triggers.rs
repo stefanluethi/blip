@@ -8,7 +8,8 @@
 use std::collections::HashMap;
 
 use super::logs::{LogLevel, PathLogs};
-use super::query::{Agg, Every, Match, Pick, Store, from};
+use super::numbers::{Labels, Number};
+use super::query::{Datum, Every, Pick, Store, checked};
 
 /// Which way a trace crosses a level.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -57,11 +58,11 @@ impl Condition {
     pub fn newest(&self, store: &dyn Store, since: u64) -> Option<u64> {
         match self {
             Self::Crosses { path, .. } | Self::Equals { path, .. } => {
-                let newest = from(path).at(u64::MAX, Pick::AtOrBefore).of(store).data?;
+                let newest = store.at(path, u64::MAX, Pick::AtOrBefore)?;
                 Some(newest.time).filter(|&time| time >= since)
             }
             Self::Log { path, .. } => {
-                let logs = store.logs_in(Some((since, u64::MAX))).data;
+                let logs = store.logs(Some((since, u64::MAX)));
                 match path {
                     Some(path) => logs.get(path)?.entries.last().map(|entry| entry.time),
                     None => logs.time_span().map(|(_, newest)| newest),
@@ -110,7 +111,7 @@ impl Trigger {
         let mut trigger = Self::new(condition, from);
         trigger.unseen_from = 0;
         if matches!(trigger.condition, Condition::Log { path: None, .. }) {
-            let logs = store.logs_in(Some((0, u64::MAX))).data;
+            let logs = store.logs(Some((0, u64::MAX)));
             for path in logs.paths() {
                 if let Some(entry) = logs.get(path).and_then(|logs| logs.entries.last()) {
                     trigger.log_scanned.insert(path.to_owned(), entry.time);
@@ -135,7 +136,7 @@ impl Trigger {
                 .values()
                 .copied()
                 .fold(self.unseen_from, u64::min);
-            let logs = store.logs_in(Some((start, u64::MAX))).data;
+            let logs = store.logs(Some((start, u64::MAX)));
             let mut hit = None::<u64>;
             for path in logs.paths() {
                 let Some(path_logs) = logs.get(path) else {
@@ -163,8 +164,10 @@ impl Trigger {
             return hit;
         }
         let Some(newest) = self.condition.newest(store, self.scanned) else {
-            if self.before.is_none() {
-                self.remember(store, self.scanned);
+            if let Condition::Crosses { path, .. } = &self.condition
+                && self.before.is_none()
+            {
+                self.before = number_before(store, path, self.scanned, None);
             }
             return None;
         };
@@ -172,31 +175,44 @@ impl Trigger {
         let after = self.scanned.saturating_add(1);
         let hit = match &self.condition {
             Condition::Crosses { path, level, edge } => {
-                let condition = Match::Crosses {
-                    level: *level,
-                    edge: *edge,
-                    before: self.before,
-                };
-                let hit = from(path).range(after, newest).find(&condition).of(store);
-                if hit.data.is_none() {
-                    self.remember(store, newest);
+                // a crossing at the start comes from the last number before it
+                let mut before = number_before(store, path, self.scanned, self.before);
+                let mut hit = None;
+                // nulls and texts cross no level
+                checked::scan(store, path, (after, newest), &mut |times, values| {
+                    for (&time, &value) in times.iter().zip(values) {
+                        if hit.is_some() || value.is_nan() {
+                            continue;
+                        }
+                        if before.is_some_and(|before| match edge {
+                            Edge::Rising => before < *level && value >= *level,
+                            Edge::Falling => before > *level && value <= *level,
+                        }) {
+                            hit = Some(time);
+                        }
+                        before = Some(value);
+                    }
+                });
+                if hit.is_none() {
+                    self.before = before;
                 }
-                hit.data
+                hit
             }
             Condition::Equals { path, state } => {
                 // a trace that already holds the state at the start hits at the start
                 let start = if self.scanned == self.from {
-                    let held = from(path).at(self.from, Pick::AtOrBefore).of(store).data;
+                    let held = store.at(path, self.from, Pick::AtOrBefore);
                     held.map_or(self.from, |held| held.time)
                 } else {
                     after
                 };
-                let condition = Match::Equals(state.clone());
-                let hit = from(path)
-                    .range(start, newest)
-                    .find(&condition)
-                    .of(store)
-                    .data;
+                let runs = checked::runs(store, path, (start, newest), 0, usize::MAX);
+                let labels = store.labels(path);
+                let hit = (runs.unwrap_or_default().runs.into_iter())
+                    .find(|run| {
+                        (run.value.as_ref()).is_some_and(|value| holds(value, state, labels))
+                    })
+                    .map(|run| run.start);
                 hit.map(|hit| hit.max(self.from))
             }
             Condition::Log {
@@ -204,7 +220,7 @@ impl Trigger {
                 path,
                 min_level,
             } => {
-                let logs = store.logs_in(Some((self.scanned, newest))).data;
+                let logs = store.logs(Some((self.scanned, newest)));
                 let first = |logs: &PathLogs| {
                     logs.between(after, u64::MAX)
                         .iter()
@@ -224,21 +240,32 @@ impl Trigger {
         }
         hit
     }
+}
 
-    /// Keeps the last number of the trace of a crossing after `scanned` up to `newest`,
-    /// or up to `newest` while none is kept, which a sample crosses from once the store
-    /// dropped it.
-    fn remember(&mut self, store: &dyn Store, newest: u64) {
-        let Condition::Crosses { path, .. } = &self.condition else {
-            return;
-        };
-        let start = self.before.map_or(0, |_| self.scanned.saturating_add(1));
-        let last = (from(path).range(start, newest))
-            .aggregate_window(Every::All, &[Agg::Last])
-            .of(store);
-        let last = last.data.and_then(|last| last.selected(0).first().copied());
-        let last = last.flatten().map(|(_, number)| number.as_f64());
-        self.before = last.or(self.before);
+/// The last number of the trace at `path` at or before `time`, else `dropped`, the one
+/// kept from before, which the store may no longer hold.
+fn number_before(store: &dyn Store, path: &str, time: u64, dropped: Option<f64>) -> Option<f64> {
+    let number = |number: Number| Some(number.as_f64()).filter(|value| !value.is_nan());
+    let held = store.at(path, time, Pick::AtOrBefore).and_then(|held| {
+        number(held.value.number()).or_else(|| {
+            // a null just before: the last number before it, read only then
+            let m4 = checked::m4(store, path, (0, time), Every::All, 1)?;
+            number(m4.last.first().copied().flatten()?.1)
+        })
+    });
+    held.or(dropped)
+}
+
+/// Whether `value` is `state`: the same number, the same text, or a number whose label
+/// in `labels` is the text.
+fn holds(value: &Datum, state: &State, labels: Option<&Labels>) -> bool {
+    match (value, state) {
+        (Datum::Number(number), State::Number(state)) => number.as_f64() == *state,
+        (Datum::Text(text), State::Text(state)) => **text == **state,
+        (Datum::Number(number), State::Text(state)) => {
+            labels.and_then(|labels| number.label(labels)) == Some(state.as_str())
+        }
+        _ => false,
     }
 }
 

@@ -176,25 +176,26 @@ blip-kit
      ``name``, a copy of the preset at index ``from`` or an empty one, and
      ``Presets::add_new(name, from)`` does so; ``Action::Duplicate`` and
      ``Presets::duplicate`` are gone.
-   * New: the store answers queries, written as a chain as in InfluxDB's Flux:
-     ``from(path).range(a, b).aggregate_window(every, aggs).fill(fill)``, and
-     ``at`` (the sample at or before, at or after, or closest to a time), ``raw``
-     (the samples with a limit and the time to go on from), ``runs``, ``join`` (two
-     traces on time) and ``find`` (the first match at or after a time).
-     ``Every::{All, Step, Count}``, the aggregates ``Agg`` (count, gap, first,
-     last, min, max with their times, mean, RMS and standard deviation by count or
-     by time as ``Weight``, quantiles, ``MinAbove``, ``MaxBelow``, ``Outside``,
-     histograms and cycles), ``Fill::{None, Null, Previous}`` and ``M4`` are the
-     parts. The type of the answer follows from the chain, ``of(&store)`` runs it
-     on any store, also a ``&dyn Store``, and checks what the store answered. The
-     answers are owned. Quantiles are exact (type 7).
-   * Breaking: ``Store::query(&Query) -> Loaded<Option<Answer>>`` is the one method
-     that reads samples, and a store of an application implements it for the six
-     selections. ``Store::series`` and ``store::Window`` are gone, with
-     ``Series`` (its ``thin``, ``slice``, ``extent``, ``index_at``,
-     ``closest_index`` and ``within``): read samples with a query, e.g.
-     ``from(path).at(t, Pick::AtOrBefore)`` in place of ``index_at``, and
-     ``from(path).range(a, b).raw(limit)`` for samples as they are.
+   * Breaking: the ``Store`` trait of ``blip-kit`` reads samples with five
+     reads: ``at(path, time, pick)`` (the sample at or before, at or after, or
+     closest to a time), ``raw(path, range, limit)`` (the samples with a limit and
+     the time to go on from), ``runs(path, range, min_width, limit)``,
+     ``m4(path, range, every)`` (every bucket of the range with the first, lowest,
+     highest and last sample, each with its time, and the counts and gaps) and
+     ``scan(path, range, visit)`` (the numbers of a range in parts, a null as
+     NaN). ``Every::{All, Step, Count}``, ``Pick`` and the answers ``M4``,
+     ``Rows``, ``Runs``, ``Run``, ``Sample`` and ``Datum`` are the parts, all
+     owned but the parts of a ``scan``. A store computes no other aggregate: the
+     views, the triggers and the MCP tools compute the mean, RMS and standard
+     deviation (by count or by time), the exact quantiles (type 7), the
+     histogram, the join of two traces and the search for a match from the five
+     reads with maths that is private to the crate. A view, a trigger or an MCP
+     tool takes what fits of a wrong answer of a store (lists of other lengths,
+     times out of order) and does not panic.
+   * Breaking: ``Store::series`` and ``store::Window`` are gone, with ``Series``
+     (its ``thin``, ``slice``, ``extent``, ``index_at``, ``closest_index`` and
+     ``within``): read samples with ``at(path, t, Pick::AtOrBefore)`` in place of
+     ``index_at`` and with ``raw(path, range, limit)`` for samples as they are.
    * Breaking: ``Store::trace(path)`` and ``Store::all_traces`` give a ``Trace``
      descriptor (``path``, ``fields_start``, ``kind: TraceKind``, ``samples``,
      ``range``) and no longer the timestamps and samples. ``store::traces::Trace``
@@ -204,14 +205,14 @@ blip-kit
    * Breaking: ``Store::readback`` returns ``Option<(Trace, Sample)>`` and
      ``TableCell::sample`` is an ``Option<Sample>``, the sample current at the
      shown time, in place of an index. ``Samples::format`` is ``Datum::format``.
-   * Breaking: ``Store::logs_in`` takes ``Option<(u64, u64)>``, a range in
-     nanoseconds or all with ``None``, in place of a ``Window``.
+   * Breaking: ``Store::logs_in`` is ``Store::logs`` and takes
+     ``Option<(u64, u64)>``, a range in nanoseconds or all with ``None``, in
+     place of a ``Window``, and gives ``&Logs`` without a ``Loaded``.
    * Breaking: ``store::traces::{Samples, Strings, Elements}``, the borrowing
      trace and ``Traces::{iter, get, tables, series}`` are no longer public, nor
      ``store::numbers::{Numbers, Extent, BLOCK}``. ``store::triggers::State``
-     derives ``PartialEq``. ``widgets::view::distribution::{Bins, Counts}`` moved
-     to ``store::{Bins, Counts}``; ``Select`` and ``Answer`` may gain variants, so
-     code that matches them exhaustively may need an arm.
+     derives ``PartialEq``. ``Bins`` and ``Counts`` (formerly of
+     ``widgets::view::distribution``) are private to the crate.
    * The in-memory store keeps its columns in blocks of 4 KiB, with a summary (lowest,
      highest, gaps) of each group of 256 samples, so that no column is copied as
      it grows and the count, extremes and the fold of a long range cost the groups
@@ -229,10 +230,6 @@ blip-kit
      they fit, else the first, lowest, highest and last sample of buckets of
      time.
    * Breaking: ``Ingest::tidy`` is gone; a store needs no work between inputs.
-     ``Match::Crosses`` has the field
-     ``before``, the number to cross from when the store holds none before the
-     range, so that a trigger still sees a crossing after the store dropped the
-     number before it.
    * The plot curve keeps first, lowest, highest and last value of points of one
      time, and drops a point only when its time and value equal the one before.
 
@@ -256,20 +253,21 @@ Upgrading
    sent them, with the old names and the number forms of the sender, where blip
    of before wrote the new names and the shortest numbers. Accept both.
 
-   An application on ``blip-kit`` that builds a ``Match::Crosses`` adds
-   ``before: None`` (or the number to cross from, when the store holds none before
-   the range); one that matches on it adds ``..`` or the field.
-
    An application on ``blip-kit`` that implements ``Store`` replaces ``series``
-   with ``query``, which answers a ``Query`` for the samples of its range with an
-   owned ``Answer``, and gives ``trace`` and ``all_traces`` as the ``Trace``
-   descriptor and ``logs_in`` with an ``Option<(u64, u64)>``; see
-   :doc:`/library/stores`. A reader that called ``series(path, Window)`` or used
-   ``Series`` writes a query: ``from(path).at(t, Pick::AtOrBefore).of(store)`` for
-   a value at a time, ``aggregate_window`` for a range with few points,
-   ``raw(limit)`` for samples as they are. A view type that implements
-   ``ViewInfo::selectable`` takes the ``Trace`` of ``store::Trace``, and a table
-   column that read ``TableCell::sample`` as an index reads the ``Sample``.
+   with the five reads ``at``, ``raw``, ``runs``, ``m4`` and ``scan``, and
+   ``logs_in`` with ``logs`` that takes an ``Option<(u64, u64)>``, and gives
+   ``trace`` and ``all_traces`` as the ``Trace`` descriptor; see
+   :doc:`/library/stores`. It computes no aggregate: it has no ``query`` and no
+   code for means, quantiles, histograms, joins or matches, and no ``Loaded``
+   (``Store::pending`` tells that it loads). A view of its own that called
+   ``series(path, Window)``, ``Series``, ``Query`` or ``Select`` reads through
+   the five reads: ``store.at(path, t, Pick::AtOrBefore)`` for a value at a time,
+   ``m4`` for a range with few points, ``raw`` for samples as they are and
+   ``scan`` for the numbers of a range. The code that computes the other
+   aggregates is not public: a view of its own computes what it needs from a
+   ``scan``. A view type that implements ``ViewInfo::selectable`` takes the
+   ``Trace`` of ``store::Trace``, and a table column that read
+   ``TableCell::sample`` as an index reads the ``Sample``.
 
    An application on ``blip-kit`` that implements ``Ingest`` drops ``tidy``.
 

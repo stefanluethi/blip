@@ -6,7 +6,7 @@ use crate::store::testing::{
 };
 use crate::store::time_base::TimeBase;
 use crate::store::value;
-use crate::store::{Datum, Sample, Times, from};
+use crate::store::{Datum, Sample, Times};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -673,12 +673,12 @@ fn a_store_of_the_application_takes_typed_data() {
     assert_eq!(session.store.got, expected);
     assert_eq!(session.recorder.messages(), 16);
     assert_eq!(session.store.unit("float"), Some("V"));
-    let float = from("float").range(0, u64::MAX).raw(10);
     let sample = Sample {
         time: 3,
         value: Datum::Number(Number::Float(2.5)),
     };
-    let rows = float.of(&session.store).data.expect("the float trace");
+    let rows = session.store.raw("float", (0, u64::MAX), 10);
+    let rows = rows.expect("the float trace");
     assert_eq!(rows.samples, [sample]);
     assert_eq!(
         session.store.trace("float").unwrap().range,

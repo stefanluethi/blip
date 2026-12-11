@@ -133,10 +133,13 @@ Structure
        the crate: the searches of ascending timestamps of the logs.
    * - ``store/query.rs``
      - The ``Store`` trait all widgets read through (as ``&dyn Store``), the
-       descriptor of a trace and the ``Loaded`` answer. ``query/select.rs`` is
-       the query value and its builder (``from(path)...``), ``query/answer.rs``
+       descriptor of a trace and its five reads of samples. ``query/select.rs``
+       is the arguments of the reads (``Every``, ``Pick``), ``query/answer.rs``
        the owned answers, ``query/engine.rs`` what ``MemoryStore`` answers them
-       with and ``query/aggregate.rs`` the passes (sums, histogram, cycles).
+       with, ``query/reduce.rs`` the maths the views, the triggers and the MCP
+       tools compute their aggregates with (sums, quantiles, histogram, cycles)
+       and ``query/checked.rs`` what the library takes of a wrong answer of a
+       store of an application. The last two are private to the crate.
        See :doc:`/library/stores`.
    * - ``store/source.rs``, ``store/websocket.rs``
      - The ``Source`` trait and the ``Inbox`` a source hands its messages to,
@@ -296,9 +299,9 @@ What a frame costs follows what is shown, not how much data there is:
   each frame; the store reads the samples of the range. The box statistics
   (``distribution/boxes.rs``) are kept by ``view::cached``: they are asked
   again only when the samples version, the shown window, the whiskers or the
-  traces change, not on every frame, and the quantiles are exact: the store selects
-  each rank from the values of a bucket (``query::aggregate::Ranked``) and sorts
-  nothing.
+  traces change, not on every frame, and the quantiles are exact: one ``scan``
+  collects the values of the range and ``query::reduce::Ranked`` selects each
+  rank from them and sorts nothing.
 
 Receiving
 ---------
@@ -401,9 +404,11 @@ The store
 ---------
 
 The widgets read the store through the ``Store`` trait (``store/query.rs``,
-see :doc:`/library/stores`), never from the type. Each view asks with a query,
-written as a chain from the path (``from(path).range(a, b)...``), and gets an
-owned answer in a ``Loaded``; no view reads a column or borrows from the store.
+see :doc:`/library/stores`), never from the type. Each view asks with one of
+five reads (``at``, ``raw``, ``runs``, ``m4`` and ``scan``) and gets an owned
+answer; ``scan`` lends the numbers of a range part by part for the time of the
+call. No view reads a column or borrows from the store, and the views compute
+the other aggregates from the reads.
 The calls are synchronous and must not block. What the readers ask:
 
 .. list-table::
@@ -411,7 +416,7 @@ The calls are synchronous and must not block. What the readers ask:
    :widths: 22 78
 
    * - Reader
-     - Query
+     - Read
    * - Plot curve
      - Buckets of time, two for each pixel of the width, with the selectors
        first, lowest, highest and last sample (``M4``) and the count of the
@@ -419,7 +424,7 @@ The calls are synchronous and must not block. What the readers ask:
        was. Points of one time keep the first, lowest, highest and last value;
        a point is dropped only when its time and value equal the one before.
        When the buckets hold four samples or fewer on average, the
-       ``raw`` samples of the range are drawn as they are. Two ``at`` queries
+       ``raw`` samples of the range are drawn as they are. Two ``at`` reads
        give the sample before and after the range, so that the curve reaches
        its edges. The legend and the range of the axis read the descriptor,
        ``Store::trace``.
@@ -432,28 +437,32 @@ The calls are synchronous and must not block. What the readers ask:
    * - Heatmap over time
      - One bucket for each column of ``Step`` with the last sample and the gaps
        of each element, the buckets ending at the middle of the columns, and
-       ``Fill::Previous`` for the columns between samples. A heatmap at the
+       the sample before for the columns between samples, which the heatmap
+       fills itself. A heatmap at the
        cursor reads ``at``.
    * - Stats
-     - One bucket of the range with the lowest, highest, mean, RMS and
-       standard deviation by time, and the cycles for the frequency and the
-       duty. The sample before the range, which holds into it, is read by
-       ``at`` and joins the lowest and highest.
+     - One ``scan`` of the range, from which the view computes the lowest,
+       highest, mean, RMS and standard deviation by time, and the cycles for
+       the frequency and the duty. The sample before the range, which holds
+       into it, is read by ``at`` and joins the lowest and highest.
    * - Distribution
-     - One bucket for the lowest, highest and count, then the ``Histogram`` of
-       the bins. The boxes ask the quantiles, the mean and the count, then
-       ``MinAbove`` and ``MaxBelow`` for the whiskers and ``Outside`` for the
-       outliers, which the store merges to one value for each 0.5 point.
+     - One ``scan`` of the range for the lowest, highest and count, then the
+       histogram of the bins. The boxes compute the quantiles, the mean and the
+       count, then the whiskers and the outliers, which merge to one value for
+       each 0.5 point, from one ``scan``.
    * - XY
-     - ``join`` of the two traces, at most a number of points counted back from
-       the newest, and ``at`` for the cursor.
+     - The count of the points from ``m4`` over the whole range, every n-th
+       sample of ``y`` from ``scan`` with the value of ``x`` current at its time
+       from ``at``, at most a number of points counted back from the newest, and
+       ``at`` for the cursor.
    * - Triggers
-     - ``find`` from the time scanned to the newest sample.
+     - ``scan`` from the time scanned to the newest sample for a crossing,
+       ``runs`` for a state.
    * - MCP ``read_trace``
      - See :doc:`/mcp/internals`.
 
 ``MemoryStore`` is the store of blip. The ``Session`` holds it and feeds it
-through ``Ingest``. A query is one ``match`` on its ``Select`` into the engine
+through ``Ingest``. Each read goes to the engine
 (``store/query/engine.rs``), which reads the columns by row, never as a slice,
 so that the storage below can change.
 

@@ -4,7 +4,7 @@ Stores
 A **store** keeps what the targets sent. The widgets read it through the
 ``Store`` trait, not from a type, so a store may keep its data elsewhere than in
 memory, e.g. in a database, and load what the widgets ask for. The trait is in
-``store/query.rs``, the queries and answers in ``store/query/``.
+``store/query.rs``, the answers in ``store/query/``.
 
 The Store trait
 ---------------
@@ -24,173 +24,119 @@ The widgets hold a ``&dyn Store``. It tells them:
   ``Nulls`` or ``Declared``), the number of its ``samples`` and the ``range`` of
   its finite values, also for one element of an array (``imu.acc[0]``). Its
   ``kind.label()`` is the type as the user reads it, e.g. ``int[2×3]``;
-* the samples of a trace: ``query``, see below, and ``samples_version``, which
-  changes when more arrives or was loaded;
+* the samples of a trace: ``at``, ``raw``, ``runs``, ``m4`` and ``scan``, see
+  below, and ``samples_version``, which changes when more arrives or was loaded;
 * what a trace means: ``metadata``, ``unit``, ``description``, ``labels`` and
   ``expected``;
-* the log records: ``logs_in`` a range of time, all of them with ``None``;
+* the log records: ``logs(range)`` for a range of time, all of them with ``None``;
 * the actions the targets announced, ``announced_actions``, and the latest sample of the
   trace that holds the state of an action, ``readback``, with the ``Trace`` it is of;
 * ``pending``, whether the store is loading what a widget asked for.
 
-Queries
--------
+The five reads
+--------------
 
 A widget asks for what it shows, not for all there are, and gets a small answer
-that it owns. The store has one method for it, ``query(&Query)``, and a store of
-an application implements that one. A reader writes the query as a chain, as in
-InfluxDB's Flux: from the path, through the range, to what is selected.
-
-.. code-block:: rust
-
-   use blip_kit::store::{Agg, Every, Fill, Pick, from};
-
-   // the lowest and highest sample of each of 100 buckets of the first second,
-   // an empty bucket kept without a value
-   let buckets = from("adc")
-       .range(0, 999_999_999)
-       .aggregate_window(Every::Count(100), &[Agg::Min, Agg::Max])
-       .fill(Fill::Null)
-       .of(&store);
-   // the sample current at 0.5 s
-   let sample = from("adc").at(500_000_000, Pick::AtOrBefore).of(&store);
-
-``of(&store)`` runs the query on any store, also a ``&dyn Store``, and gives a
-``Loaded<Option<A>>``. The type ``A`` of the answer follows from the chain, so a
-reader does not match an answer that cannot come back: ``aggregate_window``
-gives ``Buckets``, ``at`` a ``Sample``. A selection needs its range and ``at``
-takes none, which the compiler checks. ``None`` is a path the store does not
-hold. It is also an answer that does not fit the query: ``of`` checks what the
-store gave once, so that a store with a mistake gives ``None`` and not a panic
-in a view. It checks the kind of the answer, its limit, a match inside the
-range, and for buckets a column of the right kind and length for each
-aggregate.
-
-The range is in nanoseconds, both ends included. The chain ends in one of:
+that it owns. A store of an application implements five reads of samples. It
+computes no other aggregate: the views, the triggers and the MCP tools compute
+the mean, the quantiles, the histogram, the join of two traces and the search
+for a match from these five. Each read takes a path and, but for ``at``, a range
+in nanoseconds, both ends included. Each gives ``None`` (``scan`` false) for a
+path the store does not hold.
 
 .. list-table::
    :header-rows: 1
-   :widths: 30 70
+   :widths: 35 65
 
-   * - Chain
-     - Answer
-   * - ``.aggregate_window(every, aggs)``, then ``.fill(fill)``
-     - ``Buckets``: the range cut as ``every`` says, with a column for each
-       aggregate.
-   * - ``from(path).at(time, pick)``
-     - ``Sample``: the sample at ``time``, as it is. ``Pick::AtOrBefore`` is the
-       one current then, ``AtOrAfter`` the next, ``Nearest`` the closest (the
-       earlier of two as close). It takes no range.
-   * - ``.raw(limit)``
+   * - Read
+     - What the store answers
+   * - ``at(path, time, pick)``
+     - The ``Sample`` at ``time``, as it is, also a null, with its own time.
+       ``Pick::AtOrBefore`` is the one current then, ``AtOrAfter`` the next,
+       ``Nearest`` the closest (the earlier of two as close). ``None`` while
+       there is no such sample.
+   * - ``raw(path, range, limit)``
      - ``Rows``: the samples of the range as they are, at most ``limit``, and
        ``more_from``, the time to go on from.
-   * - ``.runs(min_width, limit)``
+   * - ``runs(path, range, min_width, limit)``
      - ``Runs``: the runs of equal values, with their start, end and value, at
-       most ``limit``. Runs next to each other that are narrower than
-       ``min_width`` merge into one without a value. A run of nulls is a gap.
-       The run that holds on lasts to the end of the range.
-   * - ``.join(y, max_points)``
-     - The pairs ``[x, y]``: each sample of ``y`` with the value of the path
-       current at its time, at most ``max_points``, every n-th and the newest.
-   * - ``.find(&Match)``
-     - The time of the first sample of the range that matches: a number that
-       crosses a level (the number before the range counts) or a sample that
-       equals a ``State``. ``Match::Crosses { level, edge, before }`` crosses
-       from ``before`` when the store holds no number before the range, e.g. the
-       last one a trigger saw before the store dropped it. Not for a whole array.
+       most ``limit``, and ``more_from``. Runs next to each other that are
+       narrower than ``min_width`` merge into one without a value. A run of
+       nulls is a gap and merges with none. The run that holds on lasts to the
+       end of the range.
+   * - ``m4(path, range, every)``
+     - ``M4``: every bucket of the range cut as ``every`` says, also an empty
+       one, see below.
+   * - ``scan(path, range, visit)``
+     - The numbers of the range handed to ``visit`` in the order of their
+       times, in parts of as many times as values, a null as NaN, as many parts
+       as you like. False, without a call, for a trace of texts or nulls and for
+       a whole array trace; an element (``imu.acc[0]``) is a number trace.
 
 ``every`` is ``Every::All`` (one bucket), ``Every::Step { step, offset }``
 (buckets that start at ``offset + k * step``, the first at the start of the
-range) or ``Every::Count(n)`` (n buckets of equal length). A bucket without
-samples is left out (``Fill::None``), kept without a value (``Fill::Null``: NaN
-in values, ``None`` in samples) or given the last sample before it
-(``Fill::Previous``, as it is, with its own time and a count of 0), as in
-InfluxDB. An array trace gives a value for each element, its lanes.
+range) or ``Every::Count(n)`` (n buckets of equal length). A step of 0 and a
+range that ends before it starts have no answer.
 
-The aggregates of a bucket, one column each in the order asked for:
-
-.. list-table::
-   :header-rows: 1
-   :widths: 30 70
-
-   * - ``Agg``
-     - The column
-   * - ``Count``, ``Gap``
-     - The samples with a finite value, and those without (null, infinite),
-       which a plot draws as a gap.
-   * - ``First``, ``Last``, ``Min``, ``Max``
-     - The sample with its own time, the first of equal values for ``Min`` and
-       ``Max``. The ``M4`` list is ``First``, ``Min``, ``Max``, ``Last`` and
-       ``Gap``, with which a plot draws a bucket.
-   * - ``Mean(w)``, ``Rms(w)``, ``StdDev(w)``
-     - The mean, root mean square and population standard deviation, NaN without
-       a value. ``Weight::Count`` counts each sample once, as InfluxDB does.
-       ``Weight::Time`` weighs each value by the time it holds until the next
-       sample, the one before the bucket from its start, the newest not at all:
-       what the stats of a plot show.
-   * - ``Quantile(q)``
-     - The exact quantile of the finite values (type 7, interpolated between
-       neighbours), 0.5 for the median.
-   * - ``MinAbove(x)``, ``MaxBelow(x)``
-     - The lowest value at or above, the highest at or below a bound.
-   * - ``Outside { low, high, resolution }``
-     - The values below ``low`` and above ``high``, ascending, each at least
-       ``resolution`` above the one before: of values closer, the lowest stands
-       for them. The outliers of a box plot.
-   * - ``Histogram { bins, within }``
-     - The values counted in ``Bins`` of equal width (``Counts``: the count of
-       each bin, those below and above, their mean and standard deviation),
-       leaving out the values outside ``within``.
-   * - ``Cycles { linear }``
-     - The average length and the high part of the full cycles across the mid
-       level of the bucket.
-
-A quantile is exact: the in-memory store collects the finite values of a bucket
-once and selects each rank asked from them, so a box plot costs a pass over the
-samples of its range, not a sort. ``Quantile(0.0)`` and ``Quantile(1.0)`` give
-the lowest and highest value.
+An ``M4`` has the ``starts`` of the buckets and ``lanes``, the number of elements
+of an array trace (1 for any other). Each of the other lists holds one entry for
+each bucket and lane, by bucket and then by lane: the ``first``, ``min``, ``max``
+and ``last`` sample, each with its own time so that a spike stays where it was
+(``None`` for a bucket without a value, first of equal values for ``min`` and
+``max``), the ``count`` of the samples with a finite value and the ``gaps``,
+those without (null, infinite), which a plot draws as a gap. The buckets of a
+trace of texts hold their count only.
 
 What the widgets ask:
 
 * The plot asks for the shown time range as buckets of time, two for each pixel of
-  its width, with the selectors of ``M4``, and draws the samples as they are
-  when the buckets hold four or fewer on average. It asks ``at`` for the sample
-  before and after the range, so that the curve reaches its edges.
+  its width, and draws the samples as they are (``raw``) when the buckets hold
+  four or fewer on average. It asks ``at`` for the sample before and after the
+  range, so that the curve reaches its edges.
 * Tooltips, tables and the cursor ask ``at`` for the time they show.
-* The stats and distributions ask for one bucket of the shown range with their
-  aggregates, the box plots for quantiles and ``Outside``.
-* States ask for ``runs``, the heatmap for buckets of ``Step`` with
-  ``Fill::Previous``, XY for a ``join`` and triggers for ``find``.
+* The stats, the distributions and the box plots ask for the numbers of the
+  shown range with ``scan`` and compute from them.
+* States ask for ``runs``, the heatmap for ``m4`` of ``Step``, XY for ``m4``,
+  ``scan`` and ``at``, and triggers for ``scan`` and ``runs``.
 * The traces tree and the checks of what a view can show of a trace read
   ``trace``: they need the kind, not the samples.
-* The log table asks ``logs_in`` for all records.
+* The log table asks ``logs(None)`` for all records.
 
-No widget downsamples or sums samples on its own, so a view of your own that
-asks the same query shows what the views of the library show.
+No widget downsamples or sums samples on its own beyond that, so a view of your
+own that asks the same reads shows what the views of the library show.
 
-A store of an application answers each of the six selections for the samples in
-the range of the query only, and honours the limits of ``raw``, ``runs`` and
-``join`` and the count of buckets. ``raw`` is the bounded escape hatch: a store
-that cannot do more answers it from its data.
+What a store must do
+--------------------
 
-Loaded
-------
+* Answer for the samples in the range only, both ends included, in the order of
+  their times.
+* Answer no more than the limit of ``raw`` and ``runs``, and give ``more_from``
+  when it stopped there. ``raw`` is the bounded escape hatch: a store that
+  cannot do more answers it from its data.
+* Answer every bucket of the cut by ``m4``, also an empty one, so that the
+  lists are as long as ``starts`` times ``lanes``.
+* Say with ``pending()`` that it is loading more.
 
-``query`` and ``logs_in`` answer with a ``Loaded<T>``:
+The library takes what fits of a wrong answer: a view, a trigger or an MCP tool
+indexes no list beyond its length and takes no time that is out of order, so that
+a mistake of a store shows less and does not panic. Of buckets it takes those for
+which each list has an entry, of times and values the pairs that both have, and
+of times those that follow the one before.
 
-* ``data`` is what the store has of what was asked for.
-* ``pending`` is whether the store is still loading it.
+Pending data
+------------
 
-``Loaded::complete(data)`` and ``Loaded::partial(data)`` make the two. No
-widget shows a loading state yet: ``pending`` is there for the application,
-e.g. to show a spinner when ``Store::pending()`` is true.
+``Store::pending`` tells whether the store is still loading what a widget asked
+for; ``logs`` and the reads answer with what the store has. No widget shows a
+loading state yet: ``pending`` is there for the application, e.g. to show a
+spinner.
 
 The rules
 ---------
 
 * The widgets ask each frame, so **a call never blocks**.
 * A store that has to load what was asked for **answers with what it has**,
-  sets ``pending`` and loads the rest on its own. The methods take ``&self``,
+  has ``pending`` say so and loads the rest on its own. The methods take ``&self``,
   so it notes what was asked for behind a ``Cell`` or a lock.
 * When more arrived, it **asks for a repaint**, and the widget asks again.
 * ``samples_version`` changes when more was loaded, so widgets that cache see
@@ -199,8 +145,8 @@ The rules
 The data types
 --------------
 
-The answers of a query are owned and as small as the query asks for: a store
-lends nothing of its columns, and keeps its samples as it likes. A ``Sample`` is
+The answers are owned and as small as the read asks for: a store lends nothing
+of its columns, and keeps its samples as it likes. A ``Sample`` is
 a time in nanoseconds and a ``Datum``, a number (``Number``: int, uint, float,
 bool or null), a text or the elements of an array in row-major order;
 ``Datum::format`` writes it as the table does. The log records are lent as
@@ -291,15 +237,15 @@ The in-memory store
 ``MemoryStore`` implements ``Ingest`` and ``Store``. It keeps everything it
 took in since the data was cleared, the latest value of each path, and the
 actions the targets announced. It has no method that takes bytes. It answers
-each query from its columns, which it keeps in blocks of 4 KiB with a summary of
+each read from its columns, which it keeps in blocks of 4 KiB with a summary of
 each group of 256 samples, so that the count, extremes, mean and the like of a
 range of ten million samples read the summaries of its groups and the samples
 at its ends only, and no answer borrows a column. It is what ``Session`` holds
 by default. The public fields ``traces``, ``logs`` and ``actions`` are there for
 the application, e.g. to read the metadata or the log records; the samples are
-read with queries and ``Store::trace``, the lookup of a sample by time is
-``from(path).at(t, Pick::AtOrBefore)`` or ``Nearest``, and a range of samples as
-they are ``from(path).range(a, b).raw(limit)``.
+read with the five reads and ``Store::trace``, the lookup of a sample by time is
+``at(path, t, Pick::AtOrBefore)`` or ``Nearest``, and a range of samples as
+they are ``raw(path, (a, b), limit)``.
 
 The memory limit
 ^^^^^^^^^^^^^^^^
@@ -348,11 +294,11 @@ samples is in :doc:`/blip/internals`.
 Writing another store
 ---------------------
 
-Implement ``Store`` for your type. ``kit/tests/store.rs`` is a model: a
-``Loading`` store that keeps what it loaded in a ``MemoryStore``, notes the
-queries it is asked for behind a ``RefCell``, and says ``pending``. The views
-read it, and the test checks what they asked for: buckets and limits, never all
-the samples. The one method that reads samples is ``query``:
+Implement ``Store`` for your type: the descriptors of the traces, the five reads
+and ``logs``. ``kit/tests/store.rs`` is a model: a ``Loading`` store that keeps
+what it loaded in a ``MemoryStore``, notes the reads it is asked for behind a
+``RefCell``, and says ``pending``. The views read it, and the test checks what
+they asked for: buckets and limits, never all the samples. A read of it:
 
 .. code-block:: rust
 
@@ -361,9 +307,11 @@ the samples. The one method that reads samples is ``query``:
            true
        }
        // ...
-       fn query(&self, query: &Query<'_>) -> Loaded<Option<Answer>> {
-           self.queried.borrow_mut().push(query.select);
-           Loaded::partial(self.loaded.query(query).data)
+       fn raw(&self, path: &str, range: (u64, u64), limit: usize) -> Option<Rows> {
+           let rows = self.loaded.raw(path, range, limit);
+           let answered = rows.as_ref().map_or(0, |rows| rows.samples.len());
+           self.note(path, range, Asked::Raw(limit), answered);
+           rows
        }
    }
 
@@ -380,8 +328,8 @@ Triggers
 A ``Trigger`` finds the first time a condition holds in what arrives in a store.
 It is in ``store::triggers``, whatever the features, reads through the ``Store``
 trait only and keeps no clock, so it works with any store and for an opened
-recording. The condition on a trace is the ``find`` query of the store, so the
-scan is in the store. The MCP server waits with it, see :doc:`mcp`.
+recording. It reads a crossing with ``scan`` and a state with ``runs``. The MCP
+server waits with it, see :doc:`mcp`.
 
 .. list-table::
    :header-rows: 1

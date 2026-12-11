@@ -6,7 +6,7 @@ use super::trace_selection::{TraceTree, record_path, type_icon};
 use super::{Formats, PropertiesContext, ViewContext, Viewable, short_names};
 use crate::store::actions::{ActionId, Args, Invoker};
 use crate::store::numbers::{DisplayFormat, Labels, Number, SHOWN_DIGITS};
-use crate::store::{Datum, Pick, Sample, Store, Trace, TraceKind, from};
+use crate::store::{Datum, Pick, Sample, Store, Trace, TraceKind};
 use crate::widgets::theme::{self, TokensExt};
 use egui_extras::Column;
 use egui_phosphor::regular::{BRACKETS_CURLY, DOTS_SIX_VERTICAL};
@@ -183,7 +183,7 @@ type Cell<'a> = (Trace<'a>, Sample, String);
 
 /// The sample of the trace at `path` current at `t` nanoseconds, none without a time.
 fn sample_at(store: &dyn Store, path: &str, t: Option<u64>) -> Option<Sample> {
-    from(path).at(t?, Pick::AtOrBefore).of(store).data
+    store.at(path, t?, Pick::AtOrBefore)
 }
 
 /// `value` of `trace` written as text, an array in the shape of the trace.

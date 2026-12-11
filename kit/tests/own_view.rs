@@ -5,7 +5,7 @@
 use blip_kit::store::actions::Invoker;
 use blip_kit::store::session::Session;
 use blip_kit::store::testing::sample;
-use blip_kit::store::{Datum, MemoryStore, Pick, Trace, from};
+use blip_kit::store::{Datum, MemoryStore, Pick, Store, Trace};
 use blip_kit::widgets::testing::harness_builder;
 use blip_kit::widgets::theme;
 use blip_kit::widgets::time::TimeRange;
@@ -31,7 +31,7 @@ impl Viewable for Dial {
             return;
         };
         for path in &self.traces {
-            let current = from(path).at(t, Pick::AtOrBefore).of(context.store).data;
+            let current = context.store.at(path, t, Pick::AtOrBefore);
             let Some(Datum::Number(value)) = current.map(|sample| sample.value) else {
                 continue;
             };
@@ -132,7 +132,7 @@ fn queries_find_the_samples_at_closest_to_and_within_a_time() {
     // verifies REQ_LIB_INGEST_PRIVATE, REQ_LIB_QUERY_AT, REQ_LIB_QUERY_RAW
     let store = store();
     let (one, three) = (1_000_000_000, 3_000_000_000);
-    let at = |t, pick| from("tank/level").at(t, pick).of(&store).data;
+    let at = |t, pick| store.at("tank/level", t, pick);
     let time_at = |t, pick| at(t, pick).map(|sample| sample.time);
     assert_eq!(time_at(2_000_000_000, Pick::AtOrBefore), Some(one));
     assert_eq!(time_at(500_000_000, Pick::AtOrBefore), None);
@@ -141,7 +141,7 @@ fn queries_find_the_samples_at_closest_to_and_within_a_time() {
     assert_eq!(time_at(1_900_000_000, Pick::Nearest), Some(one));
 
     let within = |start, end| {
-        let rows = from("tank/level").range(start, end).raw(10).of(&store).data;
+        let rows = store.raw("tank/level", (start, end), 10);
         let samples = rows.expect("the samples").samples;
         samples.iter().map(|sample| sample.time).collect::<Vec<_>>()
     };

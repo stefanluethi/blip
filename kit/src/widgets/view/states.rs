@@ -7,7 +7,8 @@ use super::tooltip::{Header, Label, Row, Tooltip, Value};
 use super::{Formats, PropertiesContext, ViewContext, Viewable, cut_off, short_names, with_unit};
 use crate::store::logs::LogLevel;
 use crate::store::numbers::{DisplayFormat, Labels, Number, NumberKind, SHOWN_DIGITS};
-use crate::store::{Datum, Pick, Run, Store, Trace, TraceKind, from};
+use crate::store::query::checked;
+use crate::store::{Datum, Pick, Run, Store, Trace, TraceKind};
 use crate::widgets::theme::{self, TokensExt};
 use crate::widgets::time::{TimeBase, seconds_since};
 use egui::Color32;
@@ -102,7 +103,7 @@ fn row_at(y: f64, rows: usize) -> Option<usize> {
 /// the trace holds until the newest data, so the range reaches that when it holds the
 /// newest sample. Neighbouring runs narrower than `min_width` nanoseconds merge.
 fn runs(store: &dyn Store, path: &str, (a, b): (u64, u64), min_width: u64) -> Vec<Run> {
-    let time = |t: Option<u64>, pick| Some(from(path).at(t?, pick).of(store).data?.time);
+    let time = |t: Option<u64>, pick| Some(store.at(path, t?, pick)?.time);
     let after = |t: u64| time(t.checked_add(1), Pick::AtOrAfter);
     let start = time(a.checked_sub(1), Pick::AtOrBefore).unwrap_or(a);
     let newest = store.time_span().map(|(_, newest)| newest);
@@ -110,8 +111,8 @@ fn runs(store: &dyn Store, path: &str, (a, b): (u64, u64), min_width: u64) -> Ve
         Some(next) if after(next).is_some() => next,
         _ => newest.unwrap_or(b),
     };
-    let runs = from(path).range(start, stop).runs(min_width, usize::MAX);
-    runs.of(store).data.map_or_else(Vec::new, |runs| runs.runs)
+    let runs = checked::runs(store, path, (start, stop), min_width, usize::MAX);
+    runs.map_or_else(Vec::new, |runs| runs.runs)
 }
 
 /// The log level that `name` names in any case.
@@ -239,7 +240,7 @@ impl States {
             .zip(&names)
             .map(|(path, name)| {
                 let written = Written::of(store, formats, path);
-                let values = (from(path).at(t, Pick::AtOrBefore).of(store).data).map_or_else(
+                let values = store.at(path, t, Pick::AtOrBefore).map_or_else(
                     || vec![Value::missing()],
                     |sample| written.values(&sample.value, store.unit(path)),
                 );
