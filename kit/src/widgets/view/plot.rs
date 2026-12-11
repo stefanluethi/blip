@@ -4,7 +4,7 @@ use super::plotting::{
 };
 use super::stats::{self, Measurement};
 use super::time_axis::{self, TimeAxis};
-use super::tooltip::{Header, Label, Row, Tooltip, TraceName, Value};
+use super::tooltip::{Header, Label, Row, Tooltip, TraceName, Written};
 use super::{Ends, Fit, Formats, PropertiesContext, ViewContext, Viewable, with_unit};
 use crate::store::numbers::{
     DisplayFormat, NumberKind, SHOWN_DIGITS, fixed_decimals, widest_fixed,
@@ -341,9 +341,7 @@ impl Plot {
         let mut times = Some(BTreeSet::new());
         let rows = super::indexed_names(&self.traces)
             .map(|(path, name, index)| {
-                let labels = store.labels(path);
-                let unit = store.unit(path);
-                let format = formats.format_of(path, labels.is_some());
+                let written = Written::of(store, formats, path);
                 let stepped = self.steps(store, path);
                 let shown = shown_at(store, path, t, stepped).map(|sample| {
                     match &mut times {
@@ -356,11 +354,8 @@ impl Plot {
                 if near == Some(path) {
                     footer = Some((name, store.description(path)));
                 }
-                let values = shown.map_or_else(
-                    || vec![Value::missing()],
-                    |number| Value::labelled(number, SHOWN_DIGITS, format, unit, labels),
-                );
-                Row::new(Label::Trace(TraceName::new(name, path, index)), values)
+                let label = Label::Trace(TraceName::new(name, path, index));
+                Row::new(label, written.values(shown))
             })
             .collect();
         let at = match times.as_ref().map(|times| times.iter().collect::<Vec<_>>()) {

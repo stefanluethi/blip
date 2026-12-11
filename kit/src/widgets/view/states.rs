@@ -3,10 +3,10 @@
 
 use super::Selectable;
 use super::time_axis;
-use super::tooltip::{Header, Label, Row, Tooltip, Value};
+use super::tooltip::{Header, Label, Row, Tooltip, Value, Written};
 use super::{Formats, PropertiesContext, ViewContext, Viewable, cut_off, short_names, with_unit};
 use crate::store::logs::LogLevel;
-use crate::store::numbers::{DisplayFormat, Labels, Number, NumberKind, SHOWN_DIGITS};
+use crate::store::numbers::{DisplayFormat, Number, NumberKind};
 use crate::store::query::checked;
 use crate::store::{Datum, Pick, Run, Store, Trace, TraceKind};
 use crate::widgets::theme::{self, TokensExt};
@@ -46,49 +46,35 @@ impl Default for States {
     }
 }
 
-/// How the values of a trace are written: numbers in the display format, with the labels
-/// the target declares.
-#[derive(Clone, Copy)]
-struct Written<'a> {
-    format: DisplayFormat,
-    labels: Option<&'a Labels>,
+/// The value the colour of `value` follows: the number, but for a label that is a log
+/// level name, which takes the level colour.
+fn label(written: Written<'_>, value: &Datum) -> String {
+    let number = match value {
+        Datum::Text(text) => return text.to_string(),
+        value => value.number(),
+    };
+    let labels = written
+        .labels
+        .filter(|_| written.format == DisplayFormat::Labels);
+    match labels.and_then(|labels| number.label(labels)) {
+        Some(label) if level_named(label).is_some() => label.to_owned(),
+        _ => number.to_string(),
+    }
 }
 
-impl<'a> Written<'a> {
-    fn of(store: &'a dyn Store, formats: &Formats, path: &str) -> Self {
-        let labels = store.labels(path);
-        let format = formats.format_of(path, labels.is_some());
-        Self { format, labels }
+/// `value` as shown, see [`Written::text`]; a text as it is.
+fn text(written: Written<'_>, value: &Datum) -> String {
+    match value {
+        Datum::Text(text) => text.to_string(),
+        value => written.text(value.number()),
     }
+}
 
-    /// The value its colour follows: the number, but for a label that is a log level
-    /// name, which takes the level colour.
-    fn label(&self, value: &Datum) -> String {
-        let number = match value {
-            Datum::Text(text) => return text.to_string(),
-            value => value.number(),
-        };
-        let labels = self.labels.filter(|_| self.format == DisplayFormat::Labels);
-        match labels.and_then(|labels| number.label(labels)) {
-            Some(label) if level_named(label).is_some() => label.to_owned(),
-            _ => number.to_string(),
-        }
-    }
-
-    /// The value as shown, in the display format.
-    fn text(&self, value: &Datum) -> String {
-        match value {
-            Datum::Text(text) => text.to_string(),
-            value => (value.number()).format_labelled(Some(SHOWN_DIGITS), self.format, self.labels),
-        }
-    }
-
-    /// The tooltip values of `value`: as [`Value::labelled`] for numbers and nulls.
-    fn values(&self, value: &Datum, unit: Option<&str>) -> Vec<Value> {
-        match value {
-            Datum::Text(text) => vec![Value::text(with_unit(text.to_string(), unit))],
-            value => Value::labelled(value.number(), SHOWN_DIGITS, self.format, unit, self.labels),
-        }
+/// The tooltip values of `value`, see [`Written::values`]; a text as it is, with the unit.
+fn values(written: Written<'_>, value: Option<&Datum>) -> Vec<Value> {
+    match value {
+        Some(Datum::Text(text)) => vec![Value::text(with_unit(text.to_string(), written.unit))],
+        value => written.values(value.map(Datum::number)),
     }
 }
 
@@ -184,7 +170,7 @@ impl States {
             let color = match &run.value {
                 Some(value) => {
                     let is_bool = matches!(value, Datum::Number(Number::Bool(_)));
-                    state_color(&written.label(value), is_bool, &visuals)
+                    state_color(&label(written, value), is_bool, &visuals)
                 }
                 None => Some(theme::palette_grey(&visuals)),
             };
@@ -208,7 +194,7 @@ impl States {
                 }
             };
             if labelled
-                && let Some(label) = run.value.as_ref().map(|value| written.text(value))
+                && let Some(label) = run.value.as_ref().map(|value| text(written, value))
                 && (end - start) / seconds_per_point
                     > (label.chars().count() + 1) as f64 * LABEL_CHAR_WIDTH
             {
@@ -240,10 +226,8 @@ impl States {
             .zip(&names)
             .map(|(path, name)| {
                 let written = Written::of(store, formats, path);
-                let values = store.at(path, t, Pick::AtOrBefore).map_or_else(
-                    || vec![Value::missing()],
-                    |sample| written.values(&sample.value, store.unit(path)),
-                );
+                let sample = store.at(path, t, Pick::AtOrBefore);
+                let values = values(written, sample.as_ref().map(|sample| &sample.value));
                 Row::new(Label::Weak((*name).to_owned()), values)
             })
             .collect();

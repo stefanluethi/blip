@@ -5,15 +5,15 @@
 use super::Selectable;
 use super::plot::{LineStyles, ShowPoints, line_width_row};
 use super::plotting::{
-    base_plot, fitted_range, hovered_point, index_formatter, index_spacer, index_under,
-    index_x_axis, keep_view, plot_array, sample_at_cursor,
+    base_plot, elements_at, fitted_range, hovered_point, index_formatter, index_spacer,
+    index_under, index_x_axis, keep_view, plot_array, sample_at_cursor,
 };
 use super::time_axis;
-use super::tooltip::{Header, Label, Row, Tooltip, TraceName, Value};
+use super::tooltip::{Header, Label, Row, Tooltip, TraceName, Written};
 use super::{Ends, Fit, PropertiesContext, ViewContext, Viewable, short_names, text_color_on};
-use crate::store::numbers::{DisplayFormat, Labels, Number, SHOWN_DIGITS, format_significant};
+use crate::store::numbers::{Number, SHOWN_DIGITS, format_significant};
 use crate::store::query::checked;
-use crate::store::{Datum, Every, Pick, Store, Trace, TraceKind};
+use crate::store::{Every, Store, Trace, TraceKind};
 use crate::widgets::theme;
 use crate::widgets::time::timestamp_at;
 use crate::widgets::time::{TimeBase, TimeRange};
@@ -140,41 +140,19 @@ fn value_range(values: &[f64]) -> Option<(f64, f64)> {
         .fold(None, |range, value| super::union(value, range))
 }
 
-/// How the elements of the shown array are written.
-#[derive(Clone, Copy)]
-struct ValueText<'a> {
-    format: DisplayFormat,
-    unit: Option<&'a str>,
-    labels: Option<&'a Labels>,
-    description: Option<&'a str>,
-}
-
-impl ValueText<'_> {
-    /// `value` written for a cell.
-    fn write(self, value: Number) -> String {
-        value.format(Some(SHOWN_DIGITS), self.format)
-    }
-
-    /// The tooltip of `value`, a dash without one, in a row with `label` under `header`,
-    /// with the description of the trace `name`.
-    fn tooltip(self, header: String, label: Label, value: Option<Number>, name: &str) -> Tooltip {
-        let value = value.map_or_else(
-            || vec![Value::missing()],
-            |value| Value::labelled(value, SHOWN_DIGITS, self.format, self.unit, self.labels),
-        );
-        Tooltip::new(Header::Text(header))
-            .group(vec![Row::new(label, value)])
-            .describe(name, self.description)
-    }
-}
-
-/// The elements of the sample of the array trace at `path` current at `t` nanoseconds,
-/// none without one.
-fn elements_at(store: &dyn Store, path: &str, t: u64) -> Option<Box<[Number]>> {
-    match store.at(path, t, Pick::AtOrBefore)?.value {
-        Datum::Array(elements) => Some(elements),
-        _ => None,
-    }
+/// The tooltip of `value` of the trace at `path`, a dash without one, written as
+/// `written` says, in a row with `label` under `header`, with the description of the
+/// trace.
+fn value_tooltip(
+    (store, path): (&dyn Store, &str),
+    written: Written<'_>,
+    header: String,
+    label: Label,
+    value: Option<Number>,
+) -> Tooltip {
+    Tooltip::new(Header::Text(header))
+        .group(vec![Row::new(label, written.values(value))])
+        .describe(short_names([path])[0], store.description(path))
 }
 
 /// The tooltip of element `element` of the 1D array trace at `path` at `t`
@@ -182,14 +160,14 @@ fn elements_at(store: &dyn Store, path: &str, t: u64) -> Option<Box<[Number]>> {
 fn band_tooltip(
     store: &dyn Store,
     path: &str,
-    text: ValueText<'_>,
+    written: Written<'_>,
     base: TimeBase,
     t: u64,
     element: usize,
 ) -> Tooltip {
     let value = elements_at(store, path, t).and_then(|elements| elements.get(element).copied());
     let label = Label::Weak(format!("[{element}]"));
-    text.tooltip(base.format(t, 3), label, value, short_names([path])[0])
+    value_tooltip((store, path), written, base.format(t, 3), label, value)
 }
 
 /// The values of the array trace at `path` of `len` elements within `(start, end)`
@@ -354,7 +332,7 @@ impl Heatmap {
         &mut self,
         ui: &mut egui::Ui,
         (store, path): (&dyn Store, &str),
-        text: ValueText<'_>,
+        written: Written<'_>,
         len: usize,
         time: &mut TimeRange,
         size: egui::Vec2,
@@ -394,7 +372,7 @@ impl Heatmap {
             && let Some(element) = index_under(y, len)
         {
             let t = response.axis.timestamp(t);
-            let tooltip = band_tooltip(store, path, text, response.axis.base, t, element);
+            let tooltip = band_tooltip(store, path, written, response.axis.base, t, element);
             response
                 .response
                 .on_hover_ui_at_pointer(|ui| tooltip.ui(ui));
@@ -407,7 +385,7 @@ impl Heatmap {
         &mut self,
         ui: &mut egui::Ui,
         (store, path): (&dyn Store, &str),
-        text: ValueText<'_>,
+        written: Written<'_>,
         (rows, columns): (usize, usize),
         time: &TimeRange,
         size: egui::Vec2,
@@ -456,8 +434,10 @@ impl Heatmap {
                     let (row, column) = (index / columns, index % columns);
                     let position = egui_plot::PlotPoint::new(column as f64, -(row as f64));
                     let color = text_color_on(color_of(number.as_f64(), range));
+                    // a cell writes the number, also where the format is Labels
+                    let text = number.format(Some(SHOWN_DIGITS), written.format);
                     plot_ui.text(
-                        egui_plot::Text::new("", position, text.write(number))
+                        egui_plot::Text::new("", position, text)
                             .color(color)
                             .allow_hover(false),
                     );
@@ -479,7 +459,8 @@ impl Heatmap {
         if let Some((row, column, value)) = response.inner {
             let name = short_names([path])[0];
             let header = format!("[{row}][{column}]");
-            let tooltip = text.tooltip(header, Label::Weak(name.to_owned()), Some(value), name);
+            let label = Label::Weak(name.to_owned());
+            let tooltip = value_tooltip((store, path), written, header, label, Some(value));
             response
                 .response
                 .on_hover_ui_at_pointer(|ui| tooltip.ui(ui));
@@ -492,7 +473,7 @@ impl Heatmap {
         &mut self,
         ui: &mut egui::Ui,
         (store, path): (&dyn Store, &str),
-        text: ValueText<'_>,
+        written: Written<'_>,
         time: &TimeRange,
     ) {
         let numbers = sample_at_cursor(store, path, time);
@@ -525,7 +506,8 @@ impl Heatmap {
         if let Some(index) = response.inner {
             let name = short_names([path])[0];
             let label = Label::Trace(TraceName::new(name, path, 0));
-            let tooltip = text.tooltip(format!("[{index}]"), label, Some(numbers[index]), name);
+            let (header, value) = (format!("[{index}]"), Some(numbers[index]));
+            let tooltip = value_tooltip((store, path), written, header, label, value);
             response
                 .response
                 .on_hover_ui_at_pointer(|ui| tooltip.ui(ui));
@@ -619,15 +601,8 @@ impl Viewable for Heatmap {
             );
             return;
         }
-        let text = ValueText {
-            format: context
-                .formats
-                .format_of(path, store.labels(path).is_some()),
-            unit: store.unit(path),
-            labels: store.labels(path),
-            description: store.description(path),
-        };
-        self.contents_ui(ui, (store, trace.path), text, shape, context.time);
+        let written = Written::of(store, context.formats, path);
+        self.contents_ui(ui, (store, trace.path), written, shape, context.time);
     }
 
     fn properties_ui(&mut self, ui: &mut egui::Ui, context: &PropertiesContext<'_>) {
@@ -679,12 +654,12 @@ impl Heatmap {
         &mut self,
         ui: &mut egui::Ui,
         shown: (&dyn Store, &str),
-        text: ValueText<'_>,
+        written: Written<'_>,
         shape: &[usize],
         time: &mut TimeRange,
     ) {
         if shape.len() == 1 && self.mode == ArrayMode::AtCursor {
-            self.line_ui(ui, shown, text, time);
+            self.line_ui(ui, shown, written, time);
             return;
         }
 
@@ -692,9 +667,9 @@ impl Heatmap {
         let size = egui::vec2((ui.available_width() - COLOR_BAR_WIDTH).max(50.0), height);
         ui.horizontal(|ui| {
             match *shape {
-                [len] => self.over_time_ui(ui, shown, text, len, time, size),
+                [len] => self.over_time_ui(ui, shown, written, len, time, size),
                 [rows, columns] => {
-                    self.grid_ui(ui, shown, text, (rows, columns), time, size);
+                    self.grid_ui(ui, shown, written, (rows, columns), time, size);
                 }
                 _ => {}
             }

@@ -8,10 +8,10 @@ use super::plotting::{
     index_under, index_x_axis, is_point, nearest_point, plot_array, plot_lines, plot_points,
     sample_at_cursor, title_legend, to_screen,
 };
-use super::tooltip::{Header, Label, Row, Tooltip, TraceName, Value};
+use super::tooltip::{Header, Label, Row, Tooltip, TraceName, Written};
 use super::trace_selection::MAX_LISTED_ELEMENTS;
 use super::{Ends, Fit, PropertiesContext, ViewContext, ViewType, Viewable, short_names};
-use crate::store::numbers::{DisplayFormat, Number, SHOWN_DIGITS};
+use crate::store::numbers::Number;
 use crate::store::query::checked;
 use crate::store::{Every, Pick, Store, Trace, TraceKind};
 use crate::widgets::theme;
@@ -254,6 +254,12 @@ struct Hovered {
     point: [f64; 2],
 }
 
+/// How the values of the trace at `path` are written: XY has no formats, so with its
+/// labels if it declares them.
+fn written<'a>(store: &'a dyn Store, path: &str) -> Written<'a> {
+    Written::of(store, &super::NO_FORMATS, path)
+}
+
 /// `point` of the line `name` of `y` against `x`, the line's `index` picking its
 /// colour: the line as header, the names of both traces with their values and units.
 fn point_tooltip(
@@ -266,13 +272,7 @@ fn point_tooltip(
     let header = TraceName::new(name, y, index);
     let names = short_names([x, y]);
     let row = |path: &str, name: &str, value: f64| {
-        let values = Value::labelled(
-            Number::Float(value),
-            SHOWN_DIGITS,
-            DisplayFormat::Labels,
-            store.unit(path),
-            store.labels(path),
-        );
+        let values = written(store, path).values(Some(Number::Float(value)));
         Row::new(Label::Weak(name.to_owned()), values)
     };
     let rows = vec![row(x, names[0], point[0]), row(y, names[1], point[1])];
@@ -292,13 +292,7 @@ fn element_tooltip(
         .filter_map(|(line, (path, name, numbers))| {
             let number = *numbers.get(index)?;
             let trace = TraceName::new(name, path, line);
-            let values = Value::labelled(
-                number,
-                SHOWN_DIGITS,
-                DisplayFormat::Labels,
-                store.unit(path),
-                store.labels(path),
-            );
+            let values = written(store, path).values(Some(number));
             Some(Row::new(Label::Trace(trace), values))
         })
         .collect();
