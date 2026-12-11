@@ -5,6 +5,7 @@ use crate::store::session::{Session, SourceEvent, SourceId, cannot_connect};
 use crate::store::websocket::{WebSocket, name_of};
 use crate::store::{Ingest, Level, Store};
 use crate::widgets::theme::{self, TokensExt};
+use crate::widgets::view::{cut_off, text_size};
 use egui_phosphor::regular;
 use std::collections::{HashMap, HashSet};
 
@@ -595,7 +596,9 @@ impl Connections {
         let title = match &target {
             Some(target) => {
                 let room = width - 2.0 * padding.x - target.size().x - 8.0;
-                &elide(ui, title, &title_font, room)
+                &cut_off(title, room, |text| {
+                    text_size(ui, text, egui::TextStyle::Button).x
+                })
             }
             None => title,
         };
@@ -608,7 +611,9 @@ impl Connections {
         if named {
             let font = egui::TextStyle::Monospace.resolve(style);
             let room = width - 2.0 * ui.spacing().button_padding.x;
-            let address = elide(ui, &connection.address, &font, room);
+            let address = cut_off(&connection.address, room, |text| {
+                text_size(ui, text, egui::TextStyle::Monospace).x
+            });
             egui::RichText::new(format!("\n{address}"))
                 .font(font)
                 .color(style.visuals.weak_text_color())
@@ -1058,30 +1063,6 @@ fn status_ui(ui: &mut egui::Ui, state: &State) {
         response
     };
     response.on_hover_text(hint);
-}
-
-/// `text` in `font`, cut with an ellipsis to fit `width`.
-fn elide(ui: &egui::Ui, text: &str, font: &egui::FontId, width: f32) -> String {
-    let fits = |text: &str| {
-        let galley = ui.ctx().fonts_mut(|fonts| {
-            fonts.layout_no_wrap(text.to_owned(), font.clone(), egui::Color32::PLACEHOLDER)
-        });
-        galley.size().x <= width
-    };
-    if fits(text) {
-        return text.to_owned();
-    }
-    let chars: Vec<char> = text.chars().collect();
-    (0..chars.len())
-        .rev()
-        .map(|count| {
-            chars[..count]
-                .iter()
-                .chain(['…'].iter())
-                .collect::<String>()
-        })
-        .find(|elided| fits(elided))
-        .unwrap_or_else(|| "…".to_owned())
 }
 
 #[cfg(test)]
