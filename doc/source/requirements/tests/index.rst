@@ -26,7 +26,9 @@ whose requirements the tests verify.
    platforms
    files
    library
+   store-queries
    memory
+   memory-blocks
    workbench
    ingest
    triggers

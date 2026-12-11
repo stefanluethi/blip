@@ -74,10 +74,10 @@ Typed entry
 
    ``blip-kit`` shall not offer the internals of the store as public API: the CBOR
    reader, the decoder of samples, and the tables that grow and keep their
-   timestamps sorted. The lookups a view of an application needs in a series or a
-   trace of the store, such as the index at a time, the sample closest to a time
-   and the samples within a range, shall be available on the series and trace
-   types themselves.
+   timestamps sorted. The lookups a view of an application needs, such as the
+   sample at or closest to a time and the samples within a range, shall be
+   queries of the store (:need:`REQ_LIB_QUERY_AT`, :need:`REQ_LIB_QUERY_RAW`), and
+   no column of the store shall be public.
 
 .. req:: No change for the blip user by the typed entry
    :id: REQ_LIB_INGEST_NO_CHANGE

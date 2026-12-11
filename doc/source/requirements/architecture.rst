@@ -99,7 +99,7 @@ satisfies. How each is built is described on the internals page of its part.
 
 .. arch:: blip-kit core
    :id: ARCH_KIT_CORE
-   :status: implemented
+   :status: draft
    :component: blip-kit
    :satisfies: REQ_LIB_CRATES, REQ_LIB_FEATURES, REQ_LIB_NO_GUI, REQ_LIB_PLATFORMS, REQ_LIB_COMPAT, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN, REQ_LIB_SESSION, REQ_LIB_STORE, REQ_LIB_STORE_ONLY, REQ_LIB_STORE_MEMORY, REQ_LIB_STORE_INFLUX, REQ_LIB_ACTIONS, REQ_LIB_PUBLISH, REQ_LIB_INGEST_TYPED, REQ_LIB_INGEST_SAME, REQ_LIB_INGEST_LATEST, REQ_LIB_INGEST_PRIVATE, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_CONN_SOURCES, REQ_LIB_SOURCE_SAME_NAME, REQ_LIB_UNSAVED, REQ_LIB_MCP_READ_TRACE, REQ_LIB_STORE_DECLARED, REQ_MEM_LIMIT, REQ_MEM_STEP, REQ_MEM_WINDOW, REQ_MEM_KEPT, REQ_MEM_CONSISTENT, REQ_MEM_LATE, REQ_MEM_API, REQ_MEM_REPORT, REQ_MEM_RECORDING, REQ_MEM_SPEED, REQ_MEM_OPEN_NEWEST, REQ_LIB_SOURCE_ADDRESSEE, REQ_PROTO_TRACE_TYPE, REQ_PROTO_RECORD_FIELDS
 
@@ -139,23 +139,24 @@ satisfies. How each is built is described on the internals page of its part.
    * ``triggers`` -- the conditions an application can wait for, built on the
      queries of the ``Store`` trait, see :need:`ARCH_KIT_TRIGGERS`.
    * ``Traces`` -- the in-memory ``Traces`` also yields each path with metadata
-     and no column or table as a trace without samples (``Samples::Empty(0)``,
-     no times; ``is_declared``), from ``iter`` and ``get``, so that ``all_traces``
-     and ``trace`` of the ``Store`` trait include it with no change of a signature;
+     and no column or table as a trace without samples (``TraceKind::Declared``),
+     so that ``all_traces`` and ``trace`` of the ``Store`` trait include it with
+     no change of a signature;
      ``set_metadata`` tells whether the set of paths changed, and only then does the
      store bump ``paths_version``.
-   * ``traces`` -- ``Series::thin`` thins a range of samples to a number of
-     points, keeping the minimum and maximum of each part. The plot of the
-     ``widgets`` and the MCP server both use it, so that a window reads the same
-     in blip and for an agent.
+   * ``query`` -- the one method of the ``Store`` trait, ``query(&Query)``, with
+     the query value, its builder and its owned answers (:need:`ARCH_KIT_QUERY`).
+     The plot of the ``widgets`` and the MCP server read through it, so that a
+     window reads the same in blip and for an agent.
    * ``Session::update`` is called once per frame, or per turn of the loop of an
      application without frames, as ``blip-mcp`` does.
    * The memory limit (:need:`REQ_MEM_LIMIT`) is kept inside ``MemoryStore``, so
      that the session, ``Opening``, the example and ``blip-mcp`` get it with no
      change of ``Ingest`` or ``Session``. ``sample`` and ``log`` add an estimate
      of what they appended to a pending count; when the count passes the limit the
-     store measures the capacities of its buffers (one walk over tables, columns
-     and log paths, no pass over samples) and, if it is over the limit, trims down
+     store counts its blocks and buffers (one walk over tables, columns
+     and log paths, no pass over samples, with the block the next row takes and the
+     memory reserved for the digests) and, if it is over the limit, trims down
      to 90 % of it. The cut-off time is found by a binary search over the time span
      for the smallest time whose earlier data frees the bytes needed;
      ``Traces::drop_before`` and ``Logs::drop_before`` then drop the rows before
@@ -165,25 +166,100 @@ satisfies. How each is built is described on the internals page of its part.
      The store keeps the cut-off and drops a sample or timestamped log record older
      than it when it arrives. ``origin``, the metadata, declared traces, actions,
      clocks and the latest values are not touched. The recorder is not touched.
-   * ``growing`` (private) holds each column as one buffer with an offset to its
-     first kept item: a drop of the front moves the offset, and the incremental copy
-     that ``Growing`` makes when it grows copies the kept items only, into a buffer
-     of the same size when they fill at most half of it. Its ``bytes`` counts the
-     capacity of both buffers, which is what the store counts against the limit, so
-     that the heap, also in the browser, is within the limit.
+   * ``blocks`` (private) holds each column in blocks of a fixed size, in place
+     of ``growing`` (:need:`ARCH_KIT_BLOCKS`): a drop of the front frees whole
+     blocks and no column is copied as it grows. The store counts the whole blocks
+     against the limit, so that the heap, also in the browser, is within the limit.
    * Interned texts (``Strings``) carry a use count, taken off on a drop, and free a
-     text at zero, so that dropped texts are not held. ``Numbers`` counts its blocks
-     of minima and maxima by absolute row, so that no extent includes a value that
-     was dropped.
+     text at zero, so that dropped texts are not held. ``Numbers`` keeps its
+     summaries by absolute row, so that no summary includes a value that was
+     dropped.
    * ``MemoryStore`` has ``DEFAULT_MEMORY_LIMIT`` (4 GiB, 2 GiB on wasm32), ``set_memory_limit``,
      ``memory_limit``, ``memory_used`` and ``dropped_before``. The ``Store`` trait
      has ``memory()``, with a default that gives ``None`` for a store that does not
      know its memory, and ``MemoryStore`` answers it. The public read API of the
-     store (``Trace``, ``Series``, ``Traces::tables``) does not change.
-   * ``cbor``, ``protocol``, ``flatten`` and ``growing`` are private, and
+     store is the descriptor of a trace and the queries; ``Series``, ``Window`` and
+     ``Traces::tables`` are not public.
+   * ``cbor``, ``protocol``, ``flatten`` and ``blocks`` are private, and
      ``sorted`` is private to the crate; the lookups of a view of an
-     application are methods of the ``Series`` and ``Trace`` types
-     (``index_at``, ``closest_index``, ``within``).
+     application are queries (the value at a time, a bounded range of raw
+     samples).
+
+.. arch:: blip-kit store queries
+   :id: ARCH_KIT_QUERY
+   :status: draft
+   :component: blip-kit
+   :satisfies: REQ_LIB_QUERY_ONE, REQ_LIB_QUERY_OWNED, REQ_LIB_QUERY_BUILDER, REQ_LIB_QUERY_TYPED, REQ_LIB_QUERY_CHECKED, REQ_LIB_QUERY_RANGE, REQ_LIB_QUERY_BUCKETS, REQ_LIB_QUERY_SELECTORS, REQ_LIB_QUERY_AGGREGATES, REQ_LIB_QUERY_QUANTILES, REQ_LIB_QUERY_QUANTILES_COST, REQ_LIB_QUERY_HISTOGRAM, REQ_LIB_QUERY_FILL, REQ_LIB_QUERY_BOXES, REQ_LIB_QUERY_AT, REQ_LIB_QUERY_RUNS, REQ_LIB_QUERY_JOIN, REQ_LIB_QUERY_FIND, REQ_LIB_QUERY_RAW, REQ_LIB_STORE, REQ_LIB_INGEST_PRIVATE
+
+   The queries of the store, in ``store/query`` of ``kit/src/store``, public and
+   re-exported from ``store``, always built and with no GUI. The ``Store`` trait
+   stays object-safe and answers one method, ``query(&Query)``, with an owned
+   ``Answer``; ``trace(path)`` gives the descriptor of a trace (path, kind, number of
+   samples, range), and ``logs_in`` takes an optional range of time.
+
+   * ``select`` -- the query value ``Query<A>``, whose phantom ``A`` is the type of
+     the answer, and the ``Select`` that an application store matches: ``Buckets``
+     (``Every`` a step with an offset, a count or all, with the ``Agg`` list and the
+     ``Fill``), ``At`` (with ``Pick``: at or before, at or after, nearest), ``Runs``,
+     ``Join``, ``Find`` (a ``Match``: crosses a level on an edge, or equals a
+     state) and ``Raw``, all with a range and the limits that the store honours.
+   * The builder, in the same module: ``from(path)``, then ``range`` or ``at``, then
+     the selection (``aggregate_window``, ``runs``, ``join``, ``find``, ``raw``)
+     and ``fill``; each stage is a type, so a selection needs its range and ``at``
+     takes none, and the type of the answer follows from the selection.
+     ``of(&store)`` runs a query on any ``Store``, also a ``dyn Store``, and checks
+     the answer once (the variant, and for buckets a column of the kind that each
+     ``Agg`` fixes and as long as the buckets times the lanes), so that a wrong
+     answer is none.
+   * ``answer`` -- ``Answer``: ``Buckets`` (starts and a column for each ``Agg``:
+     values, selected samples with their times, lists, histograms or cycles),
+     ``Sample`` (a time and a ``Datum``: number, text or array), ``Runs`` and
+     ``Rows`` with the time to go on from, the pairs of a join and the time of a
+     hit. ``Agg`` holds the count, first, last, min, max and gap of a bucket, mean,
+     RMS and standard deviation each by count or by time, quantiles, the smallest
+     above and the greatest below a bound, the values outside a band at a
+     resolution, histograms and cycles; ``M4`` is the list that the plot asks for.
+   * ``digest`` -- the t-digest of our own (no crate), one for each chunk of rows,
+     built when a quantile is first asked of the chunk and reused; a late sample or
+     a drop in the chunk resets it. A quantile of a long range merges the digests of
+     the chunks it covers and reads the rows at its ends.
+   * ``engine`` (private) -- what ``MemoryStore::query`` calls for each ``Select``,
+     reading columns by row and never as a slice, with the passes that moved from the
+     views (the runs and the merge of narrow runs, the pairs and the thinning of a
+     join, the statistics, the counts of the bins, the quantiles of the boxes, the scan
+     of the triggers). The kinds that are no more than a pass are ``Raw``, ``Join``,
+     ``Find``, the histogram, the cycles and the values outside a band, which skip
+     the groups that cannot matter.
+   * A widget knows no row, column, index or ``Samples``; the store knows no
+     pixel: the plot passes a number of buckets, the boxes a resolution in time
+     or in value. ``Window``, ``Series`` and the public ``Samples`` are removed.
+
+.. arch:: blip-kit blocks
+   :id: ARCH_KIT_BLOCKS
+   :status: draft
+   :component: blip-kit
+   :satisfies: REQ_MEM_BLOCKS_FILL, REQ_MEM_BLOCKS_NOCOPY, REQ_MEM_BLOCKS_SAME, REQ_MEM_BLOCKS_SUMMARIES, REQ_MEM_BLOCKS_SPEED, REQ_MEM_LIMIT, REQ_MEM_STEP
+
+   The storage of the columns of ``MemoryStore``, in ``store/blocks.rs`` and its
+   users ``traces``, ``numbers`` and ``strings``, behind the queries of
+   :need:`ARCH_KIT_QUERY`, which do not change with it.
+
+   * ``Blocks<T>`` replaces ``Growing<T>``: a queue of boxed blocks of 4 KiB (512
+     timestamps, 512 floats or exact integers, 1 024 text ids) and an offset to the
+     first kept row. A push fills the back block or takes a new one, a drop of the
+     front frees whole blocks, a late sample goes to its place as before, and the
+     search of a time reads the first timestamps of the blocks and then one block.
+     An array of many lanes takes blocks of a few rows, or one row of its lanes
+     when it is wider than a block.
+   * The summaries of a group of 256 rows of a lane (smallest and greatest with
+     their rows, count, the sums by count and by time) are kept in blocks of their own
+     by absolute group, as the minima and maxima of ``Numbers`` are, and a late
+     sample or a drop updates the groups it touches. Text columns keep an id for a
+     group that holds one value, which the runs skip.
+   * The count against the memory limit is the whole blocks and the summaries and
+     digests; as the blocks have a few fixed sizes, a block freed at the front is
+     taken again at the back, and the count is exact with no copy peak. The
+     committed count, the compaction and ``growing`` go.
 
 .. arch:: blip-kit recorder
    :id: ARCH_KIT_RECORDER
@@ -208,16 +284,20 @@ satisfies. How each is built is described on the internals page of its part.
 
 .. arch:: blip-kit widgets
    :id: ARCH_KIT_WIDGETS
-   :status: implemented
+   :status: draft
    :component: blip-kit
-   :satisfies: REQ_LIB_FEATURES, REQ_LIB_PLATFORMS, REQ_LIB_WIDGETS, REQ_LIB_WIDGETS_OWN, REQ_LIB_TABLE_COLUMNS, REQ_LIB_ACTIONS, REQ_LIB_EXAMPLE, REQ_LIB_TIME_API, REQ_VIS_TIMELINE_BEYOND, REQ_VIS_LIVE_RUNS, REQ_APP_HL_CHOSEN, REQ_APP_HL_STATES, REQ_APP_HL_FOCUS, REQ_APP_HL_NO_HUE, REQ_VIS_LIVE_LOOK, REQ_APP_SF_SCALE, REQ_APP_SF_EDGES, REQ_APP_SF_BOTTOM, REQ_APP_SF_NO_LINES, REQ_APP_SF_LINES_STAY, REQ_APP_SF_TEXT, REQ_APP_SF_LAYERS, REQ_APP_SF_CLICK_FILLS, REQ_APP_SF_FIELD_FRAME, REQ_APP_SF_CHECKBOX, REQ_MEM_GAUGE, REQ_MEM_GAUGE_DROPPED, REQ_MEM_GAUGE_LOOK, REQ_MEM_GAUGE_POPUP
+   :satisfies: REQ_VIS_PLOT_M4, REQ_VIS_PLOT_SPARSE, REQ_LIB_QUERY_READERS, REQ_LIB_QUERY_VIEWS_SAME, REQ_LIB_FEATURES, REQ_LIB_PLATFORMS, REQ_LIB_WIDGETS, REQ_LIB_WIDGETS_OWN, REQ_LIB_TABLE_COLUMNS, REQ_LIB_ACTIONS, REQ_LIB_EXAMPLE, REQ_LIB_TIME_API, REQ_VIS_TIMELINE_BEYOND, REQ_VIS_LIVE_RUNS, REQ_APP_HL_CHOSEN, REQ_APP_HL_STATES, REQ_APP_HL_FOCUS, REQ_APP_HL_NO_HUE, REQ_VIS_LIVE_LOOK, REQ_APP_SF_SCALE, REQ_APP_SF_EDGES, REQ_APP_SF_BOTTOM, REQ_APP_SF_NO_LINES, REQ_APP_SF_LINES_STAY, REQ_APP_SF_TEXT, REQ_APP_SF_LAYERS, REQ_APP_SF_CLICK_FILLS, REQ_APP_SF_FIELD_FRAME, REQ_APP_SF_CHECKBOX, REQ_MEM_GAUGE, REQ_MEM_GAUGE_DROPPED, REQ_MEM_GAUGE_LOOK, REQ_MEM_GAUGE_POPUP
 
    Feature ``widgets`` of ``blip-kit``, on by default and needing egui: the
    theme, the time range controls, the timeline, all views and the action
    widgets, each usable on its own in any egui UI and configured in code, the
    tree to choose the traces of a view, and the registry of the view types an
-   application adds. The plot thins what it draws with ``Series::thin`` of the
-   store (:need:`ARCH_KIT_CORE`), no longer with a function of its own. The
+   application adds. No view thins or aggregates samples in code of its own: the
+   plot draws buckets of time with the selectors first, last, min and max of the
+   store (two for each pixel of its width, with the real times), and the other views
+   read the runs, buckets, aggregates, quantiles, histograms, joins and values at a
+   time of :need:`ARCH_KIT_QUERY`; what they keep is the drawing and a cache of
+   the passes that remain while paused. The
    theme tells the areas apart by surface fills, from ``band`` over ``canvas``
    and ``panel`` to ``card``, and draws no lines between them; a plot has no
    frame of its own and shows its card. ``control``, ``hover``, ``selected``
@@ -264,9 +344,9 @@ satisfies. How each is built is described on the internals page of its part.
 
 .. arch:: blip-kit triggers
    :id: ARCH_KIT_TRIGGERS
-   :status: implemented
+   :status: draft
    :component: blip-kit
-   :satisfies: REQ_LIB_TRIGGERS, REQ_LIB_TRIGGER_CROSS, REQ_LIB_TRIGGER_EQUALS, REQ_LIB_TRIGGER_LOG, REQ_LIB_FEATURES
+   :satisfies: REQ_LIB_TRIGGERS, REQ_LIB_TRIGGER_CROSS, REQ_LIB_TRIGGER_EQUALS, REQ_LIB_TRIGGER_LOG, REQ_LIB_QUERY_FIND, REQ_LIB_FEATURES
 
    Module ``triggers`` of the store in ``kit/src/store``, always built and with no
    clock and no MCP in it. A ``Trigger`` holds a ``Condition`` (a trace crosses a
@@ -274,15 +354,17 @@ satisfies. How each is built is described on the internals page of its part.
    regular expression, of a path and at a level or above) and how far it has
    scanned. ``check`` reads what arrived since the last call through the
    ``Store`` trait and gives the timestamp of the first hit, so that it works for
-   any store and for an opened recording. Nothing is done on the intake of data;
+   any store and for an opened recording. The condition on a trace is the
+   ``Find`` query of the store from the time scanned to the newest sample, with the
+   scan in the store (:need:`ARCH_KIT_QUERY`); the log condition reads the logs. Nothing is done on the intake of data;
    the timeout belongs to whoever waits. ``regex`` is a dependency of the store
    for the log condition.
 
 .. arch:: blip-kit MCP server
    :id: ARCH_KIT_MCP
-   :status: implemented
+   :status: draft
    :component: blip-kit
-   :satisfies: REQ_LIB_FEATURES, REQ_LIB_NO_GUI, REQ_LIB_PLATFORMS, REQ_LIB_SESSION, REQ_LIB_MCP, REQ_LIB_MCP_TRANSPORTS, REQ_LIB_MCP_HTTP_TRUST, REQ_LIB_MCP_SMALL, REQ_LIB_MCP_TIME, REQ_LIB_MCP_ERRORS, REQ_LIB_MCP_STATUS, REQ_LIB_MCP_CONNECT, REQ_LIB_MCP_LIST, REQ_LIB_MCP_READ_TRACE, REQ_LIB_MCP_READ_LOGS, REQ_LIB_MCP_NEEDS_RECORDING, REQ_LIB_MCP_INVOKE, REQ_LIB_MCP_WAIT, REQ_LIB_MCP_PENDING, REQ_LIB_MCP_RECORD, REQ_LIB_MCP_OPEN, REQ_LIB_MCP_LAYOUT
+   :satisfies: REQ_LIB_FEATURES, REQ_LIB_NO_GUI, REQ_LIB_PLATFORMS, REQ_LIB_SESSION, REQ_LIB_MCP, REQ_LIB_MCP_TRANSPORTS, REQ_LIB_MCP_HTTP_TRUST, REQ_LIB_MCP_SMALL, REQ_LIB_MCP_TIME, REQ_LIB_MCP_ERRORS, REQ_LIB_MCP_STATUS, REQ_LIB_MCP_CONNECT, REQ_LIB_MCP_LIST, REQ_LIB_MCP_READ_TRACE, REQ_LIB_MCP_READ_BUCKETS, REQ_LIB_MCP_READ_AGGS, REQ_LIB_MCP_READ_LIMITS, REQ_LIB_MCP_READ_LOGS, REQ_LIB_MCP_NEEDS_RECORDING, REQ_LIB_MCP_INVOKE, REQ_LIB_MCP_WAIT, REQ_LIB_MCP_PENDING, REQ_LIB_MCP_RECORD, REQ_LIB_MCP_OPEN, REQ_LIB_MCP_LAYOUT
 
    Feature ``mcp`` of ``blip-kit``, native only, in ``kit/src/mcp``: it uses the
    store and never ``widgets`` or ``workbench``. An application owns a ``Server``,
@@ -310,8 +392,13 @@ satisfies. How each is built is described on the internals page of its part.
    * ``layout`` writes the presets file of version 3 itself from a description of
      views, without the types of the workbench; a test loads it with the reader
      of the workbench.
-   * ``wait`` uses the triggers of :need:`ARCH_KIT_TRIGGERS`, and the reads use
-     ``Series::thin``.
+   * ``wait`` uses the triggers of :need:`ARCH_KIT_TRIGGERS`. ``read_trace`` reads
+     through the queries of :need:`ARCH_KIT_QUERY`: the samples of a range by
+     ``Count`` buckets or raw, the changes by runs, the value ``at`` by the value
+     at a time, and with ``every_s`` or ``buckets`` the buckets of the aggregates,
+     quantiles and fill asked for. ``ReadTrace`` stays a structure of its own,
+     with the arguments in seconds since the origin and the names of the aggregates
+     as the tool lists them; more than 1000 buckets is an error and not a cut.
 
 .. arch:: blip-mcp application
    :id: ARCH_MCP_CLI

@@ -1,19 +1,11 @@
 //! Measurements of the traces of a plot over the shown window, like those of a digital
 //! oscilloscope.
 
-use super::time_axis::visible_range;
 use super::{Formats, short_names};
-use crate::store::numbers::{DisplayFormat, Number, NumberKind, SHOWN_DIGITS, format_significant};
-use crate::store::traces::Series;
-use crate::store::{Store, Window};
+use crate::store::numbers::{DisplayFormat, Number, SHOWN_DIGITS, format_significant};
+use crate::store::{Agg, Every, Fill, Pick, Store, Weight, from};
 use crate::widgets::theme::{self, TokensExt};
-use crate::widgets::time::seconds_since;
 use std::collections::BTreeMap;
-
-/// How far above and below the mid level a signal must go to count as high or low, as
-/// a fraction of its peak-to-peak range, so that noise around the mid level makes no
-/// edges.
-const HYSTERESIS: f64 = 0.1;
 
 named_enum! {
     /// What is measured of a trace.
@@ -240,15 +232,9 @@ pub fn properties_ui(ui: &mut egui::Ui, measurements: &mut Vec<Measurement>, pat
     });
 }
 
-/// Whether the curve of `series` in a plot with `interpolation` runs straight between
-/// samples, see [`Stats::of_series`].
-pub(crate) fn is_linear(series: &Series<'_>, interpolation: super::plot::Interpolation) -> bool {
-    interpolation == super::plot::Interpolation::Linear && series.kind != NumberKind::Bool
-}
-
 /// Shows `measurements` of the `shown` traces of a plot over the shown `window`, in
 /// nanoseconds, side by side and wrapping, each in the colour of its trace. Those of
-/// traces not shown are left out. `linear` tells for a series whether its curve runs
+/// traces not shown are left out. `linear` tells for a path whether its curve runs
 /// straight between samples.
 pub(crate) fn measurements_ui(
     ui: &mut egui::Ui,
@@ -256,7 +242,7 @@ pub(crate) fn measurements_ui(
     shown: &ShownTraces<'_>,
     (store, formats): (&dyn Store, &Formats),
     window: Option<(u64, u64)>,
-    linear: impl Fn(&Series<'_>) -> bool,
+    linear: impl Fn(&str) -> bool,
 ) {
     // the stats of each trace, computed once for all its measurements
     let mut stats: BTreeMap<&str, Option<Stats>> = BTreeMap::new();
@@ -270,16 +256,15 @@ pub(crate) fn measurements_ui(
                 continue;
             };
             let trace_stats = *stats.entry(path).or_insert_with(|| {
-                let series = store.series(path, Window::of(window)).data?;
                 let cycles = (measurements.iter())
                     .any(|other| other.trace == path && other.stat.is_cyclic());
-                let edges = cycles.then(|| linear(&series));
+                let edges = cycles.then(|| linear(path));
                 // kept from frame to frame while the samples and the window stay the
                 // same, e.g. while paused
                 let window = window?;
                 let id = ui.scope_id().with(("stats of", path));
                 super::cached(ui, id, (samples, window, edges), || {
-                    Stats::of_series(&series, window, edges)
+                    Stats::of(store, path, window, edges)
                 })
             });
             let value = trace_stats.and_then(|stats| measurement.stat.of(&stats));
@@ -387,230 +372,49 @@ pub struct Stats {
 }
 
 impl Stats {
-    /// The stats of `series` within `window`, in nanoseconds. Each value holds until the
-    /// next sample, also the one before the window into it. The last sample holds for no
-    /// time, as what follows it is unknown. Edges are found where the curve crosses the
-    /// mid level, between samples if `edges` is `Some(true)`, i.e. the curve is linear,
-    /// else at the sample after; none and no cycles if it is `None`. `None` without
-    /// values.
-    pub(crate) fn of_series(
-        series: &Series<'_>,
-        window: (u64, u64),
-        edges: Option<bool>,
-    ) -> Option<Self> {
-        let series = series.slice(visible_range(series.timestamps, Some(window)));
-        Self::of(
-            series.timestamps,
-            |index| series.value(index),
-            window,
-            edges,
-        )
-    }
-
-    /// The stats of the samples at `timestamps` with `value` at their indices, NaN for
-    /// nulls, as [`Stats::of_series`] takes them.
-    fn of(
-        timestamps: &[u64],
-        value: impl Fn(usize) -> f64,
+    /// The stats of the trace at `path` of `store` within `window`, in nanoseconds. Each
+    /// value holds until the next sample, also the one before the window into it. The
+    /// newest sample holds for no time, as what follows it is unknown. Edges are found
+    /// where the curve crosses the mid level, between samples if `edges` is
+    /// `Some(true)`, i.e. the curve is linear, else at the sample after; none and no
+    /// cycles if it is `None`. `None` without values.
+    pub(crate) fn of(
+        store: &dyn Store,
+        path: &str,
         (start, end): (u64, u64),
         edges: Option<bool>,
     ) -> Option<Self> {
-        // times in seconds from the start of the window
-        let seconds = |timestamp: u64| seconds_since(start, timestamp);
-        let length = seconds(end);
-        let mut min = f64::INFINITY;
-        let mut max = f64::NEG_INFINITY;
-        // sums over the time each value holds, and over the values for windows without
-        // time between their samples
-        let mut timed = Sums::default();
-        let mut counted = Sums::default();
-        for (index, &timestamp) in timestamps.iter().enumerate() {
-            let value = value(index);
-            if !value.is_finite() {
-                continue;
-            }
-            let next = timestamps.get(index + 1).copied().unwrap_or(timestamp);
-            let held = seconds(next).min(length) - seconds(timestamp).max(0.0);
-            let inside = (start..=end).contains(&timestamp);
-            if held <= 0.0 && !inside {
-                continue;
-            }
-            min = min.min(value);
-            max = max.max(value);
-            timed.add(value, held.max(0.0));
-            counted.add(value, 1.0);
-        }
-        let sums = if timed.weight > 0.0 { timed } else { counted };
-        let (mean, variance) = sums.mean_variance()?;
-        let cycles = edges.filter(|_| max > min).and_then(|linear| {
-            cycles(
-                timestamps,
-                &value,
-                (min + max) / 2.0,
-                (max - min) * HYSTERESIS,
-                start,
-                length,
-                linear,
-            )
-        });
+        let time = Weight::Time;
+        let mut aggs = vec![Agg::Min, Agg::Max, Agg::Mean(time), Agg::Rms(time)];
+        aggs.push(Agg::StdDev(time));
+        aggs.extend(edges.map(|linear| Agg::Cycles { linear }));
+        // without samples in the window, the one before it holds over all of it
+        let query = from(path)
+            .range(start, end)
+            .aggregate_window(Every::All, &aggs);
+        let buckets = query.fill(Fill::Previous).of(store).data?;
+        // nothing holds into the window without a sample after its start
+        let next = from(path).at(start, Pick::AtOrAfter).of(store).data?;
+        // the sample before the window counts in the min and max while it holds into it
+        let held = (next.time > start && end > start)
+            .then(|| from(path).at(start, Pick::AtOrBefore).of(store).data)
+            .flatten()
+            .map(|sample| sample.value.number().as_f64());
+        let finite = |value: f64| Some(value).filter(|value| value.is_finite());
+        let extreme = |column: usize, pick: fn(f64, f64) -> f64| {
+            let selected = buckets.selected(column).first().copied().flatten();
+            let value = selected.and_then(|(_, number)| finite(number.as_f64()));
+            value.into_iter().chain(held.and_then(finite)).reduce(pick)
+        };
+        let value = |column: usize| buckets.values(column).first().copied();
         Some(Self {
-            min,
-            max,
-            mean,
-            rms: (variance + mean * mean).sqrt(),
-            std_dev: variance.sqrt(),
-            cycles,
+            min: extreme(0, f64::min)?,
+            max: extreme(1, f64::max)?,
+            mean: value(2)?,
+            rms: value(3)?,
+            std_dev: value(4)?,
+            cycles: edges.and_then(|_| *buckets.cycles(5).first()?),
         })
-    }
-}
-
-/// Sums of weighted values less the first one, which keeps the sum of squares precise
-/// for values far from zero.
-#[derive(Clone, Copy, Default)]
-pub(super) struct Sums {
-    shift: Option<f64>,
-    weight: f64,
-    values: f64,
-    squares: f64,
-}
-
-impl Sums {
-    pub(super) fn add(&mut self, value: f64, weight: f64) {
-        let value = value - *self.shift.get_or_insert(value);
-        self.weight += weight;
-        self.values += value * weight;
-        self.squares += value * value * weight;
-    }
-
-    /// The mean and the variance of the values, `None` without a value.
-    pub(super) fn mean_variance(&self) -> Option<(f64, f64)> {
-        let mean = self.values / self.weight;
-        let variance = (self.squares / self.weight - mean * mean).max(0.0);
-        Some((self.shift? + mean, variance))
-    }
-}
-
-/// The average length of the full cycles of the samples at `timestamps` with `value` at
-/// their indices, and the part of them that is high, `None` without a full cycle. An
-/// edge is where the curve crossed `mid`, last before it went past `mid` by
-/// `hysteresis`, between `start` and `length` seconds after it.
-fn cycles(
-    timestamps: &[u64],
-    value: impl Fn(usize) -> f64,
-    mid: f64,
-    hysteresis: f64,
-    start: u64,
-    length: f64,
-    linear: bool,
-) -> Option<(f64, f64)> {
-    let mut edges = Edges::default();
-    let mut high: Option<bool> = None;
-    let mut crossed = None;
-    let mut previous: Option<(f64, f64)> = None;
-    for (index, &timestamp) in timestamps.iter().enumerate() {
-        let value = value(index);
-        if !value.is_finite() {
-            // a gap ends what came before
-            (high, crossed, previous) = (None, None, None);
-            edges.end_run();
-            continue;
-        }
-        let t = seconds_since(start, timestamp);
-        if let Some((previous_t, previous_value)) = previous
-            && (previous_value < mid) != (value < mid)
-        {
-            crossed = Some(if linear {
-                previous_t + (mid - previous_value) / (value - previous_value) * (t - previous_t)
-            } else {
-                t
-            });
-        }
-        let now_high = if value >= mid + hysteresis {
-            Some(true)
-        } else if value <= mid - hysteresis {
-            Some(false)
-        } else {
-            high
-        };
-        if let (Some(_), Some(rising), Some(at)) = (high, now_high, crossed)
-            && high != now_high
-            && (0.0..=length).contains(&at)
-        {
-            edges.add(at, rising);
-        }
-        high = now_high;
-        previous = Some((t, value));
-    }
-    edges.cycles()
-}
-
-/// The edges of a signal, summed up as they come, in runs between gaps.
-#[derive(Default)]
-struct Edges {
-    /// The run under way.
-    run: Option<Run>,
-    /// How many full cycles the runs before had.
-    full: usize,
-    /// How long they were.
-    length: f64,
-    /// How long they were high.
-    high: f64,
-}
-
-/// Edges without a gap between them, which rise and fall in turn.
-struct Run {
-    count: usize,
-    first: f64,
-    last: f64,
-    /// The time of the last edge that ended a full cycle.
-    cycle_end: f64,
-    /// How long the full cycles were high.
-    high: f64,
-    /// How long the cycle under way was high so far.
-    high_so_far: f64,
-}
-
-impl Edges {
-    fn add(&mut self, at: f64, rising: bool) {
-        let Some(run) = &mut self.run else {
-            self.run = Some(Run {
-                count: 1,
-                first: at,
-                last: at,
-                cycle_end: at,
-                high: 0.0,
-                high_so_far: 0.0,
-            });
-            return;
-        };
-        run.count += 1;
-        if !rising {
-            // high since the edge before
-            run.high_so_far += at - run.last;
-        }
-        run.last = at;
-        // every other edge ends a full cycle
-        if run.count % 2 == 1 {
-            run.high += run.high_so_far;
-            run.high_so_far = 0.0;
-            run.cycle_end = at;
-        }
-    }
-
-    /// Ends the run under way, at a gap.
-    fn end_run(&mut self) {
-        if let Some(run) = self.run.take() {
-            self.full += (run.count - 1) / 2;
-            self.length += run.cycle_end - run.first;
-            self.high += run.high;
-        }
-    }
-
-    /// The average length of the full cycles and the part of them that was high.
-    fn cycles(mut self) -> Option<(f64, f64)> {
-        self.end_run();
-        (self.full > 0 && self.length > 0.0)
-            .then(|| (self.length / self.full as f64, self.high / self.length))
     }
 }
 

@@ -340,13 +340,18 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use blip_kit::store::{Datum, Pick, from};
     use egui_kittest::kittest::Queryable as _;
 
     /// The level of tank `tank` as the store has it last.
     fn level(dashboard: &Dashboard, tank: &str) -> f64 {
         let path = format!("tank/{tank}/level");
-        let series = (dashboard.session.store.traces.series(&path)).expect("the level");
-        series.value(series.len() - 1)
+        let newest = from(&path).at(u64::MAX, Pick::AtOrBefore);
+        let sample = newest.of(&dashboard.session.store).data;
+        let Some(Datum::Number(level)) = sample.map(|sample| sample.value) else {
+            panic!("no level of tank {tank}");
+        };
+        level.as_f64()
     }
 
     #[test]

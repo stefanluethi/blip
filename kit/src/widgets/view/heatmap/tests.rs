@@ -1,6 +1,6 @@
 use super::*;
+use crate::store::MemoryStore;
 use crate::store::testing::append;
-use crate::store::traces::Traces;
 use crate::widgets::view::tests::{ViewState, double_click, drag, view_harness};
 use egui_kittest::kittest::Queryable;
 use proto::Data;
@@ -21,25 +21,24 @@ fn value_range_skips_nulls() {
     assert_eq!(value_range(&[f64::NAN]), None);
 }
 
-fn frame_traces() -> Traces {
-    let mut traces = Traces::default();
+fn frame_store() -> MemoryStore {
+    let mut store = MemoryStore::default();
     for (second, elements) in [(1, [1.0, 2.0]), (3, [3.0, 4.0])] {
         append(
-            &mut traces,
+            &mut store.traces,
             second * 1_000_000_000,
             "a",
             Data::Array(elements.iter().copied().map(Data::Float).collect()),
         );
     }
-    traces
+    store
 }
 
 #[test]
 fn over_time_holds_each_sample_until_the_next() {
-    let traces = frame_traces();
-    let trace = traces.get("a").unwrap();
+    let mut store = frame_store();
     // columns centered at 0.5, 1.5, ... 5.5 seconds
-    let grid = over_time(trace, 2, (0.0, 6.0), 4.0, 6, 0);
+    let grid = |store: &MemoryStore| over_time(store, "a", 2, (0.0, 6.0), 4.0, 6, 0);
     let bits = |values: &[f64]| {
         values
             .iter()
@@ -48,16 +47,24 @@ fn over_time_holds_each_sample_until_the_next() {
     };
     let nan = f64::NAN;
     // element 1 is the top row
-    assert_eq!(bits(&grid[..6]), bits(&[nan, 2.0, 2.0, 4.0, nan, nan]));
-    assert_eq!(bits(&grid[6..]), bits(&[nan, 1.0, 1.0, 3.0, nan, nan]));
+    let shown = grid(&store);
+    assert_eq!(bits(&shown[..6]), bits(&[nan, 2.0, 2.0, 4.0, nan, nan]));
+    assert_eq!(bits(&shown[6..]), bits(&[nan, 1.0, 1.0, 3.0, nan, nan]));
+
+    // an element null in the sample current at a column shows none, not the value
+    // before it, also where that sample holds on into the next column
+    let elements = Data::Array(vec![Data::Float(5.0), Data::Null]);
+    append(&mut store.traces, 1_200_000_000, "a", elements);
+    let shown = grid(&store);
+    assert_eq!(bits(&shown[..6]), bits(&[nan, nan, nan, 4.0, nan, nan]));
+    assert_eq!(bits(&shown[6..]), bits(&[nan, 5.0, 5.0, 3.0, nan, nan]));
 }
 
 #[test]
 fn the_tooltips_of_bands_cells_and_elements() {
     use super::super::tooltip::Footer;
     use crate::widgets::time::TimeBase;
-    let traces = frame_traces();
-    let a = traces.get("a").unwrap();
+    let store = frame_store();
     let text = ValueText {
         format: DisplayFormat::Default,
         unit: Some("°C"),
@@ -69,7 +76,7 @@ fn the_tooltips_of_bands_cells_and_elements() {
         name: "frame".into(),
         description: "Thermal frame".into(),
     });
-    let tooltip = band_tooltip(a, text, TimeBase::SinceBoot, 2_000_000_000, 1);
+    let tooltip = band_tooltip(&store, "a", text, TimeBase::SinceBoot, 2_000_000_000, 1);
     assert_eq!(
         tooltip.footer.map(|footer| footer.description),
         Some("Thermal frame".into())
@@ -82,7 +89,7 @@ fn the_tooltips_of_bands_cells_and_elements() {
             [Value::text("2 °C")]
         )]]
     );
-    let tooltip = band_tooltip(a, text, TimeBase::SinceBoot, 500_000_000, 0);
+    let tooltip = band_tooltip(&store, "a", text, TimeBase::SinceBoot, 500_000_000, 0);
     assert_eq!(tooltip.groups[0][0].values, [Value::missing()]);
 
     let tooltip = text.tooltip(

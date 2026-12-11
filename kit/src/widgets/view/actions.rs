@@ -18,10 +18,9 @@
 //! unless it is turned off there.
 
 use super::{PropertiesContext, ViewContext, Viewable, properties_section, short_names};
-use crate::store::Store;
 use crate::store::actions::{ActionId, Args, Invoker, Outcome};
 use crate::store::numbers::{DisplayFormat, Number, SHOWN_DIGITS};
-use crate::store::traces::Samples;
+use crate::store::{Datum, Store, TraceKind};
 use crate::widgets::theme::{self, TokensExt};
 use egui::RichText;
 use egui_phosphor::regular::{
@@ -165,29 +164,28 @@ fn can_send_on_change(action: &ActionDescriptor) -> bool {
 
 /// The latest value of the readback trace at `path`, if it is a number, bool or string.
 fn latest_value(store: &dyn Store, path: &str) -> Option<Data> {
-    let trace = store.readback(path)?;
-    let last = trace.timestamps.len().checked_sub(1)?;
-    match &trace.samples {
-        Samples::Numbers(numbers) => match numbers.get(last) {
+    match store.readback(path)?.1.value {
+        Datum::Number(number) => match number {
             Number::Null => None,
             Number::Int(value) => Some(Data::Int(value)),
             Number::Uint(value) => Some(Data::Uint(value)),
             Number::Float(value) => Some(Data::Float(value)),
             Number::Bool(value) => Some(Data::Bool(value)),
         },
-        Samples::Strings(texts) => texts.get(last).map(Data::from),
-        _ => None,
+        Datum::Text(text) => Some(Data::from(&*text)),
+        Datum::Array(_) => None,
     }
 }
 
 /// The latest value of the readback trace at `path` as text with its unit.
 fn latest_text(store: &dyn Store, path: &str) -> Option<String> {
-    let trace = store.readback(path)?;
-    let last = trace.timestamps.len().checked_sub(1)?;
-    let value = trace
-        .samples
-        .format(last, 4, Some(SHOWN_DIGITS), DisplayFormat::Default, None);
-    Some(super::with_unit(value, store.unit(path)))
+    let (trace, sample) = store.readback(path)?;
+    let shape = match trace.kind {
+        TraceKind::Arrays { shape, .. } => shape,
+        _ => &[],
+    };
+    let text = (sample.value).format(shape, 4, Some(SHOWN_DIGITS), DisplayFormat::Default, None);
+    Some(super::with_unit(text, store.unit(path)))
 }
 
 fn as_f64(data: &Data) -> Option<f64> {
@@ -1432,7 +1430,7 @@ impl super::ViewInfo for Actions {
     const WRITES_VALUES: bool = false;
     const SHOWS_ACTIONS: bool = true;
 
-    fn selectable(_trace: crate::store::traces::Trace<'_>) -> super::Selectable {
+    fn selectable(_trace: crate::store::Trace<'_>) -> super::Selectable {
         super::Selectable::No("Action views show no traces".into())
     }
 }

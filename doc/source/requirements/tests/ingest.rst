@@ -67,10 +67,11 @@ are filled in by the developer of the change.
    :verifies: REQ_LIB_INGEST_PRIVATE
 
    ``kit/tests/own_view.rs`` (``a_view_of_the_application_follows_the_time_of_the_plot_beside_it``,
-   ``the_lookups_of_a_series_and_a_trace_find_samples_by_time``), ``check.sh`` -- ``kit/tests/own_view.rs``, an integration test outside the
-   crate, writes a view that finds the sample at and closest to a time and the
-   samples in a range with the lookups of the series and trace types and nothing
-   else; it compiles and passes. The documentation of the crate that ``check.sh``
+   ``queries_find_the_samples_at_closest_to_and_within_a_time``), ``check.sh`` -- ``kit/tests/own_view.rs``, an integration test outside the
+   crate, writes a view that shows the value at the cursor with the ``at`` query,
+   and finds the sample at or before and closest to a time (``Pick::AtOrBefore``,
+   ``Pick::Nearest``) and the samples in a range (``raw`` with a limit) through the
+   queries of the store only; it compiles and passes. The documentation of the crate that ``check.sh``
    builds lists no public module of the CBOR reader, the decoder, or the tables that
    grow and stay sorted (checked by review of the public modules of ``kit/src/lib.rs``
    and of the store).

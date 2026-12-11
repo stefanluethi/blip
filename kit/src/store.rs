@@ -8,9 +8,10 @@
 //! behind it are private.
 
 pub mod actions;
+mod blocks;
 mod cbor;
+pub(crate) mod digest;
 mod flatten;
-mod growing;
 pub mod ingest;
 pub mod logs;
 pub mod numbers;
@@ -29,15 +30,18 @@ pub mod value;
 pub mod websocket;
 
 use crate::store::actions::Actions;
-use crate::store::growing::Count;
+use crate::store::blocks::Count;
 use crate::store::logs::{LogEntry, Logs};
-use crate::store::sorted::lower_bound;
 use crate::store::time_base::TimeBase;
 use crate::store::traces::{Inserted, Traces};
 use std::collections::HashMap;
 
 pub use ingest::{Ingest, Input, Times};
-pub use query::{Loaded, Memory, Store, Window};
+pub use query::{
+    Agg, Answer, Bins, Buckets, Column, Counts, Datum, Every, Fill, Loaded, M4, Match, Memory,
+    Pick, Query, Ranged, Reply, Rows, Run, Runs, Sample, Select, Source, Store, Trace, TraceKind,
+    Weight, from,
+};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Identifies a state of a part of a model, e.g. the paths of its traces: a new one
@@ -72,7 +76,7 @@ pub enum Level {
 /// [`Self::dropped_before`]. A trace that gets a column or changes its kind while it
 /// has samples allocates before the store can check, and a log record or text takes
 /// the last 10 % until the next check: the heap may pass 90 %. The store then drops
-/// and compacts to the step, so that the heap stays under the limit.
+/// to the step, so that the heap stays under the limit.
 #[derive(Default)]
 pub struct MemoryStore {
     /// The traces with their samples.
@@ -109,8 +113,8 @@ pub struct MemoryStore {
     notices: Vec<(Level, String)>,
     /// The bytes the samples and logs may take, see [`Self::set_memory_limit`].
     limit: Limit,
-    /// What the buffers keep for their next copy and the logs and texts took since the
-    /// last check, which bounds the heap until the next one.
+    /// The heap once the next row of each table took its blocks, and the logs and texts
+    /// taken since the last check, which bounds the heap until the next one.
     committed: u64,
     /// The data older than this was dropped, and what arrives older is.
     dropped_before: Option<u64>,
@@ -148,15 +152,11 @@ impl MemoryStore {
     pub const DEFAULT_MEMORY_LIMIT: u64 = 2 << 30;
 
     /// Sets the bytes the samples and log records may take, see [`MemoryStore`]. A lower
-    /// limit than the data takes drops the oldest at once and compacts what is kept, so
-    /// that the heap is under it when this returns. A higher one changes nothing else.
+    /// limit than the data takes drops the oldest at once, so that the heap is under it
+    /// when this returns. A higher one changes nothing else.
     pub fn set_memory_limit(&mut self, bytes: u64) {
         self.limit = Limit(bytes);
-        let count = self.traces.count(None).plus(self.logs.count(None));
-        if count.committed > bytes {
-            self.shrink();
-        }
-        self.recount();
+        self.make_room(|_, _| 0);
     }
 
     /// The bytes the samples and log records may take.
@@ -167,6 +167,13 @@ impl MemoryStore {
     /// The bytes the samples and log records take on the heap now.
     pub fn memory_used(&self) -> u64 {
         self.traces.count(None).plus(self.logs.count(None)).heap
+    }
+
+    /// What the heap is once the next rows took their blocks, with the texts and logs
+    /// since, for tests.
+    #[cfg(test)]
+    pub(crate) fn committed(&self) -> u64 {
+        self.committed
     }
 
     /// The time in nanoseconds before which the oldest data was dropped to keep the
@@ -180,61 +187,32 @@ impl MemoryStore {
         self.limit.0 - self.limit.0 / 10
     }
 
-    /// Counts the buffers anew, which lets the tables take rows up to their next fill
-    /// point, and returns the count.
-    fn recount(&mut self) -> Count {
-        let count = self.traces.recount().plus(self.logs.count(None));
-        self.committed = count.peak();
-        count
+    /// Counts the blocks anew, which lets the tables take rows up to their next new
+    /// block, and returns what the store holds once they took it.
+    fn recount(&mut self) -> u64 {
+        self.committed = (self.traces.recount().plus(self.logs.count(None))).next;
+        self.committed
     }
 
-    /// Drops the oldest data until the compacted buffers fit the step, and compacts
-    /// them: the way down to the limit that needs no room for a copy.
-    fn shrink(&mut self) {
-        let step = self.step();
-        if self
-            .traces
-            .count(None)
-            .plus(self.logs.count(None))
-            .compacted
-            > step
-        {
-            let cut = self.cut_off(|count, _| count.compacted <= step);
-            let newest = self.time_span().map_or(0, |(_, newest)| newest);
-            self.drop_before(cut.unwrap_or(newest));
-        }
-        self.traces.compact();
-        self.logs.compact();
-    }
-
-    /// Drops the oldest data until the buffers fit the step and `extra` more bytes fit
-    /// the limit, or only the newest time is left.
+    /// Drops the oldest data until the blocks with the next row and `extra` more bytes
+    /// fit the step, or else the limit, or only the newest time is left.
     ///
     /// `extra` is the bytes needed for the new data in the state after a cut at the
     /// time given, which is `None` for now: a log buffer that moves is as large after a
     /// cut as the compacted one.
     fn make_room(&mut self, extra: impl Fn(&Self, Option<u64>) -> u64) {
-        let step = self.step();
-        let limit = self.limit.0;
+        let (step, limit) = (self.step(), self.limit.0);
         loop {
-            let count = self.recount();
-            if count.peak() <= step && count.peak() + extra(self, None) <= limit {
+            // a new block counts at the row that takes it: room to the limit is enough
+            if self.recount() + extra(self, None) <= limit {
                 return;
             }
-            let cut = self
-                .cut_off(|count, cut| count.peak() + extra(self, Some(cut)) <= step)
-                .or_else(|| {
-                    self.cut_off(|count, cut| count.peak() + extra(self, Some(cut)) <= limit)
-                });
-            let Some((oldest, _)) = self.time_span() else {
+            let Some((oldest, newest)) = self.time_span() else {
                 return;
             };
-            // a copy under way that no cut can lower: drop to what compacted fits
-            let Some(cut) = cut else {
-                self.shrink();
-                self.recount();
-                return;
-            };
+            let fits =
+                |target| self.cut_off(|count, cut| count.next + extra(self, Some(cut)) <= target);
+            let cut = fits(step).or_else(|| fits(limit)).unwrap_or(newest);
             if cut <= oldest {
                 return;
             }
@@ -282,12 +260,6 @@ impl MemoryStore {
     /// Whether `timestamp` is older than what was dropped.
     fn is_late(&self, timestamp: u64) -> bool {
         self.dropped_before.is_some_and(|t| timestamp < t)
-    }
-
-    /// What the store counts as committed, for tests.
-    #[cfg(test)]
-    pub(crate) fn committed(&self) -> u64 {
-        self.committed
     }
 
     /// Removes the received data but what describes the targets: their units, actions
@@ -524,13 +496,16 @@ impl MemoryStore {
             .map(|(_, latest)| latest)
     }
 
-    /// The readback trace at `readback` with only its latest sample, also while not
-    /// recording, if its value arrived since it is the readback of an announced action.
-    pub fn readback(&self, readback: &str) -> Option<traces::Trace<'_>> {
-        self.latest_holding(readback)?
-            .traces
-            .as_ref()?
-            .get(readback)
+    /// The latest sample of the readback trace at `readback` with what the trace is,
+    /// also while not recording, if its value arrived since it is the readback of an
+    /// announced action.
+    pub fn readback(&self, readback: &str) -> Option<(Trace<'_>, Sample)> {
+        let traces = self.latest_holding(readback)?.traces.as_ref()?;
+        let latest = from(readback).at(u64::MAX, Pick::AtOrBefore).untyped();
+        match query::engine::answer(traces, &latest)? {
+            Answer::Sample(sample) => Some((traces.describe(readback)?, sample)),
+            _ => None,
+        }
     }
 
     /// The number of values received at the path holding the readback trace at
@@ -564,9 +539,9 @@ impl MemoryStore {
         let step = step.max(1);
         let edge = |bin: usize| start.saturating_add(step.saturating_mul(bin as u64));
         for (_, timestamps) in self.traces.tables() {
-            let mut from = lower_bound(timestamps, start);
+            let mut from = timestamps.lower_bound(start);
             for (bin, activity) in activity.iter_mut().enumerate() {
-                let to = from + lower_bound(&timestamps[from..], edge(bin + 1));
+                let to = timestamps.lower_bound(edge(bin + 1)).max(from);
                 activity.values += (to - from) as u32;
                 from = to;
             }
@@ -608,22 +583,20 @@ impl Store for MemoryStore {
         MemoryStore::activity(self, start, step, bins)
     }
 
-    fn all_traces(&self) -> Box<dyn Iterator<Item = traces::Trace<'_>> + '_> {
-        Box::new(self.traces.iter())
+    fn all_traces(&self) -> Box<dyn Iterator<Item = Trace<'_>> + '_> {
+        Box::new(self.traces.iter().map(traces::Stored::descriptor))
     }
 
     fn kinds(&self) -> u64 {
         self.traces.kinds()
     }
 
-    // all samples are at hand: the windows need no work, and nothing is copied
-
-    fn trace(&self, path: &str, _window: Window) -> Loaded<Option<traces::Trace<'_>>> {
-        Loaded::complete(self.traces.get(path))
+    fn trace(&self, path: &str) -> Option<Trace<'_>> {
+        self.traces.describe(path)
     }
 
-    fn series(&self, path: &str, _window: Window) -> Loaded<Option<traces::Series<'_>>> {
-        Loaded::complete(self.traces.series(path))
+    fn query(&self, query: &Query<'_>) -> Loaded<Option<Answer>> {
+        Loaded::complete(query::engine::answer(&self.traces, query))
     }
 
     fn field_paths<'a>(&'a self, path: &str) -> Box<dyn Iterator<Item = &'a str> + 'a> {
@@ -650,7 +623,7 @@ impl Store for MemoryStore {
         self.traces.expected(path)
     }
 
-    fn logs_in(&self, _window: Window) -> Loaded<&Logs> {
+    fn logs_in(&self, _range: Option<(u64, u64)>) -> Loaded<&Logs> {
         Loaded::complete(&self.logs)
     }
 
@@ -658,7 +631,7 @@ impl Store for MemoryStore {
         &self.actions
     }
 
-    fn readback(&self, readback: &str) -> Option<traces::Trace<'_>> {
+    fn readback(&self, readback: &str) -> Option<(Trace<'_>, Sample)> {
         MemoryStore::readback(self, readback)
     }
 
@@ -781,6 +754,11 @@ impl Ingest for MemoryStore {
 
     fn take_notices(&mut self) -> Vec<(Level, String)> {
         MemoryStore::take_notices(self)
+    }
+
+    /// Keeps the digests a quantile asked for, their memory counted first.
+    fn tidy(&mut self) {
+        self.make_room(|_, _| 0);
     }
 }
 

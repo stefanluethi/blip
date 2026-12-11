@@ -178,7 +178,10 @@ pub(super) fn list() -> Vec<Tool> {
             "Reads a trace in seconds since the origin from `status`. A numeric trace gives \
              `points` of [t, value], thinned to at most `max_points` (100 by default, 1000 \
              at most), with `null` for a gap. Bools, labelled numbers and text give their \
-             `changes`, read on from `next_from`. `at` gives the value at one time.",
+             `changes`, read on from `next_from`. `at` gives the value at one time. \
+             With `every_s` or `buckets` (1000 at most), `aggregates`, `quantiles` or \
+             `fill` it gives `buckets` instead, each with its start `t` and the aggregates, \
+             the whole range as one without `every_s` and `buckets`.",
         ),
         tool::<read::ReadLogs>(
             "read_logs",

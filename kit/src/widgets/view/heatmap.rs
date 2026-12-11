@@ -12,9 +12,7 @@ use super::time_axis;
 use super::tooltip::{Header, Label, Row, Tooltip, TraceName, Value};
 use super::{Ends, Fit, PropertiesContext, ViewContext, Viewable, short_names, text_color_on};
 use crate::store::numbers::{DisplayFormat, Labels, Number, SHOWN_DIGITS, format_significant};
-use crate::store::sorted::index_at;
-use crate::store::traces::{Samples, Trace};
-use crate::store::{Store, Window};
+use crate::store::{Agg, Datum, Every, Fill, Pick, Store, Trace, TraceKind, from};
 use crate::widgets::theme;
 use crate::widgets::time::timestamp_at;
 use crate::widgets::time::{TimeBase, TimeRange};
@@ -172,33 +170,37 @@ impl ValueText<'_> {
     }
 }
 
-/// The tooltip of element `element` of the 1D array `trace` at `t` nanoseconds in the
-/// bands: the time and the element, a dash without a sample at `t`.
+/// The elements of the sample of the array trace at `path` current at `t` nanoseconds,
+/// none without one.
+fn elements_at(store: &dyn Store, path: &str, t: u64) -> Option<Box<[Number]>> {
+    match from(path).at(t, Pick::AtOrBefore).of(store).data?.value {
+        Datum::Array(elements) => Some(elements),
+        _ => None,
+    }
+}
+
+/// The tooltip of element `element` of the 1D array trace at `path` at `t`
+/// nanoseconds in the bands: the time and the element, a dash without a sample at `t`.
 fn band_tooltip(
-    trace: Trace<'_>,
+    store: &dyn Store,
+    path: &str,
     text: ValueText<'_>,
     base: TimeBase,
     t: u64,
     element: usize,
 ) -> Tooltip {
-    let value = index_at(trace.timestamps, t)
-        .and_then(|index| trace.samples.array_sample(index))
-        .and_then(|elements| elements.get(element));
+    let value = elements_at(store, path, t).and_then(|elements| elements.get(element).copied());
     let label = Label::Weak(format!("[{element}]"));
-    text.tooltip(
-        base.format(t, 3),
-        label,
-        value,
-        short_names([trace.path])[0],
-    )
+    text.tooltip(base.format(t, 3), label, value, short_names([path])[0])
 }
 
-/// The values of an array trace of `len` elements within `(start, end)` seconds as a
-/// grid of `columns` columns, each with the sample current at its middle, and a row per
-/// element with element 0 in the bottom row. NaN where there is no sample, also after
-/// `latest` seconds. The times count from `origin` in nanoseconds.
+/// The values of the array trace at `path` of `len` elements within `(start, end)`
+/// seconds as a grid of `columns` columns, each with the sample current at its middle,
+/// and a row per element with element 0 in the bottom row. NaN where there is no
+/// sample, also after `latest` seconds. The times count from `origin` in nanoseconds.
 fn over_time(
-    trace: Trace<'_>,
+    store: &dyn Store,
+    path: &str,
     len: usize,
     (start, end): (f64, f64),
     latest: f64,
@@ -207,18 +209,47 @@ fn over_time(
 ) -> Vec<f64> {
     let mut grid = vec![f64::NAN; len * columns];
     let column_width = (end - start) / columns as f64;
-    for column in 0..columns {
-        let t = start + (column as f64 + 0.5) * column_width;
-        if t > latest {
-            break;
-        }
-        let Some(elements) = index_at(trace.timestamps, timestamp_at(origin, t))
-            .and_then(|index| trace.samples.array_sample(index))
-        else {
-            continue;
+    let middle = |column: usize| start + (column as f64 + 0.5) * column_width;
+    let shown = (0..columns)
+        .take_while(|&column| middle(column) <= latest)
+        .count();
+    let Some(last) = shown.checked_sub(1) else {
+        return grid;
+    };
+    // bucket k ends at the middle of column k, so that its last sample is the one current
+    // there, and an empty bucket gets the one before it
+    let step = ((column_width * 1e9).round() as u64).max(1);
+    let stop = timestamp_at(origin, middle(last));
+    let first = (stop.saturating_add(1)).saturating_sub(step.saturating_mul(shown as u64));
+    let every = Every::Step {
+        step,
+        offset: stop.saturating_add(1) % step,
+    };
+    let query = (from(path).range(first, stop))
+        .aggregate_window(every, &[Agg::Last, Agg::Gap])
+        .fill(Fill::Previous);
+    let Some(buckets) = query.of(store).data else {
+        return grid;
+    };
+    // buckets clipped at time 0 are left out at the start
+    let Some(skipped) = shown.checked_sub(buckets.starts.len()) else {
+        return grid;
+    };
+    let (lasts, gaps) = (buckets.selected(0), buckets.values(1));
+    for bucket in 0..buckets.starts.len() {
+        let (column, lanes) = (skipped + bucket, bucket * len..(bucket + 1) * len);
+        // the last finite value of an element may not be its last: then the sample as it
+        // is, so that an element null in it shows none
+        let current = match gaps[lanes.clone()].iter().any(|&gaps| gaps > 0.0) {
+            true => elements_at(store, path, stop - (last - column) as u64 * step),
+            false => None,
         };
-        for (element, value) in elements.iter().enumerate() {
-            grid[(len - 1 - element) * columns + column] = value.as_f64();
+        for (element, lane) in lanes.enumerate() {
+            let value = match &current {
+                Some(elements) => elements.get(element).copied(),
+                None => lasts[lane].map(|(_, number)| number),
+            };
+            grid[(len - 1 - element) * columns + column] = value.map_or(f64::NAN, Number::as_f64);
         }
     }
     grid
@@ -321,11 +352,12 @@ impl Heatmap {
         }
     }
 
-    /// Shows the elements of a 1D array trace over the shared window of `time`.
+    /// Shows the elements of the 1D array trace at `path` over the shared window of
+    /// `time`.
     fn over_time_ui(
         &mut self,
         ui: &mut egui::Ui,
-        trace: Trace<'_>,
+        (store, path): (&dyn Store, &str),
         text: ValueText<'_>,
         len: usize,
         time: &mut TimeRange,
@@ -334,7 +366,7 @@ impl Heatmap {
         let columns = (size.x.max(1.0) as usize).min(MAX_COLUMNS);
         let values = match (time.range(), time.latest()) {
             (Some(range), Some(latest)) => {
-                over_time(trace, len, range, latest, columns, time.origin())
+                over_time(store, path, len, range, latest, columns, time.origin())
             }
             _ => vec![],
         };
@@ -366,25 +398,25 @@ impl Heatmap {
             && let Some(element) = index_under(y, len)
         {
             let t = response.axis.timestamp(t);
-            let tooltip = band_tooltip(trace, text, response.axis.base, t, element);
+            let tooltip = band_tooltip(store, path, text, response.axis.base, t, element);
             response
                 .response
                 .on_hover_ui_at_pointer(|ui| tooltip.ui(ui));
         }
     }
 
-    /// Shows the elements of a 2D array trace of `rows` × `columns` at the cursor time
-    /// as a grid of cells, row 0 at the top.
+    /// Shows the elements of the 2D array trace at `path` of `rows` × `columns` at the
+    /// cursor time as a grid of cells, row 0 at the top.
     fn grid_ui(
         &mut self,
         ui: &mut egui::Ui,
-        trace: Trace<'_>,
+        (store, path): (&dyn Store, &str),
         text: ValueText<'_>,
         (rows, columns): (usize, usize),
         time: &TimeRange,
         size: egui::Vec2,
     ) {
-        let numbers = sample_at_cursor(trace, time);
+        let numbers = sample_at_cursor(store, path, time);
         let values: Vec<f64> = numbers.iter().map(|number| number.as_f64()).collect();
         self.fitted_range = value_range(&values);
         let range = self.shown_range();
@@ -449,7 +481,7 @@ impl Heatmap {
         }
         super::zoom_on_wheel(&response.response);
         if let Some((row, column, value)) = response.inner {
-            let name = short_names([trace.path])[0];
+            let name = short_names([path])[0];
             let header = format!("[{row}][{column}]");
             let tooltip = text.tooltip(header, Label::Weak(name.to_owned()), Some(value), name);
             response
@@ -458,21 +490,21 @@ impl Heatmap {
         }
     }
 
-    /// Shows the elements of a 1D array trace at the cursor time as a line over their
-    /// indices.
+    /// Shows the elements of the 1D array trace at `path` at the cursor time as a line
+    /// over their indices.
     fn line_ui(
         &mut self,
         ui: &mut egui::Ui,
-        trace: Trace<'_>,
+        (store, path): (&dyn Store, &str),
         text: ValueText<'_>,
         time: &TimeRange,
     ) {
-        let numbers = sample_at_cursor(trace, time);
+        let numbers = sample_at_cursor(store, path, time);
         let values: Vec<f64> = numbers.iter().map(|number| number.as_f64()).collect();
         self.fitted_range = value_range(&values);
         let shown_y = self.y_view.or(self.value_range.over(self.fitted_y()));
         let color = theme::trace_color(ui.visuals(), 0);
-        let style = (self.line_styles.of(trace.path), self.line_width);
+        let style = (self.line_styles.of(path), self.line_width);
 
         let plot = base_plot(ui.scope_id().with("line"), ui.visuals())
             .custom_x_axes(vec![index_x_axis("index")])
@@ -483,7 +515,7 @@ impl Heatmap {
             if let Some((min, max)) = shown_y {
                 plot_ui.set_plot_bounds_y(min..=max);
             }
-            plot_array(trace.path, &values, color, style, points, plot_ui);
+            plot_array(path, &values, color, style, points, plot_ui);
             let pointer = hovered_point(plot_ui)?;
             index_under(pointer.x, numbers.len())
         });
@@ -500,8 +532,8 @@ impl Heatmap {
             }
         }
         if let Some(index) = response.inner {
-            let name = short_names([trace.path])[0];
-            let label = Label::Trace(TraceName::new(name, trace.path, 0));
+            let name = short_names([path])[0];
+            let label = Label::Trace(TraceName::new(name, path, 0));
             let tooltip = text.tooltip(format!("[{index}]"), label, Some(numbers[index]), name);
             response
                 .response
@@ -559,8 +591,8 @@ impl super::ViewInfo for Heatmap {
     const SHOWS_ONE_TRACE: bool = true;
 
     fn selectable(trace: Trace<'_>) -> Selectable {
-        match trace.samples {
-            Samples::Arrays { shape, .. } if (1..=2).contains(&shape.len()) => Selectable::Trace,
+        match trace.kind {
+            TraceKind::Arrays { shape, .. } if (1..=2).contains(&shape.len()) => Selectable::Trace,
             _ => Selectable::No("Heatmaps show arrays of one or two dimensions".into()),
         }
     }
@@ -579,14 +611,13 @@ impl Viewable for Heatmap {
             theme::hint(ui, super::CHECK_TRACES);
             return;
         };
-        let window = Window::of(context.time.timestamps());
         // a declared trace without samples is not received either
-        let trace = store.trace(path, window).data;
-        let Some(trace) = trace.filter(|trace| !trace.is_declared()) else {
+        let trace = store.trace(path);
+        let Some(trace) = trace.filter(|trace| trace.kind != TraceKind::Declared) else {
             theme::hint(ui, &format!("{path} has not been received"));
             return;
         };
-        let Samples::Arrays { shape, .. } = &trace.samples else {
+        let TraceKind::Arrays { shape, .. } = trace.kind else {
             theme::hint(ui, &format!("{path} is not an array"));
             return;
         };
@@ -605,7 +636,7 @@ impl Viewable for Heatmap {
             labels: store.labels(path),
             description: store.description(path),
         };
-        self.contents_ui(ui, trace, text, shape, context.time);
+        self.contents_ui(ui, (store, trace.path), text, shape, context.time);
     }
 
     fn properties_ui(&mut self, ui: &mut egui::Ui, context: &PropertiesContext<'_>) {
@@ -614,9 +645,9 @@ impl Viewable for Heatmap {
         let dimensions = self
             .traces
             .first()
-            .and_then(|path| store.trace(path, Window::NONE).data)
-            .and_then(|trace| match &trace.samples {
-                Samples::Arrays { shape, .. } => Some(shape.len()),
+            .and_then(|path| store.trace(path))
+            .and_then(|trace| match trace.kind {
+                TraceKind::Arrays { shape, .. } => Some(shape.len()),
                 _ => None,
             });
         // the mode is kept for a 2D array, but only applies to a 1D one
@@ -654,17 +685,17 @@ impl Viewable for Heatmap {
 }
 
 impl Heatmap {
-    /// Shows the array trace of `shape` as chosen in the options.
+    /// Shows the array trace at `path` of `shape` as chosen in the options.
     fn contents_ui(
         &mut self,
         ui: &mut egui::Ui,
-        trace: Trace<'_>,
+        shown: (&dyn Store, &str),
         text: ValueText<'_>,
         shape: &[usize],
         time: &mut TimeRange,
     ) {
         if shape.len() == 1 && self.mode == ArrayMode::AtCursor {
-            self.line_ui(ui, trace, text, time);
+            self.line_ui(ui, shown, text, time);
             return;
         }
 
@@ -672,9 +703,9 @@ impl Heatmap {
         let size = egui::vec2((ui.available_width() - COLOR_BAR_WIDTH).max(50.0), height);
         ui.horizontal(|ui| {
             match *shape {
-                [len] => self.over_time_ui(ui, trace, text, len, time, size),
+                [len] => self.over_time_ui(ui, shown, text, len, time, size),
                 [rows, columns] => {
-                    self.grid_ui(ui, trace, text, (rows, columns), time, size);
+                    self.grid_ui(ui, shown, text, (rows, columns), time, size);
                 }
                 _ => {}
             }

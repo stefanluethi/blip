@@ -61,9 +61,22 @@ The tools
   store; ``layout.rs`` the presets file.
 * Answers are structured JSON; a refusal is a result with ``isError`` and a
   sentence that says what is wrong and what to do.
-* ``read_trace`` and the window of ``wait`` call ``Series::thin`` of the store with
-  a quarter of ``max_points`` buckets, the thinning the plot uses, which keeps the
-  extremes of each bucket and the gaps.
+* ``read_trace`` and the window of ``wait`` read the store through its queries
+  (``from(path)...of(store)``, see :doc:`/library/stores`) and keep no column.
+  The samples of a range are counted by one bucket of ``Count`` and ``Gap``. The
+  points of a numeric trace are the ``raw`` samples when they fit in
+  ``max_points``, else the selectors first, min, max and last of ``max_points / 5``
+  buckets, the ``M4`` the plot draws with, which keeps the extremes of each
+  bucket and its gaps. The changes of a bool, label or text are its ``runs``
+  with a limit, and ``at`` is the sample at or before the time.
+* With ``every_s``, ``buckets``, ``aggregates``, ``quantiles`` or ``fill``,
+  ``read_trace`` builds one ``aggregate_window`` of the store: ``every_s`` is a
+  ``Step`` at whole steps since the origin, ``buckets`` a ``Count``, neither the
+  whole range. ``aggregates`` and ``quantiles`` (``Agg::Quantile``, named
+  ``p50``) are the aggregates of the query, and each bucket becomes JSON by the
+  names of the aggregates. More than 1000 buckets is refused, with the smallest
+  step that fits, so that an agent is not answered another question than it
+  asked.
 * ``wait`` builds a ``Trigger`` from its condition at the newest time of the store
   and calls ``check`` on each ``poll``. A trigger reads only what is newer than
   what it scanned, kept per watched path.

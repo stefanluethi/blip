@@ -138,3 +138,28 @@ filled in by the developer.
    ``write_layout_writes_the_preset_with_the_connections``: the tool answers a
    default name of ``blip-mcp`` and a date, writes the file with that name and the
    connection of the session, and refuses no views.
+
+.. test:: read_trace answers with buckets
+   :id: TEST_LIB_MCP_READ_BUCKETS
+   :status: implemented
+   :component: blip-kit
+   :verifies: REQ_LIB_MCP_READ_BUCKETS, REQ_LIB_MCP_READ_AGGS, REQ_LIB_MCP_READ_LIMITS
+
+   ``kit/src/mcp/tests.rs``, ``read_trace_answers_with_buckets``, table-driven on a
+   session with a trace of six known samples: ``every_s: 1`` with ``fill`` left out,
+   ``none``, ``null`` and ``previous``, ``buckets: 2``, ``fill`` alone and
+   ``aggregates`` alone answer the samples of the range, the step in seconds and
+   the buckets with their start and the count, min and max as ``[t, value]`` and
+   mean of a pass over the samples; the empty bucket is left out, kept with
+   ``null``, or given the sample before it with a count of 0. Without ``every_s``
+   and ``buckets`` the answer is one bucket with count, min, max and mean only.
+   All eleven names of ``aggregates`` with ``quantiles`` ``[0.5, 0.99]`` give the
+   values worked out by hand (``mean`` by count, ``mean_time`` by the time each
+   value holds) and numpy's ``p50`` and ``p99``. More than 1000 buckets, by
+   ``every_s`` from the origin, by ``buckets``, and by ``every_s`` later in the
+   data, are refused with a step that then gives exactly 1000 buckets, while a
+   step 1 ns shorter is refused with 1001. Refused with a message: ``every_s`` with
+   ``buckets``, ``at`` with ``every_s`` or ``fill``, ``buckets: 0``, a step below
+   a nanosecond and a quantile above 1. The read tests that pass none of the new
+   arguments (``read_trace_thins_reads_changes_and_values``, with ``max_points``
+   5000 cut to 1000, and ``answers_stay_small_whatever_the_data``) are unchanged.

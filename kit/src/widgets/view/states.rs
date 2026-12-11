@@ -2,16 +2,14 @@
 //! trace, one band for each run of equal values.
 
 use super::Selectable;
-use super::time_axis::{self, visible_range};
+use super::time_axis;
 use super::tooltip::{Header, Label, Row, Tooltip, Value};
 use super::{Formats, PropertiesContext, ViewContext, Viewable, cut_off, short_names, with_unit};
 use crate::store::logs::LogLevel;
-use crate::store::numbers::{DisplayFormat, Labels, NumberKind, SHOWN_DIGITS};
-use crate::store::sorted::index_at;
-use crate::store::traces::{Samples, Series, Strings, Trace};
-use crate::store::{Store, Window};
+use crate::store::numbers::{DisplayFormat, Labels, Number, NumberKind, SHOWN_DIGITS};
+use crate::store::{Datum, Pick, Run, Store, Trace, TraceKind, from};
 use crate::widgets::theme::{self, TokensExt};
-use crate::widgets::time::{TimeBase, seconds_since, timestamp_at};
+use crate::widgets::time::{TimeBase, seconds_since};
 use egui::Color32;
 use std::collections::BTreeSet;
 
@@ -47,98 +45,49 @@ impl Default for States {
     }
 }
 
-/// The samples of a trace shown as states.
+/// How the values of a trace are written: numbers in the display format, with the labels
+/// the target declares.
 #[derive(Clone, Copy)]
-enum StateSamples<'a> {
-    /// Numbers, written in the display format, with the labels the target declares.
-    Numbers(Series<'a>, DisplayFormat, Option<&'a Labels>),
-    Strings {
-        timestamps: &'a [u64],
-        texts: &'a Strings,
-    },
+struct Written<'a> {
+    format: DisplayFormat,
+    labels: Option<&'a Labels>,
 }
 
-impl<'a> StateSamples<'a> {
-    fn of(store: &'a dyn Store, path: &str, format: DisplayFormat, window: Window) -> Option<Self> {
-        if let Some(series) = store.series(path, window).data {
-            return Some(Self::Numbers(series, format, store.labels(path)));
-        }
-        let trace = store.trace(path, window).data?;
-        match &trace.samples {
-            Samples::Strings(texts) => Some(Self::Strings {
-                timestamps: trace.timestamps,
-                texts,
-            }),
-            _ => None,
+impl<'a> Written<'a> {
+    fn of(store: &'a dyn Store, formats: &Formats, path: &str) -> Self {
+        let labels = store.labels(path);
+        let format = formats.format_of(path, labels.is_some());
+        Self { format, labels }
+    }
+
+    /// The value its colour follows: the number, but for a label that is a log level
+    /// name, which takes the level colour.
+    fn label(&self, value: &Datum) -> String {
+        let number = match value {
+            Datum::Text(text) => return text.to_string(),
+            value => value.number(),
+        };
+        let labels = self.labels.filter(|_| self.format == DisplayFormat::Labels);
+        match labels.and_then(|labels| number.label(labels)) {
+            Some(label) if level_named(label).is_some() => label.to_owned(),
+            _ => number.to_string(),
         }
     }
 
-    fn timestamps(&self) -> &'a [u64] {
-        match self {
-            Self::Numbers(series, ..) => series.timestamps,
-            Self::Strings { timestamps, .. } => timestamps,
+    /// The value as shown, in the display format.
+    fn text(&self, value: &Datum) -> String {
+        match value {
+            Datum::Text(text) => text.to_string(),
+            value => (value.number()).format_labelled(Some(SHOWN_DIGITS), self.format, self.labels),
         }
     }
 
-    fn is_null(&self, index: usize) -> bool {
-        match self {
-            Self::Numbers(series, ..) => series.number(index).is_null(),
-            Self::Strings { texts, .. } => texts.get(index).is_none(),
+    /// The tooltip values of `value`: as [`Value::labelled`] for numbers and nulls.
+    fn values(&self, value: &Datum, unit: Option<&str>) -> Vec<Value> {
+        match value {
+            Datum::Text(text) => vec![Value::text(with_unit(text.to_string(), unit))],
+            value => Value::labelled(value.number(), SHOWN_DIGITS, self.format, unit, self.labels),
         }
-    }
-
-    /// Whether the samples at `a` and `b` have the same value.
-    fn same(&self, a: usize, b: usize) -> bool {
-        match self {
-            Self::Numbers(series, ..) => series.number(a) == series.number(b),
-            Self::Strings { texts, .. } => texts.same(a, b),
-        }
-    }
-
-    /// The value of the sample at `index`, which its colour follows: the number, but for
-    /// a label that is a log level name, which takes the level colour.
-    fn label(&self, index: usize) -> String {
-        match self {
-            Self::Numbers(series, DisplayFormat::Labels, Some(labels)) => {
-                let number = series.number(index);
-                match number.label(labels) {
-                    Some(label) if level_named(label).is_some() => label.to_owned(),
-                    _ => number.to_string(),
-                }
-            }
-            Self::Numbers(series, ..) => series.number(index).to_string(),
-            Self::Strings { .. } => self.text(index),
-        }
-    }
-
-    /// The value of the sample at `index` as shown, in the display format.
-    fn text(&self, index: usize) -> String {
-        match self {
-            Self::Numbers(series, format, labels) => {
-                series
-                    .number(index)
-                    .format_labelled(Some(SHOWN_DIGITS), *format, *labels)
-            }
-            Self::Strings { texts, .. } => texts.get(index).unwrap_or("null").to_owned(),
-        }
-    }
-
-    /// The tooltip values of the sample at `index`: as [`Value::labelled`] for numbers.
-    fn values(&self, index: usize, unit: Option<&str>) -> Vec<Value> {
-        match self {
-            Self::Numbers(series, format, labels) => {
-                Value::labelled(series.number(index), SHOWN_DIGITS, *format, unit, *labels)
-            }
-            Self::Strings { .. } => {
-                let null = self.is_null(index);
-                let unit = unit.filter(|_| !null);
-                vec![Value::text(with_unit(self.text(index), unit)).faint_if(null)]
-            }
-        }
-    }
-
-    fn is_bool(&self) -> bool {
-        matches!(self, Self::Numbers(series, ..) if series.kind == NumberKind::Bool)
     }
 }
 
@@ -148,77 +97,21 @@ fn row_at(y: f64, rows: usize) -> Option<usize> {
     (row >= 0.0 && row < rows as f64).then_some(row as usize)
 }
 
-/// A band from `start` to `end` seconds.
-#[derive(Debug, PartialEq)]
-struct Run {
-    start: f64,
-    end: f64,
-    /// A sample with the value of the run, or `None` if the run merges runs too narrow
-    /// to tell apart.
-    index: Option<usize>,
-}
-
-/// The runs of equal values of `samples` within `range` seconds, leaving gaps at nulls.
-/// Each sample holds its value until the next one, the last one until `latest` seconds.
-/// Neighbouring runs shorter than `min_width` seconds are merged into one. The times
-/// count from `origin` in nanoseconds.
-fn runs(
-    samples: StateSamples<'_>,
-    (from, to): (f64, f64),
-    latest: f64,
-    min_width: f64,
-    origin: u64,
-) -> Vec<Run> {
-    let timestamps = samples.timestamps();
-    let range = (timestamp_at(origin, from), timestamp_at(origin, to));
-    let indices = visible_range(timestamps, Some(range));
-    let mut runs: Vec<Run> = vec![];
-    for index in indices {
-        if samples.is_null(index) {
-            continue;
-        }
-        let start = seconds_since(origin, timestamps[index]);
-        let end = timestamps
-            .get(index + 1)
-            .map_or(latest.max(start), |&next| seconds_since(origin, next));
-        match runs.last_mut() {
-            Some(run)
-                if run.end == start
-                    && run
-                        .index
-                        .is_some_and(|previous| samples.same(previous, index)) =>
-            {
-                run.end = end;
-            }
-            _ => runs.push(Run {
-                start,
-                end,
-                index: Some(index),
-            }),
-        }
-    }
-    merge_narrow(runs, min_width)
-}
-
-/// Merges neighbouring runs shorter than `min_width` seconds into one run without a
-/// value. A single narrow run keeps its value, so short pulses stay visible.
-fn merge_narrow(runs: Vec<Run>, min_width: f64) -> Vec<Run> {
-    let is_narrow = |run: &Run| run.end - run.start < min_width;
-    let mut merged: Vec<Run> = Vec::with_capacity(runs.len());
-    // whether the last merged run is narrow or made of narrow runs
-    let mut last_narrow = false;
-    for run in runs {
-        let narrow = is_narrow(&run);
-        match merged.last_mut() {
-            Some(last) if narrow && last_narrow && last.end == run.start => {
-                last.end = run.end;
-                last.index = None;
-            }
-            _ => merged.push(run),
-        }
-        last_narrow = narrow;
-    }
-    merged
+/// The runs of the trace at `path` over `(a, b)` nanoseconds, from the sample before the
+/// range to the one after it, so that the bands reach its edges. The newest sample of
+/// the trace holds until the newest data, so the range reaches that when it holds the
+/// newest sample. Neighbouring runs narrower than `min_width` nanoseconds merge.
+fn runs(store: &dyn Store, path: &str, (a, b): (u64, u64), min_width: u64) -> Vec<Run> {
+    let time = |t: Option<u64>, pick| Some(from(path).at(t?, pick).of(store).data?.time);
+    let after = |t: u64| time(t.checked_add(1), Pick::AtOrAfter);
+    let start = time(a.checked_sub(1), Pick::AtOrBefore).unwrap_or(a);
+    let newest = store.time_span().map(|(_, newest)| newest);
+    let stop = match after(b) {
+        Some(next) if after(next).is_some() => next,
+        _ => newest.unwrap_or(b),
+    };
+    let runs = from(path).range(start, stop).runs(min_width, usize::MAX);
+    runs.of(store).data.map_or_else(Vec::new, |runs| runs.runs)
 }
 
 /// The log level that `name` names in any case.
@@ -257,13 +150,14 @@ fn fnv1a(text: &str) -> u64 {
 const MAX_NAME_WIDTH: f32 = super::plotting::TIME_Y_AXIS_THICKNESS - 8.0;
 
 impl States {
-    /// Draws the bands of `samples` in the row centered at `y`.
+    /// Draws `runs` in the row centered at `y`, the last one up to `latest` seconds if it
+    /// holds on, the values written as `written` says.
     fn plot_row(
         &self,
-        samples: StateSamples<'_>,
+        runs: &[Run],
+        written: Written<'_>,
         y: f64,
-        range: (f64, f64),
-        latest: f64,
+        (range, latest): ((f64, f64), f64),
         origin: u64,
         plot_ui: &mut egui_plot::PlotUi<'_>,
     ) {
@@ -277,14 +171,20 @@ impl States {
         let labelled =
             self.show_values && self.band_height / values_per_point.abs() >= f64::from(font.size);
         let (top, bottom) = (y + self.band_height / 2.0, y - self.band_height / 2.0);
-        let min_width = MIN_RUN_WIDTH * seconds_per_point;
-        for run in runs(samples, range, latest, min_width, origin) {
-            let start = run.start.max(range.0);
-            let end = run.end.min(range.1);
-            let label = run.index.map(|index| samples.label(index));
+        // nulls leave gaps
+        for run in runs
+            .iter()
+            .filter(|run| run.value != Some(Datum::Number(Number::Null)))
+        {
+            let start = seconds_since(origin, run.start);
+            let end = (run.end).map_or(latest.max(start), |end| seconds_since(origin, end));
+            let (start, end) = (start.max(range.0), end.min(range.1));
             // runs too short to tell apart are grey
-            let color = match &label {
-                Some(label) => state_color(label, samples.is_bool(), &visuals),
+            let color = match &run.value {
+                Some(value) => {
+                    let is_bool = matches!(value, Datum::Number(Number::Bool(_)));
+                    state_color(&written.label(value), is_bool, &visuals)
+                }
                 None => Some(theme::palette_grey(&visuals)),
             };
             let rect = |bottom: f64, top: f64, fill: Color32| {
@@ -307,7 +207,7 @@ impl States {
                 }
             };
             if labelled
-                && let Some(label) = run.index.map(|index| samples.text(index))
+                && let Some(label) = run.value.as_ref().map(|value| written.text(value))
                 && (end - start) / seconds_per_point
                     > (label.chars().count() + 1) as f64 * LABEL_CHAR_WIDTH
             {
@@ -338,17 +238,11 @@ impl States {
             .iter()
             .zip(&names)
             .map(|(path, name)| {
-                let values = StateSamples::of(
-                    store,
-                    path,
-                    formats.format_of(path, store.labels(path).is_some()),
-                    Window::at(t),
-                )
-                .and_then(|samples| {
-                    let index = index_at(samples.timestamps(), t)?;
-                    Some(samples.values(index, store.unit(path)))
-                })
-                .unwrap_or_else(|| vec![Value::missing()]);
+                let written = Written::of(store, formats, path);
+                let values = (from(path).at(t, Pick::AtOrBefore).of(store).data).map_or_else(
+                    || vec![Value::missing()],
+                    |sample| written.values(&sample.value, store.unit(path)),
+                );
                 Row::new(Label::Weak((*name).to_owned()), values)
             })
             .collect();
@@ -365,14 +259,13 @@ impl super::ViewInfo for States {
     const ICON: &'static str = egui_phosphor::regular::CHART_BAR_HORIZONTAL;
 
     fn selectable(trace: Trace<'_>) -> Selectable {
-        match trace.samples {
-            Samples::Numbers(numbers)
-            | Samples::Arrays {
-                elements: numbers, ..
-            } if numbers.kind() == Some(NumberKind::Float) => {
-                Selectable::No("States show strings, bools and integers".into())
-            }
-            Samples::Arrays { shape, .. } => super::elements(shape.as_slice()),
+        match trace.kind {
+            TraceKind::Numbers(NumberKind::Float)
+            | TraceKind::Arrays {
+                kind: Some(NumberKind::Float),
+                ..
+            } => Selectable::No("States show strings, bools and integers".into()),
+            TraceKind::Arrays { shape, .. } => super::elements(shape),
             _ => Selectable::Trace,
         }
     }
@@ -422,19 +315,18 @@ impl Viewable for States {
         let latest = time.latest();
         let response = time_axis::show(id, plot, ui, time, false, |plot_ui, axis| {
             plot_ui.set_plot_bounds_y(-0.5..=rows.max(1) as f64 - 0.5);
-            let (Some(range), Some(latest)) = (axis.range, latest) else {
+            let (Some(range), Some(shown), Some(latest)) = (axis.range, axis.timestamps(), latest)
+            else {
                 return;
             };
+            let seconds_per_point = plot_ui.transform().dvalue_dpos()[0].abs();
+            // narrower in whole nanoseconds as it is in seconds
+            let min_width = (MIN_RUN_WIDTH * seconds_per_point * 1e9).ceil() as u64;
             for (row, path) in self.traces.iter().enumerate() {
-                if let Some(samples) = StateSamples::of(
-                    store,
-                    path,
-                    formats.format_of(path, store.labels(path).is_some()),
-                    Window::of(axis.timestamps()),
-                ) {
-                    let y = row_y(row);
-                    self.plot_row(samples, y, range, latest, axis.origin, plot_ui);
-                }
+                let runs = runs(store, path, shown, min_width);
+                let written = Written::of(store, formats, path);
+                let (y, origin) = (row_y(row), axis.origin);
+                self.plot_row(&runs, written, y, (range, latest), origin, plot_ui);
             }
         });
 

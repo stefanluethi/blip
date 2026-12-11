@@ -121,9 +121,12 @@ row with a trace. ``TableCell`` gives it:
    * - Field
      - What it is
    * - ``trace``
-     - The trace of the row, with its samples.
+     - The trace of the row: its descriptor (path, kind, shape, number of
+       samples and range), not its samples.
    * - ``sample``
-     - The index of the sample current at the shown time, if there is one.
+     - The ``Sample`` current at the shown time (its time and ``Datum``), if
+       there is one. ``sample.value.format(...)`` writes it as the table does, in the
+       shape of the trace.
    * - ``store``
      - The store, to read more from.
    * - ``invoker``
@@ -201,8 +204,7 @@ A view type is a struct with the state of the view. It implements:
    use blip_kit::widgets::view::{
        Selectable, ViewContext, ViewInfo, Viewable,
    };
-   use blip_kit::store::Window;
-   use blip_kit::store::traces::Trace;
+   use blip_kit::store::{Datum, Pick, Trace, from};
    use std::collections::BTreeSet;
 
    #[derive(Default, Clone, serde::Serialize, serde::Deserialize)]
@@ -224,12 +226,10 @@ A view type is a struct with the state of the view. It implements:
        fn view(&mut self, ui: &mut egui::Ui, context: &mut ViewContext<'_>) {
            let time = context.time.cursor_timestamp();
            for path in &self.traces {
-               let window = time.map_or(Window::NONE, Window::at);
-               let Some(series) = context.store.series(path, window).data else {
-                   continue;
-               };
-               if let Some(last) = series.len().checked_sub(1) {
-                   ui.label(format!("{path}: {}", series.value(last)));
+               let at = time.unwrap_or(u64::MAX);
+               let sample = from(path).at(at, Pick::AtOrBefore).of(context.store).data;
+               if let Some(Datum::Number(value)) = sample.map(|sample| sample.value) {
+                   ui.label(format!("{path}: {value}"));
                }
            }
        }
@@ -239,8 +239,11 @@ A view type is a struct with the state of the view. It implements:
        }
    }
 
-A view asks the store for what it shows, with the window it shows, see
-:doc:`stores`: a view of one sample at the cursor asks ``Window::at``.
+A view asks the store for what it shows, with a query, see :doc:`stores`: a
+view of one sample at the cursor asks ``from(path).at(t, Pick::AtOrBefore)``,
+and ``u64::MAX`` as the time gives the newest sample. The answer is owned; the
+view keeps no borrow of the store. ``selectable`` gets the ``Trace`` descriptor
+of the store: its path, kind and shape, not its samples.
 
 Use the view in code as any other: ``view::showing::<Latest>(["motor/rpm"])``.
 

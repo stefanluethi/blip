@@ -5,10 +5,8 @@ use super::Selectable;
 use super::trace_selection::{TraceTree, record_path, type_icon};
 use super::{Formats, PropertiesContext, ViewContext, Viewable, short_names};
 use crate::store::actions::{ActionId, Args, Invoker};
-use crate::store::numbers::{Labels, SHOWN_DIGITS};
-use crate::store::sorted::index_at;
-use crate::store::traces::{Samples, Trace};
-use crate::store::{Store, Window};
+use crate::store::numbers::{DisplayFormat, Labels, Number, SHOWN_DIGITS};
+use crate::store::{Datum, Pick, Sample, Store, Trace, TraceKind, from};
 use crate::widgets::theme::{self, TokensExt};
 use egui_extras::Column;
 use egui_phosphor::regular::{BRACKETS_CURLY, DOTS_SIX_VERTICAL};
@@ -83,10 +81,10 @@ struct TableColumn {
 /// What the cell of a column of the application shows: the trace of its row, with
 /// the store to read from and the invoker to invoke actions with.
 pub struct TableCell<'a> {
-    /// The trace of the row, with its sample current at the shown time if it has one.
+    /// The trace of the row.
     pub trace: Trace<'a>,
-    /// The index of the sample of [`Self::trace`] current at the shown time.
-    pub sample: Option<usize>,
+    /// The sample of [`Self::trace`] current at the shown time, if it has one.
+    pub sample: Option<Sample>,
     pub store: &'a dyn Store,
     pub invoker: &'a mut Invoker,
     /// The time in seconds, as egui counts it.
@@ -159,18 +157,14 @@ struct Record<'a> {
 }
 
 /// The records at `paths` in `store` with their fields, without those that are gone.
-fn records<'a>(
-    store: &'a dyn Store,
-    paths: &'a BTreeSet<String>,
-    window: Window,
-) -> Vec<Record<'a>> {
+fn records<'a>(store: &'a dyn Store, paths: &'a BTreeSet<String>) -> Vec<Record<'a>> {
     paths
         .iter()
         .map(|path| Record {
             path,
             fields: store
                 .field_paths(path)
-                .filter_map(|field| store.trace(field, window).data)
+                .filter_map(|field| store.trace(field))
                 .map(|trace| (&trace.path[path.len() + 1..], trace))
                 .collect(),
         })
@@ -184,8 +178,28 @@ fn column_format_key(column: &str) -> String {
     format!("*.{column}")
 }
 
-/// A sample of a table: its trace, its index and its value written as text.
-type Cell<'a> = (Trace<'a>, usize, String);
+/// A sample of a table: its trace, the sample and its value written as text.
+type Cell<'a> = (Trace<'a>, Sample, String);
+
+/// The sample of the trace at `path` current at `t` nanoseconds, none without a time.
+fn sample_at(store: &dyn Store, path: &str, t: Option<u64>) -> Option<Sample> {
+    from(path).at(t?, Pick::AtOrBefore).of(store).data
+}
+
+/// `value` of `trace` written as text, an array in the shape of the trace.
+fn written(
+    trace: Trace<'_>,
+    value: &Datum,
+    max_len: usize,
+    digits: Option<usize>,
+    (format, labels): (DisplayFormat, Option<&Labels>),
+) -> String {
+    let shape = match trace.kind {
+        TraceKind::Arrays { shape, .. } => shape,
+        _ => &[],
+    };
+    value.format(shape, max_len, digits, format, labels)
+}
 
 /// `columns` with the one at `from` moved to `to`.
 fn moved(columns: &[&str], from: usize, to: usize) -> Vec<String> {
@@ -201,8 +215,8 @@ struct ColumnDrag(usize);
 /// Shows `value` of `trace` without wrapping, in monospace for an array so its
 /// columns line up.
 fn value_label(ui: &mut egui::Ui, trace: Trace<'_>, value: &str) -> egui::Response {
-    let text = match trace.samples {
-        Samples::Arrays { .. } => egui::RichText::new(value).monospace(),
+    let text = match trace.kind {
+        TraceKind::Arrays { .. } => egui::RichText::new(value).monospace(),
         _ => egui::RichText::new(value),
     };
     ui.add(egui::Label::new(text).extend())
@@ -243,18 +257,17 @@ impl Table {
         }
     }
 
-    /// The rows of the shown traces of `traces` as listed in the properties, without
-    /// those without a sample at `t` nanoseconds unless empty traces are shown.
+    /// The rows of the shown traces of `traces` in `store` as listed in the properties,
+    /// without those without a sample at `t` nanoseconds unless empty traces are shown.
     fn table_rows<'a>(
         &self,
+        store: &dyn Store,
         traces: impl Iterator<Item = Trace<'a>>,
         t: Option<u64>,
     ) -> Vec<Row<'a>> {
         let selected: Vec<Trace<'_>> = traces
             .filter(|trace| self.traces.contains(trace.path))
-            .filter(|trace| {
-                self.show_empty || t.and_then(|t| index_at(trace.timestamps, t)).is_some()
-            })
+            .filter(|trace| self.show_empty || sample_at(store, trace.path, t).is_some())
             .collect();
         let mut table_rows = vec![];
         let paths = selected.iter().map(|trace| trace.path);
@@ -336,8 +349,7 @@ impl Table {
         formats: &Formats,
         t: Option<u64>,
     ) {
-        // without a time to show, what the records are is enough
-        let records = records(store, &self.traces, t.map_or(Window::NONE, Window::at));
+        let records = records(store, &self.traces);
         let columns: Vec<&str> = self
             .columns(&records)
             .into_iter()
@@ -358,18 +370,16 @@ impl Table {
             .zip(&labels)
             .map(|(column, labels)| formats.format_of(&column_format_key(column), labels.is_some()))
             .collect();
-        // the `index`th sample of `trace` in the format of its column and with its unit,
-        // to `digits` significant digits if given
+        // `value` of `trace` in the format of its column and with its unit, to `digits`
+        // significant digits if given
         let write = |trace: Trace<'_>,
                      column: usize,
-                     index: usize,
+                     value: &Datum,
                      max_len: usize,
                      digits: Option<usize>| {
-            let value =
-                trace
-                    .samples
-                    .format(index, max_len, digits, formats[column], labels[column]);
-            with_unit_of(store, trace, index, value)
+            let format = (formats[column], labels[column]);
+            let text = written(trace, value, max_len, digits, format);
+            with_unit_of(store, trace.path, value, text)
         };
         // the sample of each field current at t, with its value written as text
         let cells: Vec<Vec<Option<Cell<'_>>>> = records
@@ -380,18 +390,15 @@ impl Table {
                     .enumerate()
                     .map(|(column, name)| {
                         let trace = record.fields.get(name)?;
-                        let index = index_at(trace.timestamps, t?)?;
-                        Some((
+                        let sample = sample_at(store, trace.path, t)?;
+                        let text = write(
                             *trace,
-                            index,
-                            write(
-                                *trace,
-                                column,
-                                index,
-                                MAX_SHOWN_ELEMENTS,
-                                Some(SHOWN_DIGITS),
-                            ),
-                        ))
+                            column,
+                            &sample.value,
+                            MAX_SHOWN_ELEMENTS,
+                            Some(SHOWN_DIGITS),
+                        );
+                        Some((*trace, sample, text))
                     })
                     .collect()
             })
@@ -452,7 +459,7 @@ impl Table {
                         let index = table_row.index();
                         // a value in full, with all its digits
                         let full = |column: usize, (trace, sample, _): &Cell<'_>| {
-                            write(*trace, column, *sample, MAX_TOOLTIP_ELEMENTS, None)
+                            write(*trace, column, &sample.value, MAX_TOOLTIP_ELEMENTS, None)
                         };
                         let row_text = || {
                             let values = cells[index].iter().enumerate().map(|(column, cell)| {
@@ -508,7 +515,7 @@ impl Table {
         store: &dyn Store,
         formats: &mut Formats,
     ) {
-        let records = records(store, &self.traces, Window::NONE);
+        let records = records(store, &self.traces);
         let columns = self.columns(&records);
         if columns.is_empty() {
             return;
@@ -582,33 +589,24 @@ impl Table {
     ) {
         let now = ui.input(|input| input.time);
         let custom = self.custom.clone();
-        // in the order of the store, each with its sample at the shown time
-        let window = t.map_or(Window::NONE, Window::at);
-        let shown = (store.all_traces())
-            .filter(|trace| self.traces.contains(trace.path))
-            .filter_map(|trace| store.trace(trace.path, window).data);
-        let table_rows = self.table_rows(shown, t);
-        // the `index`th sample of `trace` in its format and with its unit
-        let write = |trace: Trace<'_>, index: usize, max_len: usize, digits: Option<usize>| {
+        // in the order of the store
+        let table_rows = self.table_rows(store, store.all_traces(), t);
+        // `value` of `trace` in its format and with its unit
+        let write = |trace: Trace<'_>, value: &Datum, max_len: usize, digits: Option<usize>| {
             let labels = store.labels(trace.path);
-            let value = trace.samples.format(
-                index,
-                max_len,
-                digits,
-                formats.format_of(trace.path, labels.is_some()),
-                labels,
-            );
-            with_unit_of(store, trace, index, value)
+            let format = (formats.format_of(trace.path, labels.is_some()), labels);
+            let text = written(trace, value, max_len, digits, format);
+            with_unit_of(store, trace.path, value, text)
         };
 
         // the sample of each row current at t, with its value written as text
-        let samples: Vec<Option<(Trace<'_>, usize, String)>> = table_rows
+        let samples: Vec<Option<Cell<'_>>> = table_rows
             .iter()
             .map(|row| {
                 let trace = row.trace?;
-                let index = index_at(trace.timestamps, t?)?;
-                let value = write(trace, index, MAX_SHOWN_ELEMENTS, Some(SHOWN_DIGITS));
-                Some((trace, index, value))
+                let sample = sample_at(store, trace.path, t)?;
+                let text = write(trace, &sample.value, MAX_SHOWN_ELEMENTS, Some(SHOWN_DIGITS));
+                Some((trace, sample, text))
             })
             .collect();
         let row_height = theme::table_row_height(ui, &egui::TextStyle::Body, 1);
@@ -661,8 +659,8 @@ impl Table {
                     let row = &table_rows[index];
                     let sample = &samples[index];
                     // the value in full, with all its digits
-                    let full = |(trace, index, _): &(Trace<'_>, usize, String)| {
-                        write(*trace, *index, MAX_TOOLTIP_ELEMENTS, None)
+                    let full = |(trace, sample, _): &Cell<'_>| {
+                        write(*trace, &sample.value, MAX_TOOLTIP_ELEMENTS, None)
                     };
                     let row_text = || match sample {
                         Some(sample) => format!("{}\t{}", row.label, full(sample)),
@@ -697,7 +695,7 @@ impl Table {
                             if let Some(trace) = row.trace {
                                 let mut cell = TableCell {
                                     trace,
-                                    sample: sample.as_ref().map(|(_, index, _)| *index),
+                                    sample: sample.as_ref().map(|(_, sample, _)| sample.clone()),
                                     store,
                                     invoker: &mut *invoker,
                                     now,
@@ -784,11 +782,11 @@ impl Viewable for Table {
     }
 }
 
-/// `value`, the `index`th sample of `trace` written as text, followed by the unit of
-/// the trace, unless the sample is null.
-fn with_unit_of(store: &dyn Store, trace: Trace<'_>, index: usize, value: String) -> String {
-    let unit = store.unit(trace.path);
-    super::with_unit(value, unit.filter(|_| !trace.samples.is_null(index)))
+/// `text`, `value` of the trace at `path` written as text, followed by the unit of the
+/// trace, unless the value is null; an array is not, whatever its elements.
+fn with_unit_of(store: &dyn Store, path: &str, value: &Datum, text: String) -> String {
+    let null = *value == Datum::Number(Number::Null);
+    super::with_unit(text, store.unit(path).filter(|_| !null))
 }
 
 #[cfg(test)]

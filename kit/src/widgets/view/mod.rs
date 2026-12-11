@@ -15,8 +15,7 @@ pub mod xy;
 
 use crate::store::actions::Invoker;
 use crate::store::numbers::{DisplayFormat, Labels, NumberKind, SHOWN_DIGITS, format_significant};
-use crate::store::traces::{Samples, Trace};
-use crate::store::{Store, Version, Window};
+use crate::store::{Store, Trace, TraceKind, Version};
 use crate::widgets::theme;
 use crate::widgets::time::TimeRange;
 use std::borrow::Cow;
@@ -1090,9 +1089,9 @@ fn labels_text(labels: &Labels) -> (String, String) {
 /// The hover text of a trace: its path, its type, or that it has no samples yet if it
 /// was declared by metadata only, and its description if any.
 pub fn trace_hover(store: &dyn Store, trace: Trace<'_>) -> String {
-    let kind = match trace.is_declared() {
-        true => "No samples yet".to_owned(),
-        false => trace.samples.type_label(),
+    let kind = match trace.kind {
+        TraceKind::Declared => "No samples yet".to_owned(),
+        kind => kind.label(),
     };
     let mut hover = format!("{}\n{kind}", trace.path);
     if let Some(description) = store.description(trace.path) {
@@ -1142,16 +1141,26 @@ fn number_format_ui(
 /// The kind of the numbers of the trace at `path`, or of its elements if it is an
 /// array trace, or `None` if it has no numbers.
 fn number_kind(store: &dyn Store, path: &str) -> Option<NumberKind> {
-    match store.series(path, Window::NONE).data {
-        Some(series) => Some(series.kind),
-        None => match store
-            .trace(path, Window::NONE)
-            .data
-            .map(|trace| trace.samples)
-        {
-            Some(Samples::Arrays { elements, .. }) => elements.kind(),
-            _ => None,
-        },
+    match store.trace(path)?.kind {
+        TraceKind::Numbers(kind) => Some(kind),
+        TraceKind::Arrays { kind, .. } => kind,
+        _ => None,
+    }
+}
+
+/// The kind and the range of all values of the numbers at `path`, of a trace or of an
+/// element of an array trace, `None` if it holds none.
+pub(crate) fn numbers_of(
+    store: &dyn Store,
+    path: &str,
+) -> Option<(NumberKind, Option<(f64, f64)>)> {
+    match store.trace(path)? {
+        Trace {
+            kind: TraceKind::Numbers(kind),
+            range,
+            ..
+        } => Some((kind, range)),
+        _ => None,
     }
 }
 

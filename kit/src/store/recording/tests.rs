@@ -302,7 +302,7 @@ fn recordings_of_versions_1_to_3_are_read() {
         let mut reader = FileReader::new(file).unwrap();
         while !reader.read(|| true, &mut model) {}
         assert_eq!(reader.loaded().problem, None, "version {version}");
-        assert_eq!(model.traces.get("a").unwrap().timestamps.len(), 1);
+        assert_eq!(model.traces.times_of("a").len(), 1);
         assert_eq!(model.traces.unit("a"), Some("rpm"));
         let in_b_now = model
             .traces
@@ -366,9 +366,12 @@ fn digest_of(file: &[u8]) -> (usize, Vec<String>) {
         if n == 0 {
             lines.push(format!("{path} 0"));
         } else {
-            let last = trace
-                .samples
-                .format(n - 1, 4, None, DisplayFormat::Default, None);
+            let shape = match trace.samples {
+                crate::store::traces::Samples::Arrays { shape, .. } => &shape[..],
+                _ => &[],
+            };
+            let last = crate::store::query::engine::sample_of(&store.traces, path, n - 1);
+            let last = (last.value).format(shape, 4, None, DisplayFormat::Default, None);
             lines.push(format!(
                 "{path} {n} {} {} {last}",
                 trace.timestamps[0],

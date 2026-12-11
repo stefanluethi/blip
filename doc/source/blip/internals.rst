@@ -128,12 +128,16 @@ Structure
        parts: ``cbor`` (the CBOR reader and writer), ``protocol`` (the parser
        of the messages, the only one in front of the store), ``said`` (what
        the parser makes of a message), ``flatten`` (a value into the leaves
-       the traces hold) and ``growing`` (the columns, which count their heap); ``sorted`` holds the
-       searches of ascending timestamps and is private to the crate.
+       the traces hold) and ``blocks`` (the columns in blocks of a fixed size, which
+       count their heap); ``digest`` (the t-digest of the quantiles) is private to
+       the crate, as is ``sorted``, the searches of ascending timestamps of the logs.
    * - ``store/query.rs``
      - The ``Store`` trait all widgets read through (as ``&dyn Store``), the
-       ``Window`` a widget asks for and the ``Loaded`` answer. See
-       :doc:`/library/stores`.
+       descriptor of a trace and the ``Loaded`` answer. ``query/select.rs`` is
+       the query value and its builder (``from(path)...``), ``query/answer.rs``
+       the owned answers, ``query/engine.rs`` what ``MemoryStore`` answers them
+       with and ``query/aggregate.rs`` the passes (sums, histogram, cycles).
+       See :doc:`/library/stores`.
    * - ``store/source.rs``, ``store/websocket.rs``
      - The ``Source`` trait and the ``Inbox`` a source hands its messages to,
        and the ``WebSocket`` source on ``ewebsock``. See
@@ -147,9 +151,8 @@ Structure
    * - ``store/triggers.rs``
      - ``Trigger`` and ``Condition``: the first time a trace crosses a level or
        equals a state, or a log record matches, in what arrived since the last
-       check. See :doc:`/library/stores`. ``Series::thin`` of
-       ``store/traces.rs`` thins a range of samples to few points; the plot
-       draws with it.
+       check, with the ``Find`` query of the store from the time it scanned to
+       the newest sample. See :doc:`/library/stores`.
    * - ``mcp``
      - The MCP server of the feature ``mcp``, not used by blip. See
        :doc:`/mcp/internals`.
@@ -272,13 +275,16 @@ What a frame costs follows what is shown, not how much data there is:
 
 * Ingesting a value costs about the same however many arrived before: the
   table of its path is found by its path, the samples are appended to columns.
-  A long column grows into a buffer twice as large while it fills its last
-  eighth, a few values copied with each one appended, instead of copying all
-  at once when full, so also a trace of tens of millions of samples grows
-  without a pause.
-* A plot reads the lowest and highest value of blocks of 256 samples and picks
-  about two points per pixel of its width.
-* Views find the sample at a time by a binary search of integer timestamps.
+  A column is a queue of blocks of 4 KiB: a push fills the last block or takes
+  a new one and nothing is copied, so also a trace of tens of millions of
+  samples grows without a pause.
+* A view asks the store a query and gets a small, owned answer: the plot the
+  first, lowest, highest and last sample of two buckets of time per pixel of
+  its width, the stats and the distribution one bucket of the shown range. The
+  store answers from the summaries of groups of 256 samples, and reads the
+  samples at the ends of the range only.
+* The store finds the sample at a time by a binary search of the first
+  timestamps of the blocks and then of one block.
 * The traces tree lays out only the rows in sight, the log view only the rows
   in sight and filters only the records of its paths that arrived since the
   last frame, merging them by time with those it shows. When a record arrives
@@ -286,11 +292,13 @@ What a frame costs follows what is shown, not how much data there is:
   again only when its filter changes or a path is no longer shown.
 * The timeline counts what arrived at most ten times a second, a heatmap
   uploads its image only when it changes.
-* A distribution counts the samples of the shown range again in each frame, in
-  one pass over the samples found by binary search. The box statistics
-  (``distribution/boxes.rs``) are kept by ``view::cached``: they are computed again only when
-  the samples version, the shown window, the whiskers or the traces change,
-  not on every frame.
+* A distribution asks for the counts of its bins of the shown range again in
+  each frame; the store passes over the groups of samples that lie in one bin
+  or outside the range as a whole. The box statistics
+  (``distribution/boxes.rs``) are kept by ``view::cached``: they are asked
+  again only when the samples version, the shown window, the whiskers or the
+  traces change, not on every frame, and the quantiles are estimated from the
+  digests of the store, not from a sort of the samples.
 
 Receiving
 ---------
@@ -358,8 +366,9 @@ What happens to a message on its way into the store:
   description, the labels and the expected range fall back from the path of an
   array element (``imu.acc[0]``) to its array trace (``imu.acc``).
   A path with metadata and no column, table or received field below it is a
-  **declared trace**: ``Traces`` yields it as a trace with ``Samples::Empty(0)``
-  and no times, so ``all_traces`` and ``trace`` include it. The metadata of a
+  **declared trace**: ``Traces`` yields it as a trace of the kind
+  ``TraceKind::Declared`` and no samples, so ``all_traces`` and ``trace``
+  include it. The metadata of a
   field of a record that has not arrived declares the field as a root-level
   path (``imu.t``) until the record arrives, and the metadata of ``imu`` alone
   declares ``imu`` itself. The panel shows it with a dashed circle, and a view
@@ -392,14 +401,61 @@ The store
 ---------
 
 The widgets read the store through the ``Store`` trait (``store/query.rs``,
-see :doc:`/library/stores`), never from the type: each asks for the samples it
-shows with a ``Window`` and gets a ``Loaded`` answer. The calls are
-synchronous and must not block. The plot asks for the shown time range with
-two points per pixel of its width, tooltips and tables ask ``Window::at(t)``,
-the trace tree and the checks of what a view can show of a kind ask
-``Window::NONE``, the log table asks for all records. ``MemoryStore`` is the
-store of blip. It ignores the window and borrows its columns, so nothing is
-copied. The ``Session`` holds it and feeds it through ``Ingest``.
+see :doc:`/library/stores`), never from the type. Each view asks with a query,
+written as a chain from the path (``from(path).range(a, b)...``), and gets an
+owned answer in a ``Loaded``; no view reads a column or borrows from the store.
+The calls are synchronous and must not block. What the readers ask:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 22 78
+
+   * - Reader
+     - Query
+   * - Plot curve
+     - Buckets of time, two for each pixel of the width, with the selectors
+       first, lowest, highest and last sample (``M4``) and the count of the
+       gaps. The selectors keep their own times, so a spike stays where it
+       was. Points of one time keep the first, lowest, highest and last value;
+       a point is dropped only when its time and value equal the one before.
+       When the buckets hold four samples or fewer on average, the
+       ``raw`` samples of the range are drawn as they are. Two ``at`` queries
+       give the sample before and after the range, so that the curve reaches
+       its edges. The legend and the range of the axis read the descriptor,
+       ``Store::trace``.
+   * - Tooltips, table, cursor values
+     - ``at`` the shown time: the sample at or before it, or the closest.
+       ``Datum::format`` writes it in the shape of its trace.
+   * - States
+     - The ``runs`` of equal values from the sample before the range to the one
+       after it; runs narrower than a pixel merge in the store.
+   * - Heatmap over time
+     - One bucket for each column of ``Step`` with the last sample and the gaps
+       of each element, the buckets ending at the middle of the columns, and
+       ``Fill::Previous`` for the columns between samples. A heatmap at the
+       cursor reads ``at``.
+   * - Stats
+     - One bucket of the range with the lowest, highest, mean, RMS and
+       standard deviation by time, and the cycles for the frequency and the
+       duty. The sample before the range, which holds into it, is read by
+       ``at`` and joins the lowest and highest.
+   * - Distribution
+     - One bucket for the lowest, highest and count, then the ``Histogram`` of
+       the bins. The boxes ask the quantiles, the mean and the count, then
+       ``MinAbove`` and ``MaxBelow`` for the whiskers and ``Outside`` for the
+       outliers, which the store merges to one value for each 0.5 point.
+   * - XY
+     - ``join`` of the two traces, at most a number of points counted back from
+       the newest, and ``at`` for the cursor.
+   * - Triggers
+     - ``find`` from the time scanned to the newest sample.
+   * - MCP ``read_trace``
+     - See :doc:`/mcp/internals`.
+
+``MemoryStore`` is the store of blip. The ``Session`` holds it and feeds it
+through ``Ingest``. A query is one ``match`` on its ``Select`` into the engine
+(``store/query/engine.rs``), which reads the columns by row, never as a slice,
+so that the storage below can change.
 
 ``MemoryStore`` owns everything received since the data was last cleared:
 
@@ -409,13 +465,49 @@ copied. The ``Session`` holds it and feeds it through ``Ingest``.
   fields of a record are kept together. The first record at a path sets its
   fields: a record with other fields is dropped with a warning, a field whose
   value does not fit its trace is null.
-  A column holds ``Samples``: ``Numbers``, ``Strings`` (each different text
-  kept once), or ``Arrays`` with a shape and their elements in rows of a
-  ``Numbers``. ``Numbers`` keeps one ``f64`` per value for plotting, nulls as a
+  A column holds ``Numbers`` or ``Strings`` (each different text kept once, as
+  an id), or, for an array, ``Numbers`` with a shape and the elements in
+  rows. ``Numbers`` keeps one ``f64`` per value for plotting, nulls as a
   NaN of their own, and integers exactly beside them only once one does not
-  fit a float. It keeps the lowest and highest value of each block of 256
-  rows. ``Traces::series`` gives views the numbers of a trace or of an array
-  element as a ``Series``, whose ``extent`` reads the blocks.
+  fit a float.
+* The **blocks.** The timestamps, the values, the exact integers and the text
+  ids of a table are each a ``Blocks`` (``store/blocks.rs``): a queue of boxed
+  blocks of 4 KiB, which hold 512 timestamps or floats, or 1 024 ids, and the
+  offset of the first kept row. A push fills the last block or takes a new one,
+  so a column is never copied into a larger buffer. A drop of the front frees
+  whole blocks, and a block of that size is taken again by the next push at the
+  back. A row of an array of many elements takes blocks of few rows, or a row
+  of its own when it is wider than a block. The search of a time reads the
+  first timestamps of the blocks and then one block.
+* The **summaries.** Beside the values, ``Numbers`` keeps a ``Summary`` of each
+  group of 256 rows and each lane (32 bytes: the lowest and highest finite
+  value with their rows in the group, the number of values that are not finite
+  and the time the values held) and its ``Moments`` (32 bytes: the sums of the
+  values and of their squares, by count and weighted by the time each held), in
+  blocks of their own by absolute group. A row adds to the group of the row
+  before what it held, ``value × (time − time before)``, so the newest sample
+  holds no time. A late sample moves into place and recomputes the groups from
+  the one before it on; a drop leaves the first group partial, which is read row
+  by row. A query takes the groups that its range covers whole from their
+  summaries and the rows at its ends one by one: the count, first, last, lowest
+  and highest with their times, and the mean, RMS and standard deviation by
+  count and by time cost the groups of the range, not its samples. Passes remain
+  that skip the groups that cannot matter: the histogram skips a group inside
+  one bin, the cycles a group that stays on one side of the middle, ``Outside``,
+  ``MinAbove``, ``MaxBelow`` and ``Find`` a group whose lowest and highest
+  decide, and the runs a group of one value. ``Strings`` keeps the id of a group
+  that holds one text, which the runs skip.
+* The **digests.** A quantile is estimated by a t-digest (``store/digest.rs``,
+  of our own). ``Numbers`` keeps one for each chunk of 16 384 rows and lane,
+  built when a quantile first asks for it, and a query merges the digests of
+  the chunks its range covers whole with a digest of the rows at its ends. A late
+  row resets the digests from its chunk on, and a drop frees those of the chunks
+  it takes, and empties that of a chunk it cuts. Its error is within half a
+  percent in rank (a chunk keeps up to 500 centroids, a query 2 000), and the
+  lowest and highest value are exact. A store that asks for no quantile keeps
+  no digest. The digests are kept only once the memory count reserves them, see
+  below: that is at the next sample taken in, or at the next frame of the session
+  (``Session::update`` calls ``Ingest::tidy``).
 * ``Logs``: the log records by path, those of each path in the order of their
   times, so that a log view reads only the records of the paths it shows. A
   record put before others of its path changes the order ``Version`` of that
@@ -425,27 +517,30 @@ copied. The ``Session`` holds it and feeds it through ``Ingest``.
 
 .. _memory-limit-internals:
 
-**The memory limit.** The store counts the heap of its columns and logs and
-keeps it under ``limit`` (``set_memory_limit``). A ``Growing`` column is a
-vector that grows by blocks without copying all its items at once; it counts
-its whole buffers, and while one is copied, both. A log buffer that moves
-counts the new buffer in full, so old and new together, until the old one is
-freed. Before a sample or log record
-is put in, the store checks that the counted heap, with what the buffers keep
-for their next copy, stays under the limit. If not, it cuts: ``cut_off`` finds
-the one time, by the searches of ``sorted``, before which everything may go so
-that what is left is 90 % of the limit (``step``), across all traces and logs,
-and ``drop_before`` removes it from every column and log, frees the dropped
-front (``compact``) and sets ``dropped_before``. ``make_room`` takes what a push adds as a function
-of the cut, so the target sees the buffer after the compaction. A lower limit
-(``set_memory_limit``) and ``make_room`` share ``shrink()``: with no cut that
-lowers the count, it drops down to the compacted size under ``step`` and
-compacts. That a drop frees the front
-only in whole blocks is why the count includes the buffers and not the items.
-A sample or record older than ``dropped_before`` is not put in. Each ``Numbers``
-column drops its blocks of minimum and maximum along with the rows, ``Strings``
-drops the texts that no sample holds any more, and the order ``Version`` of the
-logs changes so that the log table reads again. Metadata, declared traces,
+**The memory limit.** The store counts the heap of its blocks and logs and
+keeps it under ``limit`` (``set_memory_limit``). A column counts its whole blocks
+and the slots of the queue that holds them, so the count is what the allocator
+holds, and no column is copied while it grows, so there is no peak above it. A
+log buffer that moves counts the new buffer in full, so old and new together,
+until the old one is freed. The summaries count with their columns. The digests
+are counted before they are built: once a quantile asked for them, the next count (at the next sample taken in
+or the next frame of the session) reserves for each chunk and lane the most a digest takes, about 8 KiB, which is
+some 6 % of the values of a float trace. Before a sample or log record
+is put in, the store counts what the heap is with the next row, once the table
+took the new block that row starts, and what the buffers keep for their next
+move, and checks that it stays under the limit. If not, it cuts: ``cut_off``
+finds the one time, by a search in halves, before which everything may go so
+that what is left, with what the new data takes, is 90 % of the limit
+(``step``), or else the limit, across all traces and logs, and ``drop_before``
+removes it from every column and log, frees the dropped blocks at the front
+and sets ``dropped_before``. A lower limit (``set_memory_limit``) goes through
+the same ``make_room``. Because the front is freed in whole blocks and a block
+that is freed is taken again at the back, the samples fill 86 % or more of the
+limit after each drop, with 64 MiB of floats. A sample or record older than
+``dropped_before`` is not put in. Each ``Numbers`` column drops its summaries
+and digests along with the rows, ``Strings`` drops the texts that no sample
+holds any more, and the order ``Version`` of the logs changes so that the log
+table reads again. Metadata, declared traces,
 actions, clocks and the latest values are not dropped. The ``Recorder`` is not
 counted and not trimmed. ``Store::memory`` hands ``used``, ``limit`` and
 ``dropped_before`` to the gauge of ``widgets/memory.rs``; the default of the

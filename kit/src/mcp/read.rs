@@ -5,16 +5,21 @@ use crate::store::actions::Announced;
 use crate::store::logs::{LogEntry, LogLevel};
 use crate::store::numbers::{Labels, Number, NumberKind};
 use crate::store::time_base::{seconds_since, timestamp_at};
-use crate::store::traces::{Samples, Series, Trace};
-use crate::store::{Store, Window};
+use crate::store::{
+    Agg, Buckets, Datum, Every, Fill, M4, Pick, Store, Trace, TraceKind, Weight, from,
+};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::ops::{Range, RangeInclusive};
+use std::ops::RangeInclusive;
 
 /// The refusal of a read while nothing is kept, and the note of `list`.
 pub(super) const NOT_RECORDED: &str = "Nothing is recorded: call `record` with `on: true` first, \
     so that the samples that arrive are kept. Then read again.";
+
+/// The most buckets `read_trace` answers with: more is refused, not cut, as a cut step
+/// would answer another question.
+const MAX_BUCKETS: u64 = 1000;
 
 #[derive(Clone, Copy, PartialEq, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -72,6 +77,78 @@ pub(super) struct ReadTrace {
     max_points: Option<usize>,
     /// Instead of a range, the value current at this time in seconds since the origin.
     at: Option<f64>,
+    /// Instead of points, buckets of this many seconds, at whole steps since the origin.
+    every_s: Option<f64>,
+    /// Instead of points, this many buckets of equal length, 1 to 1000.
+    buckets: Option<usize>,
+    /// What each bucket gives, `count`, `min`, `max` and `mean` by default. Without
+    /// `every_s` and `buckets`, of the whole range as one bucket.
+    aggregates: Option<Vec<Aggregate>>,
+    /// Quantiles from 0 to 1 each bucket gives as `p50`, `p99`, estimated within 0.5 %
+    /// in rank. Without `every_s` and `buckets`, of the whole range as one bucket.
+    quantiles: Option<Vec<f64>>,
+    /// What a bucket without samples gives, of the buckets above.
+    fill: Option<EmptyBuckets>,
+}
+
+/// An aggregate of a bucket of `read_trace`.
+#[derive(Clone, Copy, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum Aggregate {
+    /// The samples with a finite value.
+    Count,
+    /// The first sample with a finite value, as `[t, value]`.
+    First,
+    /// The last sample with a finite value, as `[t, value]`.
+    Last,
+    /// The sample with the lowest value, as `[t, value]`.
+    Min,
+    /// The sample with the highest value, as `[t, value]`.
+    Max,
+    /// The mean, each sample weighed once.
+    Mean,
+    /// The root mean square, each sample weighed once.
+    Rms,
+    /// The standard deviation, each sample weighed once.
+    Stddev,
+    /// The mean, each value weighed by the time it holds, as the stats of a plot.
+    MeanTime,
+    /// The root mean square, weighed by time.
+    RmsTime,
+    /// The standard deviation, weighed by time.
+    StddevTime,
+}
+
+impl Aggregate {
+    /// The aggregate of the store and its name in the answer.
+    fn agg(self) -> (Agg, &'static str) {
+        match self {
+            Self::Count => (Agg::Count, "count"),
+            Self::First => (Agg::First, "first"),
+            Self::Last => (Agg::Last, "last"),
+            Self::Min => (Agg::Min, "min"),
+            Self::Max => (Agg::Max, "max"),
+            Self::Mean => (Agg::Mean(Weight::Count), "mean"),
+            Self::Rms => (Agg::Rms(Weight::Count), "rms"),
+            Self::Stddev => (Agg::StdDev(Weight::Count), "stddev"),
+            Self::MeanTime => (Agg::Mean(Weight::Time), "mean_time"),
+            Self::RmsTime => (Agg::Rms(Weight::Time), "rms_time"),
+            Self::StddevTime => (Agg::StdDev(Weight::Time), "stddev_time"),
+        }
+    }
+}
+
+/// What a bucket of `read_trace` without samples gives.
+#[derive(Clone, Copy, Default, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum EmptyBuckets {
+    /// Nothing: the bucket is left out.
+    #[default]
+    None,
+    /// The bucket with `null` for each aggregate.
+    Null,
+    /// The last sample before the bucket: its value with its own time, a count of 0.
+    Previous,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -147,7 +224,7 @@ pub(super) fn list(store: &dyn Store, args: List, waiting: bool) -> Result<Value
     let cursor = cursor(args.cursor.as_deref())?;
     let prefix = args.prefix.as_deref().unwrap_or_default();
     let wants = |kind| args.kind.is_none_or(|asked| asked == kind);
-    let logs = store.logs_in(Window::NONE).data;
+    let logs = store.logs_in(None).data;
     let actions = store.announced_actions();
     let traces = wants(Kind::Traces).then(|| {
         (store.all_traces())
@@ -206,11 +283,11 @@ fn trace_entry(store: &dyn Store, trace: &Trace<'_>) -> Value {
     let path = trace.path;
     let mut entry = json!({
         "path": path,
-        "samples": trace.samples.len(),
+        "samples": trace.samples,
     });
     // a declared trace without samples has no kind yet
-    if !trace.is_declared() {
-        entry["kind"] = json!(trace.samples.type_label());
+    if trace.kind != TraceKind::Declared {
+        entry["kind"] = json!(trace.kind.label());
     }
     if let Some(unit) = store.unit(path) {
         entry["unit"] = json!(unit);
@@ -238,61 +315,35 @@ fn number_value(number: Number, labels: Option<&Labels>) -> Value {
     }
 }
 
-/// The samples of a trace to read: their times, their values as JSON and which of them
-/// lie in the range asked for.
-struct Column<'a> {
-    timestamps: &'a [u64],
-    value: Box<dyn Fn(usize) -> Value + 'a>,
-    within: Range<usize>,
-    /// The numbers, if they are to be plotted: no bools, no labels.
-    plain: Option<Series<'a>>,
-}
-
-fn column<'a>(store: &'a dyn Store, path: &str, range: (u64, u64)) -> Result<Column<'a>, String> {
-    let window = Window::between(range.0, range.1);
-    if let Some(trace) = store.trace(path, window).data {
-        let value: Box<dyn Fn(usize) -> Value + 'a> = match trace.samples {
-            Samples::Arrays { .. } => {
-                return Err(format!(
-                    "{path} is an array: read one element, e.g. {path}[0]."
-                ));
-            }
-            Samples::Strings(strings) => {
-                Box::new(|index| strings.get(index).map_or(Value::Null, Value::from))
-            }
-            // declared without samples, or only nulls so far
-            Samples::Empty(_) => Box::new(|_| Value::Null),
-            Samples::Numbers(_) => return numbers_column(store, path, window, range),
-        };
-        return Ok(Column {
-            timestamps: trace.timestamps,
-            value,
-            within: trace.within(range),
-            plain: None,
-        });
+/// A value as JSON: a text as it is, a number as [`number_value`] writes it.
+fn datum_value(value: Datum, labels: Option<&Labels>) -> Value {
+    match value {
+        Datum::Text(text) => Value::from(&*text),
+        value => number_value(value.number(), labels),
     }
-    numbers_column(store, path, window, range)
 }
 
-/// The column of the numeric trace or the array element at `path`.
-fn numbers_column<'a>(
-    store: &'a dyn Store,
-    path: &str,
-    window: Window,
-    range: (u64, u64),
-) -> Result<Column<'a>, String> {
-    let series = store
-        .series(path, window)
-        .data
+/// The labels of the trace at `path`, if it has any.
+fn labels_of<'a>(store: &'a dyn Store, path: &str) -> Option<&'a Labels> {
+    store.labels(path).filter(|labels| !labels.is_empty())
+}
+
+/// Whether the trace at `path` holds numbers to be plotted: no bools, no labels. An
+/// error for an array, which is read by element, and for a path not held.
+fn plain(store: &dyn Store, path: &str) -> Result<bool, String> {
+    let trace = store
+        .trace(path)
         .ok_or_else(|| format!("No trace {path}: call `list` to see the paths that exist."))?;
-    let labels = store.labels(path).filter(|labels| !labels.is_empty());
-    let plain = (series.kind != NumberKind::Bool && labels.is_none()).then_some(series);
-    Ok(Column {
-        timestamps: series.timestamps,
-        value: Box::new(move |index| number_value(series.number(index), labels)),
-        within: series.within(range),
-        plain,
-    })
+    match trace.kind {
+        TraceKind::Arrays { .. } => Err(format!(
+            "{path} is an array: read one element, e.g. {path}[0]."
+        )),
+        TraceKind::Numbers(kind) => {
+            Ok(kind != NumberKind::Bool && labels_of(store, path).is_none())
+        }
+        // declared without samples, or only nulls so far
+        TraceKind::Strings | TraceKind::Declared | TraceKind::Nulls => Ok(false),
+    }
 }
 
 /// The samples of the trace at `path` from `range` nanoseconds: the points of a numeric
@@ -304,11 +355,10 @@ pub(super) fn trace_window(
     max_points: usize,
 ) -> Result<Value, String> {
     let origin = store.origin().unwrap_or(0);
-    let column = column(store, path, range)?;
-    let samples = column.within.len();
-    if let Some(series) = column.plain {
-        let points: Vec<Value> = (series.slice(column.within))
-            .thin(origin, (max_points / 4).max(1))
+    let plain = plain(store, path)?;
+    let samples = samples(store, path, range);
+    if plain {
+        let points: Vec<Value> = points(store, path, range, origin, max_points)
             .into_iter()
             .map(|[x, y]| json!([x, y]))
             .collect();
@@ -319,64 +369,273 @@ pub(super) fn trace_window(
             "points": points,
         }));
     }
-    let (mut changes, mut last, mut next_from) = (vec![], None, None);
-    for index in column.within {
-        let value = (column.value)(index);
-        if last.as_ref() == Some(&value) {
-            continue;
-        }
-        let t = seconds_since(origin, column.timestamps[index]);
-        if changes.len() == max_points {
-            next_from = Some(t);
-            break;
-        }
-        changes.push(json!([t, value]));
-        last = Some(value);
-    }
+    let runs = (from(path).range(range.0, range.1).runs(0, max_points))
+        .of(store)
+        .data
+        .unwrap_or_default();
+    let labels = labels_of(store, path);
+    let changes: Vec<Value> = (runs.runs.into_iter())
+        .map(|run| {
+            let value = run
+                .value
+                .map_or(Value::Null, |value| datum_value(value, labels));
+            json!([seconds_since(origin, run.start), value])
+        })
+        .collect();
     let mut answer = json!({
         "path": path,
         "samples": samples,
         "changes": changes,
-        "more": next_from.is_some(),
+        "more": runs.more_from.is_some(),
     });
-    if let Some(t) = next_from {
-        answer["next_from"] = json!(t);
+    if let Some(t) = runs.more_from {
+        answer["next_from"] = json!(seconds_since(origin, t));
     }
     Ok(answer)
+}
+
+/// How many samples the trace at `path` has in `range` nanoseconds, those without a
+/// value too.
+fn samples(store: &dyn Store, path: &str, (start, stop): (u64, u64)) -> usize {
+    let counted = (from(path).range(start, stop))
+        .aggregate_window(Every::All, &[Agg::Count, Agg::Gap])
+        .of(store)
+        .data;
+    counted.map_or(0, |buckets| {
+        buckets
+            .values(0)
+            .iter()
+            .chain(buckets.values(1))
+            .sum::<f64>() as usize
+    })
+}
+
+/// The buckets of the trace at `path` in `range` nanoseconds that `args` ask for, each
+/// with its start and its aggregates.
+fn buckets(store: &dyn Store, args: &ReadTrace, range: (u64, u64)) -> Result<Value, String> {
+    let origin = store.origin().unwrap_or(0);
+    let path = &args.path;
+    plain(store, path)?;
+    let (every, every_s) = every(args, origin, range)?;
+    let quantiles = args.quantiles.as_deref().unwrap_or_default();
+    if let Some(q) = quantiles.iter().find(|q| !(0.0..=1.0).contains(*q)) {
+        return Err(format!("Quantile {q} is not from 0 to 1."));
+    }
+    let aggregates = (args.aggregates.as_deref()).unwrap_or(&[
+        Aggregate::Count,
+        Aggregate::Min,
+        Aggregate::Max,
+        Aggregate::Mean,
+    ]);
+    let (mut aggs, mut names): (Vec<Agg>, Vec<String>) = (aggregates.iter())
+        .map(|aggregate| {
+            let (agg, name) = aggregate.agg();
+            (agg, name.to_owned())
+        })
+        .unzip();
+    for &q in quantiles {
+        aggs.push(Agg::Quantile(q));
+        // 0.999 as p99.9, without the digits of the binary fraction
+        names.push(format!("p{}", (q * 1e8).round() / 1e6));
+    }
+    let fill = match args.fill.unwrap_or_default() {
+        EmptyBuckets::None => Fill::None,
+        EmptyBuckets::Null => Fill::Null,
+        EmptyBuckets::Previous => Fill::Previous,
+    };
+    let answer = (from(path).range(range.0, range.1))
+        .aggregate_window(every, &aggs)
+        .fill(fill)
+        .of(store)
+        .data;
+    let labels = labels_of(store, path);
+    let buckets: Vec<Value> = answer.map_or_else(Vec::new, |answer| {
+        (0..answer.starts.len())
+            .map(|i| bucket(&answer, i, &aggs, &names, origin, labels))
+            .collect()
+    });
+    let mut answer = json!({
+        "path": path,
+        "samples": samples(store, path, range),
+        "buckets": buckets,
+    });
+    if let Some(every_s) = every_s {
+        answer["every_s"] = json!(every_s);
+    }
+    Ok(answer)
+}
+
+/// The `i`th bucket of `buckets` of one lane as JSON: its start and each of `aggs` by
+/// its name, a selected sample as `[t, value]`.
+fn bucket(
+    buckets: &Buckets,
+    i: usize,
+    aggs: &[Agg],
+    names: &[String],
+    origin: u64,
+    labels: Option<&Labels>,
+) -> Value {
+    let mut bucket = json!({"t": seconds_since(origin, buckets.starts[i])});
+    for (column, (agg, name)) in aggs.iter().zip(names).enumerate() {
+        bucket[name] = match agg {
+            Agg::First | Agg::Last | Agg::Min | Agg::Max => buckets.selected(column)[i]
+                .map_or(Value::Null, |(t, number)| {
+                    json!([seconds_since(origin, t), number_value(number, labels)])
+                }),
+            // NaN in a bucket kept without samples
+            Agg::Count => {
+                let count = buckets.values(column)[i];
+                if count.is_finite() {
+                    json!(count as u64)
+                } else {
+                    Value::Null
+                }
+            }
+            _ => json!(buckets.values(column)[i]),
+        };
+    }
+    bucket
+}
+
+/// The cut of `range` nanoseconds that `every_s` or `buckets` of `args` ask for, the
+/// whole range without them, with the length of a bucket in seconds. Refused for both,
+/// and for more than [`MAX_BUCKETS`] with the smallest step that gives at most that.
+fn every(
+    args: &ReadTrace,
+    origin: u64,
+    (start, stop): (u64, u64),
+) -> Result<(Every, Option<f64>), String> {
+    let span = stop.saturating_sub(start);
+    let fewer = || {
+        let step = smallest_step(start.saturating_sub(origin), stop.saturating_sub(origin));
+        format!(
+            "`every_s` {} or more gives at most {MAX_BUCKETS}",
+            step as f64 / 1e9
+        )
+    };
+    match (args.every_s, args.buckets) {
+        (Some(_), Some(_)) => Err("Give `every_s` or `buckets`, not both.".to_owned()),
+        (Some(every_s), None) => {
+            let step = (every_s * 1e9).round();
+            if step < 1.0 {
+                return Err(format!("`every_s` {every_s} is less than a nanosecond."));
+            }
+            let step = step as u64;
+            let offset = origin % step;
+            // as the store cuts them: from the whole step at or before the start
+            let lead = (i128::from(start) - i128::from(offset)).rem_euclid(step.into()) as u128;
+            let count = (u128::from(span) + lead) / u128::from(step) + 1;
+            if count > MAX_BUCKETS.into() {
+                return Err(format!(
+                    "`every_s` {every_s} gives {count} buckets, more than {MAX_BUCKETS}: {}.",
+                    fewer()
+                ));
+            }
+            Ok((Every::Step { step, offset }, Some(step as f64 / 1e9)))
+        }
+        (None, Some(0)) => Err("`buckets` must be 1 or more.".to_owned()),
+        (None, Some(count)) if count as u64 > MAX_BUCKETS => Err(format!(
+            "`buckets` {count} is more than {MAX_BUCKETS}: ask for fewer; {}.",
+            fewer()
+        )),
+        (None, Some(count)) => {
+            let every_s = (span as f64 + 1.0) / count as f64 / 1e9;
+            Ok((Every::Count(count), Some(every_s)))
+        }
+        (None, None) => Ok((Every::All, None)),
+    }
+}
+
+/// The smallest step in nanoseconds whose buckets, at whole steps since the origin, cut
+/// `start..=stop` (nanoseconds since the origin) into at most [`MAX_BUCKETS`].
+fn smallest_step(start: u64, stop: u64) -> u64 {
+    // the buckets are stop / step - start / step + 1; no step below this covers the span
+    let mut step = (stop - start) / MAX_BUCKETS + 1;
+    loop {
+        let first = start / step;
+        // the least step whose buckets that start at `first` end in time
+        let fits = (stop / (first + MAX_BUCKETS) + 1).max(step);
+        if first == 0 || fits <= start / first {
+            return fits;
+        }
+        // none while the first is `first`: on from the step where it is one less
+        step = start / first + 1;
+    }
+}
+
+/// The points of the numeric trace at `path` in `range` nanoseconds, in seconds since
+/// `origin`: its samples if they are at most `max_points`, else the selectors of
+/// `max_points / 5` buckets of time, which with a gap each stay within it.
+fn points(
+    store: &dyn Store,
+    path: &str,
+    (start, stop): (u64, u64),
+    origin: u64,
+    max_points: usize,
+) -> Vec<[f64; 2]> {
+    let ranged = from(path).range(start, stop);
+    let rows = ranged.raw(max_points).of(store).data.unwrap_or_default();
+    if rows.more_from.is_none() {
+        let point = |sample: &crate::store::Sample| {
+            [
+                seconds_since(origin, sample.time),
+                sample.value.number().as_f64(),
+            ]
+        };
+        return rows.samples.iter().map(point).collect();
+    }
+    let buckets = ranged.aggregate_window(Every::Count((max_points / 5).max(1)), M4);
+    let mut points = buckets
+        .of(store)
+        .data
+        .map_or_else(Vec::new, |b| b.curve(origin));
+    // one bucket of 4 points at most
+    points.truncate(max_points);
+    points
 }
 
 /// A range of a trace, or the value at a time.
 pub(super) fn read_trace(store: &dyn Store, args: ReadTrace) -> Result<Value, String> {
     let origin = store.origin().unwrap_or(0);
     let path = &args.path;
+    let bucketed = args.every_s.is_some()
+        || args.buckets.is_some()
+        || args.aggregates.is_some()
+        || args.quantiles.is_some()
+        || args.fill.is_some();
     if let Some(at) = args.at {
-        if args.from.is_some() || args.to.is_some() {
-            return Err("`at` reads one value: leave out `from` and `to`.".to_owned());
+        if args.from.is_some() || args.to.is_some() || bucketed {
+            return Err(
+                "`at` reads one value: leave out `from`, `to`, `every_s`, `buckets`, \
+                 `aggregates`, `quantiles` and `fill`."
+                    .to_owned(),
+            );
         }
         let t = timestamp_at(origin, at);
-        let column = column(store, path, (t, t))?;
-        let index = column.timestamps.partition_point(|&time| time <= t);
-        let index = index
-            .checked_sub(1)
-            .ok_or_else(|| match column.timestamps {
-                [] => format!("{path} has no samples yet."),
-                _ => format!(
-                    "{path} has no value at {at} s: it starts later, see `status` for the span."
-                ),
-            })?;
+        plain(store, path)?;
+        let sample = |pick| from(path).at(t, pick).of(store).data;
+        let sample = sample(Pick::AtOrBefore).ok_or_else(|| match sample(Pick::AtOrAfter) {
+            None => format!("{path} has no samples yet."),
+            Some(_) => format!(
+                "{path} has no value at {at} s: it starts later, see `status` for the span."
+            ),
+        })?;
         return Ok(json!({
             "path": path,
-            "t": seconds_since(origin, column.timestamps[index]),
-            "value": (column.value)(index),
+            "t": seconds_since(origin, sample.time),
+            "value": datum_value(sample.value, labels_of(store, path)),
         }));
+    }
+    // open ends at those of the data, so that buckets cut the data
+    let (first, newest) = store.time_span().unwrap_or((0, u64::MAX));
+    let start = (args.from).map_or(first, |seconds| timestamp_at(origin, seconds));
+    let stop = (args.to).map_or(newest, |seconds| timestamp_at(origin, seconds));
+    if bucketed {
+        return buckets(store, &args, (start, stop));
     }
     let mut notes = vec![];
     let max_points = limit("max_points", args.max_points, 100, 4..=1000, &mut notes);
-    let from = args.from.map_or(0, |seconds| timestamp_at(origin, seconds));
-    let to = args
-        .to
-        .map_or(u64::MAX, |seconds| timestamp_at(origin, seconds));
-    let answer = trace_window(store, path, (from, to), max_points)?;
+    let answer = trace_window(store, path, (start, stop), max_points)?;
     Ok(with_notes(answer, notes))
 }
 
@@ -395,7 +654,7 @@ pub(super) fn read_logs(store: &dyn Store, args: ReadLogs) -> Result<Value, Stri
     let to = (args.to).map_or(u64::MAX, |seconds| {
         timestamp_at(origin, seconds).saturating_add(1)
     });
-    let logs = store.logs_in(Window::between(from, to)).data;
+    let logs = store.logs_in(Some((from, to))).data;
     let paths: Vec<&str> = match &args.paths {
         Some(paths) => paths.iter().map(String::as_str).collect(),
         None => logs.paths().collect(),
@@ -444,7 +703,7 @@ fn record(origin: u64, path: &str, entry: &LogEntry) -> Value {
 pub(super) fn records_before(store: &dyn Store, t: u64, path: Option<&str>) -> Value {
     let origin = store.origin().unwrap_or(0);
     let end = t.saturating_add(1);
-    let logs = store.logs_in(Window::between(0, end)).data;
+    let logs = store.logs_in(Some((0, end))).data;
     let paths: Vec<&str> = path.map_or_else(|| logs.paths().collect(), |path| vec![path]);
     let mut records: Vec<(&str, &LogEntry)> = (paths.into_iter())
         .filter_map(|path| Some((path, logs.get(path)?)))

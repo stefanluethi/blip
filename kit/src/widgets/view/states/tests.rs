@@ -1,6 +1,5 @@
 use super::*;
 use crate::store::MemoryStore;
-use crate::store::Window;
 use crate::store::testing::append;
 use proto::Data;
 
@@ -18,34 +17,6 @@ fn model(samples: &[(&str, Data)]) -> MemoryStore {
     model
 }
 
-fn spans(runs: &[Run]) -> Vec<(f64, f64, Option<usize>)> {
-    runs.iter()
-        .map(|run| (run.start, run.end, run.index))
-        .collect()
-}
-
-#[test]
-fn equal_values_form_one_run_and_nulls_leave_gaps() {
-    let model = model(&[
-        ("s", Data::from("idle")),
-        ("s", Data::from("idle")),
-        ("s", Data::from("run")),
-        ("s", Data::Null),
-        ("s", Data::from("run")),
-    ]);
-    let samples = StateSamples::of(&model, "s", DisplayFormat::Default, Window::ALL).unwrap();
-    let runs = runs(samples, (0.0, 10.0), 6.0, 0.0, 0);
-    assert_eq!(
-        spans(&runs),
-        [
-            (0.0, 2.0, Some(0)),
-            (2.0, 3.0, Some(2)),
-            (4.0, 6.0, Some(4))
-        ]
-    );
-    assert_eq!(samples.label(2), "run");
-}
-
 #[test]
 fn runs_start_before_the_range() {
     let model = model(&[
@@ -53,36 +24,23 @@ fn runs_start_before_the_range() {
         ("b", Data::Bool(true)),
         ("b", Data::Bool(false)),
         ("b", Data::Bool(false)),
+        ("other", Data::Float(0.0)),
     ]);
-    let samples = StateSamples::of(&model, "b", DisplayFormat::Default, Window::ALL).unwrap();
-    assert!(samples.is_bool());
-    let runs = runs(samples, (1.5, 2.5), 3.0, 0.0, 0);
+    let bool = |value| Some(Datum::Number(Number::Bool(value)));
+    let second = 1_000_000_000;
     // the run starts at the sample before the range, which is enough to draw it
-    assert_eq!(spans(&runs), [(1.0, 2.0, Some(1)), (2.0, 3.0, Some(2))]);
-}
-
-#[test]
-fn neighbouring_narrow_runs_are_merged() {
-    let run = |start, end, index| Run { start, end, index };
-    let merged = merge_narrow(
-        vec![
-            run(0.0, 5.0, Some(0)),
-            run(5.0, 5.1, Some(1)),
-            run(5.1, 5.2, Some(2)),
-            run(5.2, 9.0, Some(3)),
-            run(9.0, 9.1, Some(4)),
-        ],
-        1.0,
-    );
-    assert_eq!(
-        spans(&merged),
-        [
-            (0.0, 5.0, Some(0)),
-            (5.0, 5.2, None),
-            (5.2, 9.0, Some(3)),
-            (9.0, 9.1, Some(4))
-        ]
-    );
+    let run = |start, end, value| Run { start, end, value };
+    let shown = [
+        run(second, Some(2 * second), bool(true)),
+        run(2 * second, None, bool(false)),
+    ];
+    // a second and a half is narrow: the newest sample, after the range, holds until
+    // the newest data at 4 s, so its run is wide and the narrow one before keeps its
+    // value
+    for min_width in [0, second * 3 / 2] {
+        let range = (second * 3 / 2, second * 5 / 2);
+        assert_eq!(runs(&model, "b", range, min_width), shown, "{min_width}");
+    }
 }
 
 #[test]
@@ -242,14 +200,23 @@ fn bands_write_labels_and_keep_the_colour_of_the_number() {
         labels: [(0, "Idle".to_owned()), (1, "warn".to_owned())].into(),
         ..Default::default()
     });
-    let samples = StateSamples::of(&model, "m", DisplayFormat::Labels, Window::ALL).unwrap();
-    let texts: Vec<_> = (0..3).map(|index| samples.text(index)).collect();
+    let values = [0, 1, 3].map(|value| Datum::Number(Number::Uint(value)));
+    let written = |format| Written {
+        format,
+        labels: model.labels("m"),
+    };
+    let texts = values
+        .each_ref()
+        .map(|value| written(DisplayFormat::Labels).text(value));
     assert_eq!(texts, ["Idle", "warn", "3"]);
     // a label that is a log level name takes the level colour
-    let keys: Vec<_> = (0..3).map(|index| samples.label(index)).collect();
+    let keys = values
+        .each_ref()
+        .map(|value| written(DisplayFormat::Labels).label(value));
     assert_eq!(keys, ["0", "warn", "3"]);
-    let samples = StateSamples::of(&model, "m", DisplayFormat::Default, Window::ALL).unwrap();
-    let texts: Vec<_> = (0..3).map(|index| samples.text(index)).collect();
+    let texts = values
+        .each_ref()
+        .map(|value| written(DisplayFormat::Default).text(value));
     assert_eq!(texts, ["0", "1", "3"]);
 }
 

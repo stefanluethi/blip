@@ -57,8 +57,9 @@ The distribution view and its boxes.
 
    blip shall compute the box of a trace over all its non-null samples in the
    shown time range, each counted once and not weighted by the time it lasts,
-   as the bars do. Quartiles and percentiles shall be linear interpolations
-   between the order statistics (type 7, the default of numpy). They shall not
+   as the bars do. Quartiles and percentiles shall be estimates of the linear
+   interpolations between the order statistics (type 7, the default of numpy),
+   within the error of :need:`REQ_LIB_QUERY_QUANTILES`. They shall not
    depend on the range of the value axis: parts beyond a fixed or linked
    range shall be cut off at its edge, and a whisker end without cap shall
    read as cut. They shall be computed anew as the range is panned, zoomed or

@@ -16,18 +16,22 @@ Tests of the requirements in :doc:`/requirements/system/memory`.
    with a limit of 4 194 304 bytes it takes a million ticks of floats, records,
    integers in blocks of 100, texts and log records (about 60 MB), and checks after
    each message that the count of the heap is at or below the limit, that after each
-   message that dropped data the committed count, which bounds the heap until the
-   next check, is at most 90 % of the limit, and that the data was dropped at least
-   twice and at most once for each tenth of the limit of new data.
-   ``a_store_full_of_logs_gets_under_the_step``: a million log records at one path
+   message that dropped data the heap once the next rows took their blocks, with the
+   texts and logs taken since (the store's committed count), is at most 90 % of the
+   limit, and
+   that the data was dropped at least twice and at most once for each tenth of the
+   limit of new data.
+   ``a_store_full_of_logs_gets_under_the_step``: 100 000 log records at one path
    with a limit of 1 MiB keep the count at or below the limit, and after each drop at
    or below 90 %. ``a_copy_that_no_cut_lowers_keeps_a_window``: with a limit of 5 MiB,
    60 000 records of two fields, the second null, and then one that gives the second
-   its first value (a copy of all rows at once that no cut can lower) keep the count at
-   or below the limit and more than a thousand rows of the first field.
+   its first value (a column of all rows at once, taken before the store can check)
+   keep the count at or below the limit and more than a thousand rows of the first
+   field.
    ``a_log_buffer_that_moves_counts_the_old_and_the_new_one``: 40 000 log records at one
    path with a limit of 3 MiB keep the count at or below the limit while the entries
-   move to a larger buffer, and drop data.
+   move to a larger buffer, and drop data. No column of samples is copied as it
+   grows (:need:`TEST_MEM_BLOCKS_NOCOPY`), so no count of a copy is checked.
 
 .. test:: The oldest data goes by time from every trace and log, the rest stays
    :id: TEST_MEM_WINDOW

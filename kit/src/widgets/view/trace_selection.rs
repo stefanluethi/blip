@@ -1,5 +1,5 @@
-use crate::store::traces::{Samples, Trace, element_path, parse_element_path};
-use crate::store::{Store, Version, Window};
+use crate::store::traces::{element_path, parse_element_path};
+use crate::store::{Store, Trace, TraceKind, Version};
 use crate::widgets::theme::{self, TokensExt};
 use crate::widgets::view::{Selectable, ViewType};
 use egui::{RichText, Ui};
@@ -236,7 +236,7 @@ pub(crate) fn expand_wildcards(store: &dyn Store, selection: ViewSelection<'_>) 
     }
     let mut tree = TraceTree::build(store.all_traces());
     tree.add_actions(store.announced_actions().paths());
-    tree.add_logs(store.logs_in(Window::NONE).data.paths());
+    tree.add_logs(store.logs_in(None).data.paths());
     for key in selection.wildcards.iter() {
         if let Some(node) = tree.node(key) {
             selection.paths.extend(node.paths(selection.picks));
@@ -246,13 +246,11 @@ pub(crate) fn expand_wildcards(store: &dyn Store, selection: ViewSelection<'_>) 
 
 /// The icon of the type of `trace`, or of a trace declared without samples.
 pub(crate) fn type_icon(trace: Trace<'_>) -> &'static str {
-    if trace.is_declared() {
-        return DECLARED_ICON;
-    }
-    match trace.samples {
-        Samples::Empty(_) | Samples::Numbers { .. } => HASH,
-        Samples::Strings(_) => TEXT_AA,
-        Samples::Arrays { .. } => BRACKETS_SQUARE,
+    match trace.kind {
+        TraceKind::Declared => DECLARED_ICON,
+        TraceKind::Nulls | TraceKind::Numbers(_) => HASH,
+        TraceKind::Strings => TEXT_AA,
+        TraceKind::Arrays { .. } => BRACKETS_SQUARE,
     }
 }
 
@@ -471,10 +469,10 @@ fn element_indices(shape: &[usize], mut flat_index: usize) -> Vec<usize> {
 /// The paths of `trace` that a view of `view_type` can show along with other traces,
 /// and so are picked with a branch: its own, those of its elements, or none.
 pub(crate) fn trace_paths(trace: Trace<'_>, view_type: ViewType) -> Vec<String> {
-    match (view_type.selectable(trace), &trace.samples) {
+    match (view_type.selectable(trace), trace.kind) {
         (
             Selectable::Elements | Selectable::Array { elements: true },
-            Samples::Arrays { shape, .. },
+            TraceKind::Arrays { shape, .. },
         ) => (0..shape.iter().product())
             .map(|flat_index| element_path(trace.path, &element_indices(shape, flat_index)))
             .collect(),
@@ -827,7 +825,7 @@ fn row_ui(ui: &mut Ui, store: &dyn Store, row: &Row, selection: &mut Selection<'
                 }
             }
             RowKind::Trace { path, .. } => {
-                let Some(trace) = store.trace(path, Window::NONE).data else {
+                let Some(trace) = store.trace(path) else {
                     return;
                 };
                 let mut hover = super::trace_hover(store, trace);
@@ -906,7 +904,7 @@ fn row_ui(ui: &mut Ui, store: &dyn Store, row: &Row, selection: &mut Selection<'
             RowKind::Log(path) => {
                 let paths = Vec::from_iter(log_path(path, picks.view_type));
                 let mut hover = format!("{path}\nLog records");
-                if !store.logs_in(Window::NONE).data.has_path(path) {
+                if !store.logs_in(None).data.has_path(path) {
                     hover.push_str(", none received yet");
                 }
                 if paths.is_empty() {
@@ -1186,7 +1184,7 @@ impl<'a> TraceTree<'a> {
         tree.add_unannounced_actions(key.unannounced.iter().map(String::as_str));
         tree.add_logs(
             store
-                .logs_in(Window::NONE)
+                .logs_in(None)
                 .data
                 .paths()
                 .filter(|path| matches(path, search)),
@@ -1281,7 +1279,7 @@ fn rows(ui: &Ui, store: &dyn Store, key: RowsKey) -> Rows {
     let empty = tree.children.is_empty().then(|| match () {
         _ if store.all_traces().next().is_none()
             && store.announced_actions().is_empty()
-            && store.logs_in(Window::NONE).data.paths().next().is_none() =>
+            && store.logs_in(None).data.paths().next().is_none() =>
         {
             "No traces, actions or logs received"
         }
@@ -1372,7 +1370,7 @@ pub fn show(
         Some(selection) if selection.picks.view_type.shows_logs() => selection
             .paths
             .iter()
-            .filter(|path| !store.logs_in(Window::NONE).data.has_path(path))
+            .filter(|path| !store.logs_in(None).data.has_path(path))
             .filter(|path| matches(path, search))
             .cloned()
             .collect(),
@@ -1401,7 +1399,7 @@ pub fn show(
     // the same for the checked traces that are neither received nor declared, also
     // those kept under Checked; a received record and an element of a known array
     // are no such traces
-    let known = |path: &str| store.trace(path, Window::NONE).data.is_some();
+    let known = |path: &str| store.trace(path).is_some();
     let stale = match &selection {
         Some(selection) if picks_traces(selection.picks) => (selection.paths.iter())
             .chain(checked.iter().flatten())

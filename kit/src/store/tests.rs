@@ -35,7 +35,7 @@ fn paths_are_kept_as_the_outposts_send_them() {
     let model = &session.store;
     // the same path from several outposts is one trace
     assert_eq!(model.traces.iter().count(), 1);
-    assert_eq!(model.traces.get("cpu").unwrap().timestamps.len(), 3);
+    assert_eq!(model.traces.times_of("cpu").len(), 3);
     assert_eq!(
         model.logs.get("robot/arm").unwrap().entries[0].message,
         "hi"
@@ -294,12 +294,13 @@ fn announce(readback: &str) -> proto::Message {
 }
 
 fn readback_value(model: &MemoryStore, path: &str) -> Option<String> {
-    let trace = model.readback(path)?;
-    let last = trace.timestamps.len().checked_sub(1)?;
+    let format = numbers::DisplayFormat::Default;
     Some(
-        trace
-            .samples
-            .format(last, 4, None, numbers::DisplayFormat::Default, None),
+        model
+            .readback(path)?
+            .1
+            .value
+            .format(&[], 4, None, format, None),
     )
 }
 
@@ -319,7 +320,7 @@ fn readbacks_are_kept_also_while_not_recording() {
     receive_unrecorded(&mut model, "b", &value(2, "rpm", proto::Data::Uint(3)));
     // only the latest value of the readback, the samples are dropped
     assert_eq!(readback_value(&model, "motor.speed").as_deref(), Some("12"));
-    assert_eq!(model.readback("motor.speed").unwrap().timestamps.len(), 1);
+    assert_eq!(model.readback("motor.speed").unwrap().1.time, 2);
     assert_eq!(model.readback_samples(Some("motor.speed")), 2);
     assert!(model.readback("rpm").is_none());
     assert_eq!(model.time_span(), None);
@@ -405,7 +406,7 @@ fn samples_are_dropped_while_not_recording() {
 
     session.recording = true;
     session.inbox("b", 0.0).frame(&value);
-    assert_eq!(session.store.traces.get("rpm").unwrap().timestamps.len(), 1);
+    assert_eq!(session.store.traces.times_of("rpm").len(), 1);
     assert_eq!(session.store.traces.unit("rpm"), Some("rpm"));
 }
 
@@ -464,11 +465,9 @@ fn block(path: &str, values: Vec<proto::Data>, times: proto::SampleTimes) -> pro
 
 /// The timestamps and values of the numbers at `path`, as text to compare NaNs.
 fn series_of(model: &MemoryStore, path: &str) -> (Vec<u64>, Vec<String>) {
-    let series = model.traces.series(path).unwrap();
-    let values = (0..series.len())
-        .map(|index| series.value(index).to_string())
-        .collect();
-    (series.timestamps.to_vec(), values)
+    let numbers = model.traces.numbers_of(path).unwrap();
+    let values = (numbers.iter()).map(|number| number.as_f64().to_string());
+    (model.traces.times_of(path), values.collect())
 }
 
 /// Models that received the block, and its samples one by one.
@@ -768,8 +767,8 @@ fn the_store_takes_typed_input() {
             value: one(7).as_ref(),
         },
     );
-    assert_eq!(model.traces.get("rpm").unwrap().timestamps.len(), 1);
-    assert_eq!(model.traces.get("adc").unwrap().timestamps, [20, 25, 30]);
+    assert_eq!(model.traces.times_of("rpm").len(), 1);
+    assert_eq!(model.traces.times_of("adc"), [20, 25, 30]);
     assert_eq!(model.logs.entries().count(), 1);
     assert_eq!(model.traces.unit("rpm"), Some("rpm"));
     assert_eq!(readback_value(&model, "rpm").as_deref(), Some("7"));
@@ -817,7 +816,7 @@ fn clearing_keeps_what_describes_the_sources() {
 /// The paths of the traces `model` lists, each with whether it is declared.
 fn listed(model: &MemoryStore) -> Vec<(&str, bool)> {
     (model.all_traces())
-        .map(|trace| (trace.path, trace.is_declared()))
+        .map(|trace| (trace.path, trace.kind == TraceKind::Declared))
         .collect()
 }
 
@@ -848,9 +847,14 @@ fn metadata_declares_a_trace_until_its_first_sample() {
     assert_ne!(model.paths_version(), version);
     // in the order of the paths, with no samples and no times, and its metadata
     assert_eq!(listed(&model), [("motor/amp", false), ("motor/volt", true)]);
-    let volt = model.trace("motor/volt", Window::NONE).data.unwrap();
-    assert_eq!((volt.timestamps.len(), volt.samples.len()), (0, 0));
-    assert!(model.series("motor/volt", Window::NONE).data.is_none());
+    let volt = model.trace("motor/volt").unwrap();
+    assert_eq!((volt.kind, volt.samples), (TraceKind::Declared, 0));
+    let raw = from("motor/volt")
+        .range(0, u64::MAX)
+        .raw(10)
+        .of(&model)
+        .data;
+    assert_eq!(raw.map(|rows| rows.samples), Some(vec![]));
     assert_eq!(model.unit("motor/volt"), Some("V"));
     // repeated or updated metadata leaves the paths as they are
     let version = model.paths_version();
@@ -936,6 +940,7 @@ fn a_store_stays_within_its_limit_and_drops_in_steps() {
         if model.dropped_before() != last {
             last = model.dropped_before();
             trims += 1;
+            // the heap with the blocks the next rows take, which a drop brings to the step
             assert!(model.committed() <= STEP, "{}", model.committed());
         }
     };
@@ -1020,9 +1025,9 @@ fn the_oldest_data_goes_by_time_from_every_trace_and_log() {
         assert_eq!(kept, expected);
     };
     for path in ["fast", "slow", "mode", "early"] {
-        check(model.traces.get(path).unwrap().timestamps, &sent[path]);
+        check(&model.traces.times_of(path), &sent[path]);
     }
-    check(model.traces.get("imu.x").unwrap().timestamps, &sent["imu"]);
+    check(&model.traces.times_of("imu.x"), &sent["imu"]);
     let times: Vec<u64> = model
         .logs
         .get("log/app")
@@ -1032,8 +1037,8 @@ fn the_oldest_data_goes_by_time_from_every_trace_and_log() {
         .map(|e| e.time)
         .collect();
     check(&times, &sent["log/app"]);
-    assert!(model.traces.get("slow").unwrap().timestamps.len() < 200);
-    assert_eq!(model.traces.get("early").unwrap().timestamps.len(), 0);
+    assert!(model.traces.times_of("slow").len() < 200);
+    assert_eq!(model.traces.times_of("early").len(), 0);
     assert_eq!(model.unit("slow"), Some("V"));
     assert!(model.all_traces().any(|trace| trace.path == "declared"));
     let set = model.actions.announced("a", "set").unwrap();
@@ -1056,10 +1061,7 @@ fn ranges_count_the_kept_samples_only() {
     }
     let (paths, samples) = (model.paths_version(), model.samples_version());
     model.drop_before(300 * MS);
-    assert_eq!(
-        model.traces.get("a").unwrap().value_range(),
-        Some((300.0, 999.0))
-    );
+    assert_eq!(model.trace("a").unwrap().range, Some((300.0, 999.0)));
     assert_ne!(model.samples_version(), samples);
     assert_eq!(model.paths_version(), paths);
     assert_eq!(model.origin(), Some(0));
@@ -1097,19 +1099,19 @@ fn a_sample_older_than_the_window_is_dropped_silently() {
     let t = model.dropped_before().unwrap();
     model.take_notices();
     let (count, first, used) = {
-        let a = model.traces.get("a").unwrap();
-        (a.timestamps.len(), a.timestamps[0], model.memory_used())
+        let a = model.traces.times_of("a");
+        (a.len(), a[0], model.memory_used())
     };
     put(&mut model, t - 1, "a", 2.0);
     log_to(&mut model, t - 1, "log/a", "late");
-    let a = model.traces.get("a").unwrap();
-    assert_eq!((a.timestamps.len(), a.timestamps[0]), (count, first));
+    let a = model.traces.times_of("a");
+    assert_eq!((a.len(), a[0]), (count, first));
     assert!(!model.logs.has_path("log/a"));
     assert_eq!(model.memory_used(), used);
     assert!(model.take_notices().is_empty());
     put(&mut model, i * MS, "a", 2.0);
     log_to(&mut model, i * MS, "log/a", "now");
-    assert_eq!(model.traces.get("a").unwrap().timestamps.len(), count + 1);
+    assert_eq!(model.traces.times_of("a").len(), count + 1);
     assert_eq!(model.logs.get("log/a").unwrap().entries.len(), 1);
 }
 
@@ -1125,10 +1127,7 @@ fn the_limit_is_set_read_and_lowered() {
     assert_eq!(model.memory_limit(), 524_288);
     assert!(model.dropped_before().is_some());
     assert!(model.memory_used() <= 524_288);
-    assert_eq!(
-        model.traces.get("a").unwrap().timestamps.last(),
-        Some(&(99_999 * MS))
-    );
+    assert_eq!(model.traces.times_of("a").last(), Some(&(99_999 * MS)));
     assert_eq!(
         Store::memory(&model),
         Some(Memory {
@@ -1176,7 +1175,7 @@ fn a_late_text_after_a_trim_is_dropped() {
     // the room for the text drops the data at its time
     put(&mut model, 100 * MS, "t", "x".repeat(300_000).as_str());
     assert!(model.dropped_before().is_some_and(|t| t > 100 * MS));
-    assert_eq!(model.traces.get("t").unwrap().timestamps.len(), 0);
+    assert_eq!(model.traces.times_of("t").len(), 0);
 }
 
 #[test]
@@ -1196,8 +1195,8 @@ fn a_copy_that_no_cut_lowers_keeps_a_window() {
     let record = record_of(&[("x", 1.0), ("y", 1.0)]);
     put(&mut model, n * MS, "r", record);
     assert!(model.memory_used() <= LIMIT, "{}", model.memory_used());
-    let trace = model.traces.get("r.x").unwrap();
-    assert!(trace.timestamps.len() > 1000, "{}", trace.timestamps.len());
+    let rows = model.traces.times_of("r.x").len();
+    assert!(rows > 1000, "{rows}");
 }
 
 #[test]
@@ -1211,4 +1210,129 @@ fn a_log_buffer_that_moves_counts_the_old_and_the_new_one() {
         assert!(model.memory_used() <= LIMIT, "{i}");
     }
     assert!(model.dropped_before().is_some());
+}
+
+#[test]
+fn float_samples_fill_the_limit_after_each_drop() {
+    const LIMIT: u64 = 64 << 20;
+    let mut model = MemoryStore::default();
+    model.set_memory_limit(LIMIT);
+    let short: Vec<String> = (0..100).map(|k| format!("short{k}")).collect();
+    let (mut drops, mut last) = (0, None);
+    for i in 0.. {
+        put(&mut model, i * MS, "long", i as f64);
+        if i % 4 == 0 {
+            put(&mut model, i * MS, &short[(i / 4 % 100) as usize], i as f64);
+        }
+        if model.dropped_before() == last {
+            continue;
+        }
+        last = model.dropped_before();
+        drops += 1;
+        // a timestamp and a float per sample held, the fewest until the next drop
+        let samples: usize = model.all_traces().map(|trace| trace.samples).sum();
+        let filled = (16 * samples) as f64 / LIMIT as f64;
+        println!("drop {drops}: samples fill {filled:.3} of the limit");
+        assert!(filled >= 0.8, "{filled}");
+        if drops == 3 {
+            break;
+        }
+    }
+}
+
+#[test]
+fn a_column_grows_by_whole_blocks_and_frees_them_at_the_front() {
+    const LIMIT: u64 = 8 << 20;
+    const N: usize = 2_000_000;
+    let mut model = MemoryStore::default();
+    model.set_memory_limit(LIMIT);
+    crate::store::blocks::take_record();
+    for i in 0..N as u64 {
+        put(&mut model, i * MS, "a", i as f64);
+        assert!(model.memory_used() <= LIMIT, "{i}");
+    }
+    let record = crate::store::blocks::take_record();
+    // timestamps and values take a block per 512 rows, the summaries and the moments of
+    // groups of 256 rows a block each per 128 groups
+    assert_eq!(
+        record.allocated,
+        2 * N.div_ceil(512) + 2 * N.div_ceil(256 * 128)
+    );
+    assert_eq!(record.largest, 4096);
+    assert!(model.dropped_before().is_some());
+    let held = record.allocated - record.freed;
+    assert!(held as u64 * 4096 <= LIMIT, "{held}");
+}
+
+#[test]
+fn a_trace_is_described_by_its_kind_shape_and_range() {
+    use crate::store::numbers::NumberKind::{Bool, Float, Integer};
+    use proto::Data;
+    let mut model = MemoryStore::default();
+    let row = |a: Data, b: Data| Data::Array(vec![a, b]);
+    for (timestamp, value) in [(1, -2.0), (2, 3.0)] {
+        crate::store::testing::append(&mut model.traces, timestamp, "f", Data::Float(value));
+        let first = row(Data::Float(value), Data::Float(0.5));
+        let matrix = Data::Array(vec![first, row(Data::Float(1.0), Data::Null)]);
+        crate::store::testing::append(&mut model.traces, timestamp, "m", matrix);
+    }
+    for (path, value) in [
+        ("i", Data::Int(-7)),
+        ("b", Data::Bool(true)),
+        ("s", Data::from("on")),
+        ("n", Data::Null),
+        ("e", Data::Array(vec![Data::Null])),
+    ] {
+        crate::store::testing::append(&mut model.traces, 1, path, value);
+    }
+    model.traces.set_metadata(&proto::TraceMetadata {
+        path: "d".to_owned(),
+        unit: "V".to_owned(),
+        ..Default::default()
+    });
+    use TraceKind::{Arrays, Declared, Nulls, Numbers, Strings};
+    let m = Arrays {
+        shape: &[2, 2],
+        kind: Some(Float),
+    };
+    let e = Arrays {
+        shape: &[1],
+        kind: None,
+    };
+    let cases = [
+        ("f", "f", Numbers(Float), 2, Some((-2.0, 3.0)), "float"),
+        ("i", "i", Numbers(Integer), 1, Some((-7.0, -7.0)), "int"),
+        ("b", "b", Numbers(Bool), 1, Some((1.0, 1.0)), "bool"),
+        ("s", "s", Strings, 1, None, "string"),
+        ("n", "n", Nulls, 1, None, "null"),
+        ("d", "d", Declared, 0, None, "null"),
+        ("m", "m", m, 2, Some((-2.0, 3.0)), "float[2×2]"),
+        ("e", "e", e, 1, None, "null[1]"),
+        // an element: the path of its array, its numbers and the range of its own
+        ("m[0][1]", "m", Numbers(Float), 2, Some((0.5, 0.5)), "float"),
+        ("m[1][1]", "m", Numbers(Float), 2, None, "float"),
+        ("e[0]", "e", Numbers(Float), 1, None, "float"),
+    ];
+    for (asked, path, kind, samples, range, label) in cases {
+        let trace = model.trace(asked).expect(asked);
+        assert_eq!(
+            (trace.path, trace.kind, trace.samples),
+            (path, kind, samples),
+            "{asked}"
+        );
+        assert_eq!(
+            (trace.range, kind.label()),
+            (range, label.to_owned()),
+            "{asked}"
+        );
+    }
+    for unknown in ["x", "m[2][0]", "m[0]", "f[0]"] {
+        assert_eq!(model.trace(unknown), None, "{unknown}");
+    }
+    // the list holds the same descriptors, the elements not
+    let listed: Vec<Trace<'_>> = model.all_traces().collect();
+    let asked: Vec<Trace<'_>> = ["b", "d", "e", "f", "i", "m", "n", "s"]
+        .map(|path| model.trace(path).unwrap())
+        .into();
+    assert_eq!(listed, asked);
 }

@@ -50,15 +50,70 @@ origin of the store (:need:`REQ_LIB_MCP_TIME`).
 
    The tool ``read_trace`` shall give the samples of a trace in a range of time,
    the whole data when none is given, thinned to at most ``max_points`` points,
-   100 by default and 1000 at most, in the way the plot thins: the extremes of
-   each part of the range are kept, so that a spike is not lost. It shall say
+   100 by default and 1000 at most, in the way the plot thins
+   (:need:`REQ_VIS_PLOT_M4`): the first, last and extremes of each part of the
+   range are kept, so that a spike is not lost, and the samples as they are when
+   they fit. It shall say
    whether it thinned, and how many samples the range holds, and give a gap as a
    null value. For a text, a bool or a number with labels it shall give the
    changes of the value instead, at most ``max_points`` of them, and say whether
    there are more. With a time instead of a range it shall give only the value
    of the trace at that time. A trace of an array shall be read by the path of
    one element. A declared trace with no samples yet shall be answered as a trace
-   with no samples, not as an unknown one.
+   with no samples, not as an unknown one. Given none of the arguments of
+   :need:`REQ_LIB_MCP_READ_BUCKETS`, it shall answer as it did before them.
+
+.. req:: read_trace answers with buckets
+   :id: REQ_LIB_MCP_READ_BUCKETS
+   :status: implemented
+   :component: blip-kit
+   :priority: high
+   :satisfies: STK_AGENT
+   :rationale: An agent asks for the mean of each second or the shape of an hour in
+      twenty parts and gets the store's answer, not the samples to compute it from.
+
+   The tool ``read_trace`` shall take, besides its arguments, either ``every_s``,
+   a step of time in seconds, or ``buckets``, a number of buckets of equal length
+   (:need:`REQ_LIB_QUERY_BUCKETS`), and then answer, for the range, the number of
+   samples and a list of buckets, each with its start time and the aggregates
+   asked for. With neither of them but with ``aggregates`` or ``quantiles`` it
+   shall answer for the whole range as one bucket. It shall be the same tool, with
+   no other tool for it, and an array shall be read by the path of one element.
+
+.. req:: Aggregates, quantiles and fill of read_trace
+   :id: REQ_LIB_MCP_READ_AGGS
+   :status: implemented
+   :component: blip-kit
+   :priority: high
+   :satisfies: STK_AGENT
+
+   The argument ``aggregates`` of ``read_trace`` shall take the names ``count``,
+   ``first``, ``last``, ``min``, ``max``, ``mean``, ``rms`` and ``stddev``, where
+   ``mean``, ``rms`` and ``stddev`` weigh each sample once, as a time-series
+   database does, and ``mean_time``, ``rms_time`` and ``stddev_time``, which weigh
+   by the time a value holds, as the stats of a plot do
+   (:need:`REQ_LIB_QUERY_AGGREGATES`); ``first``, ``last``, ``min`` and ``max``
+   shall give the time of the sample with its value. Without it the aggregates
+   shall be ``count``, ``min``, ``max`` and ``mean``. The argument ``quantiles``, a
+   list of numbers from 0 to 1, shall add the estimated quantile of each
+   (:need:`REQ_LIB_QUERY_QUANTILES`), answered as ``p50``, ``p99``, and the
+   argument ``fill`` shall be ``none`` (the default), ``null`` or ``previous``
+   (:need:`REQ_LIB_QUERY_FILL`).
+
+.. req:: What read_trace refuses
+   :id: REQ_LIB_MCP_READ_LIMITS
+   :status: implemented
+   :component: blip-kit
+   :satisfies: STK_AGENT
+   :rationale: A step that the tool changed to fit the cap would answer another
+      question than the one asked.
+
+   The tool ``read_trace`` shall refuse, with a message that says why, a call that
+   gives both ``every_s`` and ``buckets``, one that gives ``at`` with any
+   argument of buckets, and one that would give more than 1000 buckets, the last
+   with the smallest step that would give at most 1000, and shall not cut the
+   number of buckets to the cap (a call that asks for more points than the cap of
+   ``max_points`` is still cut, :need:`REQ_LIB_MCP_SMALL`).
 
 .. req:: Tool read_logs
    :id: REQ_LIB_MCP_READ_LOGS

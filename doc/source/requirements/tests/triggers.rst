@@ -31,7 +31,10 @@ locations are filled in by the developer.
    not; a trace beyond the level at the start gives no hit until it has gone
    back and crossed again; the value before the start time seeds the first edge;
    an element of an array trace by its path; no sample after the start time
-   gives none.
+   gives none. ``a_slow_trace_crosses_from_a_number_the_store_dropped`` -- the only
+   sample of a trace, before or at the start time, is dropped with the older data
+   of a faster trace while the trigger waits: the next sample of the trace, across
+   the level from it, hits.
 
 .. test:: A trace equals a state
    :id: TEST_LIB_TRIGGER_EQUALS

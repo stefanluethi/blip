@@ -259,3 +259,21 @@ fn a_trigger_goes_on_after_a_drop() {
     feed(&mut store, &floats("x", &[(40, 7.0)]));
     assert_eq!(trigger.check(&store), Some(40));
 }
+
+#[test]
+fn a_slow_trace_crosses_from_a_number_the_store_dropped() {
+    // the last sample of x before the start, and one at the start of a trigger from it
+    for (x, from) in [((5, 1.0), 10), ((10, 1.0), 10)] {
+        let mut store = fed(&floats("x", &[x]));
+        feed(&mut store, &floats("y", &[(10, 0.0)]));
+        let mut trigger = Trigger::new(crosses("x", 2.0, Edge::Rising), from);
+        assert_eq!(trigger.check(&store), None);
+        // a faster trace goes on, and the drop takes all of x
+        feed(&mut store, &floats("y", &[(20, 0.0), (30, 0.0)]));
+        store.set_memory_limit(1);
+        assert_eq!(store.dropped_before(), Some(30));
+        assert_eq!(trigger.check(&store), None);
+        feed(&mut store, &floats("x", &[(40, 3.0)]));
+        assert_eq!(trigger.check(&store), Some(40), "x at {}", x.0);
+    }
+}

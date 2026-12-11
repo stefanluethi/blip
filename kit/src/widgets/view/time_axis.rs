@@ -1,9 +1,6 @@
 //! Plots with the shared time range on the x axis.
 
-use crate::store::sorted::within;
 use crate::widgets::time::{self, TimeBase, TimeRange, timestamp_at};
-use std::cmp::min;
-use std::ops::Range;
 
 /// How far in points a drag goes before it is locked to panning the time or the y axis.
 const DRAG_LOCK_DISTANCE: f32 = 6.0;
@@ -256,17 +253,6 @@ pub(crate) fn show<'a>(
         response: response.response,
         axis,
     }
-}
-
-/// Indices of the timestamps within `range_x`, plus one neighbour on each side so the
-/// line continues to the plot edges, all in nanoseconds. All indices if `range_x` is
-/// `None`.
-pub(crate) fn visible_range(timestamps: &[u64], range_x: Option<(u64, u64)>) -> Range<usize> {
-    let Some(range_x) = range_x else {
-        return 0..timestamps.len();
-    };
-    let Range { start, end } = within(timestamps, range_x);
-    start.saturating_sub(1)..min(end + 1, timestamps.len())
 }
 
 #[cfg(test)]

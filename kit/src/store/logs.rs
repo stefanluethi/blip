@@ -1,5 +1,5 @@
 use super::Version;
-use super::growing::{Count, share};
+use super::blocks::{Count, share};
 use super::sorted::{between_by, lower_bound_by, upper_bound_by};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -187,7 +187,7 @@ impl Logs {
     /// What the records count, with those older than `cut` dropped and the entries
     /// compacted after it, their messages in proportion to those left.
     pub(crate) fn count(&self, cut: Option<u64>) -> Count {
-        let (mut bytes, mut compacted) = (0, 0);
+        let mut bytes = 0;
         for logs in self.by_path.values() {
             let len = logs.entries.len();
             let dropped = cut.map_or(0, |t| lower_bound_by(&logs.entries, t, |e| e.time));
@@ -196,13 +196,10 @@ impl Logs {
             let entries = |capacity: usize| (capacity * size_of::<LogEntry>()) as u64 + messages;
             let smaller = capacity.min(2 * (len - dropped));
             bytes += entries(if cut.is_some() { smaller } else { capacity });
-            compacted += entries(smaller);
         }
         Count {
             heap: bytes,
-            committed: bytes,
             next: bytes,
-            compacted,
             ..Count::NONE
         }
     }

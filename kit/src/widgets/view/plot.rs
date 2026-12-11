@@ -1,15 +1,14 @@
 use super::Selectable;
 use super::plotting::{TitleEntry, is_point, plot_lines, plot_points, title_legend, to_screen};
 use super::stats::{self, Measurement};
-use super::time_axis::{self, TimeAxis, visible_range};
+use super::time_axis::{self, TimeAxis};
 use super::tooltip::{Header, Label, Row, Tooltip, TraceName, Value};
 use super::{Ends, Fit, Formats, PropertiesContext, ViewContext, Viewable, with_unit};
 use crate::store::numbers::{
     DisplayFormat, NumberKind, SHOWN_DIGITS, fixed_decimals, widest_fixed,
 };
-use crate::store::sorted::{closest_index, index_at};
-use crate::store::traces::{Samples, Trace};
-use crate::store::{Store, Window, traces::Series};
+use crate::store::time_base::seconds_since;
+use crate::store::{Agg, Every, Pick, Sample, Store, Trace, TraceKind, from};
 use crate::widgets::theme;
 use crate::widgets::time::TimeBase;
 use std::collections::BTreeSet;
@@ -268,36 +267,23 @@ impl Default for Plot {
 }
 
 impl Plot {
-    /// Whether the curve of `series` holds each value until the next sample.
-    fn steps(&self, series: &Series<'_>) -> bool {
-        self.interpolation == Interpolation::Step || series.kind == NumberKind::Bool
+    /// Whether the curve of the trace at `path` holds each value until the next sample.
+    fn steps(&self, store: &dyn Store, path: &str) -> bool {
+        self.interpolation == Interpolation::Step
+            || super::number_kind(store, path) == Some(NumberKind::Bool)
     }
 
-    /// Index of the sample that the curve of `series` shows at `t` nanoseconds: the
-    /// current one of a curve of steps, else the closest one.
-    fn index_shown(&self, series: &Series<'_>, t: u64) -> Option<usize> {
-        if self.steps(series) {
-            index_at(series.timestamps, t)
-        } else {
-            closest_index(series.timestamps, t)
-        }
-    }
-
-    /// Draws the values of `series` within the window of `axis`, as set in the
+    /// Draws the curve through `points`, of steps if `stepped`, as set in the
     /// properties of the plot, with its line in `style`.
-    #[allow(clippy::too_many_arguments)]
     fn plot_series(
         &self,
         name: &str,
-        series: Series<'_>,
+        (mut points, stepped): (Vec<[f64; 2]>, bool),
         style: LineStyle,
         color: egui::Color32,
-        axis: TimeAxis,
         plot_ui: &mut egui_plot::PlotUi<'_>,
     ) {
         let width = plot_ui.transform().frame().width();
-        let visible = series.slice(visible_range(series.timestamps, axis.timestamps()));
-        let mut points = visible.thin(axis.origin, width.max(1.0) as usize);
         if self.connect_nulls {
             points.retain(|point| !point[1].is_nan());
         }
@@ -307,11 +293,7 @@ impl Plot {
         if show_points {
             plot_points(name, &points, color, self.line_width + 1.0, plot_ui);
         }
-        let line = if self.steps(&series) {
-            steps(&points)
-        } else {
-            points
-        };
+        let line = if stepped { steps(&points) } else { points };
         plot_lines(name, &line, color, (line_style, self.line_width), plot_ui);
     }
 
@@ -325,7 +307,7 @@ impl Plot {
     ) -> Option<(f64, f64)> {
         let range = super::indexed_names(&self.traces)
             .filter(|&(path, _, _)| include(path))
-            .filter_map(|(path, _, _)| store.series(path, Window::NONE).data?.range)
+            .filter_map(|(path, _, _)| super::numbers_of(store, path)?.1)
             .reduce(|(low_a, high_a), (low_b, high_b)| (low_a.min(low_b), high_a.max(high_b)));
         if margin {
             range.map(super::plotting::with_margin)
@@ -389,14 +371,14 @@ impl Plot {
                 let labels = store.labels(path);
                 let unit = store.unit(path);
                 let format = formats.format_of(path, labels.is_some());
-                let shown = store.series(path, Window::at(t)).data.and_then(|series| {
-                    let shown = self.index_shown(&series, t)?;
+                let stepped = self.steps(store, path);
+                let shown = shown_at(store, path, t, stepped).map(|sample| {
                     match &mut times {
-                        Some(_) if self.steps(&series) => times = None,
-                        Some(times) => _ = times.insert(series.timestamps[shown]),
+                        Some(_) if stepped => times = None,
+                        Some(times) => _ = times.insert(sample.time),
                         None => {}
                     }
-                    Some(series.number(shown))
+                    sample.value.number()
                 });
                 if near == Some(path) {
                     footer = Some((name, store.description(path)));
@@ -433,13 +415,8 @@ impl Plot {
         let near = y.and_then(|y| {
             let values: Vec<f64> = super::indexed_names(&self.traces)
                 .map(|(path, ..)| {
-                    store
-                        .series(path, Window::at(t_ns))
-                        .data
-                        .map_or(f64::NAN, |series| {
-                            self.index_shown(&series, t_ns)
-                                .map_or(f64::NAN, |index| series.number(index).as_f64())
-                        })
+                    shown_at(store, path, t_ns, self.steps(store, path))
+                        .map_or(f64::NAN, |sample| sample.value.number().as_f64())
                 })
                 .collect();
             let index = nearest_curve(&values, y, points_per_value)?;
@@ -480,7 +457,7 @@ impl Plot {
                 &shown,
                 (context.store, context.formats),
                 window,
-                |series| stats::is_linear(series, self.interpolation),
+                |path| !self.steps(context.store, path),
             );
         });
         let shown_height = response.response.rect.height();
@@ -513,16 +490,18 @@ impl Plot {
             if let Some((min_y, max_y)) = shown_y {
                 plot_ui.set_plot_bounds_y(min_y..=max_y);
             }
-            // two points for each point of the width show all a plot can show
-            let points = plot_ui.transform().frame().width().max(1.0) as usize * 2;
-            let window = Window::of(axis.timestamps()).points(points);
+            let Some(range) = axis.timestamps() else {
+                return;
+            };
+            let width = plot_ui.transform().frame().width().max(1.0) as usize;
             for (path, name, index) in super::indexed_names(&this.traces) {
-                let Some(series) = store.series(path, window).data else {
+                let Some(points) = curve(store, path, range, axis.origin, width) else {
                     continue;
                 };
                 let color = theme::trace_color(&visuals, index);
                 let style = this.line_styles.of(path);
-                this.plot_series(name, series, style, color, axis, plot_ui);
+                let curve = (points, this.steps(store, path));
+                this.plot_series(name, curve, style, color, plot_ui);
             }
         });
 
@@ -561,6 +540,68 @@ impl Plot {
     }
 }
 
+/// The aggregates a curve is drawn from: [`M4`](crate::store::M4), then the count,
+/// which with the gaps tells how many samples the buckets hold.
+const CURVE: &[Agg] = &[
+    Agg::First,
+    Agg::Min,
+    Agg::Max,
+    Agg::Last,
+    Agg::Gap,
+    Agg::Count,
+];
+
+/// The points of the curve of the trace at `path` over `(a, b)` nanoseconds on a plot
+/// `width` points wide, in seconds since `origin`: the selectors of two buckets of time
+/// per point, each sample where the buckets hold four or fewer on average, and the
+/// samples before and after the range, so that the curve reaches its edges. `None` for
+/// a path the store does not hold.
+fn curve(
+    store: &dyn Store,
+    path: &str,
+    (a, b): (u64, u64),
+    origin: u64,
+    width: usize,
+) -> Option<Vec<[f64; 2]>> {
+    let count = 2 * width;
+    let buckets = (from(path).range(a, b))
+        .aggregate_window(Every::Count(count), CURVE)
+        .of(store)
+        .data?;
+    let point = |sample: &Sample| {
+        let value = sample.value.number().as_f64();
+        [seconds_since(origin, sample.time), value]
+    };
+    // M4 may leave out one of four samples (the lowest may be the first): few are drawn
+    // as they are
+    let rows: f64 = buckets.values(4).iter().chain(buckets.values(5)).sum();
+    let mut points = if rows <= (4 * count) as f64 {
+        let rows = from(path).range(a, b).raw(4 * count).of(store).data?;
+        rows.samples.iter().map(point).collect()
+    } else {
+        buckets.curve(origin)
+    };
+    let edge = |time: Option<u64>, pick| {
+        let sample = from(path).at(time?, pick).of(store).data?;
+        Some(point(&sample))
+    };
+    if let Some(before) = edge(a.checked_sub(1), Pick::AtOrBefore) {
+        points.insert(0, before);
+    }
+    points.extend(edge(b.checked_add(1), Pick::AtOrAfter));
+    Some(points)
+}
+
+/// The sample a curve shows at `t` nanoseconds: the current one of a curve of
+/// `stepped`, else the closest one.
+fn shown_at(store: &dyn Store, path: &str, t: u64, stepped: bool) -> Option<Sample> {
+    let pick = match stepped {
+        true => Pick::AtOrBefore,
+        false => Pick::Nearest,
+    };
+    from(path).at(t, pick).of(store).data
+}
+
 /// How near the pointer a curve is to be the one under it, in points.
 const NEAR_CURVE: f64 = 12.0;
 
@@ -595,9 +636,9 @@ impl super::ViewInfo for Plot {
     const ICON: &'static str = egui_phosphor::regular::CHART_LINE;
 
     fn selectable(trace: Trace<'_>) -> Selectable {
-        match trace.samples {
-            Samples::Strings(_) => Selectable::No("Plots show numbers".into()),
-            Samples::Arrays { shape, .. } => super::elements(shape),
+        match trace.kind {
+            TraceKind::Strings => Selectable::No("Plots show numbers".into()),
+            TraceKind::Arrays { shape, .. } => super::elements(shape),
             _ => Selectable::Trace,
         }
     }
@@ -622,14 +663,17 @@ fn legend_value_width(
     super::sticky_width(ui.ctx(), id, slot, needed)
 }
 
-/// How the values of `series` written in `format` are kept in place in the legend: the
-/// decimals of floats, if fixed, and the widest text of a value, if known. Floats get the
-/// decimals of their largest magnitude, integers are written whole, bools as words.
-fn legend_slot(series: &Series<'_>, format: DisplayFormat) -> (Option<usize>, Option<String>) {
+/// How numbers of `kind` in `range` written in `format` are kept in place in the legend:
+/// the decimals of floats, if fixed, and the widest text of a value, if known. Floats get
+/// the decimals of their largest magnitude, integers are written whole, bools as words.
+fn legend_slot(
+    (kind, range): (NumberKind, Option<(f64, f64)>),
+    format: DisplayFormat,
+) -> (Option<usize>, Option<String>) {
     if format != DisplayFormat::Default {
         return (None, None);
     }
-    match (series.kind, series.range) {
+    match (kind, range) {
         (NumberKind::Float, Some(range)) => match fixed_decimals(range, SHOWN_DIGITS) {
             Some(decimals) => (Some(decimals), Some(widest_fixed(range, decimals))),
             None => (None, None),
@@ -651,18 +695,19 @@ impl Viewable for Plot {
         let unit = super::common_unit(store, self.traces.iter().map(String::as_str));
         let entries: Vec<TitleEntry<'_>> = (super::indexed_names(&self.traces))
             .map(|(path, name, index)| {
-                let series = store.series(path, Window::of(time.timestamps())).data;
+                let numbers = super::numbers_of(store, path);
                 let labels = store.labels(path);
                 let format = formats.format_of(path, labels.is_some());
                 let own_unit = store.unit(path).filter(|_| unit.is_none());
                 let mut value = None;
                 let mut widest = None;
-                if let Some(series) = series {
-                    let (decimals, widest_text) = legend_slot(&series, format);
+                if let Some(numbers) = numbers {
+                    let (decimals, widest_text) = legend_slot(numbers, format);
                     widest = widest_text.map(|widest| with_unit(widest, own_unit));
                     // the sample the tooltip shows at the cursor
                     value = t.and_then(|t| {
-                        let number = series.number(self.index_shown(&series, t)?);
+                        let stepped = self.steps(store, path);
+                        let number = shown_at(store, path, t, stepped)?.value.number();
                         let text = match decimals {
                             Some(decimals) => number.format_fixed(decimals),
                             None => number.format_labelled(Some(SHOWN_DIGITS), format, labels),

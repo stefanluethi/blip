@@ -4,7 +4,7 @@ Stores
 A **store** keeps what the targets sent. The widgets read it through the
 ``Store`` trait, not from a type, so a store may keep its data elsewhere than in
 memory, e.g. in a database, and load what the widgets ask for. The trait is in
-``store/query.rs``.
+``store/query.rs``, the queries and answers in ``store/query/``.
 
 The Store trait
 ---------------
@@ -17,62 +17,169 @@ The widgets hold a ``&dyn Store``. It tells them:
   ``origin``, ``time_base`` and ``time_span`` of the data and the ``activity``
   of the timeline;
 * A trace that the target declared with metadata and that has no sample yet is
-  a ``Trace`` with no samples (``Samples::Empty(0)``) in ``all_traces`` and
-  ``trace``. It is a normal trace from its first sample on;
-* the samples of a trace in a window: ``trace``, ``series`` (the numbers of a
-  numeric trace or of an element of an array, e.g. ``imu.acc[0]``) and
-  ``samples_version``, which changes when more arrives or was loaded;
+  in ``all_traces`` and ``trace`` as a ``Trace`` of the kind
+  ``TraceKind::Declared``. It is a normal trace from its first sample on;
+* ``trace(path)``, what a trace is without its samples: a ``Trace`` with its
+  ``path``, ``kind`` (``Numbers``, ``Strings``, ``Arrays`` with their shape,
+  ``Nulls`` or ``Declared``), the number of its ``samples`` and the ``range`` of
+  its finite values, also for one element of an array (``imu.acc[0]``). Its
+  ``kind.label()`` is the type as the user reads it, e.g. ``int[2×3]``;
+* the samples of a trace: ``query``, see below, and ``samples_version``, which
+  changes when more arrives or was loaded;
 * what a trace means: ``metadata``, ``unit``, ``description``, ``labels`` and
   ``expected``;
-* the log records: ``logs_in`` a window;
+* the log records: ``logs_in`` a range of time, all of them with ``None``;
 * the actions the targets announced, ``announced_actions``, and the latest sample of the
-  trace that holds the state of an action, ``readback``;
+  trace that holds the state of an action, ``readback``, with the ``Trace`` it is of;
 * ``pending``, whether the store is loading what a widget asked for.
 
-Window
-------
+Queries
+-------
 
-A widget asks for the samples it shows, not for all there are. A ``Window`` is
-a range of time in nanoseconds and how many samples across it are of use:
+A widget asks for what it shows, not for all there are, and gets a small answer
+that it owns. The store has one method for it, ``query(&Query)``, and a store of
+an application implements that one. A reader writes the query as a chain, as in
+InfluxDB's Flux: from the path, through the range, to what is selected.
+
+.. code-block:: rust
+
+   use blip_kit::store::{Agg, Every, Fill, Pick, from};
+
+   // the lowest and highest sample of each of 100 buckets of the first second,
+   // an empty bucket kept without a value
+   let buckets = from("adc")
+       .range(0, 999_999_999)
+       .aggregate_window(Every::Count(100), &[Agg::Min, Agg::Max])
+       .fill(Fill::Null)
+       .of(&store);
+   // the sample current at 0.5 s
+   let sample = from("adc").at(500_000_000, Pick::AtOrBefore).of(&store);
+
+``of(&store)`` runs the query on any store, also a ``&dyn Store``, and gives a
+``Loaded<Option<A>>``. The type ``A`` of the answer follows from the chain, so a
+reader does not match an answer that cannot come back: ``aggregate_window``
+gives ``Buckets``, ``at`` a ``Sample``. A selection needs its range and ``at``
+takes none, which the compiler checks. ``None`` is a path the store does not
+hold. It is also an answer that does not fit the query: ``of`` checks what the
+store gave once, so that a store with a mistake gives ``None`` and not a panic
+in a view. It checks the kind of the answer, its limit, a match inside the
+range, and for buckets a column of the right kind and length for each
+aggregate.
+
+The range is in nanoseconds, both ends included. The chain ends in one of:
 
 .. list-table::
    :header-rows: 1
    :widths: 30 70
 
-   * - Window
-     - Asks for
-   * - ``Window::ALL``
-     - Every sample there is.
-   * - ``Window::NONE``
-     - No samples: what the trace is, its kind and shape, and the range of all
-       its values.
-   * - ``Window::between(start, end)``
-     - Every sample from the start to the end.
-   * - ``Window::at(t)``
-     - The sample current at ``t``: the nearest before it.
-   * - ``Window::of(range)``
-     - Every sample of the range, all there is if ``None``.
-   * - ``window.points(n)``
-     - The same range with about ``n`` samples across it. A store may thin them
-       out, keeping the lowest and highest of what it leaves out.
+   * - Chain
+     - Answer
+   * - ``.aggregate_window(every, aggs)``, then ``.fill(fill)``
+     - ``Buckets``: the range cut as ``every`` says, with a column for each
+       aggregate.
+   * - ``from(path).at(time, pick)``
+     - ``Sample``: the sample at ``time``, as it is. ``Pick::AtOrBefore`` is the
+       one current then, ``AtOrAfter`` the next, ``Nearest`` the closest (the
+       earlier of two as close). It takes no range.
+   * - ``.raw(limit)``
+     - ``Rows``: the samples of the range as they are, at most ``limit``, and
+       ``more_from``, the time to go on from.
+   * - ``.runs(min_width, limit)``
+     - ``Runs``: the runs of equal values, with their start, end and value, at
+       most ``limit``. Runs next to each other that are narrower than
+       ``min_width`` merge into one without a value. A run of nulls is a gap.
+       The run that holds on lasts to the end of the range.
+   * - ``.join(y, max_points)``
+     - The pairs ``[x, y]``: each sample of ``y`` with the value of the path
+       current at its time, at most ``max_points``, every n-th and the newest.
+   * - ``.find(&Match)``
+     - The time of the first sample of the range that matches: a number that
+       crosses a level (the number before the range counts) or a sample that
+       equals a ``State``. ``Match::Crosses { level, edge, before }`` crosses
+       from ``before`` when the store holds no number before the range, e.g. the
+       last one a trigger saw before the store dropped it. Not for a whole array.
 
-A store also gives the nearest sample before and after the range, if there is
-one, so that lines and states reach its edges. It may answer with more than was
-asked for.
+``every`` is ``Every::All`` (one bucket), ``Every::Step { step, offset }``
+(buckets that start at ``offset + k * step``, the first at the start of the
+range) or ``Every::Count(n)`` (n buckets of equal length). A bucket without
+samples is left out (``Fill::None``), kept without a value (``Fill::Null``: NaN
+in values, ``None`` in samples) or given the last sample before it
+(``Fill::Previous``, as it is, with its own time and a count of 0), as in
+InfluxDB. An array trace gives a value for each element, its lanes.
+
+The aggregates of a bucket, one column each in the order asked for:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - ``Agg``
+     - The column
+   * - ``Count``, ``Gap``
+     - The samples with a finite value, and those without (null, infinite),
+       which a plot draws as a gap.
+   * - ``First``, ``Last``, ``Min``, ``Max``
+     - The sample with its own time, the first of equal values for ``Min`` and
+       ``Max``. The ``M4`` list is ``First``, ``Min``, ``Max``, ``Last`` and
+       ``Gap``, with which a plot draws a bucket.
+   * - ``Mean(w)``, ``Rms(w)``, ``StdDev(w)``
+     - The mean, root mean square and population standard deviation, NaN without
+       a value. ``Weight::Count`` counts each sample once, as InfluxDB does.
+       ``Weight::Time`` weighs each value by the time it holds until the next
+       sample, the one before the bucket from its start, the newest not at all:
+       what the stats of a plot show.
+   * - ``Quantile(q)``
+     - An estimate of the quantile of the finite values, 0.5 for the median.
+   * - ``MinAbove(x)``, ``MaxBelow(x)``
+     - The lowest value at or above, the highest at or below a bound.
+   * - ``Outside { low, high, resolution }``
+     - The values below ``low`` and above ``high``, ascending, each at least
+       ``resolution`` above the one before: of values closer, the lowest stands
+       for them. The outliers of a box plot.
+   * - ``Histogram { bins, within }``
+     - The values counted in ``Bins`` of equal width (``Counts``: the count of
+       each bin, those below and above, their mean and standard deviation),
+       leaving out the values outside ``within``.
+   * - ``Cycles { linear }``
+     - The average length and the high part of the full cycles across the mid
+       level of the bucket.
+
+The estimate of a quantile lies between the exact quantiles 0.005 below and
+above it, that is, its rank is off by at most half a percent, and ``Quantile(0.0)``
+and ``Quantile(1.0)`` are the exact lowest and highest value. The in-memory
+store merges a t-digest that it keeps for each chunk of 16 384 rows, so a live
+box plot of tens of millions of samples costs no sort of its samples. The
+digests of a trace that was asked for quantiles take about 6 % of its values
+more memory, see :doc:`/blip/internals`. A store of an application may answer
+exactly if it likes: the estimate is the most a reader may rely on.
 
 What the widgets ask:
 
-* The plot asks for the shown time range with two points per pixel of its
-  width.
-* Tooltips and tables ask ``Window::at(t)`` for the time they show.
-* The traces tree and the checks of what a view can show of a trace ask
-  ``Window::NONE``: they need the kind, not the samples.
-* The log table asks for all records.
+* The plot asks for the shown time range as buckets of time, two for each pixel of
+  its width, with the selectors of ``M4``, and draws the samples as they are
+  when the buckets hold four or fewer on average. It asks ``at`` for the sample
+  before and after the range, so that the curve reaches its edges.
+* Tooltips, tables and the cursor ask ``at`` for the time they show.
+* The stats and distributions ask for one bucket of the shown range with their
+  aggregates, the box plots for quantiles and ``Outside``.
+* States ask for ``runs``, the heatmap for buckets of ``Step`` with
+  ``Fill::Previous``, XY for a ``join`` and triggers for ``find``.
+* The traces tree and the checks of what a view can show of a trace read
+  ``trace``: they need the kind, not the samples.
+* The log table asks ``logs_in`` for all records.
+
+No widget downsamples or sums samples on its own, so a view of your own that
+asks the same query shows what the views of the library show.
+
+A store of an application answers each of the six selections for the samples in
+the range of the query only, and honours the limits of ``raw``, ``runs`` and
+``join`` and the count of buckets. ``raw`` is the bounded escape hatch: a store
+that cannot do more answers it from its data.
 
 Loaded
 ------
 
-``trace``, ``series`` and ``logs`` answer with a ``Loaded<T>``:
+``query`` and ``logs_in`` answer with a ``Loaded<T>``:
 
 * ``data`` is what the store has of what was asked for.
 * ``pending`` is whether the store is still loading it.
@@ -95,27 +202,12 @@ The rules
 The data types
 --------------
 
-The answers borrow from the store, so the in-memory store copies nothing. A
-store that loads keeps what it loaded in the same types:
-
-.. list-table::
-   :header-rows: 1
-   :widths: 20 80
-
-   * - Type
-     - What it is
-   * - ``Trace``
-     - A path with its ascending timestamps and its ``Samples``: numbers,
-       strings or arrays with a shape. A record is a table of traces, one for
-       each field, that share their timestamps.
-   * - ``Series``
-     - The numbers of a trace, or of one element of an array, as ``f64`` with
-       their timestamps and the lowest and highest value of blocks of 256
-       samples, which a plot reads to draw without looking at every sample.
-   * - ``Traces``
-     - The traces of a store by path, with their metadata.
-   * - ``Logs``
-     - The log records by path, those of each path in the order of their times.
+The answers of a query are owned and as small as the query asks for: a store
+lends nothing of its columns, and keeps its samples as it likes. A ``Sample`` is
+a time in nanoseconds and a ``Datum``, a number (``Number``: int, uint, float,
+bool or null), a text or the elements of an array in row-major order;
+``Datum::format`` writes it as the table does. The log records are lent as
+``Logs``, those of each path in the order of their times.
 
 Putting data in
 ---------------
@@ -130,10 +222,14 @@ and no bytes.
        fn clear(&mut self);
        fn reset(&mut self);
        fn take_notices(&mut self) -> Vec<(Level, String)> { Vec::new() }
+       fn tidy(&mut self) {}
    }
 
 ``source`` is the name of the connection or file the input came from. The
-paths of traces and logs are kept as they come, without it. An ``Input`` is one
+paths of traces and logs are kept as they come, without it. ``tidy`` is the work
+a store does between inputs, e.g. keeping its summaries within the memory limit
+while nothing is taken in; a ``Session`` calls it once a frame, and the default
+does nothing. An ``Input`` is one
 of:
 
 .. list-table::
@@ -201,13 +297,16 @@ The in-memory store
 
 ``MemoryStore`` implements ``Ingest`` and ``Store``. It keeps everything it
 took in since the data was cleared, the latest value of each path, and the
-actions the targets announced. It has no method that takes bytes. It ignores the
-window and answers with all it has, borrowing its columns, so a plot of ten
-million samples costs no copy. It is what ``Session`` holds by default. The
-public fields ``traces``, ``logs`` and ``actions`` are there for the
-application, e.g. to read a trace without a window. ``Series`` and ``Trace``
-find a sample by time: ``index_at(t)`` (the sample current at ``t``),
-``closest_index(t)`` and ``within((start, end))`` (the range of indices).
+actions the targets announced. It has no method that takes bytes. It answers
+each query from its columns, which it keeps in blocks of 4 KiB with a summary of
+each group of 256 samples, so that the count, extremes, mean and the like of a
+range of ten million samples read the summaries of its groups and the samples
+at its ends only, and no answer borrows a column. It is what ``Session`` holds
+by default. The public fields ``traces``, ``logs`` and ``actions`` are there for
+the application, e.g. to read the metadata or the log records; the samples are
+read with queries and ``Store::trace``, the lookup of a sample by time is
+``from(path).at(t, Pick::AtOrBefore)`` or ``Nearest``, and a range of samples as
+they are ``from(path).range(a, b).raw(limit)``.
 
 The memory limit
 ^^^^^^^^^^^^^^^^
@@ -216,10 +315,14 @@ The store keeps the heap its samples and log entries take under a limit,
 ``MemoryStore::DEFAULT_MEMORY_LIMIT``: 4 GiB natively and 2 GiB on
 ``wasm32``. ``set_memory_limit(bytes)`` changes it at any time and drops at once
 what a lower limit does not fit; ``memory_limit()`` reads it and
-``memory_used()`` gives the bytes the data takes now, the whole buffers and not
-only the part in use. When a sample would pass the limit, the store drops the
+``memory_used()`` gives the bytes the data takes now, the whole blocks and
+buffers and not only the part in use. When a sample would pass the limit, the store drops the
 oldest data by time, the same time for all traces and logs, down to 90 % of the
-limit, so it drops once for each tenth of the limit of new data. A sample or log
+limit, so it drops once for each tenth of the limit of new data. Its columns are
+blocks of a fixed size and a block freed at the front is used again at the back,
+so no column is copied as it grows, the count has no peak above what the store
+holds, and with traces of floats the samples fill over 80 % of the limit (86 %
+or more in the test), also after a drop. A sample or log
 entry older than that time that arrives later is dropped without a notice.
 ``dropped_before()`` is that time in nanoseconds, ``None`` while nothing was
 dropped.
@@ -254,8 +357,9 @@ Writing another store
 
 Implement ``Store`` for your type. ``kit/tests/store.rs`` is a model: a
 ``Loading`` store that keeps what it loaded in a ``MemoryStore``, notes the
-windows it is asked for behind a ``RefCell``, and says ``pending``. A plot reads
-it, and the test checks what the plot asked for:
+queries it is asked for behind a ``RefCell``, and says ``pending``. The views
+read it, and the test checks what they asked for: buckets and limits, never all
+the samples. The one method that reads samples is ``query``:
 
 .. code-block:: rust
 
@@ -264,9 +368,9 @@ it, and the test checks what the plot asked for:
            true
        }
        // ...
-       fn series(&self, path: &str, window: Window) -> Loaded<Option<Series<'_>>> {
-           self.asked.borrow_mut().push((path.to_owned(), window));
-           Loaded::partial(self.loaded.series(path, window).data)
+       fn query(&self, query: &Query<'_>) -> Loaded<Option<Answer>> {
+           self.queried.borrow_mut().push(query.select);
+           Loaded::partial(self.loaded.query(query).data)
        }
    }
 
@@ -283,7 +387,8 @@ Triggers
 A ``Trigger`` finds the first time a condition holds in what arrives in a store.
 It is in ``store::triggers``, whatever the features, reads through the ``Store``
 trait only and keeps no clock, so it works with any store and for an opened
-recording. The MCP server waits with it, see :doc:`mcp`.
+recording. The condition on a trace is the ``find`` query of the store, so the
+scan is in the store. The MCP server waits with it, see :doc:`mcp`.
 
 .. list-table::
    :header-rows: 1
@@ -325,16 +430,6 @@ timeout belongs to whoever waits.
 ``Trigger::after_now(condition, &store)`` watches from now on: each log path
 starts at its own newest time, and a log path that appears later at its beginning.
 
-Thinning
---------
-
-``Series::thin(origin, buckets)`` reduces a series, e.g. a range cut with
-``Series::slice``, to the points ``[x, y]`` of at most three per bucket of equally
-many samples: the lowest and the highest value of each, and a point with a NaN
-``y`` before them for a gap. ``x`` is the time in seconds since ``origin``, in
-nanoseconds. A series of at most four samples per bucket stays as it is. The
-plot uses it to draw, and the MCP server to answer a read with few points.
-
 Baseline
 --------
 
@@ -346,8 +441,9 @@ by default:
 
    cargo test --release -p blip-kit --test baseline -- --ignored --nocapture
 
-On the development machine the store takes in about 1.8 million samples a second
-while recording, 7 million while not recording, and a plot of 10 million samples
-takes about 0.7 ms a frame. That was the same before and after the ``Store``
-trait was introduced and before and after the entry became typed. The numbers depend on the
-machine: compare runs of the same machine only.
+On the development machine the store takes in about 1.9 million samples a second
+while recording and 7 million while not recording, and a plot of 10 million
+samples takes about 0.8 ms a frame. The stats of a range of 10 million samples take
+about 30 ms where they took 95 ms before the summaries, and a box plot about 90 ms
+where it took 210 ms. The numbers depend on the machine: compare runs of the same
+machine only.

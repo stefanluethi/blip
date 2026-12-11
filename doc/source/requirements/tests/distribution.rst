@@ -10,11 +10,14 @@ Tests of the requirements in :doc:`/requirements/system/distribution`.
    :verifies: REQ_VIS_DIST_STATS, REQ_VIS_DIST_WHISKERS, REQ_VIS_DIST_BOX_EMPTY
 
    ``kit/src/widgets/view/distribution/boxes/tests.rs::quartiles_interpolate_between_the_samples_as_numpy``
-   -- quartiles and percentiles of known samples are those of numpy's
-   default (type 7), linear between the order statistics.
+   -- the quartiles of 4 and of 6 known samples are those of numpy's default
+   (type 7), linear between the order statistics; of 200 000 skewed samples
+   the quartiles and the whiskers of 5–95 % and 1–99 % lie between the exact
+   quantiles (type 7) of q − 0.005 and q + 0.005, the error of the estimate
+   (:need:`REQ_LIB_QUERY_QUANTILES`), and min and max are exact.
    ``kit/src/widgets/view/distribution/boxes/tests.rs::whiskers_end_at_the_fences_the_percentiles_or_the_extremes``
    -- the whiskers of 1.5×IQR end at the furthest samples within the fences,
-   those of 5–95 % and 1–99 % at the percentiles and Min–max at the
+   those of 5–95 % and 1–99 % at the percentiles (within 0.5 % in rank) and Min–max at the
    extremes; the samples beyond them are the outliers, none with Min–max.
    ``kit/src/widgets/view/distribution/boxes/tests.rs::nulls_infinite_samples_and_equal_values``
    -- nulls and infinite samples are not in the box, no samples give no box,

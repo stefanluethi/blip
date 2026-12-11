@@ -8,13 +8,13 @@
 //!
 //! The numbers depend on the machine: compare runs of the same machine only.
 
-use blip_kit::store::MemoryStore;
 use blip_kit::store::actions::Invoker;
 use blip_kit::store::session::Session;
 use blip_kit::widgets::time::TimeRange;
+use blip_kit::widgets::view::distribution::Distribution;
 use blip_kit::widgets::view::plot::Plot;
-use blip_kit::widgets::view::{ViewContext, Viewable as _};
-use std::time::Instant;
+use blip_kit::widgets::view::{ViewContext, Viewable};
+use std::time::{Duration, Instant};
 
 /// The frame of the float sample `i` of the trace `a`, the samples 1 ms apart.
 fn frame(i: u64) -> Vec<u8> {
@@ -24,15 +24,6 @@ fn frame(i: u64) -> Vec<u8> {
         value: proto::Data::Float((i % 1000) as f64),
     });
     serde_cbor_2::to_vec(&sample).expect("a frame")
-}
-
-/// A model that received `count` samples of the trace `a`.
-fn model_of(count: u64) -> MemoryStore {
-    let mut session = Session::recording_from_start();
-    for i in 0..count {
-        session.inbox("target", 0.0).frame(&frame(i));
-    }
-    session.store
 }
 
 #[test]
@@ -181,50 +172,125 @@ fn ingest_trimming() {
     }
 }
 
-struct State {
-    plot: Plot,
-    model: MemoryStore,
+/// A view of the samples of a session, kept by the harness between frames.
+struct State<V> {
+    view: V,
+    session: Session,
     time: TimeRange,
     invoker: Invoker,
+}
+
+/// Times the frames of `view`, 1200 by 600 points, over `count` samples of the trace
+/// `a`, with `block` more samples taken in before each frame, and prints the mean in
+/// ms. The window shows as long a time as all first samples and follows the newest.
+fn frame_time<V: Viewable + 'static>(what: &str, view: V, count: u64, block: u64) {
+    let mut session = Session::recording_from_start();
+    for i in 0..count {
+        session.inbox("target", 0.0).frame(&frame(i));
+    }
+    let mut time = TimeRange::default();
+    // show all of the trace, the most a view reads
+    time.update(&session.store, 0.0);
+    time.fit(&session.store);
+    let state = State {
+        view,
+        session,
+        time,
+        invoker: Invoker::default(),
+    };
+    let mut harness = egui_kittest::Harness::builder()
+        .with_context_setup(blip_kit::widgets::theme::install)
+        .with_size(egui::vec2(1200.0, 600.0))
+        .build_ui_state(
+            |ui, state: &mut State<V>| {
+                let mut context =
+                    ViewContext::new(&state.session.store, &mut state.time, &mut state.invoker);
+                state.view.view(ui, &mut context);
+            },
+            state,
+        );
+    let mut next = count;
+    let mut step = |harness: &mut egui_kittest::Harness<'_, State<V>>| {
+        let state = harness.state_mut();
+        let mut inbox = state.session.inbox("target", 0.0);
+        for i in next..next + block {
+            inbox.frame(&frame(i));
+        }
+        drop(inbox);
+        next += block;
+        state.time.update(&state.session.store, 0.0);
+        let start = Instant::now();
+        harness.step();
+        start.elapsed()
+    };
+    // the first frames lay out and fill caches
+    for _ in 0..5 {
+        step(&mut harness);
+    }
+    // up to 200 frames, fewer of a slow view
+    let (mut frames, mut spent) = (0_u32, Duration::ZERO);
+    while frames < 200 && (frames < 10 || spent < Duration::from_secs(10)) {
+        spent += step(&mut harness);
+        frames += 1;
+    }
+    let millis = spent.as_secs_f64() * 1.0e3 / f64::from(frames);
+    println!(
+        "baseline {what}: {millis:.3} ms a frame of {count} samples, 1200 points wide, \
+         {block} taken in before each, {frames} frames"
+    );
+}
+
+/// A view of the kind `V` as a preset or a layout file describes it.
+fn view_of<V: serde::de::DeserializeOwned>(json: serde_json::Value) -> V {
+    serde_json::from_value(json).expect("a view")
 }
 
 #[test]
 #[ignore = "a measurement, run on its own"]
 fn plot_frame_time() {
-    const COUNT: u64 = 10_000_000;
-    const FRAMES: u32 = 200;
-    let mut plot = Plot::default();
-    if let Some((traces, _)) = plot.selection() {
-        traces.insert("a".to_owned());
+    let plot: Plot = view_of(serde_json::json!({ "traces": ["a"] }));
+    frame_time("plot", plot, 10_000_000, 0);
+}
+
+/// The frame time of a plot with all stats of its trace, while samples arrive, so
+/// that the stats are measured anew each frame; and of the plot alone, to compare.
+#[test]
+#[ignore = "a measurement, run on its own"]
+fn stats_frame_time() {
+    let stats: Vec<_> = [
+        "Min",
+        "Max",
+        "PkPk",
+        "Mean",
+        "Rms",
+        "StdDev",
+        "Frequency",
+        "Period",
+        "Duty",
+    ]
+    .map(|stat| serde_json::json!({ "trace": "a", "stat": stat }))
+    .into();
+    for count in [1_000_000, 10_000_000] {
+        for (what, stats) in [("plot live", vec![]), ("stats", stats.clone())] {
+            let plot: Plot = view_of(serde_json::json!({ "traces": ["a"], "stats": stats }));
+            frame_time(what, plot, count, 100);
+        }
     }
-    let mut state = State {
-        plot,
-        model: model_of(COUNT),
-        time: TimeRange::default(),
-        invoker: Invoker::default(),
-    };
-    // show all of the trace, the most a plot reads
-    state.time.update(&state.model, 0.0);
-    state.time.fit(&state.model);
-    let mut harness = egui_kittest::Harness::builder()
-        .with_context_setup(blip_kit::widgets::theme::install)
-        .with_size(egui::vec2(1200.0, 600.0))
-        .build_ui_state(
-            |ui, state: &mut State| {
-                let mut context =
-                    ViewContext::new(&state.model, &mut state.time, &mut state.invoker);
-                state.plot.view(ui, &mut context);
-            },
-            state,
+}
+
+/// The frame time of the bars and of the boxes of a distribution of 10 million
+/// samples while samples arrive, so that the boxes are measured anew each frame.
+#[test]
+#[ignore = "a measurement, run on its own"]
+fn distribution_frame_time() {
+    for show in ["Bars", "Boxes"] {
+        let distribution: Distribution =
+            view_of(serde_json::json!({ "traces": ["a"], "show": show }));
+        frame_time(
+            &format!("distribution {show}"),
+            distribution,
+            10_000_000,
+            100,
         );
-    // the first frames lay out and fill caches
-    for _ in 0..5 {
-        harness.step();
     }
-    let start = Instant::now();
-    for _ in 0..FRAMES {
-        harness.step();
-    }
-    let millis = start.elapsed().as_secs_f64() * 1.0e3 / f64::from(FRAMES);
-    println!("baseline plot: {millis:.3} ms a frame of {COUNT} samples, 1200 points wide");
 }

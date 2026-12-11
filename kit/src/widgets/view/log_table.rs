@@ -1,6 +1,6 @@
+use crate::store::Version;
 use crate::store::logs::{LogEntry, LogLevel, Logs, PathLogs};
 use crate::store::sorted::upper_bound_by;
-use crate::store::{Version, Window};
 use crate::widgets::theme::{self, TokensExt};
 use crate::widgets::time::TimeRange;
 use crate::widgets::view::{ViewContext, Viewable};
@@ -645,7 +645,7 @@ impl super::ViewInfo for LogTable {
     const WRITES_VALUES: bool = false;
     const SHOWS_LOGS: bool = true;
 
-    fn selectable(_trace: crate::store::traces::Trace<'_>) -> super::Selectable {
+    fn selectable(_trace: crate::store::Trace<'_>) -> super::Selectable {
         super::Selectable::No("Log views show no traces".into())
     }
 }
@@ -658,7 +658,7 @@ impl Viewable for LogTable {
 
     fn view(&mut self, ui: &mut egui::Ui, context: &mut ViewContext<'_>) {
         // the table lists all records, not only those of the shown time range
-        self.ui(ui, context.store.logs_in(Window::ALL).data, context.time);
+        self.ui(ui, context.store.logs_in(None).data, context.time);
     }
 
     fn properties_ui(&mut self, ui: &mut egui::Ui, _context: &super::PropertiesContext<'_>) {

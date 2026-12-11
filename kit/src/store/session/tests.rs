@@ -1,13 +1,10 @@
 use super::*;
-use crate::store::actions::Actions;
-use crate::store::logs::Logs;
-use crate::store::numbers::Labels;
+use crate::store::numbers::Number;
 use crate::store::recording::read_file;
-use crate::store::testing::{Scripted, Told};
+use crate::store::testing::{Got, Recorded, Scripted, Told};
 use crate::store::time_base::TimeBase;
-use crate::store::traces::{Series, Trace};
 use crate::store::value::record;
-use crate::store::{Input, Loaded, Times, Window};
+use crate::store::{Datum, Sample, Times, from};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -44,8 +41,7 @@ fn a_source_of_the_application_feeds_the_store() {
     session.update(0.0);
 
     assert_eq!(session.open_sources(), HashSet::from(["sim".to_owned()]));
-    let series = session.store.traces.series("rpm").expect("the trace");
-    assert_eq!(series.len(), 2);
+    assert_eq!(session.store.traces.times_of("rpm").len(), 2);
     assert!(session.invoker.connected.contains("sim"));
 }
 
@@ -59,8 +55,8 @@ fn a_frame_may_hold_several_messages() {
     source.tell(Told::Opened);
     source.tell(Told::Frame(frame));
     session.update(0.0);
-    assert!(session.store.traces.series("a").is_some());
-    assert!(session.store.traces.series("b").is_some());
+    assert!(session.store.traces.get("a").is_some());
+    assert!(session.store.traces.get("b").is_some());
 }
 
 #[test]
@@ -157,8 +153,8 @@ fn sources_of_the_same_name_are_told_apart() {
             started_fresh: false
         }
     );
-    assert_eq!(session.store.traces.series("a").unwrap().len(), 1);
-    assert_eq!(session.store.traces.series("b").unwrap().len(), 1);
+    assert_eq!(session.store.traces.times_of("a").len(), 1);
+    assert_eq!(session.store.traces.times_of("b").len(), 1);
     assert_eq!(
         session.source_events(),
         [(id_a, SourceEvent::Opened), (id_b, SourceEvent::Opened)]
@@ -181,7 +177,7 @@ fn sources_of_the_same_name_are_told_apart() {
     assert!(*b.closed.borrow());
     assert!(!*a.closed.borrow());
     assert_eq!(session.open_sources(), HashSet::from(["t".to_owned()]));
-    assert_eq!(session.store.traces.series("a").unwrap().len(), 2);
+    assert_eq!(session.store.traces.times_of("a").len(), 2);
 
     session.add_source("t", c.clone());
     c.tell(Told::Opened);
@@ -393,7 +389,7 @@ fn a_source_of_the_application_delivers_traces_logs_and_actions() {
     source.tell(Told::Message(announce("reset")));
     session.update(0.0);
 
-    assert!(session.store.traces.series("rpm").is_some());
+    assert!(session.store.traces.get("rpm").is_some());
     let logs = session.store.logs.get("log/sim").expect("the log path");
     assert_eq!(logs.between(0, u64::MAX).len(), 1);
     assert!(session.store.actions.announced("sim", "reset").is_some());
@@ -452,14 +448,8 @@ fn typed_calls_reach_the_store_and_the_recording() {
     );
     inbox.log(3, "", 2, "hi");
     assert_eq!(inbox.finish().messages, 3);
-    assert_eq!(
-        session.store.traces.get("a").expect("a").timestamps.len(),
-        1
-    );
-    assert_eq!(
-        session.store.traces.get("b").expect("b").timestamps.len(),
-        2
-    );
+    assert_eq!(session.store.traces.times_of("a").len(), 1);
+    assert_eq!(session.store.traces.times_of("b").len(), 2);
     assert_eq!(session.store.logs.entries().count(), 1);
     assert_eq!(session.recorder.messages(), 3);
 
@@ -486,14 +476,8 @@ fn a_block_that_does_not_fit_is_cut_to_its_rows() {
     let mut inbox = session.inbox("sim", 0.0);
     inbox.samples("a", Times::Each(&[1, 2, 3]), [1.0, 2.0]);
     inbox.samples("b", Times::Each(&[1]), [1.0, 2.0]);
-    assert_eq!(
-        session.store.traces.get("a").expect("a").timestamps.len(),
-        2
-    );
-    assert_eq!(
-        session.store.traces.get("b").expect("b").timestamps.len(),
-        1
-    );
+    assert_eq!(session.store.traces.times_of("a").len(), 2);
+    assert_eq!(session.store.traces.times_of("b").len(), 1);
 }
 
 #[test]
@@ -525,203 +509,7 @@ fn an_ended_inbox_ignores_calls_and_frames_count() {
             SourceEvent::Closed
         ]
     );
-    assert_eq!(
-        session.store.traces.get("a").expect("a").timestamps.len(),
-        1
-    );
-}
-
-/// What a [`Recorded`] store was given, as owned values.
-#[derive(Debug, PartialEq)]
-enum Got {
-    Sample {
-        source: String,
-        timestamp: u64,
-        path: String,
-        value: proto::Data,
-    },
-    Samples {
-        source: String,
-        path: String,
-        times: proto::SampleTimes,
-        values: Vec<proto::Data>,
-    },
-    Latest {
-        source: String,
-        timestamp: u64,
-        path: String,
-        value: proto::Data,
-    },
-    Log {
-        source: String,
-        timestamp: u64,
-        path: String,
-        level: u8,
-        message: String,
-    },
-    Metadata {
-        source: String,
-        metadata: proto::TraceMetadata,
-    },
-    Actions {
-        source: String,
-        actions: Vec<proto::ActionDescriptor>,
-    },
-    Clock {
-        source: String,
-        clock: Option<TimeBase>,
-    },
-}
-
-/// A store that is not the in-memory one: it keeps what it is given as owned values and
-/// forwards everything to a [`MemoryStore`], as the store of an application would.
-#[derive(Default)]
-struct Recorded {
-    got: Vec<Got>,
-    memory: MemoryStore,
-}
-
-impl Ingest for Recorded {
-    fn ingest(&mut self, source: &str, input: Input<'_>) {
-        let source_name = source.to_owned();
-        self.got.push(match input {
-            Input::Sample {
-                timestamp,
-                path,
-                value,
-            } => Got::Sample {
-                source: source_name,
-                timestamp,
-                path: path.to_owned(),
-                value: value.to_data(),
-            },
-            Input::Samples {
-                path,
-                times,
-                values,
-            } => Got::Samples {
-                source: source_name,
-                path: path.to_owned(),
-                times: match times {
-                    Times::Period { timestamp, period } => {
-                        proto::SampleTimes::Period { timestamp, period }
-                    }
-                    Times::Each(list) => proto::SampleTimes::Each(list.to_vec()),
-                },
-                values: values.iter().map(|value| value.to_data()).collect(),
-            },
-            Input::Latest {
-                timestamp,
-                path,
-                value,
-            } => Got::Latest {
-                source: source_name,
-                timestamp,
-                path: path.to_owned(),
-                value: value.to_data(),
-            },
-            Input::Log {
-                timestamp,
-                path,
-                level,
-                message,
-            } => Got::Log {
-                source: source_name,
-                timestamp,
-                path: path.to_owned(),
-                level,
-                message: message.to_owned(),
-            },
-            Input::Metadata(metadata) => Got::Metadata {
-                source: source_name,
-                metadata: metadata.clone(),
-            },
-            Input::Actions(actions) => Got::Actions {
-                source: source_name,
-                actions: actions.to_vec(),
-            },
-            Input::Clock(clock) => Got::Clock {
-                source: source_name,
-                clock,
-            },
-        });
-        self.memory.ingest(source, input);
-    }
-    fn clear(&mut self) {
-        self.memory.clear();
-    }
-    fn reset(&mut self) {
-        self.memory.reset();
-    }
-    fn take_notices(&mut self) -> Vec<(Level, String)> {
-        self.memory.take_notices()
-    }
-}
-
-impl Store for Recorded {
-    fn paths_version(&self) -> crate::store::Version {
-        self.memory.paths_version()
-    }
-    fn samples_version(&self) -> crate::store::Version {
-        self.memory.samples_version()
-    }
-    fn pending(&self) -> bool {
-        self.memory.pending()
-    }
-    fn origin(&self) -> Option<u64> {
-        self.memory.origin()
-    }
-    fn time_base(&self) -> Option<TimeBase> {
-        self.memory.time_base()
-    }
-    fn time_span(&self) -> Option<(u64, u64)> {
-        self.memory.time_span()
-    }
-    fn activity(&self, start: u64, step: u64, bins: usize) -> Vec<crate::store::Activity> {
-        self.memory.activity(start, step, bins)
-    }
-    fn all_traces(&self) -> Box<dyn Iterator<Item = Trace<'_>> + '_> {
-        self.memory.all_traces()
-    }
-    fn kinds(&self) -> u64 {
-        self.memory.kinds()
-    }
-    fn trace(&self, path: &str, window: Window) -> Loaded<Option<Trace<'_>>> {
-        self.memory.trace(path, window)
-    }
-    fn series(&self, path: &str, window: Window) -> Loaded<Option<Series<'_>>> {
-        self.memory.series(path, window)
-    }
-    fn field_paths<'a>(&'a self, path: &str) -> Box<dyn Iterator<Item = &'a str> + 'a> {
-        self.memory.field_paths(path)
-    }
-    fn metadata(&self, path: &str) -> Option<&proto::TraceMetadata> {
-        self.memory.metadata(path)
-    }
-    fn unit(&self, path: &str) -> Option<&str> {
-        self.memory.unit(path)
-    }
-    fn description(&self, path: &str) -> Option<&str> {
-        self.memory.description(path)
-    }
-    fn labels(&self, path: &str) -> Option<&Labels> {
-        self.memory.labels(path)
-    }
-    fn expected(&self, path: &str) -> Option<(f64, f64)> {
-        self.memory.expected(path)
-    }
-    fn logs_in(&self, window: Window) -> Loaded<&Logs> {
-        self.memory.logs_in(window)
-    }
-    fn announced_actions(&self) -> &Actions {
-        self.memory.announced_actions()
-    }
-    fn readback(&self, readback: &str) -> Option<Trace<'_>> {
-        self.memory.readback(readback)
-    }
-    fn readback_samples(&self, readback: Option<&str>) -> usize {
-        self.memory.readback_samples(readback)
-    }
+    assert_eq!(session.store.traces.times_of("a").len(), 1);
 }
 
 /// A source that hands over typed data of every kind on its first poll, and answers
@@ -929,13 +717,17 @@ fn a_store_of_the_application_takes_typed_data() {
     assert_eq!(session.store.got, expected);
     assert_eq!(session.recorder.messages(), 16);
     assert_eq!(session.store.unit("float"), Some("V"));
-    let float = session
-        .store
-        .series("float", Window::of(None))
-        .data
-        .expect("the float trace");
-    assert_eq!(float.timestamps, [3]);
-    assert_eq!(float.range, Some((2.5, 2.5)));
+    let float = from("float").range(0, u64::MAX).raw(10);
+    let sample = Sample {
+        time: 3,
+        value: Datum::Number(Number::Float(2.5)),
+    };
+    let rows = float.of(&session.store).data.expect("the float trace");
+    assert_eq!(rows.samples, [sample]);
+    assert_eq!(
+        session.store.trace("float").unwrap().range,
+        Some((2.5, 2.5))
+    );
 
     let reset = ActionId::new("app", "reset");
     session.invoker.invoke(&reset, None, vec![], 0.0);
@@ -1328,15 +1120,9 @@ fn sample_message(timestamp: u64, path: &str, value: proto::Data) -> proto::Mess
 
 /// The last value of a readback as the widgets show it.
 fn readback_value(store: &impl Store, path: &str) -> Option<String> {
-    let trace = store.readback(path)?;
-    let last = trace.timestamps.len().checked_sub(1)?;
-    Some(trace.samples.format(
-        last,
-        4,
-        None,
-        crate::store::numbers::DisplayFormat::Default,
-        None,
-    ))
+    let (_, sample) = store.readback(path)?;
+    let format = crate::store::numbers::DisplayFormat::Default;
+    Some(sample.value.format(&[], 4, None, format, None))
 }
 
 /// A source that hands over the same data as bytes or as typed calls.
@@ -1734,5 +1520,5 @@ fn the_recording_holds_what_the_store_dropped() {
     store.set_memory_limit(u64::MAX);
     let mut reader = crate::store::recording::FileReader::new(session.recorder.to_file()).unwrap();
     assert!(reader.read(|| true, &mut store));
-    assert_eq!(store.traces.get("a").unwrap().timestamps.len(), 50_000);
+    assert_eq!(store.traces.times_of("a").len(), 50_000);
 }

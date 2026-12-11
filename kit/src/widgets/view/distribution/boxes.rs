@@ -6,6 +6,7 @@ use super::{
     nice_near, write_value,
 };
 use crate::store::numbers::DisplayFormat;
+use crate::store::{Agg, Bins, Every, Store, Weight, from};
 use crate::widgets::theme::{self, TokensExt};
 use crate::widgets::view::tooltip::{Header, Label, Row, Tone, Tooltip, TraceName, Value};
 use crate::widgets::view::with_unit;
@@ -24,7 +25,7 @@ const OUTLIER_OPACITY: f32 = 0.45;
 /// The ring around the dot at the mean, in the colour of the card.
 const RING_WIDTH: f32 = 1.5;
 /// Outliers closer than this along the value axis are drawn once.
-const OUTLIER_SPACING: f32 = 0.5;
+pub const OUTLIER_SPACING: f32 = 0.5;
 /// The rows of the strip of Both, and the boxes in them.
 pub const STRIP_ROW: f32 = 14.0;
 const STRIP_BOX: f32 = 10.0;
@@ -52,60 +53,104 @@ pub struct BoxStats {
     /// Where the high whisker ends.
     pub high: f64,
     pub max: f64,
-    /// The samples beyond the whiskers, in ascending order.
+    /// The values beyond the whiskers in ascending order, those closer than the
+    /// resolution asked for merged into the lowest of them.
     pub outliers: Vec<f64>,
-}
-
-/// The `p` quantile of the `sorted` values, linear between the order statistics (type 7
-/// of Hyndman and Fan, the default of numpy).
-pub fn quantile(sorted: &[f64], p: f64) -> f64 {
-    let at = (sorted.len() - 1) as f64 * p;
-    let below = at.floor() as usize;
-    let fraction = at - below as f64;
-    match sorted.get(below + 1) {
-        Some(&next) if fraction > 0.0 => sorted[below] + fraction * (next - sorted[below]),
-        _ => sorted[below],
-    }
+    /// How many samples lie beyond the whiskers.
+    pub beyond: usize,
 }
 
 impl BoxStats {
-    /// The box of `values` with `whiskers`, each value counted once, without NaN, which
-    /// marks a null, and without infinite values, which a box cannot show; `None`
-    /// without values.
-    pub fn of(values: impl Iterator<Item = f64>, whiskers: Whiskers) -> Option<Self> {
-        let mut sorted: Vec<f64> = values.filter(|value| value.is_finite()).collect();
-        sorted.sort_unstable_by(f64::total_cmp);
-        let (&min, &max) = (sorted.first()?, sorted.last()?);
-        let quantile = |p| quantile(&sorted, p);
-        let (q1, q3) = (quantile(0.25), quantile(0.75));
-        let (low, high) = match whiskers {
-            Whiskers::Iqr => {
-                let reach = 1.5 * (q3 - q1);
-                let low = sorted.iter().find(|&&value| value >= q1 - reach);
-                let high = sorted.iter().rev().find(|&&value| value <= q3 + reach);
-                (*low.unwrap_or(&min), *high.unwrap_or(&max))
-            }
-            Whiskers::MinMax => (min, max),
-            Whiskers::P5 => (quantile(0.05), quantile(0.95)),
-            Whiskers::P1 => (quantile(0.01), quantile(0.99)),
+    /// The box of the samples at `path` of `store` in `range` with `whiskers`, each
+    /// counted once, without nulls and infinite values, which a box cannot show; `None`
+    /// without values. The quartiles and percentiles are estimates; the outliers merge
+    /// where they lie closer than `resolution`.
+    pub fn of(
+        store: &dyn Store,
+        path: &str,
+        range: (u64, u64),
+        whiskers: Whiskers,
+        resolution: f64,
+    ) -> Option<Self> {
+        let query = from(path).range(range.0, range.1);
+        let mut aggs = vec![
+            Agg::Count,
+            Agg::Min,
+            Agg::Max,
+            Agg::Mean(Weight::Count),
+            Agg::Quantile(0.25),
+            Agg::Quantile(0.5),
+            Agg::Quantile(0.75),
+        ];
+        let percentile = match whiskers {
+            Whiskers::P5 => Some(0.05),
+            Whiskers::P1 => Some(0.01),
+            Whiskers::Iqr | Whiskers::MinMax => None,
         };
-        let outliers = (sorted.iter().copied())
-            .filter(|&value| value < low || value > high)
-            .collect();
-        // the sum of the values minus the lowest, precise also far from zero
-        let sum: f64 = sorted.iter().map(|value| value - min).sum();
-        Some(Self {
-            samples: sorted.len(),
+        aggs.extend(
+            percentile
+                .into_iter()
+                .flat_map(|p| [Agg::Quantile(p), Agg::Quantile(1.0 - p)]),
+        );
+        let buckets = query.aggregate_window(Every::All, &aggs).of(store).data?;
+        // none without a bucket, of an empty range, or without a finite value
+        let selected = |column: usize| {
+            let selected = buckets.selected(column).first().copied().flatten();
+            selected.map(|(_, number)| number.as_f64())
+        };
+        let (min, max) = (selected(1)?, selected(2)?);
+        let [samples, mean, q1, median, q3] =
+            [0, 3, 4, 5, 6].map(|column| buckets.values(column)[0]);
+        let samples = samples as usize;
+        let (low, high) = match whiskers {
+            Whiskers::Iqr => (q1 - 1.5 * (q3 - q1), q3 + 1.5 * (q3 - q1)),
+            Whiskers::MinMax => (min, max),
+            Whiskers::P5 | Whiskers::P1 => (buckets.values(7)[0], buckets.values(8)[0]),
+        };
+        let mut stats = Self {
+            samples,
             min,
             low,
             q1,
-            median: quantile(0.5),
-            mean: min + sum / sorted.len() as f64,
+            median,
+            mean,
             q3,
             high,
             max,
-            outliers,
-        })
+            outliers: Vec::new(),
+            beyond: 0,
+        };
+        if whiskers == Whiskers::MinMax {
+            return Some(stats);
+        }
+        // the samples within the whiskers, to count those beyond
+        let within = Agg::Histogram {
+            bins: Bins {
+                start: low,
+                width: high - low,
+                count: 1,
+            },
+            within: Some((low, high)),
+        };
+        let mut aggs = vec![
+            within,
+            Agg::Outside {
+                low,
+                high,
+                resolution,
+            },
+        ];
+        if whiskers == Whiskers::Iqr {
+            // the whiskers end at the furthest samples within the fences
+            aggs.extend([Agg::MinAbove(low), Agg::MaxBelow(high)]);
+        }
+        let beyond = query.aggregate_window(Every::All, &aggs).of(store).data?;
+        stats.beyond = samples - beyond.histograms(0)[0].bins[0] as usize;
+        stats.outliers = beyond.lists(1)[0].clone();
+        if whiskers == Whiskers::Iqr {
+            (stats.low, stats.high) = (beyond.values(2)[0], beyond.values(3)[0]);
+        }
+        Some(stats)
     }
 }
 
@@ -238,7 +283,7 @@ pub fn paint(
     visuals: &egui::Visuals,
     rows: &Rows,
     transform: &egui_plot::PlotTransform,
-    (shown, boxes): (&[Shown<'_>], &[Option<BoxStats>]),
+    (shown, boxes): (&[Shown], &[Option<BoxStats>]),
 ) {
     let style = rows.style;
     let half = style.thickness / 2.0;
@@ -266,14 +311,8 @@ pub fn paint(
     }
     for (row, color, stats) in traces() {
         let faint = color.gamma_multiply(OUTLIER_OPACITY);
-        let mut last: Option<f32> = None;
         for &value in &stats.outliers {
-            let along = along(transform, rows.orientation, value);
-            if last.is_some_and(|last| (along - last).abs() < OUTLIER_SPACING) {
-                continue;
-            }
-            last = Some(along);
-            painter.circle_filled(rows.point(row, along, 0.0), style.outlier_radius, faint);
+            painter.circle_filled(at(row, value, 0.0), style.outlier_radius, faint);
         }
         let stroke = egui::Stroke::new(OUTLINE_WIDTH, color);
         for (end, edge) in [(stats.low, stats.q1), (stats.high, stats.q3)] {
@@ -453,7 +492,7 @@ impl Tip<'_> {
             [Value::text(stats.samples.to_string())],
         )];
         if self.whiskers != Whiskers::MinMax {
-            let outliers = stats.outliers.len();
+            let outliers = stats.beyond;
             counts.push(Row::new(
                 Label::Weak("Outliers".to_owned()),
                 [Value::text(outliers.to_string()).faint_if(outliers == 0)],

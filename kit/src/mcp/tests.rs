@@ -462,6 +462,176 @@ fn read_trace_thins_reads_changes_and_values() {
     assert!(refuse(json!({"path": "nope"})).contains("list"));
 }
 
+/// Asserts that `actual` is `expected`, numbers within 1e-9.
+fn assert_close(actual: &Value, expected: &Value) {
+    match (actual, expected) {
+        (Value::Number(a), Value::Number(e)) => {
+            let (a, e) = (a.as_f64().unwrap(), e.as_f64().unwrap());
+            assert!((a - e).abs() < 1e-9, "{a} is not {e}");
+        }
+        (Value::Array(a), Value::Array(e)) => {
+            assert_eq!(a.len(), e.len(), "{actual} is not {expected}");
+            a.iter().zip(e).for_each(|(a, e)| assert_close(a, e));
+        }
+        (Value::Object(a), Value::Object(e)) => {
+            assert_eq!(a.len(), e.len(), "{actual} is not {expected}");
+            for (key, e) in e {
+                let a = a.get(key);
+                assert_close(a.unwrap_or_else(|| panic!("no {key} in {actual}")), e);
+            }
+        }
+        _ => assert_eq!(actual, expected),
+    }
+}
+
+#[test]
+fn read_trace_answers_with_buckets() {
+    let mut server = server();
+    let mut session = Session::recording_from_start();
+    let mut inbox = session.inbox("sim", 0.0);
+    let seconds = [0.0, 0.25, 1.0, 1.5, 3.0, 3.5];
+    let values = [1.0, 3.0, 2.0, 6.0, 4.0, 4.0];
+    let times = seconds.map(|s| (s * 1e9) as u64);
+    inbox.samples("v", Times::Each(&times), values);
+    let period = Times::Period {
+        timestamp: 0,
+        period: MS,
+    };
+    inbox.samples("x", period, (0..10_000).map(|_| 0.0));
+    // count, min, max and mean of the samples `rows` of `v` in a pass over them
+    let pass = |t: f64, rows: std::ops::Range<usize>| {
+        let at = |row: usize| json!([seconds[row], values[row]]);
+        let min = (rows.clone()).reduce(|a, b| if values[b] < values[a] { b } else { a });
+        let max = (rows.clone()).reduce(|a, b| if values[b] > values[a] { b } else { a });
+        let sum: f64 = values[rows.clone()].iter().sum();
+        json!({"t": t, "count": rows.len(), "min": at(min.unwrap()), "max": at(max.unwrap()),
+            "mean": sum / rows.len() as f64})
+    };
+    let mut trace = |args| ask(&mut server, &mut session, 0.0, "read_trace", args);
+
+    let v = |mut args: Value| {
+        args["path"] = json!("v");
+        args["from"] = json!(0);
+        args["to"] = json!(3.5);
+        args
+    };
+    let empty = json!({"t": 2.0, "count": null, "min": null, "max": null, "mean": null});
+    let previous = json!({"t": 2.0, "count": 0, "min": [1.5, 6.0], "max": [1.5, 6.0], "mean": 6.0});
+    let by_second = [pass(0.0, 0..2), pass(1.0, 2..4), pass(3.0, 4..6)];
+    let filled = |fill: &Value| {
+        let mut buckets = by_second.to_vec();
+        buckets.insert(2, fill.clone());
+        buckets
+    };
+    let rows = [
+        (json!({"every_s": 1}), Some(1.0), by_second.to_vec()),
+        (
+            json!({"every_s": 1, "fill": "none"}),
+            Some(1.0),
+            by_second.to_vec(),
+        ),
+        (
+            json!({"every_s": 1, "fill": "null"}),
+            Some(1.0),
+            filled(&empty),
+        ),
+        (
+            json!({"every_s": 1, "fill": "previous"}),
+            Some(1.0),
+            filled(&previous),
+        ),
+        (
+            json!({"buckets": 2}),
+            Some(1.750_000_000_5),
+            vec![pass(0.0, 0..4), pass(1.75, 4..6)],
+        ),
+        // neither cut: the whole range, with the default aggregates
+        (json!({"fill": "null"}), None, vec![pass(0.0, 0..6)]),
+        (
+            json!({"aggregates": ["count", "min", "max", "mean"]}),
+            None,
+            vec![pass(0.0, 0..6)],
+        ),
+    ];
+    for (args, every_s, buckets) in rows {
+        let answer = trace(v(args.clone())).unwrap();
+        let mut expected = json!({"path": "v", "samples": 6, "buckets": buckets});
+        if let Some(every_s) = every_s {
+            expected["every_s"] = json!(every_s);
+        }
+        assert_close(&answer, &expected);
+    }
+
+    // every aggregate of the whole range: by count, and by the time a value holds
+    let names = [
+        "count",
+        "first",
+        "last",
+        "min",
+        "max",
+        "mean",
+        "rms",
+        "stddev",
+        "mean_time",
+        "rms_time",
+        "stddev_time",
+    ];
+    let all = trace(v(json!({"aggregates": names, "quantiles": [0.5, 0.99]}))).unwrap();
+    let (mean, square) = (20.0_f64 / 6.0, 82.0_f64 / 6.0);
+    // 1 for 0.25 s, 3 for 0.75 s, 2 for 0.5 s, 6 for 1.5 s, 4 for 0.5 s, the newest 0
+    let (mean_time, square_time) = (14.5_f64 / 3.5, 71.0_f64 / 3.5);
+    let expected = json!({"t": 0.0, "count": 6, "first": [0.0, 1.0], "last": [3.5, 4.0],
+        "min": [0.0, 1.0], "max": [1.5, 6.0], "mean": mean, "rms": square.sqrt(),
+        "stddev": (square - mean * mean).sqrt(), "mean_time": mean_time,
+        "rms_time": square_time.sqrt(),
+        "stddev_time": (square_time - mean_time * mean_time).sqrt(),
+        // numpy's: 3 + 0.5 · (4 − 3) and 4 + 0.95 · (6 − 4)
+        "p50": 3.5, "p99": 5.9});
+    assert_close(&all["buckets"], &json!([expected]));
+
+    // the smallest step of at most 1000 buckets, from the origin and later in the data
+    let x = |mut args: Value| {
+        args["path"] = json!("x");
+        args
+    };
+    let late = |every_s: f64| x(json!({"from": 5, "to": 6, "every_s": every_s}));
+    let cuts = [
+        (
+            x(json!({"every_s": 0.001})),
+            "gives 10000 buckets",
+            0.009_999_001,
+        ),
+        (x(json!({"buckets": 5000})), "more than 1000", 0.009_999_001),
+        (late(0.0001), "gives 10001 buckets", 0.001_000_167),
+    ];
+    for (args, refusal, smallest) in cuts {
+        let error = trace(args.clone()).unwrap_err();
+        assert!(error.contains(refusal), "{error}");
+        assert!(
+            error.contains(&format!("`every_s` {smallest} or more")),
+            "{error}"
+        );
+        let mut fits = args.clone();
+        fits["every_s"] = json!(smallest);
+        fits.as_object_mut().unwrap().remove("buckets");
+        let answer = trace(fits.clone()).unwrap();
+        assert_eq!(answer["buckets"].as_array().unwrap().len(), 1000, "{fits}");
+        fits["every_s"] = json!(smallest - 1e-9);
+        assert!(trace(fits).unwrap_err().contains("1001 buckets"));
+    }
+    for (args, refusal) in [
+        (json!({"every_s": 1, "buckets": 2}), "not both"),
+        (json!({"at": 1, "every_s": 1}), "`at`"),
+        (json!({"at": 1, "fill": "null"}), "`at`"),
+        (json!({"buckets": 0}), "1 or more"),
+        (json!({"every_s": 1e-10}), "less than a nanosecond"),
+        (json!({"quantiles": [1.5]}), "not from 0 to 1"),
+    ] {
+        let error = trace(x(args)).unwrap_err();
+        assert!(error.contains(refusal), "{error}");
+    }
+}
+
 #[test]
 fn read_logs_filters_and_pages() {
     let mut server = server();
