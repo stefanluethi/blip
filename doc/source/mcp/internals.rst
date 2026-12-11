@@ -58,7 +58,7 @@ The tools
 * ``tools.rs`` has the session tools, the pending calls and the list of tools;
   ``read.rs`` the reads, the caps (``limit``, which adds a note when it moves a
   number to a bound) and the conversion of times, seconds since the origin of the
-  store; ``layout.rs`` the presets file.
+  store.
 * Answers are structured JSON; a refusal is a result with ``isError`` and a
   sentence that says what is wrong and what to do.
 * ``read_trace`` and the window of ``wait`` read the store through its five
@@ -82,11 +82,8 @@ The tools
 * ``wait`` builds a ``Trigger`` from its condition at the newest time of the store
   and calls ``check`` on each ``poll``. A trigger reads only what is newer than
   what it scanned, kept per watched path.
-* ``write_layout`` writes the presets file of version 3 as JSON itself, without the
-  types of the workbench; a test of the kit loads what it writes with the reader
-  of the workbench, so a change of the format breaks it.
 * The tools use ``Session::sources`` (name, address, open) for ``status``,
-  ``disconnect``, ``open_recording`` and ``write_layout``.
+  ``disconnect`` and ``open_recording``.
 
 HTTP
 ----

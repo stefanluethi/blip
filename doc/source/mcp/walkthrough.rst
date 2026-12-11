@@ -3,7 +3,7 @@ Walkthrough with the simulator
 
 This tour lets an agent test the outpost's simulator: connect, look around,
 record, set the motor speed, wait for the speed to rise, read a small window and
-leave a layout for you. The arguments are what an agent sends to the tools of
+save the recording for you. The arguments are what an agent sends to the tools of
 :doc:`/reference/mcp`; the answers are shortened.
 
 .. note::
@@ -113,37 +113,22 @@ gives the log records of the motor that mention the speed::
    {"records": [{"t": 14.03, "path": "log/motor", "level": "info",
                  "message": "speed setpoint changed to 3000 rpm"}]}
 
-7. Save the run and a layout
-----------------------------
+7. Save the run
+---------------
 
 ``record`` with ``{"on": false, "path": "/tmp/simulator-run.blip"}`` stops and
 saves the recording on the machine of ``blip-mcp``::
 
    {"recording": false, "messages": 4210, "path": "/tmp/simulator-run.blip"}
 
-``write_layout`` with the views the agent found worth showing:
-
-.. code-block:: json
-
-   {"path": "/tmp/simulator-run.json", "preset": "Motor speed test",
-    "views": [
-      {"type": "plot", "name": "Speed", "paths": ["motor.speed_rpm"]},
-      {"type": "states", "paths": ["motor.mode"]},
-      {"type": "logs", "paths": ["log/motor"]}],
-    "arrange": "rows"}
-
-answers ``{"path": "/tmp/simulator-run.json", "preset": "Motor speed test"}``. The
-file is a presets file with the connection to the simulator, see
-:doc:`/reference/files`.
-
 8. Look at it in blip
 ---------------------
 
-On the machine that holds the two files::
+On the machine that holds the file::
 
-   cargo run --release -p blip -- --layout /tmp/simulator-run.json --recording /tmp/simulator-run.blip
+   cargo run --release -p blip -- --recording /tmp/simulator-run.blip
 
-blip opens with the preset *Motor speed test* active and the recording in it: a
-plot of the speed, the states of the mode and the log of the motor. If blip holds
+blip opens with the recording. The views are made in blip: arrange the speed, the
+mode and the log of the motor, and save them as a preset. If blip holds
 an unsaved recording, it asks before it replaces it, as Open does. Over HTTP the
-files are on the host of ``blip-mcp``: copy them first, see :doc:`index`.
+file is on the host of ``blip-mcp``: copy it first, see :doc:`index`.

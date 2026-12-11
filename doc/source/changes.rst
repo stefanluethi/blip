@@ -230,6 +230,9 @@ blip-kit
      they fit, else the first, lowest, highest and last sample of buckets of
      time.
    * Breaking: ``Ingest::tidy`` is gone; a store needs no work between inputs.
+   * Breaking: the MCP tool ``write_layout`` is removed, with ``mcp::layout``. An
+     agent hands over a recording with ``record``, and the views are arranged in
+     blip.
    * The plot curve keeps first, lowest, highest and last value of points of one
      time, and drops a point only when its time and value equal the one before.
 

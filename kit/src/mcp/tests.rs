@@ -1238,33 +1238,3 @@ fn record_and_open_recording() {
     let mut idle: Session = Session::default();
     assert!(error(&mut server, &mut idle, "record", json!({"on": true})).contains("`connect`"));
 }
-
-#[test]
-fn write_layout_writes_the_preset_with_the_connections() {
-    // verifies REQ_LIB_MCP_LAYOUT
-    let mut server = server();
-    let (mut session, _) = connected("sim", false);
-    let path = temp("layout.json");
-    let args = json!({"path": path.to_str().unwrap(), "views": [{"type": "plot", "paths": ["a"]}]});
-    let answer = read(&mut server, &mut session, "write_layout", args);
-    let name = answer["preset"].as_str().unwrap();
-    // "blip-mcp 2026-01-02 03:04:05"
-    let date = name
-        .strip_prefix("blip-mcp ")
-        .unwrap()
-        .split(' ')
-        .next()
-        .unwrap();
-    assert!(date.len() == 10 && date.matches('-').count() == 2, "{name}");
-    let file: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-    std::fs::remove_file(&path).unwrap();
-    assert_eq!(file["presets"][0]["name"], answer["preset"]);
-    assert_eq!(file["presets"][0]["connections"][0]["name"], "sim");
-    let none = error(
-        &mut server,
-        &mut session,
-        "write_layout",
-        json!({"path": "x", "views": []}),
-    );
-    assert!(none.contains("`views`"), "{none}");
-}

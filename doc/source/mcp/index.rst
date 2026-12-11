@@ -34,8 +34,8 @@ that:
   poll.
 * ``invoke`` carries out an action of the target and tells whether the target
   accepted it.
-* ``record`` saves the run to a file, and ``write_layout`` writes a set of views of
-  it. The user then opens both in blip, see :ref:`mcp-show-user`.
+* ``record`` saves the run to a file, which the user then opens in blip, see
+  :ref:`mcp-show-user`.
 
 ``blip-mcp`` is the same library as blip, ``blip-kit``, without the window, see
 :doc:`internals` and :doc:`/library/mcp`. The tools are listed in
@@ -155,8 +155,8 @@ What to take care of
   when it may.
 * **A wait ends within 600 s** at most; a larger ``timeout_s`` is cut and the
   answer says so.
-* **Files are written on the host of blip-mcp**, with its rights: ``record``,
-  ``write_layout`` and what ``open_recording`` reads. Over HTTP that is not the
+* **Files are written on the host of blip-mcp**, with its rights: ``record``
+  and what ``open_recording`` reads. Over HTTP that is not the
   machine of the client.
 * **HTTP has no TLS**, see above.
 * One agent at a time: the session is one, and a second client sees and changes
@@ -169,16 +169,14 @@ See also :doc:`/help/limits` and :doc:`/help/troubleshooting`.
 Show the result to the user
 ---------------------------
 
-The agent saves the run with ``record`` and writes a layout with ``write_layout``;
-the user opens both in the native blip:
+The agent saves the run with ``record``; the user opens it in the native blip:
 
 .. code-block:: console
 
-   blip --layout bench-layout.json --recording bench-run.blip
+   blip --recording bench-run.blip
 
-blip imports the presets, makes the first one active and opens the recording in
-it, see :doc:`/blip/files`. The connections of the preset are listed and not
-opened.
+blip opens the recording, see :doc:`/blip/files`. The views are made in blip and
+kept as a preset.
 
 .. toctree::
    :maxdepth: 1

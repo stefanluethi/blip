@@ -216,23 +216,3 @@ origin of the store (:need:`REQ_LIB_MCP_TIME`).
    messages, the time span and the problem of a file that was cut or unreadable
    in part (:need:`REQ_FILE_UNREADABLE`). A file that is not a recording shall
    be refused with the reason, and nothing change.
-
-.. req:: Tool write_layout
-   :id: REQ_LIB_MCP_LAYOUT
-   :status: implemented
-   :component: blip-kit
-   :satisfies: STK_AGENT, STK_REVIEW
-   :rationale: The user opens what the agent collected in blip: the recording
-      holds the data, the layout the views of it. Importing the file must not
-      replace a preset the user keeps, so the default name has the date and time.
-
-   The tool ``write_layout`` shall write a presets file of version 3
-   (:need:`REQ_FILE_PRESETS_V3`) with one preset, whose layout holds the views of
-   the call: each of the type plot, states, table, XY, distribution, heatmap, log
-   table or actions, with an optional name and the paths it shows, arranged as
-   tabs, rows or columns, and whose connections are those of the session. The
-   preset shall have the name the call gives, or "blip-mcp" and the date and time.
-   blip shall import the file as any presets file (:need:`REQ_FILE_PRESETS`) and
-   show the views with their paths. The server shall write it without a GUI and
-   without the workbench. A file written by a call goes to the host of the server,
-   which is not the host of the client when it runs over HTTP.

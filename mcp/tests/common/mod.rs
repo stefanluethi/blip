@@ -205,22 +205,6 @@ pub fn walk(call: &mut dyn FnMut(&str, Value) -> Value, target: &Target) {
         assert_eq!(miss["hit"], json!(false), "{condition}: {miss}");
     }
 
-    let layout = temp_path("walk.json");
-    let args = json!({
-        "path": layout.to_str().unwrap(),
-        "views": [{"type": "plot", "paths": ["sine"]}, {"type": "logs", "paths": ["motor"]}],
-        "arrange": "rows",
-    });
-    let written = call("write_layout", args);
-    let file: Value = serde_json::from_slice(&std::fs::read(&layout).unwrap()).unwrap();
-    std::fs::remove_file(&layout).unwrap();
-    assert!(
-        written["preset"].as_str().unwrap().starts_with("blip-mcp "),
-        "{written}"
-    );
-    assert_eq!(file["presets"][0]["name"], written["preset"]);
-    assert_eq!(file["presets"][0]["layout"]["Group"]["kind"], "Vertical");
-
     let path = temp_path("walk.blip");
     let saved = call(
         "record",

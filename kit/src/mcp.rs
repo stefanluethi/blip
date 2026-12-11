@@ -3,7 +3,6 @@
 //! thread only; rmcp runs on one thread of its own and forwards each call.
 
 mod handler;
-mod layout;
 mod read;
 mod tools;
 
