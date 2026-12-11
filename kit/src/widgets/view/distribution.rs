@@ -12,7 +12,8 @@ use super::{
     Ends, Fit, Formats, Plots, PropertiesContext, ViewContext, ViewId, Viewable, cut_off, text_size,
 };
 use crate::store::numbers::{DisplayFormat, Number, NumberKind, SHOWN_DIGITS, format_significant};
-use crate::store::{Agg, Bins, Counts, Every, Store, Trace, TraceKind, from};
+use crate::store::query::{checked, reduce};
+use crate::store::{Bins, Counts, Every, Store, Trace, TraceKind};
 use crate::widgets::theme::{self, TokensExt};
 use crate::widgets::time::TimeRange;
 use boxes::BoxStats;
@@ -455,19 +456,15 @@ impl Distribution {
             .filter_map(|(path, name, index)| {
                 let kind = super::numbers_of(store, path)?.0;
                 let range = window.unwrap_or((0, u64::MAX));
-                let aggs = [Agg::Min, Agg::Max, Agg::Count, Agg::Gap];
-                let query = from(path).range(range.0, range.1);
-                let query = query.aggregate_window(Every::All, &aggs);
-                // an empty window has no bucket
-                let buckets = (query.of(store).data).filter(|buckets| !buckets.starts.is_empty());
-                let values = buckets.as_ref().and_then(|buckets| {
-                    let [min, max] = [0, 1].map(|column| buckets.selected(column)[0]);
+                // a store of an application may answer no bucket
+                let m4 = checked::m4(store, path, range, Every::All, 1)
+                    .filter(|m4| !m4.starts.is_empty());
+                let values = m4.as_ref().and_then(|m4| {
                     let value = |(_, number): (u64, Number)| number.as_f64();
-                    min.map(value).zip(max.map(value))
+                    m4.min[0].map(value).zip(m4.max[0].map(value))
                 });
                 // the rows, also the nulls
-                let samples =
-                    buckets.map_or(0.0, |buckets| buckets.values(2)[0] + buckets.values(3)[0]);
+                let samples = m4.map_or(0, |m4| m4.count[0] + m4.gaps[0]);
                 Some(Shown {
                     path: path.to_owned(),
                     name: name.to_owned(),
@@ -665,15 +662,7 @@ impl Shown {
     /// The samples in the range of `store` counted in `bins`, those outside `within`
     /// below or above them.
     fn histogram(&self, store: &dyn Store, bins: Bins, within: Option<(f64, f64)>) -> Counts {
-        let aggs = [Agg::Histogram { bins, within }];
-        let query = from(&self.path).range(self.range.0, self.range.1);
-        let buckets = query.aggregate_window(Every::All, &aggs).of(store).data;
-        let counts = buckets.and_then(|buckets| buckets.histograms(0).first().cloned());
-        // an empty window has no bucket
-        counts.unwrap_or_else(|| Counts {
-            bins: vec![0; bins.count],
-            ..Counts::default()
-        })
+        reduce::histogram(store, &self.path, self.range, &bins, within)
     }
 }
 

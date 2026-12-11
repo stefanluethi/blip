@@ -737,11 +737,7 @@ fn metadata_declares_a_trace_until_its_first_sample() {
     assert_eq!(listed(&model), [("motor/amp", false), ("motor/volt", true)]);
     let volt = model.trace("motor/volt").unwrap();
     assert_eq!((volt.kind, volt.samples), (TraceKind::Declared, 0));
-    let raw = from("motor/volt")
-        .range(0, u64::MAX)
-        .raw(10)
-        .of(&model)
-        .data;
+    let raw = model.raw("motor/volt", (0, u64::MAX), 10);
     assert_eq!(raw.map(|rows| rows.samples), Some(vec![]));
     assert_eq!(model.unit("motor/volt"), Some("V"));
     // repeated or updated metadata leaves the paths as they are

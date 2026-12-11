@@ -650,7 +650,7 @@ fn connections_are_sources_of_the_session() {
 
     assert_eq!(receive_some(&mut connections, &mut session, 4).0, 4);
     assert!(session.store.all_traces().any(|trace| trace.path == "rpm"));
-    assert_eq!(session.store.logs_in(None).data.entries().count(), 1);
+    assert_eq!(session.store.logs(None).entries().count(), 1);
     assert!(session.store.actions.announced("", "reset").is_some());
     assert_eq!(session.open_sources(), unnamed);
     assert_eq!(connections.hellos[&address].name.as_deref(), Some("rig-7"));

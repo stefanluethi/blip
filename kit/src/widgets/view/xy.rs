@@ -12,7 +12,8 @@ use super::tooltip::{Header, Label, Row, Tooltip, TraceName, Value};
 use super::trace_selection::MAX_LISTED_ELEMENTS;
 use super::{Ends, Fit, PropertiesContext, ViewContext, ViewType, Viewable, short_names};
 use crate::store::numbers::{DisplayFormat, Number, SHOWN_DIGITS};
-use crate::store::{Pick, Store, Trace, TraceKind, from};
+use crate::store::query::checked;
+use crate::store::{Every, Pick, Store, Trace, TraceKind};
 use crate::widgets::theme;
 use crate::widgets::time::TimeRange;
 use std::collections::{BTreeMap, BTreeSet};
@@ -669,10 +670,7 @@ impl Xy {
             let range = range?;
             let mut hovered: Option<(Hovered, f32)> = None;
             for (index, (&(x_path, y_path), name)) in lines.iter().zip(&names).enumerate() {
-                let joined = from(x_path)
-                    .range(range.0, range.1)
-                    .join(y_path, MAX_POINTS);
-                let Some(points) = joined.of(store).data else {
+                let Some(points) = join(store, (x_path, y_path), range, MAX_POINTS) else {
                     continue;
                 };
                 let color = theme::trace_color(&visuals, index);
@@ -688,7 +686,7 @@ impl Xy {
                 self.plot_trail(name, &points, color, style, plot_ui);
 
                 // where the trace was at the cursor
-                let at = |path, t| from(path).at(t, Pick::AtOrBefore).of(store).data;
+                let at = |path, t| store.at(path, t, Pick::AtOrBefore);
                 let at_cursor = (cursor.and_then(|t| at(y_path, t)))
                     .map(|y| {
                         let x = at(x_path, y.time).map(|x| x.value.number());
@@ -983,6 +981,34 @@ impl Viewable for Xy {
         let styled: Vec<&str> = styled.iter().map(String::as_str).collect();
         self.line_styles.properties_ui(ui, &styled);
     }
+}
+
+/// The samples of `y` in `range` paired with the value of `x` at or before each, NaN
+/// for a null; every n-th of more than `max_points`, counted back from the newest.
+/// `None` unless both are numbers of one lane.
+fn join(
+    store: &dyn Store,
+    (x, y): (&str, &str),
+    range: (u64, u64),
+    max_points: usize,
+) -> Option<Vec<[f64; 2]>> {
+    super::numbers_of(store, x)?;
+    let m4 = checked::m4(store, y, range, Every::All, 1)?;
+    let rows = (m4.count.first()).map_or(0, |count| count + m4.gaps[0]) as usize;
+    let step = rows.div_ceil(max_points.max(1)).max(1);
+    // the row of the next point, counted from the first row of `y` in the range
+    let (mut next, mut row) = (rows.saturating_sub(1) % step, 0);
+    let mut points = Vec::new();
+    let scanned = checked::scan(store, y, range, &mut |times, values| {
+        while next < row + times.len() && points.len() < max_points {
+            let x_value = store.at(x, times[next - row], Pick::AtOrBefore);
+            let x_value = x_value.map_or(f64::NAN, |sample| sample.value.number().as_f64());
+            points.push([x_value, values[next - row]]);
+            next += step;
+        }
+        row += times.len();
+    });
+    scanned.then_some(points)
 }
 
 #[cfg(test)]

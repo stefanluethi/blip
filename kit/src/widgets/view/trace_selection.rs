@@ -236,7 +236,7 @@ pub(crate) fn expand_wildcards(store: &dyn Store, selection: ViewSelection<'_>) 
     }
     let mut tree = TraceTree::build(store.all_traces());
     tree.add_actions(store.announced_actions().paths());
-    tree.add_logs(store.logs_in(None).data.paths());
+    tree.add_logs(store.logs(None).paths());
     for key in selection.wildcards.iter() {
         if let Some(node) = tree.node(key) {
             selection.paths.extend(node.paths(selection.picks));
@@ -904,7 +904,7 @@ fn row_ui(ui: &mut Ui, store: &dyn Store, row: &Row, selection: &mut Selection<'
             RowKind::Log(path) => {
                 let paths = Vec::from_iter(log_path(path, picks.view_type));
                 let mut hover = format!("{path}\nLog records");
-                if !store.logs_in(None).data.has_path(path) {
+                if !store.logs(None).has_path(path) {
                     hover.push_str(", none received yet");
                 }
                 if paths.is_empty() {
@@ -1184,8 +1184,7 @@ impl<'a> TraceTree<'a> {
         tree.add_unannounced_actions(key.unannounced.iter().map(String::as_str));
         tree.add_logs(
             store
-                .logs_in(None)
-                .data
+                .logs(None)
                 .paths()
                 .filter(|path| matches(path, search)),
         );
@@ -1279,7 +1278,7 @@ fn rows(ui: &Ui, store: &dyn Store, key: RowsKey) -> Rows {
     let empty = tree.children.is_empty().then(|| match () {
         _ if store.all_traces().next().is_none()
             && store.announced_actions().is_empty()
-            && store.logs_in(None).data.paths().next().is_none() =>
+            && store.logs(None).paths().next().is_none() =>
         {
             "No traces, actions or logs received"
         }
@@ -1370,7 +1369,7 @@ pub fn show(
         Some(selection) if selection.picks.view_type.shows_logs() => selection
             .paths
             .iter()
-            .filter(|path| !store.logs_in(None).data.has_path(path))
+            .filter(|path| !store.logs(None).has_path(path))
             .filter(|path| matches(path, search))
             .cloned()
             .collect(),

@@ -3,7 +3,8 @@
 
 use super::{Formats, short_names};
 use crate::store::numbers::{DisplayFormat, Number, SHOWN_DIGITS, format_significant};
-use crate::store::{Agg, Every, Fill, Pick, Store, Weight, from};
+use crate::store::query::{checked, reduce};
+use crate::store::{Every, Pick, Store};
 use crate::widgets::theme::{self, TokensExt};
 use std::collections::BTreeMap;
 
@@ -384,36 +385,50 @@ impl Stats {
         (start, end): (u64, u64),
         edges: Option<bool>,
     ) -> Option<Self> {
-        let time = Weight::Time;
-        let mut aggs = vec![Agg::Min, Agg::Max, Agg::Mean(time), Agg::Rms(time)];
-        aggs.push(Agg::StdDev(time));
-        aggs.extend(edges.map(|linear| Agg::Cycles { linear }));
-        // without samples in the window, the one before it holds over all of it
-        let query = from(path)
-            .range(start, end)
-            .aggregate_window(Every::All, &aggs);
-        let buckets = query.fill(Fill::Previous).of(store).data?;
+        let window = (start, end);
+        let m4 = checked::m4(store, path, window, Every::All, 1)?;
         // nothing holds into the window without a sample after its start
-        let next = from(path).at(start, Pick::AtOrAfter).of(store).data?;
-        // the sample before the window counts in the min and max while it holds into it
-        let held = (next.time > start && end > start)
-            .then(|| from(path).at(start, Pick::AtOrBefore).of(store).data)
-            .flatten()
-            .map(|sample| sample.value.number().as_f64());
+        let next = store.at(path, start, Pick::AtOrAfter)?;
         let finite = |value: f64| Some(value).filter(|value| value.is_finite());
-        let extreme = |column: usize, pick: fn(f64, f64) -> f64| {
-            let selected = buckets.selected(column).first().copied().flatten();
+        let held = (next.time > start)
+            .then(|| store.at(path, start, Pick::AtOrBefore))
+            .flatten()
+            .and_then(|sample| finite(sample.value.number().as_f64()));
+        if m4.count.first()? + m4.gaps.first()? == 0 {
+            // without samples in the window, the one before it holds over all of it
+            let value = held?;
+            let (rms, std_dev, cycles) = (value.abs(), 0.0, None);
+            return Some(Self {
+                min: value,
+                max: value,
+                mean: value,
+                rms,
+                std_dev,
+                cycles,
+            });
+        }
+        // the sample before the window counts in the min and max while it holds into it
+        let held = held.filter(|_| end > start);
+        let extreme = |selected: Option<(u64, Number)>, pick: fn(f64, f64) -> f64| {
             let value = selected.and_then(|(_, number)| finite(number.as_f64()));
-            value.into_iter().chain(held.and_then(finite)).reduce(pick)
+            value.into_iter().chain(held).reduce(pick)
         };
-        let value = |column: usize| buckets.values(column).first().copied();
+        let (min, max) = (extreme(m4.min[0], f64::min)?, extreme(m4.max[0], f64::max)?);
+        let [by_count, by_time] = reduce::moments(store, path, window, end)?;
+        let sums = if by_time.weight > 0.0 {
+            by_time
+        } else {
+            by_count
+        };
+        let (mean, variance) = sums.mean_variance()?;
         Some(Self {
-            min: extreme(0, f64::min)?,
-            max: extreme(1, f64::max)?,
-            mean: value(2)?,
-            rms: value(3)?,
-            std_dev: value(4)?,
-            cycles: edges.and_then(|_| *buckets.cycles(5).first()?),
+            min,
+            max,
+            mean,
+            rms: (variance + mean * mean).sqrt(),
+            std_dev: variance.sqrt(),
+            cycles: edges
+                .and_then(|linear| reduce::cycles(store, path, window, (min, max), linear)),
         })
     }
 }

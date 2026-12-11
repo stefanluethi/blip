@@ -25,6 +25,69 @@ fn line(x: &str, y: &str) -> (String, String) {
 }
 
 #[test]
+fn a_join_pairs_y_with_x_current_then_and_keeps_every_nth_with_the_newest() {
+    // verifies REQ_LIB_QUERY_JOIN, REQ_VIS_XY_THIN
+    let mut store = MemoryStore::default();
+    let samples = [
+        (1, "y", Data::Float(10.0)),
+        (2, "x", Data::Float(1.0)),
+        (2, "y", Data::Float(20.0)),
+        (3, "y", Data::Float(30.0)),
+        (4, "x", Data::Float(2.0)),
+        (5, "y", Data::Null),
+        (5, "s", Data::from("on")),
+    ];
+    for (time, path, data) in samples {
+        append(&mut store.traces, time, path, data);
+    }
+    for time in 10..20 {
+        append(
+            &mut store.traces,
+            time,
+            "v",
+            Data::Float((time - 10) as f64),
+        );
+    }
+    let joined = |x, y, range, max_points| {
+        // NaN as `None`, to compare
+        join(&store, (x, y), range, max_points).map(|points| {
+            let value = |v: f64| (!v.is_nan()).then_some(v);
+            (points.iter())
+                .map(|&[x, y]| [value(x), value(y)])
+                .collect::<Vec<_>>()
+        })
+    };
+    let (none, some) = (None, Some);
+    let paired = [
+        [none, some(10.0)],
+        [some(1.0), some(20.0)],
+        [some(1.0), some(30.0)],
+        [some(2.0), none],
+    ];
+    assert_eq!(joined("x", "y", (0, 9), 100), Some(paired.to_vec()));
+    assert_eq!(joined("x", "y", (3, 3), 100), Some(vec![paired[2]]));
+    // of more than the number given every n-th, counted back from the newest
+    for (max_points, kept) in [
+        (10, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9][..]),
+        (4, &[0, 3, 6, 9]),
+        (3, &[1, 5, 9]),
+        (1, &[9]),
+        (0, &[]),
+    ] {
+        let points = kept.iter().map(|&k| [some(k as f64); 2]).collect();
+        assert_eq!(
+            joined("v", "v", (0, 99), max_points),
+            Some(points),
+            "{max_points}"
+        );
+    }
+    // texts and paths not held have none
+    for (x, y) in [("x", "s"), ("x", "z"), ("s", "y"), ("z", "y")] {
+        assert_eq!(joined(x, y, (0, 9), 100), None, "{x} {y}");
+    }
+}
+
+#[test]
 fn the_first_trace_is_the_x_trace_unless_siblings_pair_up() {
     // verifies REQ_VIS_XY
     let xy = xy_of(&["a", "b", "c"]);

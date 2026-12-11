@@ -1,22 +1,17 @@
 use crate::proto::Data;
 use crate::store::numbers::Number;
-use crate::store::query::aggregate::{Cycles, HYSTERESIS, count};
-use crate::store::testing::{append, quantile, receive};
-use crate::store::time_base::seconds_since;
-use crate::store::{
-    Agg, Bins, Buckets, Column, Datum, Every, Fill, Match, MemoryStore, Pick, Rows, Run, Sample,
-    Weight, from,
-};
+use crate::store::testing::append;
+use crate::store::{Datum, Every, M4, MemoryStore, Pick, Rows, Run, Sample, Store};
 
 /// The samples of a trace as the test keeps them: time and a value per lane, `None`
 /// for null.
-type Model = Vec<(u64, Vec<Option<f64>>)>;
+pub(crate) type Model = Vec<(u64, Vec<Option<f64>>)>;
 
 /// A float trace `a` with a spike, nulls, an infinite value, an empty stretch of time
 /// and a late sample, an array trace `v` of two elements with nulls, and a staircase
 /// `w` of a slow sine, all with the samples before 300 ns dropped, so that the first
 /// block is a part one.
-fn traces() -> (MemoryStore, Model, Model, Model) {
+pub(crate) fn traces() -> (MemoryStore, Model, Model, Model) {
     let mut store = MemoryStore::default();
     let mut a: Model = (0..3000u64)
         .map(|k| {
@@ -80,111 +75,50 @@ fn traces() -> (MemoryStore, Model, Model, Model) {
     (store, a, v, w)
 }
 
-const AGGS: &[Agg] = &[
-    Agg::Count,
-    Agg::Gap,
-    Agg::First,
-    Agg::Last,
-    Agg::Min,
-    Agg::Max,
-];
-
 /// The buckets of `model` from `starts` to `stop` by a plain pass over its samples.
-fn plain(model: &Model, starts: &[u64], stop: u64, fill: Fill) -> Buckets {
+fn plain(model: &Model, starts: &[u64], stop: u64) -> M4 {
     let lanes = model[0].1.len();
-    let mut buckets = Buckets {
-        starts: Vec::new(),
+    let mut m4 = M4 {
+        starts: starts.to_vec(),
         lanes,
-        columns: AGGS
-            .iter()
-            .map(|agg| match agg {
-                Agg::Count | Agg::Gap => Column::Values(Vec::new()),
-                _ => Column::Selected(Vec::new()),
-            })
-            .collect(),
+        ..M4::default()
     };
-    let number = |value: Option<f64>| value.map_or(Number::Null, Number::Float);
     for (i, &start) in starts.iter().enumerate() {
         let inside = |&&(time, _): &&(u64, Vec<Option<f64>>)| match starts.get(i + 1) {
             Some(&next) => (start..next).contains(&time),
             None => (start..=stop).contains(&time),
         };
         let samples: Vec<_> = model.iter().filter(inside).collect();
-        let previous = model.iter().rfind(|(time, _)| *time < start);
-        if samples.is_empty() && fill == Fill::None {
-            continue;
-        }
-        buckets.starts.push(start);
         for lane in 0..lanes {
-            let mut cells: Vec<(f64, Option<(u64, Number)>)> = Vec::new();
-            if samples.is_empty() {
-                let held = previous.filter(|_| fill == Fill::Previous);
-                let value = held.map_or(f64::NAN, |_| 0.0);
-                let selected = held.map(|(time, values)| (*time, number(values[lane])));
-                cells = vec![(value, None); 2];
-                cells.extend([(0.0, selected); 4]);
-            } else {
-                let finite: Vec<(u64, f64)> = (samples.iter())
-                    .filter_map(|(time, values)| Some((*time, values[lane]?)))
-                    .filter(|(_, value)| value.is_finite())
-                    .collect();
-                let extreme = |better: fn(f64, f64) -> bool| {
-                    let first = finite.first().copied();
-                    finite
-                        .iter()
-                        .fold(first, |best, &(time, value)| match best {
-                            Some((_, low)) if !better(value, low) => best,
-                            _ => Some((time, value)),
-                        })
-                };
-                let select =
-                    |sample: Option<(u64, f64)>| sample.map(|(t, v)| (t, Number::Float(v)));
-                cells.push((finite.len() as f64, None));
-                cells.push(((samples.len() - finite.len()) as f64, None));
-                cells.push((0.0, select(finite.first().copied())));
-                cells.push((0.0, select(finite.last().copied())));
-                cells.push((0.0, select(extreme(|value, low| value < low))));
-                cells.push((0.0, select(extreme(|value, high| value > high))));
-            }
-            for (column, (value, selected)) in buckets.columns.iter_mut().zip(cells) {
-                match column {
-                    Column::Values(values) => values.push(value),
-                    Column::Selected(column) => column.push(selected),
-                    _ => unreachable!("no other is asked"),
-                }
-            }
+            let finite: Vec<(u64, f64)> = (samples.iter())
+                .filter_map(|(time, values)| Some((*time, values[lane]?)))
+                .filter(|(_, value)| value.is_finite())
+                .collect();
+            let extreme = |better: fn(f64, f64) -> bool| {
+                let first = finite.first().copied();
+                finite
+                    .iter()
+                    .fold(first, |best, &(time, value)| match best {
+                        Some((_, low)) if !better(value, low) => best,
+                        _ => Some((time, value)),
+                    })
+            };
+            let select = |sample: Option<(u64, f64)>| sample.map(|(t, v)| (t, Number::Float(v)));
+            m4.first.push(select(finite.first().copied()));
+            m4.min.push(select(extreme(|value, low| value < low)));
+            m4.max.push(select(extreme(|value, high| value > high)));
+            m4.last.push(select(finite.last().copied()));
+            m4.count.push(finite.len() as u64);
+            m4.gaps.push((samples.len() - finite.len()) as u64);
         }
     }
-    buckets
-}
-
-fn buckets(
-    store: &MemoryStore,
-    path: &str,
-    every: Every,
-    range: (u64, u64),
-    fill: Fill,
-) -> Buckets {
-    from(path)
-        .range(range.0, range.1)
-        .aggregate_window(every, AGGS)
-        .fill(fill)
-        .of(store)
-        .data
-        .unwrap()
+    m4
 }
 
 #[test]
 fn buckets_hold_what_a_plain_pass_over_the_samples_gives() {
-    // verifies REQ_LIB_QUERY_BUCKETS, REQ_LIB_QUERY_FILL, REQ_LIB_QUERY_SELECTORS
-    // verifies REQ_MEM_BLOCKS_SUMMARIES
+    // verifies REQ_LIB_QUERY_BUCKETS, REQ_LIB_QUERY_SELECTORS, REQ_MEM_BLOCKS_SUMMARIES
     let (store, a, v, w) = traces();
-    let lane = |model: &Model, lane: usize| -> Model {
-        model
-            .iter()
-            .map(|(time, values)| (*time, vec![values[lane]]))
-            .collect()
-    };
     let v1 = lane(&v, 1);
     let cases: [(Every, (u64, u64), &[u64]); 8] = [
         (Every::All, (0, u64::MAX), &[0]),
@@ -217,229 +151,64 @@ fn buckets_hold_what_a_plain_pass_over_the_samples_gives() {
         (Every::All, (15_000, 34_000), &[15_000]),
     ];
     for (every, range, starts) in cases {
-        for fill in [Fill::None, Fill::Null, Fill::Previous] {
-            for (path, model) in [("a", &a), ("v", &v), ("v[1]", &v1), ("w", &w)] {
-                let stop = range.1;
-                let answer = buckets(&store, path, every, range, fill);
-                // compared as text, as NaN is not equal to itself
-                assert_eq!(
-                    format!("{answer:?}"),
-                    format!("{:?}", plain(model, starts, stop, fill)),
-                    "{path} {every:?} {range:?} {fill:?}"
-                );
-            }
+        for (path, model) in [("a", &a), ("v", &v), ("v[1]", &v1), ("w", &w)] {
+            let expected = plain(model, starts, range.1);
+            let m4 = store.m4(path, range, every);
+            assert_eq!(m4, Some(expected), "{path} {every:?} {range:?}");
         }
     }
-    let empty = buckets(&store, "a", Every::All, (15_000, 34_000), Fill::None);
-    assert!(empty.starts.is_empty() && empty.values(0).is_empty());
     // the spike, with its own time
-    let all = buckets(&store, "a", Every::All, (0, u64::MAX), Fill::None);
-    assert_eq!(all.selected(5), [Some((7000, Number::Float(1e6)))]);
-    assert_eq!(all.values(1), [11.0]);
-}
-
-/// The mean, RMS and standard deviation of values with their weights, NaN without one,
-/// by a plain sum over them.
-fn moments(weighted: &[(f64, f64)]) -> [f64; 3] {
-    let weight: f64 = weighted.iter().map(|(_, weight)| weight).sum();
-    let mean = weighted.iter().map(|(value, w)| value * w).sum::<f64>() / weight;
-    let variance = (weighted.iter())
-        .map(|(value, w)| (value - mean).powi(2) * w)
-        .sum::<f64>()
-        / weight;
-    [mean, (variance + mean * mean).sqrt(), variance.sqrt()]
+    let all = store.m4("a", (0, u64::MAX), Every::All).unwrap();
+    assert_eq!(all.max, [Some((7000, Number::Float(1e6)))]);
+    assert_eq!(all.gaps, [11]);
 }
 
 #[test]
-fn means_and_histograms_hold_what_a_plain_pass_over_the_samples_gives() {
-    // verifies REQ_LIB_QUERY_AGGREGATES, REQ_LIB_QUERY_BOXES, REQ_LIB_QUERY_HISTOGRAM
+fn a_scan_hands_the_numbers_of_a_range_in_order() {
+    // verifies REQ_LIB_QUERY_SCAN
     let (mut store, a, v, w) = traces();
-    // a constant trace, whose spread is 0
-    let c: Model = (0..2000u64)
-        .map(|k| (300 + 7 * k, vec![Some(-3.25)]))
-        .collect();
-    for (time, _) in &c {
-        append(&mut store.traces, *time, "c", Data::Float(-3.25));
+    for time in [1, 2] {
+        append(&mut store.traces, time, "s", Data::from("on"));
+        append(&mut store.traces, time, "n", Data::Null);
     }
-    // groups on one side of 0 each, which go past the hysteresis only in their middle
-    let p: Model = (0..2048u64)
-        .map(|k| {
-            let value = match k % 512 {
-                100 => -10.0,
-                356 => 10.0,
-                phase if phase < 256 => -1.0,
-                _ => 1.0,
-            };
-            (300 + 10 * k, vec![Some(value)])
-        })
-        .collect();
-    for (time, values) in &p {
-        append(
-            &mut store.traces,
-            *time,
-            "p",
-            Data::Float(values[0].unwrap()),
-        );
-    }
-    let bins = Bins {
-        start: -60.0,
-        width: 10.0,
-        count: 12,
-    };
-    let (by_count, by_time) = (Weight::Count, Weight::Time);
-    let aggs = [
-        Agg::Mean(by_count),
-        Agg::Rms(by_count),
-        Agg::StdDev(by_count),
-        Agg::Mean(by_time),
-        Agg::Rms(by_time),
-        Agg::StdDev(by_time),
-        Agg::Histogram {
-            bins,
-            within: Some((-50.0, 50.0)),
-        },
-        Agg::MinAbove(-20.0),
-        Agg::MaxBelow(30.0),
-        Agg::Outside {
-            low: -20.0,
-            high: 30.0,
-            resolution: 3.0,
-        },
-        Agg::Cycles { linear: false },
-        Agg::Cycles { linear: true },
-    ];
-    let cases = [
-        (Every::All, (0, u64::MAX)),
-        // whole groups of 256 rows, the last ending with the range, and parts of groups
-        (Every::All, (2560, 10_219)),
-        (Every::Count(2), (1234, 14_321)),
-        (Every::Count(5), (0, 49_999)),
-        (
-            Every::Step {
-                step: 4000,
-                offset: 1500,
-            },
-            (200, 50_000),
-        ),
-        // the late sample
-        (Every::Count(3), (4000, 4010)),
-        // no sample of `a` in the range
-        (Every::All, (15_000, 34_000)),
-    ];
-    let near = |actual: f64, expected: f64| {
-        (actual.is_nan() && expected.is_nan())
-            || (actual - expected).abs() <= 1e-9 * expected.abs().max(1.0)
-    };
-    for (every, (start, stop)) in cases {
-        for (path, model) in [("a", &a), ("v", &v), ("c", &c), ("w", &w), ("p", &p)] {
-            let query = from(path).range(start, stop).aggregate_window(every, &aggs);
-            let answer = query.fill(Fill::Null).of(&store).data.unwrap();
-            let lanes = model[0].1.len();
-            for (bucket, &first) in answer.starts.iter().enumerate() {
-                let next_start = answer.starts.get(bucket + 1).copied();
-                let end = next_start.unwrap_or(stop);
-                let inside =
-                    |time: u64| time >= first && next_start.map_or(time <= stop, |n| time < n);
-                let rows: Vec<usize> = (0..model.len()).filter(|&i| inside(model[i].0)).collect();
-                // the time until the next sample, within the bucket, none for the newest
-                let until = |i: usize| model.get(i + 1).map_or(0, |(time, _)| (*time).min(end));
-                let held = model.iter().rposition(|(time, _)| *time < first);
-                for lane in 0..lanes {
-                    let value = |i: usize| model[i].1[lane].filter(|value| value.is_finite());
-                    let counted: Vec<_> = (rows.iter())
-                        .filter_map(|&i| Some((value(i)?, 1.0)))
-                        .collect();
-                    let mut timed: Vec<_> = held
-                        .and_then(|i| Some((value(i)?, until(i).saturating_sub(first) as f64)))
-                        .into_iter()
-                        .collect();
-                    timed.extend(rows.iter().filter_map(|&i| {
-                        Some((value(i)?, until(i).saturating_sub(model[i].0) as f64))
-                    }));
-                    if timed.iter().all(|(_, weight)| *weight == 0.0) {
-                        timed = counted.clone();
-                    }
-                    let expected = match rows.is_empty() {
-                        true => [f64::NAN; 6],
-                        false => {
-                            let [count, time] = [moments(&counted), moments(&timed)];
-                            [count[0], count[1], count[2], time[0], time[1], time[2]]
-                        }
-                    };
-                    let at = bucket * lanes + lane;
-                    for (column, expected) in expected.into_iter().enumerate() {
-                        let actual = answer.values(column)[at];
-                        assert!(
-                            near(actual, expected),
-                            "{path}[{lane}] {every:?} bucket {first} {:?}: {actual} is not {expected}",
-                            aggs[column]
-                        );
-                    }
-                    let values = rows.iter().map(|&i| model[i].1[lane].unwrap_or(f64::NAN));
-                    let counts = count(values, &bins, Some((-50.0, 50.0)));
-                    assert_eq!(
-                        answer.histograms(6)[at],
-                        counts,
-                        "{path}[{lane}] {every:?} {first}"
-                    );
-                    // what a box plot takes: the ends of its whiskers and its outliers
-                    let mut finite: Vec<f64> = counted.iter().map(|(value, _)| *value).collect();
-                    finite.sort_by(f64::total_cmp);
-                    let above = finite.iter().find(|&&value| value >= -20.0);
-                    let below = finite.iter().rfind(|&&value| value <= 30.0);
-                    let mut outside: Vec<f64> = Vec::new();
-                    for &value in finite
-                        .iter()
-                        .filter(|&&value| !(-20.0..=30.0).contains(&value))
-                    {
-                        if outside.last().is_none_or(|last| value - last >= 3.0) {
-                            outside.push(value);
-                        }
-                    }
-                    let ends = [answer.values(7)[at], answer.values(8)[at]];
-                    let expected = [above, below].map(|end| end.copied().unwrap_or(f64::NAN));
-                    assert!(
-                        ends.iter()
-                            .zip(expected)
-                            .all(|(&end, expected)| near(end, expected)),
-                        "{path}[{lane}] {every:?} {first}: {ends:?} are not {expected:?}"
-                    );
-                    assert_eq!(
-                        answer.lists(9)[at],
-                        outside,
-                        "{path}[{lane}] {every:?} {first}"
-                    );
-                    // the cycles across the middle of the values and the one held into
-                    // the bucket, from that one to the sample after the bucket
-                    let into = held.filter(|&i| until(i) > first).and_then(value);
-                    let (min, max) = (counted.iter().map(|(value, _)| *value))
-                        .chain(into)
-                        .fold((f64::INFINITY, f64::NEG_INFINITY), |(min, max), value| {
-                            (min.min(value), max.max(value))
-                        });
-                    for (column, linear) in [(10, false), (11, true)] {
-                        let expected = (max > min).then(|| {
-                            let length = seconds_since(first, end);
-                            let hysteresis = (max - min) * HYSTERESIS;
-                            let mut cycles =
-                                Cycles::new((min + max) / 2.0, hysteresis, first, length, linear);
-                            let from = rows[0].saturating_sub(1);
-                            let to = (rows[rows.len() - 1] + 2).min(model.len());
-                            for (time, values) in &model[from..to] {
-                                cycles.add(*time, values[lane].unwrap_or(f64::NAN));
-                            }
-                            cycles.cycles()
-                        });
-                        assert_eq!(
-                            answer.cycles(column)[at],
-                            expected.flatten(),
-                            "{path}[{lane}] {every:?} {first} linear {linear}"
-                        );
-                    }
-                }
-            }
+    let (v0, v1) = (lane(&v, 0), lane(&v, 1));
+    for range in [
+        (0, u64::MAX),
+        (2560, 10_219),
+        (4000, 4010),
+        (15_000, 34_000),
+    ] {
+        for (path, model) in [("a", &a), ("v[0]", &v0), ("v[1]", &v1), ("w", &w)] {
+            let mut scanned = Vec::new();
+            let held = store.scan(path, range, &mut |times, values| {
+                assert_eq!(times.len(), values.len());
+                scanned.extend(times.iter().copied().zip(values.iter().copied()));
+            });
+            let expected: Vec<(u64, f64)> = (model.iter())
+                .filter(|(time, _)| (range.0..=range.1).contains(time))
+                .map(|(time, values)| (*time, values[0].unwrap_or(f64::NAN)))
+                .collect();
+            assert!(held, "{path}");
+            // compared as text, as NaN is not equal to itself
+            assert_eq!(
+                format!("{scanned:?}"),
+                format!("{expected:?}"),
+                "{path} {range:?}"
+            );
         }
     }
+    // a whole array, texts, nulls and a path not held
+    for path in ["v", "s", "n", "x"] {
+        let mut visit = |_: &[u64], _: &[f64]| panic!("{path} has no numbers");
+        assert!(!store.scan(path, (0, u64::MAX), &mut visit), "{path}");
+    }
+}
+
+/// The samples of `lane` of the array `model`.
+pub(crate) fn lane(model: &Model, lane: usize) -> Model {
+    (model.iter())
+        .map(|(time, values)| (*time, vec![values[lane]]))
+        .collect()
 }
 
 #[test]
@@ -450,16 +219,15 @@ fn buckets_of_texts_count_them_and_no_range_or_step_has_no_answer() {
         let value = text.map_or(Data::Null, |text| Data::String(text.into()));
         append(&mut store.traces, time, "s", value);
     }
-    let texts = buckets(&store, "s", Every::All, (0, 100), Fill::None);
-    assert_eq!((texts.values(0), texts.values(1)), (&[2.0][..], &[1.0][..]));
-    assert_eq!(texts.selected(2), [None]);
-    let answer = |every, (start, stop)| {
-        let query = from("s").range(start, stop).aggregate_window(every, AGGS);
-        query.of(&store).data
-    };
-    assert_eq!(answer(Every::Step { step: 0, offset: 0 }, (0, 100)), None);
-    assert_eq!(answer(Every::All, (100, 0)), None);
-    assert!(answer(Every::Count(0), (0, 100)).unwrap().starts.is_empty());
+    let texts = store.m4("s", (0, 100), Every::All).unwrap();
+    assert_eq!(
+        (texts.count, texts.gaps, texts.min),
+        (vec![2], vec![1], vec![None])
+    );
+    let m4 = |every, range| store.m4("s", range, every);
+    assert_eq!(m4(Every::Step { step: 0, offset: 0 }, (0, 100)), None);
+    assert_eq!(m4(Every::All, (100, 0)), None);
+    assert!(m4(Every::Count(0), (0, 100)).unwrap().starts.is_empty());
 }
 
 #[test]
@@ -524,15 +292,11 @@ fn the_sample_at_a_time_is_picked_as_it_is() {
                 time: picked,
                 value: (if picked == 10 { first } else { second }).clone(),
             });
-            let query = from(path).at(time, pick);
-            assert_eq!(query.of(&store).data, expected, "{path} at {time} {pick:?}");
+            let at = store.at(path, time, pick);
+            assert_eq!(at, expected, "{path} at {time} {pick:?}");
         }
     }
-    assert_eq!(from("x").at(10, AtOrBefore).of(&store).data, None);
-    // a query reads its range only
-    let mut query = from("n").at(15, AtOrBefore);
-    query.range = (11, 20);
-    assert_eq!(query.of(&store).data, None);
+    assert_eq!(store.at("x", 10, AtOrBefore), None);
 }
 
 #[test]
@@ -549,7 +313,7 @@ fn raw_samples_come_as_they_are_and_go_on_each_once() {
         time: times[k],
         value: Datum::Number(value(k).map_or(Number::Null, Number::Float)),
     };
-    let raw = |start, limit| from("a").range(start, 45).raw(limit).of(&store).data;
+    let raw = |start, limit| store.raw("a", (start, 45), limit);
     // from 5 to 45 a page at a time, the three samples at 20 not split
     for limit in 3..=7 {
         let (mut got, mut start) = (Vec::new(), Some(5));
@@ -569,7 +333,7 @@ fn raw_samples_come_as_they_are_and_go_on_each_once() {
     // a limit that one time fills leaves out the rest of it
     assert_eq!(raw(15, 2), Some(rows(&[1, 2], Some(21))));
     assert_eq!(raw(46, 2), Some(rows(&[], None)));
-    assert_eq!(from("x").range(0, 45).raw(2).of(&store).data, None);
+    assert_eq!(store.raw("x", (0, 45), 2), None);
 }
 
 #[test]
@@ -609,10 +373,7 @@ fn runs_hold_a_value_until_it_changes_narrow_ones_merge_and_a_limit_stops_them()
             end,
             value: value.map(|key| key.map_or(Datum::Number(Number::Null), datum)),
         };
-        let runs = |min_width, (start, stop), limit| {
-            let query = from(path).range(start, stop).runs(min_width, limit);
-            query.of(&store).data.unwrap()
-        };
+        let runs = |min_width, range, limit| store.runs(path, range, min_width, limit).unwrap();
         let all: Vec<Run> = (times.iter().zip(keys).enumerate())
             .filter(|&(row, _)| row == 0 || keys[row - 1] != keys[row])
             .map(|(row, (&start, key))| {
@@ -646,221 +407,7 @@ fn runs_hold_a_value_until_it_changes_narrow_ones_merge_and_a_limit_stops_them()
             (merged[..5].to_vec(), Some(92))
         );
     }
-    assert_eq!(from("x").range(0, 120).runs(0, 9).of(&store).data, None);
-}
-
-#[test]
-fn a_join_pairs_y_with_x_current_then_and_keeps_every_nth_with_the_newest() {
-    // verifies REQ_LIB_QUERY_JOIN, REQ_VIS_XY_THIN
-    let mut store = MemoryStore::default();
-    let samples = [
-        (1, "y", Data::Float(10.0)),
-        (2, "x", Data::Float(1.0)),
-        (2, "y", Data::Float(20.0)),
-        (3, "y", Data::Float(30.0)),
-        (4, "x", Data::Float(2.0)),
-        (5, "y", Data::Null),
-        (5, "s", Data::from("on")),
-    ];
-    for (time, path, data) in samples {
-        append(&mut store.traces, time, path, data);
-    }
-    for time in 10..20 {
-        append(
-            &mut store.traces,
-            time,
-            "v",
-            Data::Float((time - 10) as f64),
-        );
-    }
-    let join = |x, y, (start, stop), max_points| {
-        let points: Option<Vec<[f64; 2]>> = from(x)
-            .range(start, stop)
-            .join(y, max_points)
-            .of(&store)
-            .data;
-        // NaN as `None`, to compare
-        points.map(|points| {
-            let value = |v: f64| (!v.is_nan()).then_some(v);
-            points
-                .iter()
-                .map(|&[x, y]| [value(x), value(y)])
-                .collect::<Vec<_>>()
-        })
-    };
-    let (none, some) = (None, Some);
-    let paired = [
-        [none, some(10.0)],
-        [some(1.0), some(20.0)],
-        [some(1.0), some(30.0)],
-        [some(2.0), none],
-    ];
-    assert_eq!(join("x", "y", (0, 9), 100), Some(paired.to_vec()));
-    assert_eq!(join("x", "y", (3, 3), 100), Some(vec![paired[2]]));
-    // of more than the number given every n-th, counted back from the newest
-    for (max_points, kept) in [
-        (10, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9][..]),
-        (4, &[0, 3, 6, 9]),
-        (3, &[1, 5, 9]),
-        (1, &[9]),
-        (0, &[]),
-    ] {
-        let points = kept.iter().map(|&k| [some(k as f64); 2]).collect();
-        assert_eq!(
-            join("v", "v", (0, 99), max_points),
-            Some(points),
-            "{max_points}"
-        );
-    }
-    // texts and paths not held have none
-    assert_eq!(join("x", "s", (0, 9), 100), None);
-    assert_eq!(join("x", "z", (0, 9), 100), None);
-}
-
-#[test]
-fn quantiles_are_those_of_the_sorted_finite_values() {
-    // verifies REQ_LIB_QUERY_QUANTILES
-    let (mut store, a, _, _) = traces();
-    // `a` has nulls, an infinite value, late samples and a drop
-    let mut traces: Vec<(String, Vec<(u64, f64)>)> = vec![(
-        "a".to_owned(),
-        (a.iter())
-            .map(|(time, values)| (*time, values[0].unwrap_or(f64::NAN)))
-            .collect(),
-    )];
-    // of a uniform `u` in [0, 1)
-    let shape = |name: &str, u: f64| match name {
-        "uniform" => 200.0 * u - 100.0,
-        "skewed" => -(1.0 - u).ln(),
-        "constant" => 2.5,
-        _ => match u < 0.3 {
-            true => -1.0,
-            false => 4.0,
-        },
-    };
-    let mut seed = 1u64;
-    for name in ["uniform", "skewed", "constant", "levels"] {
-        for count in [9, 1000, 2_000_000] {
-            let path = format!("{name}{count}");
-            let samples: Vec<(u64, f64)> = (0..count)
-                .map(|time| {
-                    seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
-                    (time, shape(name, (seed >> 11) as f64 / (1u64 << 53) as f64))
-                })
-                .collect();
-            for &(time, value) in &samples {
-                append(&mut store.traces, time, &path, Data::Float(value));
-            }
-            traces.push((path, samples));
-        }
-    }
-    // not in order, so that a rank is placed between ranks placed before
-    let qs = [0.5, 0.99, 0.01, 1.0, 0.25, 0.0, 0.75, 0.05, 0.95];
-    let aggs = qs.map(Agg::Quantile);
-    // the whole range, and buckets that start and end in the middle of groups
-    for (every, (start, stop)) in [
-        (Every::All, (0, u64::MAX)),
-        (Every::Count(3), (1234, 14_321)),
-    ] {
-        for (path, samples) in &traces {
-            let query = from(path).range(start, stop).aggregate_window(every, &aggs);
-            let answer = query.of(&store).data.unwrap();
-            for (bucket, &first) in answer.starts.iter().enumerate() {
-                let end = (answer.starts.get(bucket + 1)).map_or(stop, |next| next - 1);
-                let mut sorted: Vec<f64> = (samples.iter())
-                    .filter(|(time, value)| (first..=end).contains(time) && value.is_finite())
-                    .map(|(_, value)| *value)
-                    .collect();
-                sorted.sort_by(f64::total_cmp);
-                for (column, q) in qs.into_iter().enumerate() {
-                    let actual = answer.values(column)[bucket];
-                    assert_eq!(actual, quantile(&sorted, q), "{path} {every:?} {first} {q}");
-                }
-                let extremes = (answer.values(5)[bucket], answer.values(3)[bucket]);
-                assert_eq!(extremes, (sorted[0], sorted[sorted.len() - 1]), "{path}");
-            }
-        }
-    }
-}
-
-#[test]
-fn the_first_match_from_the_start_of_the_range_on_is_found() {
-    // verifies REQ_LIB_QUERY_FIND
-    use crate::store::triggers::{Edge, State};
-    let mut store = MemoryStore::default();
-    let text = |text: &str| Data::String(text.into());
-    let array = |a: f64| Data::Array(vec![Data::Float(a), Data::Float(5.)]);
-    let x = [
-        Data::Float(0.),
-        Data::Float(1.),
-        Data::Null,
-        Data::Float(3.),
-        Data::Float(1.),
-    ];
-    let traces = [
-        ("x", x.to_vec()),
-        ("b", vec![Data::Bool(false), Data::Bool(true)]),
-        ("s", vec![text("idle"), text("run")]),
-        ("i", vec![Data::Int(0), Data::Int(1)]),
-        ("v", vec![array(0.), array(3.)]),
-    ];
-    for (path, values) in traces {
-        for (time, value) in (10..).step_by(10).zip(values) {
-            append(&mut store.traces, time, path, value);
-        }
-    }
-    receive(
-        &mut store,
-        "",
-        &crate::proto::Message::TraceMetadata(crate::proto::TraceMetadata {
-            path: "i".into(),
-            labels: [(0, "idle".to_owned()), (1, "run".to_owned())].into(),
-            ..Default::default()
-        }),
-    );
-    let crosses = |level, edge| Match::Crosses {
-        level,
-        edge,
-        before: None,
-    };
-    let from_5 = |level, edge| Match::Crosses {
-        level,
-        edge,
-        before: Some(5.),
-    };
-    let number = |number| Match::Equals(State::Number(number));
-    let state = |text: &str| Match::Equals(State::Text(text.to_owned()));
-    let (rising, falling) = (Edge::Rising, Edge::Falling);
-    // x: 0 at 10, 1 at 20, null at 30, 3 at 40, 1 at 50
-    let rows = [
-        ("x", crosses(2., rising), (0, 99), Some(40)),
-        ("x", crosses(2., rising), (40, 99), Some(40)),
-        ("x", crosses(2., rising), (41, 99), None),
-        ("x", crosses(2., rising), (0, 39), None),
-        ("x", crosses(1., rising), (0, 99), Some(20)),
-        ("x", crosses(2., falling), (0, 99), Some(50)),
-        ("x", crosses(5., rising), (0, 99), None),
-        // a number the store holds wins over the one given, which counts without one
-        ("x", from_5(2., rising), (40, 99), Some(40)),
-        ("x", from_5(2., falling), (0, 99), Some(10)),
-        ("x", number(1.), (0, 99), Some(20)),
-        ("x", number(1.), (21, 99), Some(50)),
-        ("x", state("run"), (0, 99), None),
-        ("b", number(1.), (0, 99), Some(20)),
-        ("b", number(0.), (10, 99), Some(10)),
-        ("s", state("run"), (0, 99), Some(20)),
-        ("s", state("run"), (20, 20), Some(20)),
-        ("s", number(1.), (0, 99), None),
-        ("i", state("run"), (0, 99), Some(20)),
-        ("i", state("idle"), (11, 99), None),
-        ("v[0]", crosses(2., rising), (0, 99), Some(20)),
-        ("v", crosses(2., rising), (0, 99), None),
-        ("none", number(1.), (0, 99), None),
-    ];
-    for (path, condition, (start, stop), expected) in rows {
-        let hit = from(path).range(start, stop).find(&condition).of(&store);
-        assert_eq!(hit.data, expected, "{path} {condition:?} {start}..={stop}");
-    }
+    assert_eq!(store.runs("x", (0, 120), 0, 9), None);
 }
 
 /// The `k`th sample of a trace of floats, integers beyond 2^53, texts or arrays of
@@ -954,14 +501,14 @@ fn blocks_answer_as_a_plain_model_after_drops_and_late_samples() {
     }
 
     for (path, model) in PATHS.into_iter().zip(&models) {
-        let raw = from(path).range(0, u64::MAX).raw(usize::MAX).of(&store);
-        assert_eq!(raw.data.unwrap().samples, *model, "{path}");
+        let raw = store.raw(path, (0, u64::MAX), usize::MAX);
+        assert_eq!(raw.unwrap().samples, *model, "{path}");
         for sample in model.iter().step_by(97) {
             for (time, pick) in [
                 (sample.time, Pick::AtOrBefore),
                 (sample.time - 1, Pick::AtOrAfter),
             ] {
-                let at = from(path).at(time, pick).of(&store).data;
+                let at = store.at(path, time, pick);
                 assert_eq!(at.as_ref(), Some(sample), "{path} {time} {pick:?}");
             }
         }
@@ -983,29 +530,7 @@ fn blocks_answer_as_a_plain_model_after_drops_and_late_samples() {
             .collect();
         let stop = model[model.len() - 1].0;
         let starts: Vec<u64> = (0..7).map(|i| i * (stop + 1) / 7).collect();
-        let answer = buckets(&store, path, Every::Count(7), (0, stop), Fill::None);
-        let plain = plain(&model, &starts, stop, Fill::None);
-        assert_eq!(format!("{answer:?}"), format!("{plain:?}"), "{path}");
-    }
-}
-
-#[test]
-fn a_cut_carried_from_the_one_before_starts_where_a_division_puts_it() {
-    use super::{Cuts, Every};
-    for (every, range) in [
-        (Every::Count(7), (5, 104)),
-        (Every::Count(2400), (3, 1_000_000_002)),
-        (Every::Count(3), (0, u64::MAX)),
-        (Every::Step { step: 7, offset: 3 }, (10, 100)),
-    ] {
-        let cuts = Cuts::new(every, range).expect("cuts");
-        let mut cut = cuts.cut(0);
-        while cut.index + 1 < cuts.count {
-            cut = cuts.next(cut);
-            let divided = cuts.cut(cut.index);
-            let carried = (cut.quotient, cut.remainder);
-            let expected = (divided.quotient, divided.remainder);
-            assert_eq!(carried, expected, "{every:?} cut {}", cut.index);
-        }
+        let m4 = store.m4(path, (0, stop), Every::Count(7));
+        assert_eq!(m4, Some(plain(&model, &starts, stop)), "{path}");
     }
 }

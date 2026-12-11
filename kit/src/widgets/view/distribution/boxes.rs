@@ -5,8 +5,9 @@ use super::{
     MARKER_INSET, MARKER_RADIUS, OUTLINE_WIDTH, OVERLAY_INSET, Orientation, Shown, Whiskers,
     nice_near, write_value,
 };
+use crate::store::Store;
 use crate::store::numbers::DisplayFormat;
-use crate::store::{Agg, Bins, Every, Store, Weight, from};
+use crate::store::query::reduce::{self, Ranked, Sums, outside};
 use crate::widgets::theme::{self, TokensExt};
 use crate::widgets::view::tooltip::{Header, Label, Row, Tone, Tooltip, TraceName, Value};
 use crate::widgets::view::with_unit;
@@ -72,40 +73,24 @@ impl BoxStats {
         whiskers: Whiskers,
         resolution: f64,
     ) -> Option<Self> {
-        let query = from(path).range(range.0, range.1);
-        let mut aggs = vec![
-            Agg::Count,
-            Agg::Min,
-            Agg::Max,
-            Agg::Mean(Weight::Count),
-            Agg::Quantile(0.25),
-            Agg::Quantile(0.5),
-            Agg::Quantile(0.75),
-        ];
-        let percentile = match whiskers {
-            Whiskers::P5 => Some(0.05),
-            Whiskers::P1 => Some(0.01),
-            Whiskers::Iqr | Whiskers::MinMax => None,
-        };
-        aggs.extend(
-            percentile
-                .into_iter()
-                .flat_map(|p| [Agg::Quantile(p), Agg::Quantile(1.0 - p)]),
-        );
-        let buckets = query.aggregate_window(Every::All, &aggs).of(store).data?;
-        // none without a bucket, of an empty range, or without a finite value
-        let selected = |column: usize| {
-            let selected = buckets.selected(column).first().copied().flatten();
-            selected.map(|(_, number)| number.as_f64())
-        };
-        let (min, max) = (selected(1)?, selected(2)?);
-        let [samples, mean, q1, median, q3] =
-            [0, 3, 4, 5, 6].map(|column| buckets.values(column)[0]);
-        let samples = samples as usize;
+        let values = reduce::finite(store, path, range)?;
+        let (mut sums, mut min, mut max) = (Sums::default(), f64::INFINITY, f64::NEG_INFINITY);
+        for &value in &values {
+            sums.add(value, 1.0);
+            (min, max) = (min.min(value), max.max(value));
+        }
+        // none without a finite value
+        let (mean, _) = sums.mean_variance()?;
+        let samples = values.len();
+        let mut ranked = Ranked::new(values);
+        let [q1, median, q3] = [0.25, 0.5, 0.75].map(|q| ranked.quantile(q));
         let (low, high) = match whiskers {
             Whiskers::Iqr => (q1 - 1.5 * (q3 - q1), q3 + 1.5 * (q3 - q1)),
             Whiskers::MinMax => (min, max),
-            Whiskers::P5 | Whiskers::P1 => (buckets.values(7)[0], buckets.values(8)[0]),
+            Whiskers::P5 | Whiskers::P1 => {
+                let p = if whiskers == Whiskers::P5 { 0.05 } else { 0.01 };
+                (ranked.quantile(p), ranked.quantile(1.0 - p))
+            }
         };
         let mut stats = Self {
             samples,
@@ -123,32 +108,18 @@ impl BoxStats {
         if whiskers == Whiskers::MinMax {
             return Some(stats);
         }
-        // the samples within the whiskers, to count those beyond
-        let within = Agg::Histogram {
-            bins: Bins {
-                start: low,
-                width: high - low,
-                count: 1,
-            },
-            within: Some((low, high)),
-        };
-        let mut aggs = vec![
-            within,
-            Agg::Outside {
-                low,
-                high,
-                resolution,
-            },
-        ];
+        let values = ranked.values().iter().copied();
+        let within = values.clone().filter(|value| (low..=high).contains(value));
+        stats.beyond = samples - within.count();
+        stats.outliers = outside(values.clone(), (low, high), resolution);
         if whiskers == Whiskers::Iqr {
             // the whiskers end at the furthest samples within the fences
-            aggs.extend([Agg::MinAbove(low), Agg::MaxBelow(high)]);
-        }
-        let beyond = query.aggregate_window(Every::All, &aggs).of(store).data?;
-        stats.beyond = samples - beyond.histograms(0)[0].bins[0] as usize;
-        stats.outliers = beyond.lists(1)[0].clone();
-        if whiskers == Whiskers::Iqr {
-            (stats.low, stats.high) = (beyond.values(2)[0], beyond.values(3)[0]);
+            let low = values
+                .clone()
+                .filter(|&value| value >= low)
+                .reduce(f64::min);
+            let high = values.filter(|&value| value <= high).reduce(f64::max);
+            (stats.low, stats.high) = (low.unwrap_or(f64::NAN), high.unwrap_or(f64::NAN));
         }
         Some(stats)
     }

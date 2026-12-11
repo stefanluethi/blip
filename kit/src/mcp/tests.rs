@@ -478,6 +478,7 @@ fn assert_close(actual: &Value, expected: &Value) {
 #[test]
 fn read_trace_answers_with_buckets() {
     // verifies REQ_LIB_MCP_READ_AGGS, REQ_LIB_MCP_READ_BUCKETS, REQ_LIB_MCP_READ_LIMITS
+    // verifies REQ_LIB_QUERY_FILL
     let mut server = server();
     let mut session = Session::recording_from_start();
     let mut inbox = session.inbox("sim", 0.0);
@@ -490,6 +491,10 @@ fn read_trace_answers_with_buckets() {
         period: MS,
     };
     inbox.samples("x", period, (0..10_000).map(|_| 0.0));
+    inbox.samples("h", Times::Each(&[0, 9, 20]), [0.0, 10.0, 0.0]);
+    inbox.sample(0, "s", "on");
+    inbox.sample(S / 2, "s", None::<&str>);
+    inbox.sample(3 * S, "s", "off");
     let mut trace = |args| ask(&mut server, &mut session, 0.0, "read_trace", args);
 
     let v = |mut args: Value| {
@@ -499,7 +504,7 @@ fn read_trace_answers_with_buckets() {
         args
     };
     // the cut and the empty buckets as the answer gives them, each bucket as its time and
-    // count; what a bucket holds is the query's (`query::engine` tests)
+    // count; what a bucket holds is that of `query::reduce` (its tests)
     let thirds = json!([[0.0, 2], [1.0, 2], [3.0, 2]]);
     let rows = [
         (json!({"every_s": 1}), json!(1.0), thirds.clone()),
@@ -566,6 +571,31 @@ fn read_trace_answers_with_buckets() {
         &all,
         &json!({"path": "v", "samples": 6, "buckets": [expected]}),
     );
+    // an empty bucket filled with the sample before it, 6 at 1.5 s
+    let filled = json!({"every_s": 1, "fill": "previous", "aggregates": names, "quantiles": [0.5]});
+    let six = json!([1.5, 6.0]);
+    assert_close(
+        &trace(v(filled)).unwrap()["buckets"][2],
+        &json!({"t": 2.0, "count": 0, "first": six, "last": six, "min": six, "max": six,
+            "mean": 6.0, "rms": 6.0, "stddev": 0.0, "mean_time": 6.0, "rms_time": 6.0,
+            "stddev_time": 0.0, "p50": 6.0}),
+    );
+    let rows = [
+        // the last sample of a bucket holds until the next bucket: 0 for 9 ns, 10 for 1 ns
+        (
+            json!({"path": "h", "from": 0, "to": 1e-7, "every_s": 1e-8, "aggregates": ["mean_time"]}),
+            json!([{"t": 0.0, "mean_time": 1.0}, {"t": 2e-8, "mean_time": 0.0}]),
+        ),
+        // a text fills with no sample, also where the one before is a null
+        (
+            json!({"path": "s", "from": 1, "to": 2, "every_s": 1, "fill": "previous",
+                "aggregates": ["count", "first"]}),
+            json!([{"t": 1.0, "count": 0, "first": null}, {"t": 2.0, "count": 0, "first": null}]),
+        ),
+    ];
+    for (args, buckets) in rows {
+        assert_close(&trace(args).unwrap()["buckets"], &buckets);
+    }
 
     // the smallest step of at most 1000 buckets, from the origin and later in the data
     let x = |mut args: Value| {

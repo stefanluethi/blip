@@ -8,8 +8,8 @@ use crate::proto;
 
 #[cfg(test)]
 use super::{
-    Agg, Answer, Every, Input, Level, Loaded, MemoryStore, Pick, Query, Select, Store, Times,
-    Trace, actions::Actions, ingest::Ingest, logs::Logs, numbers::Labels, protocol::Parser, said,
+    Every, Input, Level, M4, MemoryStore, Pick, Rows, Runs, Sample, Store, Times, Trace,
+    actions::Actions, ingest::Ingest, logs::Logs, numbers::Labels, protocol::Parser, said,
     said::Said, source::Inbox, source::Source, time_base::TimeBase, traces::Traces,
 };
 #[cfg(test)]
@@ -160,7 +160,7 @@ pub(crate) fn append(traces: &mut Traces, timestamp: u64, path: &str, value: pro
 
 /// The `q` quantile of the ascending `sorted` as numpy's default: linear between the
 /// values around `(n − 1)·q`, worked out directly to check the store against.
-#[cfg(test)]
+#[cfg(all(test, feature = "widgets"))]
 pub(crate) fn quantile(sorted: &[f64], q: f64) -> f64 {
     let at = (sorted.len() - 1) as f64 * q;
     let below = at.floor() as usize;
@@ -308,7 +308,7 @@ pub(crate) enum Got {
 
 /// A store that is not the in-memory one: it keeps what it is given as owned values and
 /// forwards everything to a [`MemoryStore`], as the store of an application would, and
-/// notes the queries it is asked.
+/// notes the reads it is asked.
 #[cfg(test)]
 #[derive(Default)]
 pub(crate) struct Recorded {
@@ -321,9 +321,10 @@ pub(crate) struct Recorded {
 #[cfg(test)]
 #[derive(Debug, PartialEq)]
 pub(crate) enum Asked {
-    Buckets((u64, u64), Every, Vec<Agg>),
+    M4((u64, u64), Every),
     At(u64, Pick),
     Raw((u64, u64), usize),
+    Scan((u64, u64)),
     Other,
 }
 
@@ -437,14 +438,25 @@ impl Store for Recorded {
     fn trace(&self, path: &str) -> Option<Trace<'_>> {
         self.memory.trace(path)
     }
-    fn query(&self, query: &Query<'_>) -> Loaded<Option<Answer>> {
-        self.asked.borrow_mut().push(match query.select {
-            Select::Buckets { every, aggs, .. } => Asked::Buckets(query.range, every, aggs.into()),
-            Select::At { time, pick } => Asked::At(time, pick),
-            Select::Raw { limit } => Asked::Raw(query.range, limit),
-            _ => Asked::Other,
-        });
-        self.memory.query(query)
+    fn at(&self, path: &str, time: u64, pick: Pick) -> Option<Sample> {
+        self.asked.borrow_mut().push(Asked::At(time, pick));
+        self.memory.at(path, time, pick)
+    }
+    fn raw(&self, path: &str, range: (u64, u64), limit: usize) -> Option<Rows> {
+        self.asked.borrow_mut().push(Asked::Raw(range, limit));
+        self.memory.raw(path, range, limit)
+    }
+    fn runs(&self, path: &str, range: (u64, u64), min_width: u64, limit: usize) -> Option<Runs> {
+        self.asked.borrow_mut().push(Asked::Other);
+        self.memory.runs(path, range, min_width, limit)
+    }
+    fn m4(&self, path: &str, range: (u64, u64), every: Every) -> Option<M4> {
+        self.asked.borrow_mut().push(Asked::M4(range, every));
+        self.memory.m4(path, range, every)
+    }
+    fn scan(&self, path: &str, range: (u64, u64), visit: &mut dyn FnMut(&[u64], &[f64])) -> bool {
+        self.asked.borrow_mut().push(Asked::Scan(range));
+        self.memory.scan(path, range, visit)
     }
     fn field_paths<'a>(&'a self, path: &str) -> Box<dyn Iterator<Item = &'a str> + 'a> {
         self.memory.field_paths(path)
@@ -464,13 +476,13 @@ impl Store for Recorded {
     fn expected(&self, path: &str) -> Option<(f64, f64)> {
         self.memory.expected(path)
     }
-    fn logs_in(&self, range: Option<(u64, u64)>) -> Loaded<&Logs> {
-        self.memory.logs_in(range)
+    fn logs(&self, range: Option<(u64, u64)>) -> &Logs {
+        self.memory.logs(range)
     }
     fn announced_actions(&self) -> &Actions {
         self.memory.announced_actions()
     }
-    fn readback(&self, readback: &str) -> Option<(Trace<'_>, crate::store::Sample)> {
+    fn readback(&self, readback: &str) -> Option<(Trace<'_>, Sample)> {
         self.memory.readback(readback)
     }
     fn readback_samples(&self, readback: Option<&str>) -> usize {

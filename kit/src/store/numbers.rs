@@ -2,7 +2,6 @@
 //! once an integer above `i64::MAX` arrives, and switches to `f64` with the first float.
 
 use super::blocks::{Blocks, Count};
-use super::query::aggregate::Sums;
 use std::fmt;
 use std::ops::Range;
 
@@ -483,19 +482,31 @@ impl Numbers {
         self.values.lane(rows, lane).copied()
     }
 
-    /// The values of `rows` in `lane` with their `times`, read a block at a time, see
-    /// [`Blocks::lane`].
-    pub(crate) fn timed<'a>(
-        &'a self,
-        times: &'a Blocks<u64>,
+    /// Hands the values of `rows` in `lane` with their `times` to `visit`, a part at a
+    /// time that lies in one block of each: those of a column of one lane as stored,
+    /// those of a lane of more copied side by side, as [`Self::edge`] does.
+    pub(crate) fn scan(
+        &self,
+        times: &Blocks<u64>,
         lane: usize,
         rows: Range<usize>,
-    ) -> impl Iterator<Item = (u64, f64)> + 'a {
-        let lanes = self.lanes;
-        (times.beside(&self.values, rows)).flat_map(move |(times, values)| {
-            let values = values[lane..].iter().step_by(lanes);
-            times.iter().copied().zip(values.copied())
-        })
+        visit: &mut dyn FnMut(&[u64], &[f64]),
+    ) {
+        // a block of values holds at most a group of rows of two lanes
+        let mut copied = [0.0; BLOCK];
+        for (times, values) in times.beside(&self.values, rows) {
+            match self.lanes {
+                1 => visit(times, values),
+                lanes => {
+                    let values = values[lane..].iter().step_by(lanes);
+                    copied
+                        .iter_mut()
+                        .zip(values)
+                        .for_each(|(slot, value)| *slot = *value);
+                    visit(times, &copied[..times.len()]);
+                }
+            }
+        }
     }
 
     pub fn get(&self, row: usize, lane: usize) -> Number {
@@ -649,37 +660,6 @@ impl Numbers {
             false => pieces.find_map(|mut piece| piece.find_map(finite)),
             true => pieces.rev().find_map(|piece| piece.rev().find_map(finite)),
         }
-    }
-
-    /// The sums of the finite values of `rows` in `lane` by count and by the time each
-    /// held until the next row, at most until `stop`; the newest holds none.
-    pub(crate) fn sums(
-        &self,
-        times: &Blocks<u64>,
-        lane: usize,
-        rows: Range<usize>,
-        stop: u64,
-    ) -> [Sums; 2] {
-        let [mut by_count, mut by_time] = [Sums::default(); 2];
-        let next = times.get(rows.end).copied().unwrap_or(0);
-        let mut hold = |(time, value): (u64, f64), next: u64| {
-            by_time.add(value, next.min(stop).saturating_sub(time) as f64);
-        };
-        // a finite value with its time, which holds until the next row
-        let mut holds = None;
-        self.timed(times, lane, rows).for_each(|(time, value)| {
-            if let Some(held) = holds.take() {
-                hold(held, time);
-            }
-            if value.is_finite() {
-                by_count.add(value, 1.0);
-                holds = Some((time, value));
-            }
-        });
-        if let Some(held) = holds {
-            hold(held, next);
-        }
-        [by_count, by_time]
     }
 
     /// Appends `rows` rows of nulls.

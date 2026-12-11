@@ -7,8 +7,9 @@ use super::{Ends, Fit, Formats, PropertiesContext, ViewContext, Viewable, with_u
 use crate::store::numbers::{
     DisplayFormat, NumberKind, SHOWN_DIGITS, fixed_decimals, widest_fixed,
 };
+use crate::store::query::checked;
 use crate::store::time_base::seconds_since;
-use crate::store::{Agg, Every, Pick, Sample, Store, Trace, TraceKind, from};
+use crate::store::{Every, Pick, Sample, Store, Trace, TraceKind};
 use crate::widgets::theme;
 use crate::widgets::time::TimeBase;
 use std::collections::BTreeSet;
@@ -540,17 +541,6 @@ impl Plot {
     }
 }
 
-/// The aggregates a curve is drawn from: [`M4`](crate::store::M4), then the count,
-/// which with the gaps tells how many samples the buckets hold.
-const CURVE: &[Agg] = &[
-    Agg::First,
-    Agg::Min,
-    Agg::Max,
-    Agg::Last,
-    Agg::Gap,
-    Agg::Count,
-];
-
 /// The points of the curve of the trace at `path` over `(a, b)` nanoseconds on a plot
 /// `width` points wide, in seconds since `origin`: the selectors of two buckets of time
 /// per point, each sample where the buckets hold four or fewer on average, and the
@@ -564,25 +554,22 @@ fn curve(
     width: usize,
 ) -> Option<Vec<[f64; 2]>> {
     let count = 2 * width;
-    let buckets = (from(path).range(a, b))
-        .aggregate_window(Every::Count(count), CURVE)
-        .of(store)
-        .data?;
+    let m4 = checked::m4(store, path, (a, b), Every::Count(count), 1)?;
     let point = |sample: &Sample| {
         let value = sample.value.number().as_f64();
         [seconds_since(origin, sample.time), value]
     };
     // M4 may leave out one of four samples (the lowest may be the first): few are drawn
     // as they are
-    let rows: f64 = buckets.values(4).iter().chain(buckets.values(5)).sum();
-    let mut points = if rows <= (4 * count) as f64 {
-        let rows = from(path).range(a, b).raw(4 * count).of(store).data?;
+    let rows: u64 = m4.count.iter().chain(&m4.gaps).sum();
+    let mut points = if rows <= 4 * count as u64 {
+        let rows = checked::raw(store, path, (a, b), 4 * count)?;
         rows.samples.iter().map(point).collect()
     } else {
-        buckets.curve(origin)
+        m4.curve(origin)
     };
     let edge = |time: Option<u64>, pick| {
-        let sample = from(path).at(time?, pick).of(store).data?;
+        let sample = store.at(path, time?, pick)?;
         Some(point(&sample))
     };
     if let Some(before) = edge(a.checked_sub(1), Pick::AtOrBefore) {
@@ -599,7 +586,7 @@ fn shown_at(store: &dyn Store, path: &str, t: u64, stepped: bool) -> Option<Samp
         true => Pick::AtOrBefore,
         false => Pick::Nearest,
     };
-    from(path).at(t, pick).of(store).data
+    store.at(path, t, pick)
 }
 
 /// How near the pointer a curve is to be the one under it, in points.

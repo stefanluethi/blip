@@ -1,6 +1,6 @@
 use super::*;
 use crate::store::MemoryStore;
-use crate::store::query::aggregate::count;
+use crate::store::query::reduce::count;
 use crate::widgets::testing::{
     ViewState, double_click, drag, harness_builder, hover_tooltip, view_harness, view_ui,
 };

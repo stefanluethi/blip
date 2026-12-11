@@ -80,12 +80,11 @@ fn a_curve_keeps_a_spike_among_samples_of_one_time() {
     // verifies REQ_VIS_PLOT_M4, REQ_VIS_PLOT_SPARSE
     use crate::proto::Data;
     use crate::store::testing::append;
-    use crate::store::{Every, M4, MemoryStore, from};
+    use crate::store::{Every, MemoryStore, Store};
     let mut store = MemoryStore::default();
     for value in [0.0, 100.0, 0.0] {
         append(&mut store.traces, 5, "x", Data::Float(value));
     }
-    let buckets = from("x").range(0, 10).aggregate_window(Every::All, M4);
-    let curve = buckets.of(&store).data.unwrap().curve(0);
+    let curve = store.m4("x", (0, 10), Every::All).unwrap().curve(0);
     assert_eq!(curve, [[5e-9, 0.0], [5e-9, 100.0], [5e-9, 0.0]]);
 }

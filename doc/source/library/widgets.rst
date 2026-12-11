@@ -204,7 +204,7 @@ A view type is a struct with the state of the view. It implements:
    use blip_kit::widgets::view::{
        Selectable, ViewContext, ViewInfo, Viewable,
    };
-   use blip_kit::store::{Datum, Pick, Trace, from};
+   use blip_kit::store::{Datum, Pick, Trace};
    use std::collections::BTreeSet;
 
    #[derive(Default, Clone, serde::Serialize, serde::Deserialize)]
@@ -227,7 +227,7 @@ A view type is a struct with the state of the view. It implements:
            let time = context.time.cursor_timestamp();
            for path in &self.traces {
                let at = time.unwrap_or(u64::MAX);
-               let sample = from(path).at(at, Pick::AtOrBefore).of(context.store).data;
+               let sample = context.store.at(path, at, Pick::AtOrBefore);
                if let Some(Datum::Number(value)) = sample.map(|sample| sample.value) {
                    ui.label(format!("{path}: {value}"));
                }
@@ -239,8 +239,9 @@ A view type is a struct with the state of the view. It implements:
        }
    }
 
-A view asks the store for what it shows, with a query, see :doc:`stores`: a
-view of one sample at the cursor asks ``from(path).at(t, Pick::AtOrBefore)``,
+A view asks the store for what it shows, with one of the five reads, see
+:doc:`stores`: a view of one sample at the cursor asks
+``store.at(path, t, Pick::AtOrBefore)``,
 and ``u64::MAX`` as the time gives the newest sample. The answer is owned; the
 view keeps no borrow of the store. ``selectable`` gets the ``Trace`` descriptor
 of the store: its path, kind and shape, not its samples.

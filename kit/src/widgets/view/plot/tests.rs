@@ -796,15 +796,10 @@ fn the_curve_is_drawn_from_buckets_of_time_and_sparse_ones_as_they_are() {
         let points = curve(&store, "a", (a, b), 0, 400).unwrap();
 
         let asked = store.asked.borrow();
-        let buckets = asked
-            .iter()
-            .find_map(|asked| match asked {
-                Asked::Buckets((a, b), every, aggs) => Some(((*a, *b), *every, &aggs[..4])),
-                _ => None,
-            })
-            .unwrap();
-        let m4 = [Agg::First, Agg::Min, Agg::Max, Agg::Last];
-        assert_eq!(buckets, ((a, b), Every::Count(800), &m4[..]), "{step}");
+        assert!(
+            asked.contains(&Asked::M4((a, b), Every::Count(800))),
+            "{step}"
+        );
         assert!(
             asked.contains(&Asked::At(a - 1, Pick::AtOrBefore)),
             "{step}"

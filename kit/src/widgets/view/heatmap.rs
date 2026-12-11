@@ -12,7 +12,8 @@ use super::time_axis;
 use super::tooltip::{Header, Label, Row, Tooltip, TraceName, Value};
 use super::{Ends, Fit, PropertiesContext, ViewContext, Viewable, short_names, text_color_on};
 use crate::store::numbers::{DisplayFormat, Labels, Number, SHOWN_DIGITS, format_significant};
-use crate::store::{Agg, Datum, Every, Fill, Pick, Store, Trace, TraceKind, from};
+use crate::store::query::checked;
+use crate::store::{Datum, Every, Pick, Store, Trace, TraceKind};
 use crate::widgets::theme;
 use crate::widgets::time::timestamp_at;
 use crate::widgets::time::{TimeBase, TimeRange};
@@ -173,7 +174,7 @@ impl ValueText<'_> {
 /// The elements of the sample of the array trace at `path` current at `t` nanoseconds,
 /// none without one.
 fn elements_at(store: &dyn Store, path: &str, t: u64) -> Option<Box<[Number]>> {
-    match from(path).at(t, Pick::AtOrBefore).of(store).data?.value {
+    match store.at(path, t, Pick::AtOrBefore)?.value {
         Datum::Array(elements) => Some(elements),
         _ => None,
     }
@@ -217,7 +218,7 @@ fn over_time(
         return grid;
     };
     // bucket k ends at the middle of column k, so that its last sample is the one current
-    // there, and an empty bucket gets the one before it
+    // there
     let step = ((column_width * 1e9).round() as u64).max(1);
     let stop = timestamp_at(origin, middle(last));
     let first = (stop.saturating_add(1)).saturating_sub(step.saturating_mul(shown as u64));
@@ -225,31 +226,38 @@ fn over_time(
         step,
         offset: stop.saturating_add(1) % step,
     };
-    let query = (from(path).range(first, stop))
-        .aggregate_window(every, &[Agg::Last, Agg::Gap])
-        .fill(Fill::Previous);
-    let Some(buckets) = query.of(store).data else {
+    let Some(m4) = checked::m4(store, path, (first, stop), every, len) else {
         return grid;
     };
     // buckets clipped at time 0 are left out at the start
-    let Some(skipped) = shown.checked_sub(buckets.starts.len()) else {
+    let Some(skipped) = shown.checked_sub(m4.starts.len()) else {
         return grid;
     };
-    let (lasts, gaps) = (buckets.selected(0), buckets.values(1));
-    for bucket in 0..buckets.starts.len() {
+    for (bucket, &start) in m4.starts.iter().enumerate() {
         let (column, lanes) = (skipped + bucket, bucket * len..(bucket + 1) * len);
+        let cell = |element: usize| (len - 1 - element) * columns + column;
+        let rows = m4.count[lanes.clone()]
+            .iter()
+            .chain(&m4.gaps[lanes.clone()]);
+        let empty = rows.sum::<u64>() == 0;
+        // an empty bucket holds the sample current in the column before it
+        if empty && bucket > 0 {
+            (0..len).for_each(|element| grid[cell(element)] = grid[cell(element) - 1]);
+            continue;
+        }
         // the last finite value of an element may not be its last: then the sample as it
         // is, so that an element null in it shows none
-        let current = match gaps[lanes.clone()].iter().any(|&gaps| gaps > 0.0) {
+        let current = match empty || m4.gaps[lanes.clone()].iter().any(|&gaps| gaps > 0) {
+            true if empty => (start.checked_sub(1)).and_then(|t| elements_at(store, path, t)),
             true => elements_at(store, path, stop - (last - column) as u64 * step),
             false => None,
         };
         for (element, lane) in lanes.enumerate() {
             let value = match &current {
                 Some(elements) => elements.get(element).copied(),
-                None => lasts[lane].map(|(_, number)| number),
+                None => m4.last[lane].map(|(_, number)| number),
             };
-            grid[(len - 1 - element) * columns + column] = value.map_or(f64::NAN, Number::as_f64);
+            grid[cell(element)] = value.map_or(f64::NAN, Number::as_f64);
         }
     }
     grid

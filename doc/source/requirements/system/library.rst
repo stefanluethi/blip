@@ -215,7 +215,7 @@ are on :doc:`ingest`.
    takes what they hand over into a store and sends the pending requests to
    them, and shall need no GUI to do so. The store shall be the in-memory store
    or a store of the application that takes the typed entry
-   (:need:`REQ_LIB_INGEST_TYPED`) and answers the queries of the ``Store``
+   (:need:`REQ_LIB_INGEST_TYPED`) and answers the reads of the ``Store``
    trait. Whatever the store, the session shall record what arrives while
    recording (:need:`REQ_FILE_REENCODE`) and hand the results of actions to the
    invoker.
@@ -228,11 +228,11 @@ are on :doc:`ingest`.
    :tags: phase3
    :satisfies: STK_OWN_DATA
 
-   ``blip-kit`` shall define a ``Store`` trait that answers queries by path and
+   ``blip-kit`` shall define a ``Store`` trait that answers reads by path and
    range of time, as a time-series database does (:need:`REQ_LIB_QUERY_ONE`), with
-   answers of a size that the query limits and not of the samples in the range
-   (:need:`REQ_LIB_QUERY_OWNED`). A query shall be synchronous and shall not
-   block, and each answer shall tell whether more data is pending.
+   answers of a size that the read limits and not of the samples in the range
+   (:need:`REQ_LIB_QUERY_OWNED`). A read shall be synchronous and shall not
+   block, and the store shall tell whether more data is pending.
 
 .. req:: Traces declared by metadata are in the store
    :id: REQ_LIB_STORE_DECLARED

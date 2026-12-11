@@ -17,10 +17,14 @@ fn fed(messages: &[proto::Message]) -> MemoryStore {
     store
 }
 
+/// Samples of floats at `path`, a null for NaN.
 fn floats(path: &str, samples: &[(u64, f64)]) -> Vec<proto::Message> {
-    samples
-        .iter()
-        .map(|&(t, value)| sample(t, path, Data::Float(value)))
+    let data = |value: f64| match value.is_nan() {
+        true => Data::Null,
+        false => Data::Float(value),
+    };
+    (samples.iter())
+        .map(|&(t, value)| sample(t, path, data(value)))
         .collect()
 }
 
@@ -66,7 +70,7 @@ fn a_trigger_sees_only_what_arrives_after_its_start() {
 
 #[test]
 fn crossing_a_level() {
-    // verifies REQ_LIB_TRIGGER_CROSS
+    // verifies REQ_LIB_TRIGGER_CROSS, REQ_LIB_QUERY_FIND
     type Row<'a> = (&'a [(u64, f64)], f64, Edge, u64, Option<u64>);
     let rows: &[Row<'_>] = &[
         (
@@ -106,6 +110,21 @@ fn crossing_a_level() {
         ),
         (&[(10, 1.), (20, 3.)], 2.0, Edge::Rising, 15, Some(20)),
         (&[(10, 0.), (20, 5.)], 2.0, Edge::Rising, 20, None),
+        // a null crosses nothing, also when it is the last sample before the start
+        (
+            &[(10, 1.), (20, f64::NAN), (30, 3.)],
+            2.0,
+            Edge::Rising,
+            10,
+            Some(30),
+        ),
+        (
+            &[(10, 1.), (20, f64::NAN), (30, 3.)],
+            2.0,
+            Edge::Rising,
+            20,
+            Some(30),
+        ),
     ];
     for (samples, level, edge, from, expected) in rows {
         let store = fed(&floats("x", samples));
@@ -117,13 +136,16 @@ fn crossing_a_level() {
         sample(10, "a", array(0., 0.)),
         sample(20, "a", array(0., 5.)),
     ]);
-    let mut trigger = Trigger::new(crosses("a[1]", 2.0, Edge::Rising), 10);
-    assert_eq!(trigger.check(&store), Some(20));
+    // an element crosses, a whole array does not
+    for (path, expected) in [("a[1]", Some(20)), ("a", None)] {
+        let mut trigger = Trigger::new(crosses(path, 2.0, Edge::Rising), 10);
+        assert_eq!(trigger.check(&store), expected, "{path}");
+    }
 }
 
 #[test]
 fn a_trace_equals_a_state() {
-    // verifies REQ_LIB_TRIGGER_EQUALS
+    // verifies REQ_LIB_TRIGGER_EQUALS, REQ_LIB_QUERY_FIND
     let mut messages = floats("x", &[(10, 0.), (20, 1.), (30, 2.)]);
     messages.extend([
         sample(10, "b", Data::Bool(false)),
@@ -149,6 +171,10 @@ fn a_trace_equals_a_state() {
         ("i", text("run"), 10, Some(20)),
         ("i", text("idle"), 15, Some(15)),
         ("x", number(7.0), 10, None),
+        // a number without labels is no text, a text no number
+        ("x", text("run"), 10, None),
+        ("s", number(1.0), 10, None),
+        ("none", number(1.0), 10, None),
     ];
     for (path, state, from, expected) in rows {
         let condition = Condition::Equals {

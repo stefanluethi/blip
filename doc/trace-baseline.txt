@@ -56,6 +56,7 @@ REQ_DOC_VERSION: no test verifies it
 REQ_DOC_WITH_CODE: no architecture element satisfies it
 REQ_DOC_WITH_CODE: no test verifies it
 REQ_FILE_PRESETS: no architecture element satisfies it
+REQ_LIB_QUERY_PRIVATE: no test verifies it
 REQ_OUTPOST_RECORD: no architecture element satisfies it
 REQ_OUTPOST_REPLAY: no architecture element satisfies it
 REQ_OUTPOST_SERIAL: no architecture element satisfies it

@@ -628,7 +628,7 @@ fn timed_harness(auto_scroll: bool) -> Harness<'static, Timed> {
     time.update(&model, 0.0);
     let mut harness = harness_builder(egui::vec2(600.0, 300.0)).build_ui_state(
         |ui, (table, model, time): &mut Timed| {
-            table.ui(ui, crate::store::Store::logs_in(model, None).data, time);
+            table.ui(ui, crate::store::Store::logs(model, None), time);
         },
         (table, model, time),
     );

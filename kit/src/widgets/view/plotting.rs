@@ -3,7 +3,7 @@
 
 use super::plot::{LineStyle, ShowPoints};
 use crate::store::numbers::Number;
-use crate::store::{Datum, Pick, Store, from};
+use crate::store::{Datum, Pick, Store};
 use crate::widgets::theme;
 use crate::widgets::time::TimeRange;
 
@@ -151,8 +151,7 @@ pub(super) fn nearest_point(
 
 /// The elements of the sample of the array trace at `path` at the cursor time.
 pub(super) fn sample_at_cursor(store: &dyn Store, path: &str, time: &TimeRange) -> Vec<Number> {
-    let sample =
-        (time.cursor_timestamp()).and_then(|t| from(path).at(t, Pick::AtOrBefore).of(store).data);
+    let sample = (time.cursor_timestamp()).and_then(|t| store.at(path, t, Pick::AtOrBefore));
     match sample.map(|sample| sample.value) {
         Some(Datum::Array(elements)) => elements.into_vec(),
         _ => vec![],
