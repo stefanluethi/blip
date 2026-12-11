@@ -341,7 +341,19 @@ pub(super) struct TitleEntry<'a> {
     pub slot: f32,
 }
 
-impl TitleEntry<'_> {
+impl<'a> TitleEntry<'a> {
+    /// An entry with a name and no value.
+    pub(super) fn named(path: &'a str, name: &'a str, color: egui::Color32) -> Self {
+        let (value, slot) = (None, 0.0);
+        Self {
+            path,
+            name,
+            color,
+            value,
+            slot,
+        }
+    }
+
     /// Whether the entry has a slot for a value.
     fn has_value(&self) -> bool {
         self.slot > 0.0 || self.value.is_some()

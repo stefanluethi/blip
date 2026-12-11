@@ -699,7 +699,7 @@ impl Xy {
         }
         if let Some(Hovered { line, point }) = response.inner {
             let tooltip = point_tooltip(store, lines[line], names[line], line, point);
-            (response.response).on_hover_ui_at_pointer(|ui| tooltip.ui(ui));
+            tooltip.show(response.response);
         }
     }
 
@@ -752,7 +752,7 @@ impl Xy {
         }
         if let Some(index) = response.inner {
             let tooltip = element_tooltip(store, index, &arrays);
-            (response.response).on_hover_ui_at_pointer(|ui| tooltip.ui(ui));
+            tooltip.show(response.response);
         }
     }
 }
@@ -811,12 +811,8 @@ impl Viewable for Xy {
         }
         let entries = self.legend_entries(context.store);
         let entries: Vec<TitleEntry<'_>> = (entries.iter())
-            .map(|(path, name, index)| TitleEntry {
-                path,
-                name,
-                color: theme::trace_color(ui.visuals(), *index),
-                value: None,
-                slot: 0.0,
+            .map(|(path, name, index)| {
+                TitleEntry::named(path, name, theme::trace_color(ui.visuals(), *index))
             })
             .collect();
         // the units are on the axes
