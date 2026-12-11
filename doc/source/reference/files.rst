@@ -92,10 +92,10 @@ the same format.
      - The branches of the traces tree whose traces are all shown, also those
        that arrive later, by path; ``""`` is the root.
 
-A tab is always a group: in a ``Tabs`` group every child is a ``Group``. A file
-from before, with a ``View`` as a child of a ``Tabs`` group, still loads, with
-each such view wrapped in a ``Vertical`` group of the view's name, so the tab
-and its view have the same name; the next save writes the wrapped form.
+A child of a ``Tabs`` group is a ``View`` or a ``Group``; its tab shows its
+name. A file from blip 1.x, where every child of a ``Tabs`` group is a
+``Group``, loads as it is: a tab that held one view shows the view's name, and
+the name of the ``Group`` is not used. The format stays version 3.
 
 The settings of each type of view are those of its properties (see
 :doc:`/blip/views/index`), e.g. ``traces`` (the paths shown), ``interpolation``

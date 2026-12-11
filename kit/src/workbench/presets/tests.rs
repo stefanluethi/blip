@@ -324,18 +324,13 @@ fn a_layout_is_kept_in_a_preset_as_it_is() {
         let [a, b] = children;
         format!(r#"{{"Group": {{"name": "G", "kind": "{kind}", {extra} "children": [{a}, {b}]}}}}"#)
     };
-    let tab = |name: &str| {
-        format!(
-            r#"{{"Group": {{"name": "{name}", "kind": "Vertical", "shares": [1.0], "children": [{view}]}}}}"#
-        )
-    };
     let split = r#""shares": [1.0, 2.0],"#;
     let layouts = [
         None,
         Some(view.to_owned()),
         Some(group("Vertical", split, [view, view])),
         Some(group("Horizontal", split, [view, view])),
-        Some(group("Tabs", r#""active": 1,"#, [&tab("A"), &tab("B")])),
+        Some(group("Tabs", r#""active": 1,"#, [view, view])),
     ];
     for json in layouts {
         let saved: Option<Node> = json

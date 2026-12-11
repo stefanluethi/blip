@@ -36,9 +36,8 @@ How blip marks what is chosen, hovered, pressed, in focus or a drop target.
    light and the dark theme. Hover shall be the ``hover`` fill, chosen the
    look of :need:`REQ_APP_HL_CHOSEN`, and pressed the ``pressed`` fill, each
    without an edge and deeper than the one before.
-   The drop targets of :need:`REQ_LAY_DROP_SIDE`, :need:`REQ_LAY_DROP_CENTER`,
-   :need:`REQ_LAY_DROP_TABS` and :need:`REQ_LAY_DROP_EDGE` shall keep their
-   shapes, the line and the frame, drawn in the strong text colour, without a
+   The drop targets of :need:`REQ_LAY_DROP_ZONES` and
+   :need:`REQ_LAY_DROP_TABBAR` shall keep their shapes, the line and the frame, drawn in the strong text colour, without a
    hatch. The menu band has no hover of its own: a hovered entry shall take the
    ``hover`` fill, one with its menu open the ``selected`` fill
    and a pressed one the ``pressed`` fill,
