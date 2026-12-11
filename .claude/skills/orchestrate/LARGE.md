@@ -15,8 +15,9 @@ when the change only fills in behind the interfaces that exist.
    said about the direction, and the file to write:
    `.claude/specs/<change>-architecture.md`. If the user has chosen the direction
    already, say so: the options are then the ways to build it.
-2. Show the user the options (name, the signatures, the consequences for speed, kept
-   files and the other parts) and the architect's recommendation, and let them choose
+2. Show the user the options (name, the signatures, the lines each adds, the
+   consequences for speed, kept files and the other parts) and the architect's
+   recommendation, and let them choose
    with AskUserQuestion. When the user's answer changes the proposal, spawn a fresh
    architect with the architecture file and the answer, and have it update the file.
    Do not wake the first one: it has read half the code base, and the talk with the
@@ -64,7 +65,9 @@ files you found and what not to touch as its brief.
    `.claude/specs/<change>-<part>.md`. It reads the code it will change and edits no
    other file.
 2. Read the plan. Check that every requirement and `TEST_*` item in scope is in a
-   slice, and that it decides rather than lists options. Ask the user only about
+   slice, that it decides rather than lists options, and that its slices add up to
+   the **Budget** of the Agreed file. A plan more than about half again over it goes
+   to the user before the build, with the slices that make the difference. Ask the user only about
    decisions that change what they see or what loads from old files; write the answer
    into the plan yourself.
 3. Do not let such a question hold the build: start the slices it does not touch, and
@@ -85,6 +88,11 @@ parts (one long output takes minutes, and the prompt cache runs out meanwhile):
   and its tests pass after every slice: a slice that changes a signature also changes
   its callers.
 - **Not to touch:** what stays as it is.
+
+**The plain form first.** The slices build the simplest code that gives the right
+answers: a pass over the rows, a sort, no cache, no summary kept beside the data, no
+index. Speed work is not a slice of the plan; it comes after E, for a target that the
+plain form misses.
 
 ## D. Implement in slices
 
@@ -107,7 +115,7 @@ SendMessage, and split the slices that follow smaller.
 After each slice, look at `.claude/scripts/snap.sh <id> --stat` against the snapshot
 before it. Files outside the slice, or a slice far larger than the plan says, are what
 to look into; the reviewers read the code. After the last slice, the size pass of
-`SKILL.md` step 4 runs on the whole change, against the budget of the plan.
+`SKILL.md` step 4 runs on the whole change, against the **Budget** of the Agreed file.
 
 ## E. Measure (after the build, before the docs)
 
@@ -120,17 +128,25 @@ and keep both results for the reviewer and the report:
 cargo test --release -p blip-kit --test baseline -- --ignored --nocapture
 ```
 
-If the baseline itself has to change with an API, keep what it measures the same. A
-result more than about 10 % worse goes back to the specialist before the review, with
-both numbers.
+If the baseline itself has to change with an API, keep what it measures the same.
+
+A result that misses a target of the Agreed points or a requirement (about 10 % worse,
+unless they say otherwise):
+
+1. Find which choice of the change costs it (a slower read, a new pass) and tell the
+   user with both numbers. When one choice costs it, ask whether to drop that choice,
+   accept the slowdown, or build a fast path, with the lines the fast path adds.
+2. A fast path is one agent with the target and both numbers in its brief. It builds
+   the smallest one that meets the target and stops there: a result better than the
+   target is not a goal and pays for no extra code.
+3. After two agents that did not reach the target, stop and ask the user.
 
 ## F. Before the review
 
 - If `main` moved since the branch started (`git log --oneline HEAD..main`), bring it
   in first (rebase or merge, the part's specialist resolves conflicts), so the review
   sees what will land.
-- The correctness reviewer also gets the budget of the plan and, if you measured, the
-  two baseline results.
+- The correctness reviewer also gets, if you measured, the two baseline results.
 - If the way to the approved requirements was long (a design or an architecture to
   discuss), offer the user to build in a fresh session with `/orchestrate <change>`:
   the files in `.claude/specs` hold all the build needs, and a fresh lead does not
