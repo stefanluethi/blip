@@ -219,8 +219,8 @@ the store's own CBOR reader (``store/cbor.rs``) in one scan of the frame: it
 borrows the strings of the frame and writes a value into a ``Value``, a tape of
 items in a buffer that is kept for the next value. The store then flattens it
 (``store/flatten.rs``) into its leaves, the fields of records and their arrays of
-numbers. The other messages are decoded with ``serde_cbor_2``. The same reader
-and a writer next to it serve the recorder.
+numbers. The other messages are decoded with ``serde_cbor_2``. The recorder has
+no writer of its own: it keeps the bytes of the frames.
 
 The frame
 ---------
@@ -534,14 +534,15 @@ file into, so a recording larger than it ends with its newest part in the
 store, and blip warns once with the time kept.
 
 The ``Recorder`` is not in the store: the session holds it beside the store and
-gives it each message as it routes it. It encodes the message as it arrives
-(``recording.rs``, with the CBOR writer of ``cbor.rs``): integers in their
-shortest form, floats in the shortest of half, single and double precision that
-reads back the same, a block as a block, the old names ``Value`` and
-``ValueMetadata`` as ``Sample`` and ``TraceMetadata``, and the source names
-written in between where the source changes. Fields blip does not know in a
-message it can read are not kept. A message it cannot read is written as it
-arrived. The messages are compressed fast as they arrive, a gzip member per
+gives it each message as it routes it. The parser of the frames hands it the
+bytes of each message it read, and ``recording.rs`` appends them as they are:
+the old names ``Value`` and ``ValueMetadata``, fields blip does not know and the
+number forms of the sender stay, and so does a message it cannot read. Data that
+enters typed, e.g. through ``Ingest``, has no bytes: it is made a
+``proto::Message`` and written with ``serde_cbor_2`` and the new names, a block
+as a block. The source names are written in between where the source changes,
+and a recording that starts late begins with the latest ``Hello``, actions and
+metadata, written the same way. The messages are compressed fast as they arrive, a gzip member per
 64 KiB, each a fraction of a millisecond of work, so the view does not stutter;
 saving writes the members one after another as they are. It also keeps the
 **descriptions**: the latest hello, metadata and actions of each source, with

@@ -3,9 +3,9 @@ one after another as a CBOR sequence (RFC 8742), compressed with gzip.
 
 blip opens these files, and saves the messages it received in the same format. Since
 version 2, a text string between the messages names the connection of blip the messages
-after it were received from. The outpost writes version 3, without connection names. The messages
-of versions 1 and 2 have Value and ValueMetadata, which blip reads as Sample and
-TraceMetadata."""
+after it were received from. The outpost writes version 3, without connection names. Messages
+may have the old names Value and ValueMetadata (protocol versions before 3, kept as
+received), which blip reads as Sample and TraceMetadata."""
 
 import gzip
 import io

@@ -1,8 +1,7 @@
-//! A small CBOR reader and writer for what blip receives and records: it splits CBOR
-//! sequences into their items, reads values without allocating, borrowing strings
-//! from the bytes, and writes messages in the shortest form.
+//! A small CBOR reader for what blip receives and records: it splits CBOR sequences
+//! into their items and reads values without allocating, borrowing strings from the
+//! bytes.
 
-use super::value::{Node, ValueRef};
 use std::fmt;
 
 /// Why the bytes could not be read, and where.
@@ -64,6 +63,11 @@ impl<'b> Reader<'b> {
 
     pub fn position(&self) -> usize {
         self.pos
+    }
+
+    /// The bytes read so far: those of the item read, for a reader made at its start.
+    pub(crate) fn consumed(&self) -> &'b [u8] {
+        &self.bytes[..self.pos]
     }
 
     pub fn is_empty(&self) -> bool {
@@ -244,140 +248,6 @@ pub fn items(bytes: &[u8]) -> impl Iterator<Item = Result<&[u8]>> {
             }
         }
     })
-}
-
-/// Writes CBOR into a buffer, in the shortest form that reads back as the same value,
-/// without allocating beyond the buffer. For what blip records: the bytes it writes for
-/// a message are those of serde_cbor_2 for the same message.
-pub(crate) struct Writer<'o> {
-    out: &'o mut Vec<u8>,
-}
-
-impl<'o> Writer<'o> {
-    /// Writes after the bytes in `out`.
-    pub(crate) fn new(out: &'o mut Vec<u8>) -> Self {
-        Self { out }
-    }
-
-    /// The head of major type `major` with `value`, in as few bytes as it takes.
-    fn head(&mut self, major: u8, value: u64) {
-        let major = major << 5;
-        match value {
-            0..=23 => self.out.push(major | value as u8),
-            24..=0xff => self.out.extend_from_slice(&[major | 24, value as u8]),
-            0x100..=0xffff => {
-                self.out.push(major | 25);
-                self.out.extend_from_slice(&(value as u16).to_be_bytes());
-            }
-            0x1_0000..=0xffff_ffff => {
-                self.out.push(major | 26);
-                self.out.extend_from_slice(&(value as u32).to_be_bytes());
-            }
-            _ => {
-                self.out.push(major | 27);
-                self.out.extend_from_slice(&value.to_be_bytes());
-            }
-        }
-    }
-
-    pub(crate) fn uint(&mut self, v: u64) {
-        self.head(0, v);
-    }
-
-    /// An integer, as an unsigned one if it is not negative.
-    pub(crate) fn int(&mut self, v: i64) {
-        match u64::try_from(v) {
-            Ok(v) => self.head(0, v),
-            Err(_) => self.head(1, !(v as u64)),
-        }
-    }
-
-    /// A float in half, single or double precision, the first that holds it exactly.
-    /// A NaN is written as the half precision one.
-    pub(crate) fn float(&mut self, v: f64) {
-        if v.is_nan() {
-            self.out.extend_from_slice(&[0xf9, 0x7e, 0x00]);
-        } else if let Some(half) = half(v) {
-            self.out.push(0xf9);
-            self.out.extend_from_slice(&half.to_be_bytes());
-        } else if f64::from(v as f32).to_bits() == v.to_bits() {
-            self.out.push(0xfa);
-            self.out
-                .extend_from_slice(&(v as f32).to_bits().to_be_bytes());
-        } else {
-            self.out.push(0xfb);
-            self.out.extend_from_slice(&v.to_bits().to_be_bytes());
-        }
-    }
-
-    pub(crate) fn bool(&mut self, v: bool) {
-        self.out.push(if v { 0xf5 } else { 0xf4 });
-    }
-
-    pub(crate) fn null(&mut self) {
-        self.out.push(0xf6);
-    }
-
-    pub(crate) fn text(&mut self, v: &str) {
-        self.head(3, v.len() as u64);
-        self.out.extend_from_slice(v.as_bytes());
-    }
-
-    /// The head of an array of `len` elements, which the caller writes next.
-    pub(crate) fn array(&mut self, len: usize) {
-        self.head(4, len as u64);
-    }
-
-    /// The head of a map of `len` entries, which the caller writes next, key and value.
-    pub(crate) fn map(&mut self, len: usize) {
-        self.head(5, len as u64);
-    }
-
-    /// A value of the tape: a record is a map, an array an array.
-    pub(crate) fn value(&mut self, value: ValueRef<'_>) {
-        match value.node() {
-            Node::Null => self.null(),
-            Node::Bool(v) => self.bool(v),
-            Node::Uint(v) => self.uint(v),
-            Node::Int(v) => self.int(v),
-            Node::Float(v) => self.float(v),
-            Node::Text(v) => self.text(v),
-            Node::Array(elements) => {
-                self.array(elements.size_hint().0);
-                for element in elements {
-                    self.value(element);
-                }
-            }
-            Node::Record(fields) => {
-                self.map(fields.size_hint().0);
-                for (name, element) in fields {
-                    self.text(name);
-                    self.value(element);
-                }
-            }
-        }
-    }
-}
-
-/// The bits of `value` as a half precision float, if it is exactly one. A NaN is not.
-fn half(value: f64) -> Option<u16> {
-    let bits = value.to_bits();
-    let sign = (bits >> 48) as u16 & 0x8000;
-    if value == 0.0 {
-        return Some(sign);
-    }
-    if value.is_infinite() {
-        return Some(sign | 0x7c00);
-    }
-    if value.abs() < 2f64.powi(-14) {
-        // a subnormal half: a whole multiple of 2^-24
-        let m = value.abs() * 2f64.powi(24);
-        return (m.fract() == 0.0 && m < 1024.0).then_some(sign | m as u16);
-    }
-    let exponent = (bits >> 52 & 0x7ff) as i32 - 1023;
-    let fraction = bits & ((1 << 52) - 1);
-    ((-14..=15).contains(&exponent) && fraction & ((1 << 42) - 1) == 0)
-        .then(|| sign | ((exponent + 15) as u16) << 10 | (fraction >> 42) as u16)
 }
 
 #[cfg(test)]

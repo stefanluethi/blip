@@ -19,9 +19,8 @@
 //! are, which is the file.
 
 use super::Level;
-use super::cbor::Writer;
-use super::ingest::Ingest;
-use super::protocol::{Parser, encode};
+use super::ingest::{Ingest, Input};
+use super::protocol::Parser;
 use super::said::{Said, malformed_block};
 use super::session::notify;
 use flate2::{Compression, read::MultiGzDecoder, write::GzEncoder};
@@ -85,29 +84,36 @@ pub(crate) struct Descriptions(Vec<(String, Described)>);
 impl Descriptions {
     /// Keeps `said` from `source` as the latest of its kind, if it describes.
     pub(crate) fn keep(&mut self, source: &str, said: &Said<'_>) {
-        if !matches!(said, Said::Hello(_) | Said::Actions(_) | Said::Metadata(_)) {
+        use Input::{Actions, Metadata};
+        if !matches!(said, Said::Hello(_) | Said::Input(Actions(_) | Metadata(_))) {
             return;
         }
         let known = self.0.iter_mut().find(|(name, described)| {
             name == source
                 && match (described, said) {
                     (Described::Hello(_), Said::Hello(_)) => true,
-                    (Described::Actions(_), Said::Actions(_)) => true,
-                    (Described::Metadata(known), Said::Metadata(new)) => known.path == new.path,
+                    (Described::Actions(_), Said::Input(Actions(_))) => true,
+                    (Described::Metadata(known), Said::Input(Metadata(new))) => {
+                        known.path == new.path
+                    }
                     _ => false,
                 }
         });
         match (known, said) {
             (Some((_, Described::Hello(known))), Said::Hello(new)) => known.clone_from(new),
-            (Some((_, Described::Actions(known))), Said::Actions(new)) => {
+            (Some((_, Described::Actions(known))), Said::Input(Actions(new))) => {
                 known.clear();
                 known.extend_from_slice(new);
             }
-            (Some((_, Described::Metadata(known))), Said::Metadata(new)) => known.clone_from(new),
+            (Some((_, Described::Metadata(known))), Said::Input(Metadata(new))) => {
+                known.clone_from(new)
+            }
             (Some(_), _) => {}
             (None, Said::Hello(new)) => self.add(source, Described::Hello((*new).clone())),
-            (None, Said::Actions(new)) => self.add(source, Described::Actions(new.to_vec())),
-            (None, Said::Metadata(new)) => self.add(source, Described::Metadata((*new).clone())),
+            (None, Said::Input(Actions(new))) => self.add(source, Described::Actions(new.to_vec())),
+            (None, Said::Input(Metadata(new))) => {
+                self.add(source, Described::Metadata((*new).clone()))
+            }
             (None, _) => {}
         }
     }
@@ -161,51 +167,56 @@ impl Recorder {
         self.written();
     }
 
-    /// Records `said` from `source` as the CBOR item of the message, in the shortest
-    /// form, if `recording`. What cannot be read is recorded as it arrived, but for a
-    /// text string, which would name a source. The latest value of a sample is no
-    /// message.
-    pub(crate) fn record(&mut self, source: &str, said: &Said<'_>, recording: bool) {
+    /// Records `said` from `source`, if `recording`: its `bytes` as they arrived, or the
+    /// message of what arrived typed.
+    pub(crate) fn record(
+        &mut self,
+        source: &str,
+        said: &Said<'_>,
+        bytes: Option<&[u8]>,
+        recording: bool,
+    ) {
         if recording && self.opened.is_some() {
             self.restart();
         }
         self.descriptions.keep(source, said);
-        if !recording {
-            return;
+        if recording {
+            self.write(source, said, bytes);
         }
-        match said {
-            Said::Latest { .. } => {}
-            Said::Unreadable { item, .. } => {
-                if item.first().is_none_or(|head| head >> 5 == 3) {
-                    log::warn!("dropped an unreadable text item of {source} from the recording");
-                } else {
-                    self.push(source, item);
+    }
+
+    /// Records `said` from `source`: its `bytes`, or without them its message written
+    /// with serde. A text string is not recorded, as it would name a source, nor the
+    /// latest value of a sample, which is no message.
+    fn write(&mut self, source: &str, said: &Said<'_>, bytes: Option<&[u8]>) {
+        match bytes {
+            Some(bytes) if bytes.first().is_none_or(|head| head >> 5 == 3) => {
+                log::warn!("dropped a text item of {source} from the recording");
+            }
+            Some(bytes) => self.push(source, bytes),
+            None => {
+                if let Some(message) = said.message() {
+                    self.name(source);
+                    serde_cbor_2::to_writer(&mut self.pending, &message)
+                        .expect("writing to memory");
+                    self.written();
                 }
             }
-            _ => self.write(source, said),
         }
     }
 
-    /// Records `said` from `source` as the CBOR item of the message, if it is one.
-    fn write(&mut self, source: &str, said: &Said<'_>) {
-        self.name(source);
-        if encode(said, &mut self.pending) {
-            self.written();
-        }
-    }
-
-    /// Starts a new recording, which begins with the latest descriptions, and drops the
-    /// opened file.
+    /// Starts a new recording, which begins with the latest descriptions, written as
+    /// typed messages, and drops the opened file.
     pub(crate) fn restart(&mut self) {
         let descriptions = std::mem::take(&mut self.descriptions);
         *self = Self::default();
         for (source, described) in &descriptions.0 {
             let said = match described {
                 Described::Hello(hello) => Said::Hello(hello),
-                Described::Actions(actions) => Said::Actions(actions),
-                Described::Metadata(metadata) => Said::Metadata(metadata),
+                Described::Actions(actions) => Said::Input(Input::Actions(actions)),
+                Described::Metadata(metadata) => Said::Input(Input::Metadata(metadata)),
             };
-            self.write(source, &said);
+            self.write(source, &said, None);
         }
         self.descriptions = descriptions;
     }
@@ -224,7 +235,7 @@ impl Recorder {
     /// Writes the name of `source` if it is not that of the last message.
     fn name(&mut self, source: &str) {
         if source != self.source {
-            Writer::new(&mut self.pending).text(source);
+            serde_cbor_2::to_writer(&mut self.pending, &source).expect("writing to memory");
             source.clone_into(&mut self.source);
         }
     }
@@ -394,9 +405,9 @@ impl FileReader {
         let mut descriptions = std::mem::take(&mut self.descriptions);
         let mut notices = std::mem::take(&mut self.notices);
         let done = self.read_raw(more, |source, item| {
-            parser.item(item, true, |said| {
+            parser.item(item, true, |said, _| {
                 descriptions.keep(source, &said);
-                if let Said::Unreadable { name, error, .. } = said {
+                if let Said::Unreadable { name, error } = said {
                     log::warn!("error reading a message of {source}: {error}");
                     if name == Some("Samples") {
                         notify(&mut notices, Level::Error, malformed_block(source));

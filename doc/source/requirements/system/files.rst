@@ -72,32 +72,23 @@ Recordings and presets as files.
    :priority: high
    :satisfies: STK_REVIEW, STK_OWN_DATA
    :rationale: Data of an application's own source never was blip-protocol bytes, and
-      it must be recorded like any other.
+      it must be recorded like any other; what arrived as bytes is the original
+      and is kept as it is, at no cost of encoding.
 
    While recording, blip shall write what it receives to the recording as it
    arrives, whichever source it comes from and whether it arrived as bytes of the
    blip protocol or as typed data of an application, in the format of version 3
    (:need:`REQ_FILE_VERSION`). The recording shall hold every message with every
    value, in the order received, with the name of its source and with a block of
-   samples still a block. A recording need not be byte for byte what was sent: it
-   shall hold the old names ``Value`` and ``ValueMetadata`` as ``Sample`` and
-   ``TraceMetadata``, and shall not hold the fields that blip does not know in a
-   message it can read. A recording that starts after data was received shall
-   begin, as before, with the latest ``Hello``, announced actions and trace
-   metadata of each source.
-
-.. req:: Shortest exact numbers in a recording
-   :id: REQ_FILE_SHORTEST
-   :status: implemented
-   :component: blip-kit
-   :priority: medium
-   :satisfies: STK_REVIEW
-   :rationale: A recording written again must not be longer than the messages it was
-      made from, or recording would cost memory and disk.
-
-   blip shall write the integers and floats of a recording in the shortest form
-   that reads back as exactly the same value, so that a recording is not longer
-   than the messages it was made from, apart from the names of the sources.
+   samples still a block. A message that arrived as bytes shall be in the
+   recording as it was received, byte for byte: with the old names ``Value`` and
+   ``ValueMetadata`` as the sender wrote them, the fields that blip does not know
+   and the numbers in the form the sender chose. A message that an application
+   handed over typed shall be written as a message of the blip protocol, with the
+   new names. A recording that starts after data was received shall begin, as
+   before, with the latest ``Hello``, announced actions and trace metadata of each
+   source; these are written as typed messages are, with the new names and
+   without fields that blip does not know.
 
 .. req:: Unreadable messages stay in a recording
    :id: REQ_FILE_UNREADABLE

@@ -275,17 +275,20 @@ satisfies. How each is built is described on the internals page of its part.
    :id: ARCH_KIT_RECORDER
    :status: implemented
    :component: blip-kit
-   :satisfies: REQ_FILE_RECORDING, REQ_FILE_REENCODE, REQ_FILE_SHORTEST, REQ_FILE_UNREADABLE, REQ_FILE_REOPEN, REQ_FILE_VERSION, REQ_LIB_COMPAT, REQ_LIB_INGEST_SAME, REQ_FILE_CONTAINER
+   :satisfies: REQ_FILE_RECORDING, REQ_FILE_REENCODE, REQ_FILE_UNREADABLE, REQ_FILE_REOPEN, REQ_FILE_VERSION, REQ_LIB_COMPAT, REQ_LIB_INGEST_SAME, REQ_FILE_CONTAINER
 
    The ``Recorder`` in ``kit/src/store/recording``, held by the session beside
    the store, not behind its entry. The session feeds it everything a file
    holds: the same messages as the store gets, the whole ``Hello`` and the
-   results of actions, and the bytes of the messages that cannot be read. It
-   encodes each message as it arrives with a private CBOR writer, walking the
-   value without allocating, into gzip members of 64 KiB: integers in their
-   shortest head, floats in the shortest of half, single and double precision
-   that reads back exactly, a block as a block, the source name between messages
-   where the source changes, and the header and version 3 as before. It keeps
+   results of actions, and the bytes of the messages that cannot be read. The
+   parser of the frames hands the recorder the bytes of each message it read, with
+   what it said, and the recorder appends them as they are, with no CBOR writer of
+   its own: the old names, the fields that are not known and the number forms
+   stay as the sender wrote them. A message handed over typed has no bytes: it
+   is made a ``proto::Message`` from what the session routes and written with
+   ``serde_cbor_2``, a block as a block. The bytes go into gzip members of 64 KiB,
+   the source name between messages where the source changes, and the header and
+   version 3 as before. It keeps
    the latest ``Hello``, actions and trace metadata of each source whether or not
    the session records, with which a recording that starts later begins.
    ``FileReader`` reads a file of the versions 1 to 3 into any ``Ingest`` and

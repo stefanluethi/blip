@@ -1,6 +1,6 @@
 use super::*;
 use crate::store::flatten::{Flat, Leaf};
-use crate::store::testing::{action, block, fields, frame, hello, record, sample};
+use crate::store::testing::{block, fields, frame, hello, record, sample};
 use proto::Data;
 
 fn value_frame(value: Data) -> Vec<u8> {
@@ -23,39 +23,40 @@ enum Heard {
     },
 }
 
-fn heard(said: Said<'_>) -> Heard {
+/// What the parser gave as `said`, with the `bytes` it gave for an unreadable message.
+fn heard(said: Said<'_>, bytes: Option<&[u8]>) -> Heard {
     match said {
-        Said::Sample {
+        Said::Input(Input::Sample {
             timestamp,
             path,
             value,
-        } => Heard::Sample(timestamp, path.to_owned(), value.to_data()),
-        Said::Latest {
+        }) => Heard::Sample(timestamp, path.to_owned(), value.to_data()),
+        Said::Input(Input::Latest {
             timestamp,
             path,
             value,
-        } => Heard::Latest(timestamp, path.to_owned(), value.to_data()),
-        Said::Samples {
+        }) => Heard::Latest(timestamp, path.to_owned(), value.to_data()),
+        Said::Input(Input::Samples {
             path,
             times,
             values,
-        } => Heard::Samples(
+        }) => Heard::Samples(
             path.to_owned(),
             (0..values.len())
                 .map(|row| times.timestamp(row).unwrap())
                 .collect(),
             values.iter().map(|value| value.to_data()).collect(),
         ),
-        Said::Log {
+        Said::Input(Input::Log {
             timestamp,
             path,
             level,
             message,
-        } => Heard::Log(timestamp, path.to_owned(), level, message.to_owned()),
-        Said::Unreadable { name, error, item } => Heard::Unreadable {
+        }) => Heard::Log(timestamp, path.to_owned(), level, message.to_owned()),
+        Said::Unreadable { name, error } => Heard::Unreadable {
             name: name.map(str::to_owned),
             error: error.to_owned(),
-            item: item.to_vec(),
+            item: bytes.expect("the bytes").to_vec(),
         },
         other => Heard::Other(format!("{other:?}")),
     }
@@ -64,7 +65,7 @@ fn heard(said: Said<'_>) -> Heard {
 /// What the parser gives for `item`.
 fn said_of(item: &[u8], full: bool) -> Vec<Heard> {
     let mut said = vec![];
-    Parser::default().item(item, full, |one| said.push(heard(one)));
+    Parser::default().item(item, full, |one, bytes| said.push(heard(one, bytes)));
     said
 }
 
@@ -82,12 +83,12 @@ fn leaves(value: Data) -> Vec<(String, String)> {
     let mut flat = Flat::default();
     let mut texts = String::new();
     let mut given = 0;
-    Parser::default().item(&bytes, true, |said| {
-        let Said::Sample {
+    Parser::default().item(&bytes, true, |said, _| {
+        let Said::Input(Input::Sample {
             timestamp: 7,
             path: "imu",
             value,
-        } = said
+        }) = said
         else {
             panic!("{said:?}");
         };
@@ -207,7 +208,10 @@ fn logs_are_read_and_other_messages_decoded_with_serde() {
         ..Default::default()
     };
     let bytes = frame(&proto::Message::TraceMetadata(unit.clone()));
-    let expected = [Heard::Other(format!("{:?}", Said::Metadata(&unit)))];
+    let expected = [Heard::Other(format!(
+        "{:?}",
+        Said::Input(Input::Metadata(&unit))
+    ))];
     assert_eq!(said_of(&bytes, true), expected);
     // while not recording a log is not read, other messages are as before
     assert_eq!(said_of(&log, false), []);
@@ -330,12 +334,12 @@ fn blocks_are_read_in_one_pass() {
     let bytes = adc();
     let mut parser = Parser::default();
     let mut given = 0;
-    parser.item(&bytes, true, |said| {
-        let Said::Samples {
+    parser.item(&bytes, true, |said, _| {
+        let Said::Input(Input::Samples {
             path,
             times,
             values,
-        } = said
+        }) = said
         else {
             panic!("a block");
         };
@@ -356,8 +360,8 @@ fn blocks_are_read_in_one_pass() {
         proto::SampleTimes::Each(vec![1, 2, 3]),
         vec![Data::Bool(true), Data::Bool(false), Data::Bool(true)],
     );
-    parser.item(&each, true, |said| {
-        let Said::Samples { times, values, .. } = said else {
+    parser.item(&each, true, |said, _| {
+        let Said::Input(Input::Samples { times, values, .. }) = said else {
             panic!("a block");
         };
         given += 1;
@@ -699,8 +703,8 @@ fn unreadable_messages_keep_their_bytes() {
 /// The leaves of the value of the sample in `item`, as pairs.
 fn leaves_of(item: &[u8]) -> Vec<(String, Leaf)> {
     let mut flat = Flat::default();
-    Parser::default().item(item, true, |said| {
-        if let Said::Sample { value, .. } = said {
+    Parser::default().item(item, true, |said, _| {
+        if let Said::Input(Input::Sample { value, .. }) = said {
             flat.fill(value);
         }
     });
@@ -710,168 +714,11 @@ fn leaves_of(item: &[u8]) -> Vec<(String, Leaf)> {
         .collect()
 }
 
-#[test]
-fn the_writer_writes_what_serde_writes() {
-    // verifies REQ_FILE_REENCODE, REQ_FILE_SHORTEST
-    use proto::{ActionDescriptor, Param, ParamKind};
-    let matrix = Data::Array(vec![
-        Data::Array(vec![Data::Float(1.0), Data::Float(2.0)]),
-        Data::Null,
-        Data::Array(vec![Data::Float(3.0), Data::Float(4.0)]),
-    ]);
-    let mut messages = vec![
-        proto::Message::Hello(proto::Hello {
-            sender: Some("sonde 1.2".to_owned()),
-            ..hello(1, Some("rig"), Some(proto::Clock::Boot))
-        }),
-        proto::Message::Hello(hello(1, None, None)),
-        proto::Message::TraceMetadata(proto::TraceMetadata {
-            path: "motor/rpm".to_owned(),
-            unit: "rpm".to_owned(),
-            description: "Speed".to_owned(),
-            labels: [(0, "off".to_owned()), (1, "on".to_owned())].into(),
-            range: Some(proto::ExpectedRange {
-                min: 0.0,
-                max: 100.0,
-            }),
-        }),
-        proto::Message::Actions(vec![
-            ActionDescriptor {
-                readback: Some("motor/rpm".to_owned()),
-                ..action(
-                    "reset",
-                    vec![Param {
-                        name: "rpm".to_owned(),
-                        kind: ParamKind::Float {
-                            min: Some(0.0),
-                            max: None,
-                            step: None,
-                        },
-                        unit: "rpm".to_owned(),
-                        default: Some(Data::Float(1.0)),
-                    }],
-                )
-            },
-            ActionDescriptor {
-                confirm: true,
-                enabled: false,
-                disabled_reason: Some("calibrating".to_owned()),
-                ..action("stop", vec![])
-            },
-        ]),
-        proto::Message::ActionResult(proto::ActionResult {
-            id: 0,
-            result: Ok(()),
-        }),
-        proto::Message::ActionResult(proto::ActionResult {
-            id: 1,
-            result: Err("jammed".to_owned()),
-        }),
-        record(10, "motor", proto::level::WARN, "hot"),
-        record(11, "", proto::level::INFO, "up"),
-        sample(20, "null", Data::Null),
-        sample(20, "uint", Data::Uint(7)),
-        sample(20, "int", Data::Int(-7)),
-        sample(20, "float", Data::Float(0.1)),
-        sample(20, "bool", Data::Bool(true)),
-        sample(20, "text", Data::String("on".to_owned())),
-        sample(
-            20,
-            "array",
-            Data::Array(vec![Data::Float(1.0), Data::Null, Data::Float(3.0)]),
-        ),
-        sample(20, "matrix", matrix),
-        sample(
-            20,
-            "record",
-            fields(&[
-                ("t", Data::Float(21.5)),
-                (
-                    "acc",
-                    fields(&[("x", Data::Float(0.5)), ("y", Data::Int(-1))]),
-                ),
-                ("mode", Data::String("run".to_owned())),
-            ]),
-        ),
-        sample(
-            20,
-            "strings",
-            Data::Array(vec![
-                Data::String("a".to_owned()),
-                Data::String("b".to_owned()),
-            ]),
-        ),
-        sample(
-            20,
-            "records",
-            Data::Array(vec![
-                fields(&[("a", Data::Uint(1))]),
-                fields(&[("a", Data::Uint(2))]),
-            ]),
-        ),
-        proto::Message::Samples(block(
-            "adc",
-            vec![Data::Uint(1), Data::Uint(2), Data::Uint(3)],
-            proto::SampleTimes::Period {
-                timestamp: 40,
-                period: 5,
-            },
-        )),
-        proto::Message::Samples(block(
-            "flags",
-            vec![Data::Bool(true), Data::Bool(false)],
-            proto::SampleTimes::Each(vec![50, 52]),
-        )),
-    ];
-    for value in [
-        0.0,
-        -0.0,
-        0.5,
-        1.5,
-        21.0,
-        65504.0,
-        2f64.powi(-24),
-        2f64.powi(-14),
-        f64::INFINITY,
-        f64::NEG_INFINITY,
-        1234.5,
-        65520.0,
-        100000.0,
-        16777216.0,
-        2f64.powi(-25),
-        3.4028234663852886e38,
-        0.1,
-        1.0 / 3.0,
-        16777217.0,
-        1e300,
-        f64::NAN,
-    ] {
-        messages.push(sample(1, "a", Data::Float(value)));
-    }
-    for message in &messages {
-        let bytes = frame(message);
-        let mut out = vec![];
-        let mut said_count = 0;
-        Parser::default().item(&bytes, true, |said| {
-            said_count += 1;
-            assert!(encode(&said, &mut out), "{said:?}");
-        });
-        assert_eq!(said_count, 1, "{message:?}");
-        assert_eq!(out, bytes, "{message:?}");
-    }
-
-    // what is no message to write
-    let mut out = vec![];
-    let bytes = value_frame(Data::Uint(1));
-    Parser::default().item(&bytes, false, |said| assert!(!encode(&said, &mut out)));
-    Parser::default().item(&[0xa1], true, |said| assert!(!encode(&said, &mut out)));
-    assert!(out.is_empty());
-}
-
 /// What `frame` gave, and how many messages it split off.
 fn said_of_frame(bytes: &[u8]) -> (usize, Vec<Heard>) {
     let mut said = vec![];
-    let items = Parser::default().frame("a", bytes, true, |one| said.push(heard(one)));
+    let items =
+        Parser::default().frame("a", bytes, true, |one, bytes| said.push(heard(one, bytes)));
     (items, said)
 }
 
@@ -974,21 +821,30 @@ fn a_frame_is_read_as_its_items_are() {
             let mut parser = Parser::default();
             let mut said = vec![];
             for message in messages {
-                parser.item(message, full, |one| said.push(heard(one)));
+                parser.item(message, full, |one, bytes| said.push(heard(one, bytes)));
             }
             said
         };
+        // what the frame gave, and the bytes it gave with it
         let in_frame = |bytes: &[u8]| {
-            let mut said = vec![];
-            let items = Parser::default().frame("a", bytes, full, |one| said.push(heard(one)));
-            (items, said)
+            let (mut said, mut given) = (vec![], vec![]);
+            let items = Parser::default().frame("a", bytes, full, |one, bytes| {
+                given.push(bytes.expect("the bytes").to_vec());
+                said.push(heard(one, bytes));
+            });
+            ((items, said), given)
         };
         let whole = messages.concat();
+        let (heard_whole, given) = in_frame(&whole);
         assert_eq!(
-            in_frame(&whole),
+            heard_whole,
             (messages.len(), one_by_one(&messages)),
             "full {full}"
         );
+        if full {
+            // each message gives one, with its bytes as they are in the frame
+            assert_eq!(given, messages);
+        }
         assert!(
             one_by_one(&messages)
                 .iter()
@@ -999,7 +855,7 @@ fn a_frame_is_read_as_its_items_are() {
         let cut = &whole[..whole.len() - 1];
         let before = &messages[..messages.len() - 1];
         assert_eq!(
-            in_frame(cut),
+            in_frame(cut).0,
             (before.len(), one_by_one(before)),
             "cut, full {full}"
         );

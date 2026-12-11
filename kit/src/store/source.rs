@@ -1,7 +1,7 @@
 //! Sources: where the messages of the targets come from and their requests go to, e.g.
 //! a WebSocket to an outpost, a serial port read in the application or a simulation.
 
-use super::ingest::Times;
+use super::ingest::{Input, Times};
 use super::protocol::Parser;
 use super::said::Said;
 use super::session::{Polled, Router, SourceEvent};
@@ -92,7 +92,11 @@ impl<'a> Inbox<'a> {
     /// The parser, whether it reads in full (recording) and what gives what it says to
     /// the router, counting a message if `count`; `None` once the source ended.
     #[inline]
-    fn reading(&mut self, count: bool) -> Option<(&mut Parser, bool, impl FnMut(Said<'_>))> {
+    #[allow(clippy::type_complexity)]
+    fn reading(
+        &mut self,
+        count: bool,
+    ) -> Option<(&mut Parser, bool, impl FnMut(Said<'_>, Option<&[u8]>))> {
         if self.ended {
             return None;
         }
@@ -109,13 +113,13 @@ impl<'a> Inbox<'a> {
         } = self;
         let (source, now) = (*source, *now);
         // a hello is also an event of the source, and actions are noted for the session
-        let say = move |said: Said<'_>| {
+        let say = move |said: Said<'_>, bytes: Option<&[u8]>| {
             match &said {
                 Said::Hello(hello) => events.push(SourceEvent::Hello((*hello).clone())),
-                Said::Actions(_) => *announced = true,
+                Said::Input(Input::Actions(_)) => *announced = true,
                 _ => {}
             }
-            router.said(source, now, said);
+            router.said(source, now, said, bytes);
         };
         Some((&mut **parser, full, say))
     }
@@ -195,7 +199,7 @@ impl<'a> Inbox<'a> {
     /// Hands over what a trace is, e.g. its unit and expected range.
     pub fn metadata(&mut self, metadata: &proto::TraceMetadata) {
         if let Some((_, _, mut say)) = self.reading(true) {
-            say(Said::Metadata(metadata));
+            say(Said::Input(Input::Metadata(metadata)), None);
         }
     }
 
@@ -203,21 +207,21 @@ impl<'a> Inbox<'a> {
     /// before.
     pub fn actions(&mut self, actions: &[proto::ActionDescriptor]) {
         if let Some((_, _, mut say)) = self.reading(true) {
-            say(Said::Actions(actions));
+            say(Said::Input(Input::Actions(actions)), None);
         }
     }
 
     /// Hands over what the target and its connection are, first on a connection.
     pub fn hello(&mut self, hello: &proto::Hello) {
         if let Some((_, _, mut say)) = self.reading(true) {
-            say(Said::Hello(hello));
+            say(Said::Hello(hello), None);
         }
     }
 
     /// Hands over the answer of the target to an invocation.
     pub fn action_result(&mut self, result: &proto::ActionResult) {
         if let Some((_, _, mut say)) = self.reading(true) {
-            say(Said::ActionResult(result));
+            say(Said::ActionResult(result), None);
         }
     }
 

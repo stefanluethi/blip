@@ -41,13 +41,16 @@ Typed entry
       see other data from a source that sends the protocol than from one that hands
       over the same data typed.
 
-   The store, the invoker, the notices and the recording shall hold the same for
-   the blip-protocol bytes of a message as for the same message handed over as
+   The store, the invoker and the notices shall hold the same for the
+   blip-protocol bytes of a message as for the same message handed over as
    typed data, for each kind of message: ``Hello`` (with each clock and with
    none), trace metadata, actions, the result of an action, a log record with and
    without a path, a sample of each kind of value, a block of samples with a
    period and with timestamps, and the old names ``Value`` and ``ValueMetadata``
-   as the new ones. This shall hold while recording and while not recording.
+   as the new ones. A recording of the one and a recording of the other shall,
+   opened, give the same store; they need not be the same bytes, as the
+   recording keeps the bytes as received (:need:`REQ_FILE_REENCODE`). This shall
+   hold while recording and while not recording.
 
 .. req:: Latest values while not recording
    :id: REQ_LIB_INGEST_LATEST
@@ -79,7 +82,7 @@ Typed entry
    reader, the decoder of samples, and the tables that grow and keep their
    timestamps sorted. The lookups a view of an application needs, such as the
    sample at or closest to a time and the samples within a range, shall be
-   queries of the store (:need:`REQ_LIB_QUERY_AT`, :need:`REQ_LIB_QUERY_RAW`), and
+   reads of the store (:need:`REQ_LIB_QUERY_AT`, :need:`REQ_LIB_QUERY_RAW`), and
    no column of the store shall be public.
 
    That the API documentation lists no public module of these is checked by

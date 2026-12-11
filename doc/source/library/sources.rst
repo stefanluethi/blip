@@ -285,13 +285,13 @@ says once or seldom, its hello, its trace metadata and its actions, is kept
 either way. A session that is not recording still shows the actions and
 readbacks. ``Session::recording_from_start()`` records from the start.
 
-The ``recorder`` of the session encodes what arrives, as it arrives, for the
+The ``recorder`` of the session keeps what arrives, as it arrives, for the
 recording file: ``session.recorder.to_file()`` is the file, and
 ``session.recorder.messages()`` how many messages it holds. It is beside the
 store, not in it, so a store of the application needs nothing for it. The file
-holds the same as was received, not the same bytes: see
-:doc:`/reference/protocol`. A message the library cannot read is kept in it as it
-arrived.
+holds each received message byte for byte, also one the library cannot read: see
+:doc:`/reference/protocol`. Data that enters typed, through ``Ingest``, is written
+anew.
 
 ``set_recording(true, connected)`` starts a recording only while a source is
 open, and clears the data first. It returns whether one started, e.g. to follow
