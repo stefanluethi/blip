@@ -48,7 +48,7 @@ oscilloscope, not like a web app.
     surface, and no frame drawn for a button or a combo box leaks to them: a field is told
     from a button by its frame (shots `states-canvas`, `states-card`, `states-panel`).
     Error and warning marks
-    (`view::mark`), the tab groups and the selected view's card keep theirs too. The handle of a slider
+    (`view::mark`) and the selected view's card keep theirs too. The handle of a slider
     keeps its outline too: it is the one click control on a track of its own tone. Study
     `blip-control-outlines.html`, level L2.
   - The fills are layers: `control`, `hover`, `selected` and `pressed` are the text
@@ -68,16 +68,16 @@ oscilloscope, not like a web app.
   - Keyboard focus: a 2 px ring in `text`, 1 px outside the control, painted by the
     theme on top of egui's look; at least 3:1 against `band`, `canvas`, `panel`, `card`
     and the three fills.
-  - Drop targets: the line and the frame in `text` (`theme::drop_stroke`), no hatch.
+  - Drop targets: the outline in `text` (`theme::drop_stroke`, 1 px) with a fill of 15 %, no hatch.
   - Live while following is inverted like Record (`theme::invert_buttons`); the two are
     never inverted at once, as Record is inverted only while not recording.
-- Lines that stay: the frames of the tab groups (the outermost too), of text and search
+- Lines that stay: the frames of text and search
   fields, the edges of popups, the edge of the selected view, the separators of menus and
   tooltips, the rows of tables, the grid of a plot, the thumb and ticks of the timeline
   ruler and the ring of the keyboard focus. The frames of buttons and other click
   controls, and the edge of the open tab, are not among them. Guarded by `states-canvas`,
-  `states-card`, `states-panel`, `layout-picker`, `layout-nested-tabs` and
-  `layout-selected`.
+  `states-card`, `states-panel`, `layout-picker`, `layout-picker-icons`,
+  `layout-nested-tabs`, `layout-selected`, `layout-tab-group-in-tab` and `layout-drop`.
 - `accent`, `accent_text` and `on_accent` stay in the tokens for an application's own
   UI; blip-kit and blip do not use them.
 - New UI takes its colours from `ui.tokens()` and the helpers in
@@ -168,21 +168,19 @@ oscilloscope, not like a web app.
   or the ⋯ menu of a view or of a tab (Add right / Add below: the view types, then Empty
   group, a tab group with one empty tab), and arranged by dragging. There is no layout panel.
 - There is no root tab group: the layout is nothing (the picker), a view, a split or a tab
-  group, and the first view sits bare on the canvas. Every tab group, the outermost too,
-  has its tabs in its title row, also when a tab is empty. A tab group is a frame, not a
-  card: its tab row a `card` strip with no line under it, its body the `canvas`,
-  edged in `border_strong`. Only views are cards; an empty tab shows the picker on the
-  canvas. Every tab bar has a + after its tabs, which adds an empty tab. A tab is always a
-  group and every view card shows its title bar. A drop on a tab row gives a dragged view a
-  tab named after it, on the middle of a view makes a tab group with a tab for each, on a
-  side places the dragged view there. Every tab group keeps a padding (`DROP_BAND`, 12)
-  between its frame and its content on all four sides, the top one below the tab row; the
-  cards of the views and the frames of nested tab groups in it lie inside it, so a group
-  nested at the edge of another has its frame a padding inside the outer one. The padding
-  shows as canvas. The padding is the edge band: a
-  drop on it splits the whole group and puts the dragged item beside it, also for the
-  group it came from. The bands of nested groups lie side by side and no band lies over a
-  view. A split left with one child is replaced by it. A tab emptied by a move or a
+  group, and the first view sits bare on the canvas. A tab holds a view or a group
+  directly and shows its name. A tab group is one card, the outermost too: its tabs are a
+  `card` strip, the rounded top of the card with no line under it, and the open view is
+  its body with its title bar. A nested group is a further tab row in the same card, no
+  frame or padding. An empty tab shows the picker on the canvas. Every tab bar has a +
+  after its tabs, which adds an empty tab. The edge of the selected view in a tab goes
+  around the whole tab card. A drop on a tab row makes the dragged one a tab, on the middle
+  of a view makes a tab group with a tab for each, on a side places it there, on the zone
+  along the edge of a group splits the whole group; the zones, which one wins and the
+  preview are those of egui_tiles. The preview is an outline (`drop_stroke`, 1 px) with a
+  fill of 15 % on the zone, nothing around the group and no title at the pointer (shot
+  `layout-drop`). A split left with one child is replaced by it, a split in a split of the
+  same direction merges into it and loses its name. A tab emptied by a move or a
   delete goes; one from + stays until a view was in it. The picker shrinks where there
   is little room: buttons, then icons, then a menu button.
 - The memory gauge is a chip like the connections chip: `control`, `hover` under the
@@ -263,7 +261,6 @@ the flow.
 ## Rejected on purpose
 
 User-set trace colours, display names or hiding; a separate layout panel; legends that
-hide traces on a click; egui_tiles' own
-docking; a blue accent for the states of the chrome (toggles, rows, tab underline,
+hide traces on a click; a blue accent for the states of the chrome (toggles, rows, tab underline,
 focus); teal accent; gradients; a dashed hatch on drop targets; noisy, per-pixel
 timelines; 14 px text.

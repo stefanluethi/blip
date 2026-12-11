@@ -48,6 +48,16 @@ blip
      **View** menu: **Traces panel** and **Properties panel** hide or show the
      panels, **Light theme**, **Dark theme** and **System theme** choose the
      theme.
+   * The layout uses the drag and drop of ``egui_tiles``. A tab holds a view or
+     a group directly and shows its name; a tab no longer wraps a view in a
+     group. A group of tabs is one card with its tab bar as the top and a
+     nested group as a further row of tabs, not a frame with padding around it.
+     A drop is outlined on the half or the middle of the view it lands on, or on
+     the zone along the edge of a group, and filled lightly; the one whose
+     center is nearest wins, and a drop onto an empty tab fills it. A row in a
+     row merges and loses its name. The edge of a selected view in a tab goes
+     around the whole card of the tabs. A view dropped at the side of another
+     in a tab keeps its name on the tab.
    * The centre pane has the same gap of 8 on all four sides; the top one was 2.
    * A tab group is a frame, not a card: a canvas body with the tabs in a strip
      on top and a strong edge. Only views are cards; an empty tab shows its view
@@ -120,6 +130,9 @@ blip-kit
      values with no samples instead of *No trace*.
    * ``theme::control``, ``hover``, ``selected`` and ``pressed`` are the text
      colour at a fixed opacity (translucent), and ``text_weak`` has new values.
+   * Breaking: ``workbench::Drop`` is removed, and ``Side`` is no longer public,
+     with the drop code of ``Layout`` (``drop_tile`` and its helpers): dragging is
+     that of ``egui_tiles``. The preset format stays version 3.
    * Breaking: ``theme::field(visuals, text)`` and ``theme::wide_field(visuals,
      text)`` take the ``&Visuals`` and give the ``TextEdit`` the frame of the
      theme; a ``.margin`` called on it afterwards has no effect.
@@ -248,6 +261,11 @@ Upgrading
    column that read ``TableCell::sample`` as an index reads the ``Sample``.
 
    An application on ``blip-kit`` that implements ``Ingest`` drops ``tidy``.
+
+   An application on ``blip-kit`` that used ``workbench::Drop`` or ``Side``, or
+   ``Layout::drop_tile``, drops them: drag and drop in the center pane is part of
+   ``Layout::ui``. Presets and ``--layout`` files of 1.x load as they are, but a
+   tab that held one view under another name shows the view's name.
 
    An application on ``blip-kit`` moves to egui 0.38, see the egui changelog: for
    example ``Id::new`` is ``Id::unique``, ``ui.id()`` is ``ui.scope_id()``, an

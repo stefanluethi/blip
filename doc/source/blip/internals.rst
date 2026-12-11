@@ -192,8 +192,8 @@ Structure
        reason.
    * - ``workbench/layout``
      - The ``Layout``: an ``egui_tiles`` tree of views, the menus to add and
-       delete them in the center, the properties panel (``properties.rs``), dragging in
-       the center (``drag.rs``), the view picker (``picker.rs``) and the saved form
+       delete them in the center, the properties panel (``properties.rs``), the view
+       picker (``picker.rs``) and the saved form
        (``file.rs``, an ``Option<Node>``). Deleting a
        view, tab or group, and ``Layout::clear``, keep the layout before in a
        single undo step, see below.
@@ -603,38 +603,33 @@ The ``Layout`` wraps an ``egui_tiles::Tree<View>``: containers are the groups
 (tabs, vertical, horizontal; group names are kept beside the tree), panes are
 the views. The root of the tree is an ``Option``: nothing, a view or a group, like
 any child. No code adds, keeps or re-adds a group of tabs at the root; one
-exists where the user made it. A tab is always a container: a pane is never a
-direct child of a tabs group. ``tab_of`` puts a view in a new vertical group
-named after it, and ``move_into`` is the one place a tile enters a container,
-through ``tab_of`` when the container shows tabs. ``replace(old, new)`` swaps a
-tile for another wherever it sits, the root too. blip draws the tree with its
-own ``Behavior`` (cards, tab bars, titles) and does its own drag and drop with
-the dragged ``TileId`` as payload; ``drag.rs`` finds where the pointer is and
-what a drop does there. Groups nest to any depth.
+exists where the user made it. A tab holds a view or a group directly.
+``replace(old, new)`` swaps a tile for another wherever it sits, the root too.
+blip draws the tree with its own ``Behavior`` (cards, tab bars, titles); the
+drag and drop is that of ``egui_tiles``: its drop zones, which one wins, and
+the preview. Groups nest to any depth.
 
-* A drop is a **side** of a view (where the group stacks along that side, the
-  dragged tile moves next to the view; otherwise both form a new group, or a
-  group of just the two turns), the **middle** of a view (the view inset by a
-  quarter, at least 40 by 40 px: both views are wrapped with ``tab_of`` and
-  form a new group of tabs, always named "Group n", or a vertical or
-  horizontal group of just the two turned into tabs; no special case for a
-  view alone in a tab, it nests again), the **edge band** of a group of tabs,
-  or a **tab row** (a tab button or the empty part of the row, at every level:
-  a group goes in as it is, a view gets a tab through ``move_into``).
-* Every group of tabs keeps a padding of ``theme::DROP_BAND`` (12 px) between
-  its frame and its content on all four sides, the top one below the tab row
-  (``tab_bar_height`` includes it). That padding is the edge band, so bands
-  never lie over a view or over each other: a group nested in another has its
-  frame a padding inside the outer one. ``drag::edge_band`` gives the side
-  under the pointer. The target is a ``Drop::Side`` with the group of tabs, so
-  the whole group is split; the group the dragged view comes from is a target
-  too. The order in ``drop_target`` is tab button, tab row, edge band, view.
-  The preview is the half of the group that the dropped item takes, the tab
-  row included for the top band.
-* A tab that holds a single view, dropped outside a tab row, lands as that
-  bare view with its name dropped. A split of one child is collapsed after
-  every action, Arrange included.
-* Adding a view at a side from the menu of a view goes through the same drop.
+* The hooks of the ``Behavior`` make the look and tell the tree what to do.
+  ``pane_ui`` returns ``DragStarted`` for the title bar of a view and
+  ``is_tile_draggable`` allows views and tabs; ``tab_ui`` draws the tab and
+  senses its drag at any depth; ``paint_drag_preview`` draws the zone of a
+  drop only, ``drop_stroke`` 1 px with a fill of 15 %, and the veil over the
+  dragged one comes from ``dragged_overlay_color``; ``on_edit`` tells
+  ``Layout::ui`` that a tile was dropped. ``Layout::ui`` then selects the
+  dropped tile and forgets the undo. A drop is a side or the middle of a view,
+  the edge of a group, or a tab row, as ``egui_tiles`` decides.
+* ``tidy`` runs after every change, a drop and a delete included. It calls
+  ``Tree::simplify`` with ``SIMPLIFY``: a group of tabs without tabs goes, a
+  split of one child is replaced by the child, and a split inside a split of
+  the same direction merges into it. A group of tabs with one tab stays. ``tidy``
+  then names each new group "Group n", but a split made in a tab takes the
+  name of the view the tab showed, and drops the names, the selection and the
+  renaming of what is gone. ``Layout::from_saved`` calls it too. Undo brings a
+  removed tab back with its view.
+* ``fill`` handles a drop onto an empty tab, which ``egui_tiles`` does not
+  take in: it moves the dropped tile into the tab and removes the wrapper
+  the crate made around it.
+* Adding a view at a side from the menu of a view goes through ``place_beside``, which puts a view next to a view when its group splits that way, else into a new split in its place.
   The menu of a view and of every tab has **Add right** and **Add below** with
   the view types and then **Empty group**, a group of tabs with one empty tab.
   Every tab bar has a **+** that adds an empty tab. **View › Add view** goes
@@ -644,21 +639,15 @@ what a drop does there. Groups nest to any depth.
 * ``picker.rs`` draws the view types of an empty tab, and of the empty layout.
   ``view_picker`` picks a form from the room it has: buttons with a name, a row
   of icon buttons, or one menu button.
-* Every group of tabs is drawn as a **tab frame** (``paint_tab_frame``): a
-  canvas body with the ``card`` tab strip on top, with no line under it, and a
-  ``border_strong`` edge, the outermost group too. Only a view is a card, filled
-  ``card`` with its title bar and edged only while it is selected, also a view
-  alone in a tab. An empty
-  tab shows its view picker on the canvas. The centre pane keeps ``GAP`` (8)
-  on all four sides (``CENTRE_MARGIN`` in ``app.rs``).
-* ``prune`` runs after a move or a delete, with the group a tile just left: it
-  removes that group if it is left without children, then its parent if that
-  is left empty too, tabs included, up to the root, which can become nothing.
-  A tab or group added empty (**+**, **Empty group**) is never pruned until a
-  view has been in it. ``collapse`` replaces a split of one child by the
-  child; a group that shows as a tab stays. ``Layout::from_saved`` collapses
-  the groups it loads too. Undo brings a removed tab back with its view.
-* ``Arrange › Tabs`` wraps each view of the group with ``tab_of``.
+* Every group of tabs is drawn as one card: the ``card`` tab strip is its
+  rounded top, with no line under it, and the open view is the body with its
+  title bar. A group nested in a tab is a further tab row in the same card. A
+  view is a card edged only while it is selected; for a view in a tab, the edge
+  goes around the whole card of the tabs. An empty tab shows its view picker on
+  the canvas. The centre pane keeps ``GAP`` (8) on all four sides
+  (``CENTRE_MARGIN`` in ``app.rs``).
+* ``Arrange › Tabs`` turns the group into tabs; each child gets a tab named
+  after it.
 
 A ``View`` has a name, a ``ViewKind`` with the state of its type (a variant for
 each built-in type, and ``Custom`` for a type an application registered), the number

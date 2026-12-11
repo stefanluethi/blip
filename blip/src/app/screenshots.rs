@@ -738,8 +738,8 @@ fn layout_shot(
 }
 
 fn layout_shots(shots: &mut Shots) {
-    // verifies REQ_APP_HL_CHOSEN, REQ_APP_SF_CLICK_FILLS
-    // verifies REQ_APP_SF_NO_LINES, REQ_LAY_CARD, REQ_LAY_NEST
+    // verifies REQ_APP_HL_CHOSEN, REQ_APP_HL_STATES, REQ_APP_SF_CLICK_FILLS
+    // verifies REQ_APP_SF_NO_LINES, REQ_LAY_CARD, REQ_LAY_DROP_PREVIEW, REQ_LAY_NEST
     // verifies REQ_VIS_DIST_BOX, REQ_VIS_DIST_SHOW, REQ_VIS_HIST, REQ_VIS_HIST_MARKERS
     // verifies REQ_VIS_HIST_ORIENT, REQ_VIS_LEGEND
     let size = egui::vec2(1000.0, 380.0);
@@ -779,7 +779,22 @@ fn layout_shots(shots: &mut Shots) {
         NESTED_TABS,
         select,
     );
-    // a group of two tabs in the open tab of another, within its padding
+    // the plot dragged by its title and held over the right half of the view beside it:
+    // only where it would land is outlined, the plot is veiled
+    let drag = |harness: &mut Harness<'_, LayoutShot>| {
+        let from = harness.get_by_label("Acceleration").rect().center();
+        let to = egui::pos2(900.0, 240.0);
+        harness.hover_at(from);
+        harness.run();
+        harness.drag_at(from);
+        for step in 1..=5 {
+            harness.run();
+            harness.hover_at(from + (to - from) * step as f32 / 5.0);
+        }
+        harness.run();
+    };
+    layout_shot(shots, "layout-drop", size, demo_model(), NESTED_TABS, drag);
+    // a group of two tabs in the open tab of another, a further tab row in its card
     let size = egui::vec2(720.0, 380.0);
     layout_shot(
         shots,
@@ -844,21 +859,19 @@ fn layout_shots(shots: &mut Shots) {
 }
 
 /// The saved form of a layout of the group of tabs "Inner", holding a plot and a log
-/// view, as the open tab of the group of tabs "Outer", in the open tab "Overview".
+/// view, as the open tab of the group of tabs "Overview", the open tab of "Pages".
 const TAB_GROUP_IN_TAB: &str = r#"{"Group": {"name": "Pages", "kind": "Tabs", "active": 0, "children": [
-  {"Group": {"name": "Overview", "kind": "Horizontal", "children": [
-    {"Group": {"name": "Outer", "kind": "Tabs", "active": 0, "children": [
-      {"Group": {"name": "Inner", "kind": "Tabs", "active": 0, "children": [
-        {"Group": {"name": "Speed", "kind": "Vertical", "children": [
-          {"View": {"name": "Motor speed", "kind": {"Plot": {"traces": ["motor.speed_rpm"]}}}}
-        ]}},
-        {"Group": {"name": "Log", "kind": "Vertical", "children": [
-          {"View": {"name": "Log", "kind": {"Logs": {}}, "wildcards": [""]}}
-        ]}}
+  {"Group": {"name": "Overview", "kind": "Tabs", "active": 0, "children": [
+    {"Group": {"name": "Inner", "kind": "Tabs", "active": 0, "children": [
+      {"Group": {"name": "Speed", "kind": "Vertical", "children": [
+        {"View": {"name": "Motor speed", "kind": {"Plot": {"traces": ["motor.speed_rpm"]}}}}
       ]}},
-      {"Group": {"name": "Values", "kind": "Vertical", "children": [
-        {"View": {"name": "Values", "kind": {"Table": {"traces": ["motor.speed_rpm"]}}}}
+      {"Group": {"name": "Log", "kind": "Vertical", "children": [
+        {"View": {"name": "Log", "kind": {"Logs": {}}, "wildcards": [""]}}
       ]}}
+    ]}},
+    {"Group": {"name": "Values", "kind": "Vertical", "children": [
+      {"View": {"name": "Values", "kind": {"Table": {"traces": ["motor.speed_rpm"]}}}}
     ]}}
   ]}}
 ]}}"#;

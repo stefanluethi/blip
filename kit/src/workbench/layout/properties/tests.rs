@@ -267,36 +267,25 @@ fn groups_are_arranged_by_a_choice_of_three() {
 }
 
 #[test]
-fn arranging_views_as_tabs_puts_each_in_a_tab_named_after_it() {
-    // verifies REQ_LAY_NEST, REQ_LAY_PROPS
-    use crate::workbench::layout::tests::assert_tab_of;
-
+fn arranging_views_as_tabs_makes_each_a_tab() {
+    // verifies REQ_LAY_PROPS
     let mut harness = harness(|tab, _| tab);
     let layout = harness.state_mut();
     let tab = layout.selected.unwrap();
     layout.add_view_into(tab, ViewType::Table);
     let views = layout.container(tab).unwrap().children_vec();
+    assert_eq!(views.len(), 3);
     layout.select(tab);
     harness.run();
-    harness.get_by_label("Tabs").click();
-    harness.run();
-    let layout = harness.state();
-    let tabs = layout.container(tab).unwrap().children_vec();
-    assert_eq!(tabs.len(), 3);
-    for (&tab, &view) in tabs.iter().zip(&views) {
-        assert_tab_of(layout, tab, view);
+    // and back and forth, which wraps nothing
+    for arrange in ["Tabs", "Vertical", "Tabs"] {
+        harness.get_by_label(arrange).click();
+        harness.run();
+        let layout = harness.state();
+        assert_eq!(layout.container(tab).unwrap().children_vec(), views);
     }
-
-    // tabs that are groups stay as they are
-    harness.get_by_label("Vertical").click();
-    harness.run();
-    harness.get_by_label("Tabs").click();
-    harness.run();
-    let layout = harness.state();
-    assert_eq!(layout.container(tab).unwrap().children_vec(), tabs);
-    for (&tab, &view) in tabs.iter().zip(&views) {
-        assert_tab_of(layout, tab, view);
-    }
+    let kind = GroupKind::of(harness.state().container(tab).unwrap());
+    assert_eq!(kind, GroupKind::Tabs);
 }
 
 #[test]
@@ -317,19 +306,17 @@ fn nested_groups_are_arranged_and_named_in_the_properties() {
     // verifies REQ_LAY_NEST, REQ_LAY_PROPS
     use crate::workbench::layout::tests::nested;
 
-    for depth in [2, 3] {
+    // to kinds that join no group around them
+    for (depth, kind) in [(2, GroupKind::Tabs), (4, GroupKind::Horizontal)] {
         let mut n = nested();
-        let group = if depth == 2 { n.row } else { n.tabs3 };
+        let group = if depth == 2 { n.row } else { n.empty };
         n.layout.select(group);
         let mut harness = harness_of(n.layout, MemoryStore::default());
         harness.run();
-        harness.get_by_label("Vertical").click();
+        harness.get_by_label(kind.name()).click();
         harness.run();
         let layout = harness.state();
-        assert_eq!(
-            GroupKind::of(layout.container(group).unwrap()),
-            GroupKind::Vertical
-        );
+        assert_eq!(GroupKind::of(layout.container(group).unwrap()), kind);
 
         // the name field comes first
         let field = harness.get_all_by_role(egui::accesskit::Role::TextInput);

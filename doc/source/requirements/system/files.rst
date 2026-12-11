@@ -39,8 +39,12 @@ Recordings and presets as files.
    and 2, whose layout is a group shown as tabs: a layout whose outermost group
    holds a view shall load unchanged, with that group as an ordinary group, and
    one whose outermost group holds no view at all, only empty tabs or nothing,
-   shall load as the empty layout. A file of a newer version than 3 shall be
-   refused as one of a newer version of blip, as before.
+   shall load as the empty layout. A view may be a tab of a group shown as tabs
+   in a file of version 3, which blip shall write as it is, and a file of
+   version 3 that blip 1.x wrote, with such a view in a tab named after it,
+   shall keep loading (:need:`REQ_LAY_NEST_SAVED`); the version stays 3. A file
+   of a newer version than 3 shall be refused as one of a newer version of
+   blip, as before.
 
 .. req:: Recording file version 3
    :id: REQ_FILE_VERSION

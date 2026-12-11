@@ -172,20 +172,7 @@ fn load_node(
     let children: Vec<TileId> = group
         .children
         .into_iter()
-        .map(|node| {
-            let tile_id = load_node(tiles, group_names, node, views);
-            match tiles.get_pane(&tile_id) {
-                // a tab is a group: a view saved as a tab, before that was so, gets a tab
-                // of its own named after it
-                Some(view) if group.kind == GroupKind::Tabs => {
-                    let name = view.name.clone();
-                    let tab = tiles.insert_vertical_tile(vec![tile_id]);
-                    group_names.insert(tab, name);
-                    tab
-                }
-                _ => tile_id,
-            }
-        })
+        .map(|node| load_node(tiles, group_names, node, views))
         .collect();
 
     let mut container = Container::new(group.kind.container_kind(), children.clone());

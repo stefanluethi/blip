@@ -3,8 +3,10 @@ Layout and properties
 
 The views are arranged in the center as a tree of groups: a group holds views
 and groups, stacked vertically or side by side, or shown as tabs, to any
-depth. A tab is a group; a view is never a tab itself. Every group of tabs is a
-frame with its tabs in a strip on top, the outermost too; only the views are cards. There is no group of
+depth. A tab holds a view or a group directly and shows its name: the name of
+the view, or of the group. A group of tabs is one card with its tabs in a
+strip on top, and a group nested in a tab is a further row of tabs in the same
+card. There is no group of
 tabs you did not make: the layout is nothing, a view, a group of views or a
 group of tabs, like any place in it. blip starts with an empty layout that
 shows the view types (see :doc:`/blip/views/index`); click one to add a view of
@@ -19,7 +21,7 @@ Adding views and tabs
 .. figure:: /screenshots/layout-nested-tabs.png
    :target: ../_images/layout-nested-tabs.png
    :class: screenshot
-   :alt: A tab with a group of tabs inside, drawn as a frame with its tabs in a strip on top; the open tab shows its view as a card with a title bar.
+   :alt: A tab with a group of tabs inside, drawn as one card with its tabs in a strip on top; the open tab shows its view with a title bar.
 
 Every tab bar has a **+** after its tabs; click it to add an empty tab. Hover a tab for how to rename and move it. An
 empty tab shows the view types (see :doc:`/blip/views/index`); click one to add
@@ -40,7 +42,7 @@ It never makes a tab on its own.
 Selecting
 ---------
 
-Click a view to select it: only its card has an edge, a darker one, and its title bar the
+Click a view to select it: only its card has an edge, a darker one (for a view in a tab, the edge goes around the whole card of the tabs), and its title bar the
 grey of everything chosen, as the open tab and a toggled button. The traces panel then chooses what the view shows
 and the properties panel shows its settings. Switching tabs keeps the selected
 view; clicking a tab selects it, and the properties panel shows the
@@ -50,35 +52,40 @@ Arranging
 ---------
 
 Drag a view by its title, or a tab by its tab, onto another view, a tab row or
-the edge of a group of tabs. A highlight shows where it goes:
+the edge of a group. A highlight, an outline with a light fill, shows where
+it goes, and the view or tab you drag is dimmed where it was.
+
+.. figure:: /screenshots/layout-drop.png
+   :target: ../_images/layout-drop.png
+   :class: screenshot
+   :alt: A view dragged over the right half of another view; that half is outlined and filled lightly, and the dragged view is dimmed.
 
 * On a **side** of a view, the dragged one goes to that side. Where the side is
   along the direction of the group of that view (above or below in a vertical
   group, left or right in a horizontal one), the dragged one moves next to it.
-  Otherwise both form a new group, stacked along that side; a group of just
-  the two turns instead.
-* On the **middle** of a view, the view inset by a quarter on each side, both
-  form a new group of tabs named *Group n*, with a tab for each, named after
-  its view. A vertical or horizontal group of just the two turns into tabs
-  instead. A view that is alone in a tab nests again, inside its tab.
-* On a **tab row**, a tab or the empty part of it, at any level, a dragged
-  tab goes there, before or after the tab it is dropped on, or at the end. A
-  dragged view gets a new tab named after it, which opens with the view
-  selected.
-  Dropping onto an empty tab moves into it. Hovering a tab while dragging
-  opens it.
-* On the **edge** of a group of tabs, the padding between its frame and its
-  content, on all four sides (the top one below the tab row), the whole group
-  is split and the dragged one goes beside it, whole. This holds at every
-  level, for the outermost group too, and for the group the dragged view comes
-  from. The padding lies outside the content, so it never covers a view. The
-  highlight covers the half of the group the dragged one takes. A dragged tab
-  dropped anywhere but on a tab row lands as a group, without a tab. A tab
-  that holds a single view lands as that bare view, without its name.
+  Otherwise both form a new group, stacked along that side. A view that is the
+  only one in a tab keeps its name on the tab.
+* On the **middle** of a view, both form a new group of tabs named *Group n*,
+  with a tab for each, named after its view.
+* On a **tab row**, a tab or the empty part of it, at any level, the dragged
+  one becomes a tab there, before or after the tab it is dropped on, or at the
+  end. Hovering a tab while dragging opens it.
+  Dropping onto an empty tab fills it.
+* On the **edge** of a group, the zone along its side, the whole group is
+  split and the dragged one goes beside it, whole. This holds at every
+  level, also for the group the dragged one comes from.
 
-Moving the last view out of a vertical or horizontal group or of a group of
-tabs, at any level, removes the group. A group left with one child is replaced
-by that child. A tab left empty by moving its view
+Where zones overlap, the one whose center is nearest to the pointer wins. Only
+a view or a tab can be dragged, and not the one that is the whole layout. It is
+never dropped into itself or into what it holds, and after the drop it is
+selected, unless it is a group that merged into the one it was dropped in. A
+drop ends the Undo of a delete.
+
+A group inside a group that stacks the same way, a row in a row, merges into
+it and loses its name. Moving the last view out of a group, at any level,
+removes the group, and a group left with one child is replaced by that child.
+A group of tabs is the exception: it stays with one tab, so that **Empty
+group** can add it. A tab left empty by moving its view
 out or by deleting it goes as well, and Undo brings it back with the view. A
 tab made by **+** or **Empty group** stays until a view has been in it. Moving
 the last view out of the layout leaves the empty layout.
@@ -110,7 +117,7 @@ preset.
 
 * A **group** has its **Name** and **Arrange**: whether it shows its children
   as *Tabs*, *Vertical* or *Horizontal*, as a choice of three buttons. *Tabs*
-  puts each view of the group in a tab named after it.
+  puts each child of the group in a tab named after it.
 * A **view** has its **Name**, the sections of its type, and the **Number
   format** of its traces, see :doc:`/blip/views/index`.
 
@@ -125,7 +132,8 @@ Keeping layouts
 The layout, with all settings of the views, is part of the active preset:
 blip keeps it across restarts, and **Presets › Export presets** saves it to a
 JSON file with the connections, e.g. a preset per project or per target. See
-:doc:`/blip/presets`.
+:doc:`/blip/presets`. Presets saved by blip 1.x still load. A tab that held one
+view under another name shows the view's name now.
 
 Next steps
 ----------

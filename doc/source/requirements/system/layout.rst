@@ -22,25 +22,18 @@ Views, tabs and groups of the layout, and their properties.
    :status: implemented
    :component: blip, blip-kit
    :satisfies: STK_LIVE_OBSERVE
-
-   A click on a tab shall select it and a double click shall rename it. A tab
-   hovered shall show a ✕ that deletes it with its views, and its tooltip shall
-   say how to rename and to move it. This shall hold for the tabs of every group
-   shown as tabs, at any depth of the layout and the outermost one included. Every tab bar shall have a **+** after its
-   last tab that adds a tab at the end of that group and opens it, and the new
-   tab shall be empty and show the view types.
-
-.. req:: A tab is a group
-   :id: REQ_LAY_TAB_GROUP
-   :status: implemented
-   :component: blip-kit
-   :satisfies: STK_LIVE_OBSERVE
    :rationale: One kind of tab: it is renamed, moved, deleted and given a menu in one way, whatever it holds.
 
-   Every tab of a group shown as tabs shall be a group that holds views and
-   groups, whatever its place in the layout. A view shall never be a
-   tab itself: no drop, add, Arrange, delete, Undo or load of a layout shall
-   leave a view as a tab.
+   A tab of a group shown as tabs shall hold a view or a group directly, with
+   no group around a view, and shall show the name of what it holds: the name
+   of the view, or of the group. A view in a tab shall keep its title row. A
+   click on a tab shall select it and a double click shall rename what it holds.
+   A tab hovered shall show a ✕ that deletes it with what it holds, and its
+   tooltip shall say how to rename and to move it. This shall hold for the tabs
+   of every group shown as tabs, at any depth of the layout and the outermost
+   one included. Every tab bar shall have a **+** after its last tab that adds
+   a tab at the end of that group and opens it, and the new tab shall be empty
+   and show the view types.
 
 .. req:: The layout needs no group of tabs
    :id: REQ_LAY_BARE
@@ -65,8 +58,9 @@ Views, tabs and groups of the layout, and their properties.
    :satisfies: STK_LIVE_OBSERVE
 
    The properties of a group shall offer Arrange as a choice of Tabs,
-   Vertical and Horizontal. Arrange Tabs on a group of views shall wrap each view
-   in a tab named after it. While the name of a view or group is blank in its field, the
+   Vertical and Horizontal. Arrange Tabs on a group shall make each of its views
+   and groups a tab, which shows the name of what it holds
+   (:need:`REQ_LAY_TABS`). While the name of a view or group is blank in its field, the
    field shall show the name kept as a hint and the name shall come back when
    the field loses the focus. A long name shall be cut off before the kind of
    the view, which shall not be a button.
@@ -81,7 +75,11 @@ Views, tabs and groups of the layout, and their properties.
    blip shall let a group shown as tabs, Vertical or Horizontal hold views and
    groups of any kind at any depth. A group at any depth shall have the
    properties of :need:`REQ_LAY_PROPS`. A tab at any depth shall be renamed,
-   deleted with undo (:need:`REQ_LAY_UNDO`) and moved by drag in one way.
+   deleted with undo (:need:`REQ_LAY_UNDO`) and moved by drag in one way. A
+   Vertical or Horizontal group that lies in a group of the same direction,
+   however it got there, shall merge into it: its children shall join the outer
+   group in its place, and its name shall be lost. A group of the other
+   direction, and a group shown as tabs, shall stay a group.
 
 .. req:: Nested groups are kept
    :id: REQ_LAY_NEST_SAVED
@@ -91,10 +89,12 @@ Views, tabs and groups of the layout, and their properties.
 
    A layout with groups inside groups shall be kept in the active preset and in
    a presets file, and shall come back with the same groups and their kinds,
-   names, order and open tabs, and the same views. A presets file written
-   before groups were allowed at every level shall load as it did. One with a
-   view as a tab shall load with each such view wrapped in a tab named after the
-   view, and the next save shall write that form.
+   names, order and open tabs, and the same views, apart from a group that
+   merges into its parent (:need:`REQ_LAY_NEST`). A presets file written
+   before groups were allowed at every level shall load as it did, and so shall
+   one written by blip 1.x, in which a view in a tab lies in a tab of its own
+   named after it: it shall load as that view in a tab
+   (:need:`REQ_LAY_TABS`).
 
 .. req:: The outermost place is kept as it is
    :id: REQ_LAY_BARE_SAVED
@@ -108,78 +108,77 @@ Views, tabs and groups of the layout, and their properties.
    and come back as it was, with the same views and groups, and the empty
    layout shall come back empty, not as a tab.
 
-.. req:: Drop at the side of a view
-   :id: REQ_LAY_DROP_SIDE
+.. req:: What is dragged
+   :id: REQ_LAY_DRAG
    :status: implemented
    :component: blip-kit
    :satisfies: STK_LIVE_OBSERVE
 
-   While a view, or a group shown as a tab, is dragged over a view, blip shall
-   highlight the half of that view at the side nearest to the pointer, outside
-   the middle of the view (:need:`REQ_LAY_DROP_CENTER`), and dropping shall put
-   the dragged one at that side. Where the group of the view already arranges
+   A view shall be dragged by its title row, and a tab by its tab, at any depth.
+   A tab shall move with what it holds: a view, or a group with its views. A
+   view or group that is the whole layout has nowhere to go and shall not be
+   dragged. The dragged one shall not be dropped into itself or into what it
+   holds; over it, the zones of the groups around it still take the drop. After a
+   drop the dragged view or tab shall be selected, unless it is a group that
+   merged into the group it was dropped in (:need:`REQ_LAY_NEST`), and an undo
+   offered for a delete shall be gone (:need:`REQ_LAY_UNDO`).
+
+.. req:: Drop on a view or a group
+   :id: REQ_LAY_DROP_ZONES
+   :status: implemented
+   :component: blip-kit
+   :satisfies: STK_LIVE_OBSERVE
+   :rationale: One set of zones for every view and group, so that a drop needs no band of canvas around a group.
+
+   While a view, or a tab with what it holds, is dragged over a view or a group
+   of the layout, blip shall show where it would land, and dropping shall put it
+   there. Every view and group shall have a zone at each side, the half of it at
+   that side; a Vertical group has none above and below and a Horizontal group
+   none left and right, as its children have them. Dropping at a side shall put
+   the dragged one at that side: where the group of the view already arranges
    its children in the direction of that side (Vertical above and below,
-   Horizontal left and right), the dragged one shall go next to the view. In
-   any other case, the view and the dragged one shall form a new group in the
-   direction of that side, in the place of the view, and a group of just the two
-   shall turn instead. A tab dragged by its tab button that holds one view
-   shall land at the side as that view, its name dropped; one that holds more
-   shall land as a group (:need:`REQ_LAY_COLLAPSE`), not as a tab. This shall hold for a view at any depth, also
-   for one that is the whole layout.
+   Horizontal left and right), next to the view in that group; in any other case
+   the view and the dragged one shall form a new group in the direction of that
+   side, in the place of the view. The middle of a view, or of a Vertical or
+   Horizontal group, away from its sides, shall be a zone too: dropping there
+   shall make a group shown as tabs, in its place, of it and the dragged one,
+   which shall come after it and be open. The area of a group shown as tabs
+   below its tab bar shall be a zone of that kind: dropping there shall add the
+   dragged one as the last tab of the group and open it. At the ends of a
+   Vertical or Horizontal group and between its views there shall be a thin zone
+   that puts the dragged one into the group at that place. Where zones overlap,
+   the one whose centre is nearest to the pointer shall win, and the outer one
+   where they are as near. This shall hold at any depth, for a view or group
+   that is the whole layout, and for the group the dragged one comes from; the
+   group it leaves is then handled as :need:`REQ_LAY_PRUNE` says.
 
-.. req:: Drop at the middle of a view
-   :id: REQ_LAY_DROP_CENTER
+.. req:: Drop on a tab bar
+   :id: REQ_LAY_DROP_TABBAR
    :status: implemented
    :component: blip-kit
    :satisfies: STK_LIVE_OBSERVE
 
-   While a view, or a group shown as a tab, is dragged over the middle of a view,
-   blip shall highlight that view as a whole, and dropping shall make a new group
-   shown as tabs, in the place of the view, of two tabs that hold one view each:
-   the view, and the dragged one after it and open. Where the view and the
-   dragged one are the only two of a Vertical or Horizontal group, that group
-   shall turn into one shown as tabs of those two tabs instead. The middle shall be the view inset by a
-   quarter of its width and of its height, and at least 40 by 40 pixels. This
-   shall hold for a view at any depth, also for one that is the whole layout.
+   While a view, or a tab with what it holds, is dragged over the tab bar of a
+   group shown as tabs, blip shall show where it goes, and dropping shall add it
+   as another tab of that group: between two tabs where dropped between them,
+   and as the last tab where dropped after the last one. A view dropped shall be
+   a tab of its own, showing its name. This shall hold for the tab bar of every
+   group shown as tabs, at any depth and the outermost one included. Hovering a
+   tab while dragging shall open it. Dropping onto an empty tab shall put the
+   dragged one into it.
 
-.. req:: Drop on a tab row
-   :id: REQ_LAY_DROP_TABS
+.. req:: What shows while dragging
+   :id: REQ_LAY_DROP_PREVIEW
    :status: implemented
    :component: blip-kit
    :satisfies: STK_LIVE_OBSERVE
 
-   While a view, or a group shown as a tab, is dragged over the row of the tabs
-   of a group shown as tabs, blip shall show where it goes, and dropping shall
-   add it as another tab of that group: before or after a tab where dropped on
-   that tab, and as the last tab where dropped on the empty part of the row. A
-   view dropped shall get a new tab named after it, with the view in it.
-   This shall hold for the tab row of every group shown as tabs, at any depth
-   and the outermost one included, and for a group dragged by its tab button
-   as for a view. Hovering a tab while dragging shall open it, and dropping onto an
-   empty tab shall put the dragged one into it.
-
-.. req:: Drop at the edge of a group
-   :id: REQ_LAY_DROP_EDGE
-   :status: implemented
-   :component: blip-kit
-   :satisfies: STK_LIVE_OBSERVE
-   :rationale: Without it, a whole group of tabs cannot be split by a drop, and a view cannot be taken out of its group by one drag.
-
-   Every group shown as tabs shall keep a padding between the edge of its frame
-   and its content, on all four sides, the top one between the tab row and the
-   content. That padding is the band. While a view, or a group shown as a tab,
-   is dragged over the band of a group, blip shall highlight the half of the group at the side
-   of that band, in the way it marks the half of a view
-   (:need:`REQ_LAY_DROP_SIDE`), and dropping shall split the whole group: the
-   dragged one lands beside the group, at that side, by the rules of
-   :need:`REQ_LAY_DROP_SIDE` with the group as the view. A drop on the tab row itself shall
-   add a tab (:need:`REQ_LAY_DROP_TABS`). A drop on the top band shall put the
-   dragged one above the whole group, and its highlight shall cover the top
-   half of the group, tab row included. This shall hold for a group at any depth, the
-   outermost one included, and also for the group the dragged view comes from:
-   the view shall then sit beside that group, and the tab it left shall be
-   removed if it holds nothing else, and the group if it holds no tab
-   (:need:`REQ_LAY_PRUNE`).
+   While a view or a tab is dragged, blip shall outline the zone where a drop
+   would land (:need:`REQ_LAY_DROP_ZONES`, :need:`REQ_LAY_DROP_TABBAR`), in the
+   drop colour of :need:`REQ_APP_HL_STATES`, and no other part of the layout:
+   not the group the drop goes into, and no title that follows the pointer. The
+   dragged view or tab shall be shown veiled until it is dropped. That the
+   outline is the only mark is checked by eye in a screenshot of a drag.
 
 .. req:: A split of one is replaced by its child
    :id: REQ_LAY_COLLAPSE
@@ -191,8 +190,8 @@ Views, tabs and groups of the layout, and their properties.
    A Vertical or Horizontal group left with one child, by any action, shall be
    replaced by that child, at any depth, and so shall one of a preset when it is
    loaded. This shall hold after a tab is moved out of a tab row and after
-   Arrange Vertical or Horizontal. A group that is a tab shall stay, as a tab is a group
-   (:need:`REQ_LAY_TAB_GROUP`).
+   Arrange Vertical or Horizontal. A group shown as tabs shall stay, with one
+   tab too, as the user made it.
 
 .. req:: Add a view from the View menu
    :id: REQ_LAY_ADD_VIEW
@@ -205,7 +204,7 @@ Views, tabs and groups of the layout, and their properties.
    view of it and select it. In an empty layout the new view shall be the whole
    layout (:need:`REQ_LAY_BARE`). Otherwise it shall go into the selected group
    or tab; where a view is selected, to the right of it, as a drop at its right
-   side (:need:`REQ_LAY_DROP_SIDE`); where nothing is selected, to the right of
+   side (:need:`REQ_LAY_DROP_ZONES`); where nothing is selected, to the right of
    the whole layout. It shall never make a group shown as tabs on its own.
 
 .. req:: Add an empty group from a menu
@@ -217,7 +216,7 @@ Views, tabs and groups of the layout, and their properties.
    The menu of a view, and the menu of a tab at any level, shall have
    Add right and Add below, each listing the view types and then **Empty group**.
    A view type shall add a view of that type as if dropped at that side
-   (:need:`REQ_LAY_DROP_SIDE`). Empty group shall add, at that side, a group
+   (:need:`REQ_LAY_DROP_ZONES`). Empty group shall add, at that side, a group
    shown as tabs with one tab, named "Tab" and a number, that is empty and shows
    the view types. For a tab, the new view or group shall land beside the content
    of the tab, inside the tab, at every level, the outermost group included.
@@ -253,34 +252,35 @@ Views, tabs and groups of the layout, and their properties.
 
    A tab, or a Vertical or Horizontal group, that loses its last view or group,
    by a delete or by a move, shall be removed, and a delete shall be undone by
-   :need:`REQ_LAY_UNDO`, which brings back the tab with the view. A group shown
-   as tabs that has no tab left shall be removed. What was the whole layout and
-   is removed shall leave the empty layout (:need:`REQ_LAY_BARE`). A tab added empty is not removed until
-   it holds a view (:need:`REQ_LAY_EMPTY`). This shall hold at any depth, the outermost group included.
+   :need:`REQ_LAY_UNDO`, which brings back the tab with the view. A tab deleted
+   shall go with the view or group it holds. A group shown as tabs that has no
+   tab left shall be removed. What was the whole layout and is removed shall
+   leave the empty layout (:need:`REQ_LAY_BARE`). A tab added empty is not
+   removed until it holds a view (:need:`REQ_LAY_EMPTY`). This shall hold at any
+   depth, the outermost group included.
 
-.. req:: Tab groups are frames
+.. req:: Tab groups are cards
    :id: REQ_LAY_CARD
    :status: implemented
    :component: blip, blip-kit
    :satisfies: STK_LIVE_OBSERVE
-   :rationale: A group of tabs holds cards, it is not one; as a card too, groups inside groups pile up cards that are hard to tell apart.
+   :rationale: A group of tabs is one card with its tab bar on top, so that groups inside groups add a row of tabs and not a frame each.
 
    blip shall show every group shown as tabs, at any depth and the outermost one
-   too, as a frame and not as a card. Its tabs shall lie in a title row that is a
-   card strip with no line under it, joined to the open view or group
+   too, as one card: its tab bar on top, joined to the open view or group
    below, with the **+** after the last tab; no tab row shall span the width of
-   the canvas. The body of the frame shall be the canvas, and the frame shall be
-   edged in ``border_strong``. The titles of tabs shall not be cut off. The
-   content of the frame shall keep the padding of :need:`REQ_LAY_DROP_EDGE` from
-   its edge, which shows as canvas. Only views shall be cards, and a view shall
-   lie on the canvas at every depth, with its title bar, also when it is the
-   only view of a tab, and without an edge unless it is the selected view
-   (:need:`REQ_APP_HL_CHOSEN`). An empty tab shall show the view types
+   the canvas. A group shown as tabs inside a tab of another shall show as a
+   further row of tabs in the same card, above its open content. A view in a
+   tab shall keep its title row below the tab bar, and a view shall lie on the
+   canvas at every depth, also when it is the only view of a tab, without an edge
+   unless it is the selected view (:need:`REQ_APP_HL_CHOSEN`). The titles of
+   tabs shall not be cut off. An empty tab shall show the view types
    (:need:`REQ_LAY_EMPTY`) on the canvas, as the empty layout does. The look
    shall be the same in the light and the dark theme.
 
-   That the tabs sit in the title row of the frame, and that no tab row spans
-   the canvas, is checked by eye in the screenshot (design review).
+   That a group of tabs is one card with its tab bar on top, and that a nested
+   group is a further tab row in it, is checked by eye in the screenshot
+   (design review).
 
 .. req:: The empty part of a nested tab row
    :id: REQ_LAY_NEST_ROW
@@ -291,7 +291,7 @@ Views, tabs and groups of the layout, and their properties.
 
    The empty part of the tab row of any group shown as tabs shall not be
    dragged as the group and shall have no menu. It shall take a drop as
-   :need:`REQ_LAY_DROP_TABS` says.
+   :need:`REQ_LAY_DROP_TABBAR` says.
 
 .. req:: Resize the views of a split
    :id: REQ_LAY_SPLIT

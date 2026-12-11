@@ -1,8 +1,7 @@
 //! The layout of the views in the center pane: nothing, a view, or a tree of groups
 //! with the views as leaves. A group shows its children as tabs, stacked vertically or
-//! side by side. A tab is always a group, never a view.
+//! side by side. A tab holds a view or a group.
 
-mod drag;
 mod file;
 mod picker;
 mod properties;
@@ -18,29 +17,10 @@ use egui_tiles::{Container, ContainerKind, Tile, TileId, Tree};
 use picker::view_picker;
 use std::collections::{HashMap, HashSet};
 
-/// Where a view or group dragged in the center pane is dropped, relative to the view or
-/// tab it is dropped on.
+/// A side of a view or group in the center pane where its menu adds a view.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Drop {
-    Before,
-    After,
-    /// On a group, such as the empty part of a tab row: into the group as its last child
-    /// (a tab, if the group shows tabs, and a view in a new tab named after it). On a
-    /// view, the middle of it: a new group of tabs in the place of the view, of a tab
-    /// with the view and one with the dragged one, after it and open.
-    Into,
-    /// At a side of the view or group dropped on in the center pane: next to it in its
-    /// group if the group stacks its children across that side, otherwise into a new
-    /// group with it, stacked across that side.
-    Side(Side),
-}
-
-/// A side of a view or group in the center pane.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Side {
-    Left,
+enum Side {
     Right,
-    Top,
     Bottom,
 }
 
@@ -48,14 +28,9 @@ impl Side {
     /// The kind of group that stacks its children across this side.
     fn kind(self) -> GroupKind {
         match self {
-            Side::Left | Side::Right => GroupKind::Horizontal,
-            Side::Top | Side::Bottom => GroupKind::Vertical,
+            Side::Right => GroupKind::Horizontal,
+            Side::Bottom => GroupKind::Vertical,
         }
-    }
-
-    /// Whether a view dropped at this side goes after the view dropped on.
-    fn is_after(self) -> bool {
-        matches!(self, Side::Right | Side::Bottom)
     }
 }
 
@@ -93,6 +68,16 @@ struct Undo {
 
 /// What [`Layout::take_deleted`] names after [`Layout::clear`].
 const ALL_VIEWS: &str = "all views";
+
+/// How egui_tiles simplifies the layout: a group of tabs without tabs goes, a split of
+/// one child is replaced by it and a split in one of the same direction joins it. A
+/// group of tabs of one tab and an empty tab stay, as the user made them.
+const SIMPLIFY: egui_tiles::SimplificationOptions = egui_tiles::SimplificationOptions {
+    prune_empty_tabs: true,
+    prune_single_child_containers: true,
+    join_nested_linear_containers: true,
+    ..egui_tiles::SimplificationOptions::OFF
+};
 
 /// Shows a field of at least `min_size` to edit `name`, which ends with Enter or a click
 /// elsewhere, or with Escape to cancel. Returns whether to keep the name once it ended.
@@ -165,10 +150,7 @@ impl Layout {
             deleted: None,
             deletes: 0,
         };
-        let groups: Vec<TileId> = layout.tree.tiles.tile_ids().collect();
-        for group in groups {
-            layout.collapse(group);
-        }
+        layout.tidy();
         layout
     }
 
@@ -309,38 +291,11 @@ impl Layout {
     /// id.
     fn add_view_into(&mut self, group: TileId, view_type: ViewType) -> TileId {
         let view = self.new_view(view_type);
-        self.move_into(view, group, usize::MAX);
-        self.select(view);
-        view
-    }
-
-    /// Moves `tile_id` into `group` at `index`. Into a group of tabs, a view goes in a
-    /// new tab of its own, see [`Self::tab_of`].
-    fn move_into(&mut self, tile_id: TileId, group: TileId, index: usize) {
-        let shows_tabs = self
-            .container(group)
-            .is_some_and(|group| group.kind() == ContainerKind::Tabs);
-        let tile_id = if shows_tabs {
-            self.tab_of(tile_id)
-        } else {
-            tile_id
-        };
         self.tree
-            .move_tile_to_container(tile_id, group, index, true);
-    }
-
-    /// Puts the view `tile_id` in a new tab named after it, in its place, and returns the
-    /// tab. A group is returned as it is: it is a tab itself.
-    fn tab_of(&mut self, tile_id: TileId) -> TileId {
-        let Some(view) = self.view(tile_id) else {
-            return tile_id;
-        };
-        let name = view.name.clone();
-        let tab = self.tree.tiles.insert_vertical_tile(vec![]);
-        self.group_names.insert(tab, name);
-        self.replace(tile_id, tab);
-        self.tree.move_tile_to_container(tile_id, tab, 0, true);
-        tab
+            .move_tile_to_container(view, group, usize::MAX, true);
+        self.select(view);
+        self.tidy();
+        view
     }
 
     /// Puts `new` in the place of `old`, in its group or as the whole layout. `new` does
@@ -372,13 +327,13 @@ impl Layout {
             }
             selected => {
                 let view = self.new_view(view_type);
-                self.drop_tile(view, selected.unwrap_or(root), Drop::Side(Side::Right));
+                self.place_beside(view, selected.unwrap_or(root), Side::Right);
             }
         }
     }
 
-    /// Adds a new view of `view_type` at `side` of `target` and selects it, as if it was
-    /// dropped there. Returns its id.
+    /// Adds a new view of `view_type` at `side` of `target` and selects it, see
+    /// [`Self::place_beside`]. Returns its id.
     fn add_view_beside(&mut self, target: TileId, side: Side, view_type: ViewType) -> TileId {
         let view = self.new_view(view_type);
         self.place_beside(view, target, side);
@@ -386,7 +341,7 @@ impl Layout {
     }
 
     /// Adds a new group of tabs with one empty tab at `side` of `target` and selects and
-    /// opens the tab, as if it was dropped there. Returns the tab.
+    /// opens the tab, see [`Self::place_beside`]. Returns the tab.
     fn add_empty_group_beside(&mut self, target: TileId, side: Side) -> TileId {
         self.forget_undo();
         let group_name = self.unique_name("Group");
@@ -399,26 +354,46 @@ impl Layout {
     }
 
     /// Puts the new tile `new` at `side` of `target` and selects it. At the side of a
-    /// view it is dropped there. At the side of a tab that is a group, the side is that
-    /// of the whole group: the tab keeps its id, name and place.
+    /// view it goes next to the view if the group of the view splits along that side,
+    /// else into a new split of both in the place of the view. At the side of a group,
+    /// the side is that of the whole group: the group keeps its id, name and place.
     fn place_beside(&mut self, new: TileId, target: TileId, side: Side) {
-        let Some(container) = self.container(target) else {
-            self.drop_tile(new, target, Drop::Side(side));
-            return;
+        let parent = self.parent(target);
+        let (group, index) = match self.container(target) {
+            Some(container) => {
+                let along = GroupKind::of(container) == side.kind();
+                let small =
+                    container.kind() != ContainerKind::Tabs && container.num_children() <= 1;
+                // what is in the group moves down, unless it takes the new tile along its
+                // own direction
+                if !along && !small {
+                    self.wrap_content(target);
+                }
+                if !along && let Some(container) = self.container_mut(target) {
+                    container.set_kind(side.kind().container_kind());
+                }
+                (target, usize::MAX)
+            }
+            None => match parent.and_then(|parent| Some((parent, self.container(parent)?))) {
+                Some((parent, group)) if GroupKind::of(group) == side.kind() => {
+                    let index = group.children().position(|&id| id == target);
+                    (parent, index.map_or(usize::MAX, |index| index + 1))
+                }
+                _ => {
+                    let kind = side.kind().container_kind();
+                    let split = self
+                        .tree
+                        .tiles
+                        .insert_container(Container::new(kind, vec![]));
+                    self.replace(target, split);
+                    self.tree.move_tile_to_container(target, split, 0, true);
+                    (split, usize::MAX)
+                }
+            },
         };
-        let along = GroupKind::of(container) == side.kind();
-        let small = container.kind() != ContainerKind::Tabs && container.num_children() <= 1;
-        // the group keeps its place, what is in it moves down, unless it takes the new
-        // tile along its own direction
-        if !along && !small {
-            self.wrap_content(target);
-        }
-        if !along {
-            self.set_group_kind(target, side.kind());
-        }
-        let index = if side.is_after() { usize::MAX } else { 0 };
-        self.tree.move_tile_to_container(new, target, index, true);
+        self.tree.move_tile_to_container(new, group, index, true);
         self.select(new);
+        self.tidy();
     }
 
     /// Moves the content of the group `group` one level down: into a new group "Group n"
@@ -438,23 +413,14 @@ impl Layout {
         inner
     }
 
-    /// Arranges the group `tile_id` as `kind`. Shown as tabs, each of its views goes in a
-    /// tab of its own, see [`Self::tab_of`].
+    /// Arranges the group `tile_id` as `kind`: shown as tabs, each of its children is a
+    /// tab.
     fn set_group_kind(&mut self, tile_id: TileId, kind: GroupKind) {
         self.forget_undo();
         if let Some(container) = self.container_mut(tile_id) {
             container.set_kind(kind.container_kind());
         }
-        if kind == GroupKind::Tabs {
-            for child in self
-                .container(tile_id)
-                .map_or(vec![], Container::children_vec)
-            {
-                self.tab_of(child);
-            }
-        }
-        // a tab group of one tab arranged as a split is a split of one
-        self.collapse(tile_id);
+        self.tidy();
     }
 
     /// Keeps the layout as it is to undo a delete, selecting `selected` after the undo.
@@ -573,30 +539,49 @@ impl Layout {
         self.deleted.take()
     }
 
-    /// Removes a view or a group with everything in it, and the groups it leaves empty.
+    /// Removes a view or a group with everything in it, then tidies the layout, see
+    /// [`Self::tidy`]. Removing the whole layout leaves the empty layout.
     fn remove(&mut self, tile_id: TileId) {
-        let parent = self.parent(tile_id);
-        self.remove_tile(tile_id);
-        if let Some(parent) = parent {
-            self.prune(parent);
-        }
-    }
-
-    /// Removes a view or a group with everything in it, but not the groups it leaves
-    /// empty. Removing the whole layout leaves the empty layout.
-    fn remove_tile(&mut self, tile_id: TileId) {
         self.tree.remove_recursively(tile_id);
         if self.tree.root == Some(tile_id) {
             self.tree.root = None;
         }
-        self.group_names
-            .retain(|&id, _| self.tree.tiles.get(id).is_some());
         // links to the removed views are dropped
         let kept: HashSet<ViewId> = self.tree.tiles.tile_ids().map(view_id).collect();
         for tile in self.tree.tiles.tiles_mut() {
             if let Tile::Pane(view) = tile {
                 view.relink(|id| kept.contains(&id).then_some(id));
             }
+        }
+        self.tidy();
+    }
+
+    /// Simplifies the layout after a change, see [`SIMPLIFY`], names the groups it made
+    /// and forgets the names, the selection and the renaming of what it left out. A new
+    /// group is "Group n", but a split in a tab is named after the view the tab showed
+    /// before: its first view other than the selected one, just added or dropped.
+    fn tidy(&mut self) {
+        self.tree.simplify(&SIMPLIFY);
+        self.group_names
+            .retain(|&id, _| self.tree.tiles.get(id).is_some());
+        let unnamed: Vec<TileId> = (self.tree.tiles.iter())
+            .filter(|&(id, tile)| {
+                matches!(tile, Tile::Container(_)) && !self.group_names.contains_key(id)
+            })
+            .map(|(&id, _)| id)
+            .collect();
+        for group in unnamed {
+            let in_tab = (self.parent(group).and_then(|parent| self.container(parent)))
+                .is_some_and(|parent| parent.kind() == ContainerKind::Tabs);
+            let first_view = match self.container(group) {
+                Some(Container::Linear(split)) if in_tab => (split.children.iter())
+                    .filter(|&&child| Some(child) != self.selected)
+                    .find_map(|&child| self.view(child)),
+                _ => None,
+            };
+            let name =
+                first_view.map_or_else(|| self.unique_name("Group"), |view| view.name.clone());
+            self.group_names.insert(group, name);
         }
         if self
             .selected
@@ -612,165 +597,18 @@ impl Layout {
         }
     }
 
-    /// Removes `group` if a move or removal left it without children, and its parent if
-    /// that is left empty too, up the tree, and replaces a split left with one child by
-    /// it, see [`Self::collapse`]. Only the group a tile left is passed, so a tab added
-    /// empty stays until it is filled.
-    fn prune(&mut self, group: TileId) {
-        match self.container(group).map(Container::num_children) {
-            Some(0) => {
-                let parent = self.parent(group);
-                self.remove_tile(group);
-                if let Some(parent) = parent {
-                    self.prune(parent);
-                }
-            }
-            Some(1) => {
-                self.collapse(group);
-            }
-            _ => {}
-        }
-    }
-
-    /// Replaces `group` by its child if it is a vertical or horizontal group of one child
-    /// and not a tab, which stays as a tab is a group, and so on down. Returns what stands in
-    /// its place.
-    fn collapse(&mut self, group: TileId) -> TileId {
-        let is_tab = (self.parent(group).and_then(|parent| self.container(parent)))
-            .is_some_and(|parent| parent.kind() == ContainerKind::Tabs);
-        let Some(Container::Linear(linear)) = self.container(group) else {
-            return group;
-        };
-        let [child] = linear.children[..] else {
-            return group;
-        };
-        if is_tab {
-            return group;
-        }
-        self.replace(group, child);
-        self.tree.tiles.remove(group);
-        self.group_names.remove(&group);
-        if self.selected == Some(group) {
-            self.selected = Some(child);
-        }
-        // a tab of one view, now outside a tab row, is a split of one too
-        self.collapse(child)
-    }
-
-    /// Whether `ancestor` is `tile_id` or contains it.
-    fn contains(&self, ancestor: TileId, tile_id: TileId) -> bool {
-        std::iter::successors(Some(tile_id), |&id| self.parent(id)).any(|id| id == ancestor)
-    }
-
-    /// Whether `dragged` can be dropped on `target`, i.e. not into itself.
-    fn can_drop(&self, dragged: TileId, target: TileId) -> bool {
-        !self.contains(dragged, target)
-    }
-
-    /// Moves `dragged` relative to `target`.
-    fn drop_tile(&mut self, dragged: TileId, target: TileId, drop: Drop) {
-        if !self.can_drop(dragged, target) {
-            return;
-        }
-        self.forget_undo();
-        let old_parent = self.parent(dragged);
-        match (drop, self.parent(target)) {
-            (Drop::Into, _) if self.container(target).is_some() => {
-                self.move_into(dragged, target, usize::MAX);
-            }
-            (Drop::Into, _) => self.stack_with(dragged, target),
-            (Drop::Before | Drop::After, _) => {
-                self.move_next_to(dragged, target, drop == Drop::After);
-            }
-            (Drop::Side(side), _) if self.reorders(target, side) => {
-                self.move_next_to(dragged, target, side.is_after());
-            }
-            (Drop::Side(side), Some(parent)) if self.are_only_children(dragged, target) => {
-                // turn the group instead of nesting a new one in it
-                self.set_group_kind(parent, side.kind());
-                self.move_next_to(dragged, target, side.is_after());
-            }
-            (Drop::Side(side), _) => {
-                self.group_with(dragged, target, side.kind(), side.is_after());
-            }
-        }
-        if let Some(old_parent) = old_parent {
-            self.prune(old_parent);
-        }
-        // a tab of one view dropped outside a tab row lands as that view
-        let landed = self.collapse(dragged);
-        self.select(landed);
-    }
-
-    /// Whether dropping at `side` of `target` moves the dropped view next to `target` in
-    /// its group, instead of grouping them.
-    fn reorders(&self, target: TileId, side: Side) -> bool {
-        self.parent(target)
-            .and_then(|parent| self.container(parent))
-            .is_some_and(|parent| GroupKind::of(parent) == side.kind())
-    }
-
-    /// Whether `dragged` and `target` are the only children of a vertical or horizontal
-    /// group.
-    fn are_only_children(&self, dragged: TileId, target: TileId) -> bool {
-        let parent = self.parent(target);
-        parent == self.parent(dragged)
-            && parent
-                .and_then(|parent| self.container(parent))
-                .is_some_and(|parent| {
-                    parent.kind() != ContainerKind::Tabs && parent.num_children() == 2
-                })
-    }
-
-    /// Puts `target`, a view, and `dragged` into a group of tabs in the place of `target`,
-    /// each in a tab, `dragged` after it. If they are the only children of a vertical or
-    /// horizontal group, that group turns into the tabs instead.
-    fn stack_with(&mut self, dragged: TileId, target: TileId) {
-        if self.are_only_children(dragged, target)
-            && let Some(parent) = self.parent(target)
+    /// Puts `dragged`, just dropped by egui_tiles onto the empty group `empty`, into it.
+    /// egui_tiles puts it beside `empty`, or into a new group around `empty` in its place
+    /// in `parent`, which goes again.
+    fn fill(&mut self, empty: TileId, parent: Option<TileId>, dragged: TileId) {
+        self.tree.move_tile_to_container(dragged, empty, 0, true);
+        if let Some(wrapper) = self
+            .parent(empty)
+            .filter(|&wrapper| Some(wrapper) != parent)
         {
-            let (dragged, target) = (self.tab_of(dragged), self.tab_of(target));
-            self.set_group_kind(parent, GroupKind::Tabs);
-            self.move_next_to(dragged, target, true);
-        } else {
-            self.group_with(dragged, target, GroupKind::Tabs, true);
+            self.replace(wrapper, empty);
+            self.tree.tiles.remove(wrapper);
         }
-    }
-
-    /// Moves `dragged` before or after `target` in the group of `target`.
-    fn move_next_to(&mut self, dragged: TileId, target: TileId, after: bool) {
-        let Some(parent) = self.parent(target) else {
-            return;
-        };
-        let index = self
-            .container(parent)
-            .and_then(|container| container.children().position(|&id| id == target))
-            .map_or(usize::MAX, |index| index + usize::from(after));
-        self.move_into(dragged, parent, index);
-    }
-
-    /// Puts `target` and `dragged` into a new group of `kind` in place of `target`,
-    /// `dragged` before or after it.
-    fn group_with(&mut self, dragged: TileId, target: TileId, kind: GroupKind, after: bool) {
-        if let Some(old_parent) = self.parent(dragged)
-            && let Some(container) = self.container_mut(old_parent)
-        {
-            container.remove_child(dragged);
-        }
-        let name = self.unique_name("Group");
-        let group = self.tree.tiles.insert_vertical_tile(vec![]);
-        self.group_names.insert(group, name);
-        self.replace(target, group);
-        let children = if after {
-            [target, dragged]
-        } else {
-            [dragged, target]
-        };
-        for child in children {
-            self.tree
-                .move_tile_to_container(child, group, usize::MAX, true);
-        }
-        self.set_group_kind(group, kind);
     }
 
     /// The plot views of the layout in its order, with the y ranges they show.
@@ -860,31 +698,33 @@ impl Layout {
             return;
         }
 
-        let tab_groups: Vec<_> = self
-            .tree
-            .tiles
-            .iter()
-            .filter_map(|(&id, tile)| match tile {
-                Tile::Container(Container::Tabs(tabs)) => Some((id, tabs)),
+        // egui_tiles takes a group out of the tree while showing it, so what lies in a
+        // group of tabs is looked up before
+        let tabbed: HashSet<TileId> = (self.tree.tiles.iter())
+            .filter_map(|(_, tile)| match tile {
+                Tile::Container(Container::Tabs(tabs)) => Some(tabs.children.iter().copied()),
                 _ => None,
             })
+            .flatten()
             .collect();
-        // the open tabs that are empty, which share the frame of their group with its row
-        let joined_cards = tab_groups
-            .iter()
-            .filter_map(|(_, tabs)| tabs.next_active(&self.tree.tiles))
-            .filter(|&active| self.container(active).is_some_and(Container::is_empty))
-            .collect();
-        // egui_tiles takes a group out of the tree while showing its tabs, so which tabs
-        // are open is looked up before
-        let open_tabs = tab_groups
-            .iter()
-            .filter_map(|(_, tabs)| tabs.next_active(&self.tree.tiles))
-            .collect();
-        // a view or group dragged in the center
-        let dragged = egui::DragAndDrop::payload::<TileId>(ui.ctx())
-            .map(|dragged| *dragged)
-            .filter(|&dragged| self.tree.tiles.get(dragged).is_some());
+        // the selected one, or the outermost group of tabs it is the open tab of, as it
+        // fills the card of that group
+        let mut edged = self.selected;
+        while let Some(tab) = edged.filter(|tab| tabbed.contains(tab)) {
+            edged = self.parent(tab);
+        }
+        // a view or tab dragged, and the empty group it is over but not inside it, which
+        // egui_tiles would drop it beside, see `fill`
+        let dragged = self.tree.dragged_id(ui.ctx());
+        let pointer = ui.ctx().pointer_interact_pos();
+        let over = |id| (self.tree.tiles.rect(id).zip(pointer)).is_some_and(|(r, p)| r.contains(p));
+        let empty = (dragged.filter(|&dragged| !over(dragged)))
+            .and_then(|_| {
+                (self.tree.active_tiles().into_iter())
+                    .find(|&id| over(id) && self.container(id).is_some_and(Container::is_empty))
+            })
+            .map(|empty| (empty, self.parent(empty)));
+        let filled = empty.and_then(|(empty, _)| self.tree.tiles.rect(empty));
         let store = context.store;
         let plots = self.plots(store);
         let context = &mut ViewContext {
@@ -900,51 +740,50 @@ impl Layout {
             context,
             group_names: &self.group_names,
             selected: &mut self.selected,
-            joined_cards,
-            open_tabs,
             renaming: &mut self.renaming,
             rename_ended: None,
+            dropped: false,
             dragged,
-            cards: Vec::new(),
-            tab_buttons: Vec::new(),
-            tab_rows: Vec::new(),
-            tab_groups: Vec::new(),
+            filled,
+            tabbed,
+            edged,
             actions: Vec::new(),
         };
         self.tree.ui(&mut behavior, ui);
-        let shown = drag::Shown {
-            cards: std::mem::take(&mut behavior.cards),
-            tab_buttons: std::mem::take(&mut behavior.tab_buttons),
-            tab_rows: std::mem::take(&mut behavior.tab_rows),
-            tab_groups: std::mem::take(&mut behavior.tab_groups),
-        };
         let rename_ended = behavior.rename_ended;
+        let dropped = behavior.dropped;
         let mut actions = std::mem::take(&mut behavior.actions);
+        if dropped && let Some(dragged) = dragged {
+            // undoing a delete would lose the drop
+            self.forget_undo();
+            if let Some((empty, parent)) = empty {
+                self.fill(empty, parent, dragged);
+            }
+            self.select(dragged);
+        }
+        self.tidy();
         if self.plots(store) != plots {
             // the views that follow a plot shown before it show its range in the next frame
             ui.ctx().request_repaint();
         }
-        actions.extend(self.empty_groups_ui(ui, &shown));
+        actions.extend(self.empty_groups_ui(ui));
         if let Some(keep) = rename_ended {
             self.end_rename(keep);
         }
         for action in actions {
             self.apply(action);
         }
-        if let Some(dragged) = dragged {
-            self.center_drop_ui(ui, dragged, &shown);
-        }
     }
 
     /// Shows the types of views to add in the empty groups shown, like a new tab.
-    fn empty_groups_ui(&self, ui: &mut egui::Ui, shown: &drag::Shown) -> Vec<Action> {
+    fn empty_groups_ui(&self, ui: &mut egui::Ui) -> Vec<Action> {
         let mut actions = vec![];
         for tile_id in self.tree.active_tiles() {
             if !self.container(tile_id).is_some_and(Container::is_empty) {
                 continue;
             }
             if let Some(rect) = self.tree.tiles.rect(tile_id)
-                && let Some(view_type) = view_picker(ui, padded(&shown.tab_groups, rect), tile_id)
+                && let Some(view_type) = view_picker(ui, rect, tile_id)
             {
                 actions.push(Action::AddViewInto(tile_id, view_type));
             }
@@ -1026,25 +865,21 @@ struct Behavior<'a, 'b> {
     context: &'a mut ViewContext<'b>,
     group_names: &'a HashMap<TileId, String>,
     selected: &'a mut Option<TileId>,
-    /// The open tabs that are empty, whose body is the frame of their group below its row.
-    joined_cards: HashSet<TileId>,
-    /// The tabs shown in their group.
-    open_tabs: HashSet<TileId>,
     /// The view or group renamed, see [`Layout::renaming`].
     renaming: &'a mut Option<Renaming>,
     /// Set when editing the title ends, whether to keep the name.
     rename_ended: Option<bool>,
-    /// The view or group being dragged, shown dimmed.
+    /// Set when egui_tiles dropped the dragged view or tab.
+    dropped: bool,
+    /// The view or tab dragged, veiled in its place.
     dragged: Option<TileId>,
-    /// The cards of the views shown, to drop on.
-    cards: Vec<(TileId, egui::Rect)>,
-    /// The tab buttons shown, to drop on.
-    tab_buttons: Vec<(TileId, egui::Rect)>,
-    /// The empty parts of the tab rows, after the last tab, to drop on.
-    tab_rows: Vec<(TileId, egui::Rect)>,
-    /// The frames of the groups shown as tabs, outer ones first, to keep their padding
-    /// and to drop on it.
-    tab_groups: Vec<(TileId, egui::Rect)>,
+    /// The empty group the dragged one is over, which a drop fills, see [`Layout::fill`].
+    filled: Option<egui::Rect>,
+    /// The tabs of the groups shown as tabs, which lie below the tab bar of their group,
+    /// in its card.
+    tabbed: HashSet<TileId>,
+    /// The tile with the edge of what is selected.
+    edged: Option<TileId>,
     /// The changes chosen in the menus of the views and tabs.
     actions: Vec<Action>,
 }
@@ -1061,6 +896,14 @@ const TOP_CORNERS: egui::CornerRadius = egui::CornerRadius {
     ne: theme::CARD_RADIUS,
     sw: 0,
     se: 0,
+};
+
+/// The corners of a view in a tab, whose card goes on from the tab bar above it.
+const BOTTOM_CORNERS: egui::CornerRadius = egui::CornerRadius {
+    nw: 0,
+    ne: 0,
+    sw: theme::CARD_RADIUS,
+    se: theme::CARD_RADIUS,
 };
 
 /// Size of the menu button at the right end of the title bar of a view.
@@ -1104,25 +947,29 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         tile_id: TileId,
         view: &mut View,
     ) -> egui_tiles::UiResponse {
-        let card = padded(&self.tab_groups, ui.max_rect());
-        let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(card));
+        let card = ui.max_rect();
         // select the view on any click into it, also on clicks handled by its contents
         if ui.input(|i| i.pointer.primary_pressed()) && ui.rect_contains_pointer(card) {
             *self.selected = Some(tile_id);
         }
         let tokens = ui.tokens();
-        self.cards.push((tile_id, card));
-        // the fill tells the card from the canvas, only the selected one is edged
-        ui.painter()
-            .rect_filled(card, theme::CARD_RADIUS, tokens.card);
+        // the fill tells the card from the canvas, only the selected one is edged; a view
+        // in a tab is the lower part of the card of its group
+        let tabbed = self.tabbed.contains(&tile_id);
+        let (corners, bar_corners) = if tabbed {
+            (BOTTOM_CORNERS, egui::CornerRadius::ZERO)
+        } else {
+            (egui::CornerRadius::from(theme::CARD_RADIUS), TOP_CORNERS)
+        };
+        ui.painter().rect_filled(card, corners, tokens.card);
 
-        // the title bar moves the view by drag and drop, it is registered before the
+        // the title bar drags the view, it is registered before the
         // title so that clicks on the title still rename the view
         let bar = card.with_max_y(card.top() + TITLE_BAR_HEIGHT);
         // the title bar of the selected view takes the fill of what is chosen, its card
         // the edge, see `paint_on_top_of_tile`
         if *self.selected == Some(tile_id) {
-            ui.painter().rect_filled(bar, TOP_CORNERS, tokens.selected);
+            ui.painter().rect_filled(bar, bar_corners, tokens.selected);
         }
         let bar = ui
             .interact(
@@ -1131,7 +978,6 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
                 egui::Sense::click_and_drag(),
             )
             .on_hover_cursor(egui::CursorIcon::Grab);
-        bar.dnd_set_drag_payload(tile_id);
         // the icon, the title and the menu button in a row, centred on the bar; the
         // button's frame reaches into the margin, so that its dots line up with the
         // content below
@@ -1169,14 +1015,15 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
                         if self.rename_ui(ui, tile_id, field_size) {
                             return None;
                         }
+                        // not selectable, a drag on it moves the view and selects no text
                         let title = egui::Label::new(egui::RichText::new(&view.name).strong())
+                            .selectable(false)
                             .truncate()
                             .sense(egui::Sense::click_and_drag());
                         let title = ui
                             .add(title)
                             .on_hover_cursor(egui::CursorIcon::Text)
                             .on_hover_text("Click to rename, drag to move, right-click for more");
-                        title.dnd_set_drag_payload(tile_id);
                         if title.clicked() {
                             *self.renaming = Some(Renaming {
                                 tile_id,
@@ -1202,7 +1049,7 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
                 .inner
             })
             .inner;
-        // the title lies on the bar and takes its right clicks there
+        // the title lies on the bar and takes its right clicks and drags there
         let bar = match title {
             Some(title) => bar.union(title),
             None => bar,
@@ -1218,7 +1065,11 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
                 ui.push_id(tile_id, |ui| view.view(ui, self.context));
             });
 
-        egui_tiles::UiResponse::None
+        if bar.drag_started() {
+            egui_tiles::UiResponse::DragStarted
+        } else {
+            egui_tiles::UiResponse::None
+        }
     }
 
     fn tab_title_for_pane(&mut self, view: &View) -> egui::WidgetText {
@@ -1227,14 +1078,15 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
 
     fn tab_title_for_tile(
         &mut self,
-        _tiles: &egui_tiles::Tiles<View>,
+        tiles: &egui_tiles::Tiles<View>,
         tile_id: TileId,
     ) -> egui::WidgetText {
-        // every tab is a group
-        self.group_names
-            .get(&tile_id)
-            .map_or("", String::as_str)
-            .into()
+        match tiles.get_pane(&tile_id) {
+            Some(view) => self.tab_title_for_pane(view),
+            None => (self.group_names.get(&tile_id))
+                .map_or("", String::as_str)
+                .into(),
+        }
     }
 
     fn tab_ui(
@@ -1253,9 +1105,8 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         let margin = self.tab_title_spacing(ui.visuals());
         let width = margin + galley.size().x + TAB_CLOSE_GAP + TAB_CLOSE_SIZE + TAB_CLOSE_GAP;
         let (_, rect) = ui.allocate_space(egui::vec2(width, ui.available_height()));
-        // the row is at the top of the bar, the padding below it belongs to what is below
-        let rect = rect.with_max_y(rect.top() + TAB_BAR_HEIGHT);
-        let response = ui.interact(rect, id, egui::Sense::click());
+        // with the id of egui_tiles, which drags the tab by it
+        let response = ui.interact(rect, id, egui::Sense::click_and_drag());
         response.widget_info(|| {
             egui::WidgetInfo::selected(
                 egui::Role::Button,
@@ -1264,11 +1115,11 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
                 galley.text(),
             )
         });
-        if ui.is_rect_visible(rect) {
+        // the dragged tab leaves a gap
+        if ui.is_rect_visible(rect) && !state.is_being_dragged {
             let color = self.tab_text_color(ui.visuals(), tiles, tile_id, state);
-            // the open tab looks chosen, as a selected button; by `open_tabs`, which
-            // also holds in the frame the open tab is dragged out, unlike `state.active`
-            if self.open_tabs.contains(&tile_id) {
+            // the open tab looks chosen, as a selected button
+            if state.active {
                 let margin = (TAB_BAR_HEIGHT - theme::CONTROL_HEIGHT) / 2.0;
                 let chosen = rect.shrink2(egui::vec2(theme::GAP_TIGHT, margin));
                 let fill = ui.visuals().tokens().selected;
@@ -1281,10 +1132,15 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
                 .min;
             ui.painter().galley(pos, galley, color);
         }
+        // a click on the open tab selects it, one on another opens it and keeps the
+        // selection
+        if response.clicked() && state.active {
+            *self.selected = Some(tile_id);
+        }
         let response = self.on_tab_button(tiles, tile_id, response);
 
         // the button that deletes the tab shows while the pointer is on the tab, after the
-        // button that drags the tab, so that it takes the clicks on it
+        // tab, so that it takes the clicks on it
         let renamed = (self.renaming.as_ref()).is_some_and(|renaming| renaming.tile_id == tile_id);
         if !renamed && ui.rect_contains_pointer(rect) {
             let close = egui::Align2::RIGHT_CENTER.align_size_within_rect(
@@ -1315,28 +1171,19 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         tile_id: TileId,
         response: egui::Response,
     ) -> egui::Response {
-        self.tab_buttons.push((tile_id, response.interact_rect));
-        // egui_tiles takes a drag of its tab button as a drag of its own, so the tab is
-        // moved by a button of blip on top of it
-        let response = drag::tab_drag_button(&response, tile_id);
-
-        // a click on an inactive tab opens it and keeps the selection, a click on the open
-        // tab selects it, a double click renames it
+        // a double click renames the tab, a click on the open tab selects it in `tab_ui`
         if response.double_clicked() {
             let name = self.tab_title_for_tile(tiles, tile_id).text().to_owned();
             *self.renaming = Some(Renaming { tile_id, name });
-            *self.selected = Some(tile_id);
-        } else if response.clicked() && self.open_tabs.contains(&tile_id) {
             *self.selected = Some(tile_id);
         }
         let response =
             response.on_hover_text("Double-click to rename, drag to move, right-click for more");
         response.context_menu(|ui| tile_menu(ui, tile_id, &mut self.actions));
 
-        if self
-            .renaming
-            .as_ref()
-            .is_some_and(|renaming| renaming.tile_id == tile_id)
+        // a view is renamed in its title row, which the open tab shows, a group on its tab
+        if tiles.get_pane(&tile_id).is_none()
+            && (self.renaming.as_ref()).is_some_and(|renaming| renaming.tile_id == tile_id)
         {
             // over the tab, which egui_tiles draws as a whole
             let rect = response.rect;
@@ -1358,20 +1205,21 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         tile_id: TileId,
         rect: egui::Rect,
     ) {
-        let card = card_around(&self.tab_groups, rect);
-        let shown = padded(&self.tab_groups, rect);
-        if self.dragged == Some(tile_id) {
-            let veil = style.visuals.tokens().canvas.gamma_multiply(0.6);
-            painter.rect_filled(shown, theme::CARD_RADIUS, veil);
-        }
-        if *self.selected == Some(tile_id) {
-            // the one chosen thing with an edge
-            let stroke = egui::Stroke::new(1.0, style.visuals.tokens().text_faint);
-            // the edge of an empty open tab spans the frame of its group, tab row included
-            let rect = card
-                .filter(|_| self.joined_cards.contains(&tile_id))
-                .unwrap_or(shown);
+        let tokens = style.visuals.tokens();
+        // the one chosen thing with an edge
+        if self.edged == Some(tile_id) {
+            let stroke = egui::Stroke::new(1.0, tokens.text_faint);
             painter.rect_stroke(rect, theme::CARD_RADIUS, stroke, egui::StrokeKind::Inside);
+        }
+        // the dragged one veiled in its place as one layer, in place of the square one of
+        // egui_tiles, see `dragged_overlay_color`
+        if self.dragged == Some(tile_id) {
+            let corners = if self.tabbed.contains(&tile_id) {
+                BOTTOM_CORNERS
+            } else {
+                egui::CornerRadius::from(theme::CARD_RADIUS)
+            };
+            painter.rect_filled(rect, corners, tokens.canvas.gamma_multiply(0.6));
         }
     }
 
@@ -1380,9 +1228,7 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
     }
 
     fn tab_bar_height(&self, _style: &egui::Style) -> f32 {
-        // the row, then the padding: a tab frame starts at its row, as high as the card
-        // of a view beside it
-        TAB_BAR_HEIGHT + theme::DROP_BAND
+        TAB_BAR_HEIGHT
     }
 
     fn tab_bar_left_ui(
@@ -1390,35 +1236,26 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         tiles: &egui_tiles::Tiles<View>,
         ui: &mut egui::Ui,
         tile_id: TileId,
-        _tabs: &egui_tiles::Tabs,
-    ) {
-        // the tabs start at the left edge of the card, see `top_bar_right_ui`
-        let card = self.tab_groups.iter().find(|&&(id, _)| id == tile_id);
-        if let (Some(group), Some(&(_, card))) = (tiles.rect(tile_id), card) {
-            ui.add_space(card.left() - group.left());
-        }
-    }
-
-    fn top_bar_right_ui(
-        &mut self,
-        tiles: &egui_tiles::Tiles<View>,
-        ui: &mut egui::Ui,
-        tile_id: TileId,
         tabs: &egui_tiles::Tabs,
-        _scroll_offset: &mut f32,
     ) {
-        // the frame of the group around its row and the open tab, else the row alone; it
-        // keeps the padding of the groups around it
-        let Some(group) = tiles.rect(tile_id) else {
-            return;
-        };
-        let card = padded(&self.tab_groups, group);
-        self.tab_groups.push((tile_id, card));
-        ui.add_space(group.right() - card.right());
-        let row = card.with_max_y(card.top() + TAB_BAR_HEIGHT);
-        // what the open tab holds lies in the frame, inside its padding
-        let body = tabs.next_active(tiles).map(|_| card);
-        paint_tab_frame(ui.painter(), row, body);
+        // the bar is the top of the card of the group, square below the bar of the group
+        // it is a tab of, and the whole card when the open tab is empty
+        if let Some(group) = tiles.rect(tile_id) {
+            let bar = group.with_max_y(group.top() + TAB_BAR_HEIGHT);
+            let mut corners = if self.tabbed.contains(&tile_id) {
+                egui::CornerRadius::ZERO
+            } else {
+                TOP_CORNERS
+            };
+            if (tabs.active.and_then(|open| tiles.get_container(open)))
+                .is_some_and(Container::is_empty)
+            {
+                (corners.sw, corners.se) = (theme::CARD_RADIUS, theme::CARD_RADIUS);
+            }
+            ui.painter().rect_filled(bar, corners, ui.tokens().card);
+        }
+        // the first tab clears the rounded corner
+        ui.add_space(theme::GAP_SMALL);
     }
 
     fn tab_bar_trailing_ui(
@@ -1428,7 +1265,6 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         tile_id: TileId,
         _tabs: &egui_tiles::Tabs,
     ) {
-        // the rest of the row after the last tab takes drops, nothing else
         let top = tiles
             .rect(tile_id)
             .map_or(ui.max_rect().top(), |group| group.top());
@@ -1436,10 +1272,7 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
             ui.cursor().min.x..=ui.clip_rect().right(),
             top..=top + TAB_BAR_HEIGHT,
         );
-        if row.width() > 0.0 {
-            self.tab_rows.push((tile_id, row));
-        }
-        // the button is centred in the row, not in the bar with the gap below it
+        // the button is centred in the bar
         let layout = egui::Layout::left_to_right(egui::Align::Center);
         let add = ui
             .scope_builder(egui::UiBuilder::new().max_rect(row).layout(layout), |ui| {
@@ -1459,30 +1292,9 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
     }
 
     fn tab_bar_color(&self, _visuals: &egui::Visuals) -> egui::Color32 {
-        // the bar of a nested group reaches into the padding of the frame around it;
-        // also the resting resize line between the cards, so the gap shows the canvas
+        // the bar is painted with rounded corners in `tab_bar_left_ui`; also the resting
+        // resize line between the cards, so the gap shows the canvas
         egui::Color32::TRANSPARENT
-    }
-
-    fn tab_bg_color(
-        &self,
-        _visuals: &egui::Visuals,
-        _tiles: &egui_tiles::Tiles<View>,
-        _tile_id: TileId,
-        _state: &egui_tiles::TabState,
-    ) -> egui::Color32 {
-        // the open tab is marked by the look of what is chosen, see `tab_ui`
-        egui::Color32::TRANSPARENT
-    }
-
-    fn tab_outline_stroke(
-        &self,
-        _visuals: &egui::Visuals,
-        _tiles: &egui_tiles::Tiles<View>,
-        _tile_id: TileId,
-        _state: &egui_tiles::TabState,
-    ) -> egui::Stroke {
-        egui::Stroke::NONE
     }
 
     fn tab_text_color(
@@ -1499,60 +1311,49 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         }
     }
 
-    fn is_tile_draggable(&self, _tiles: &egui_tiles::Tiles<View>, _tile_id: TileId) -> bool {
-        // blip moves the views itself, see `drag`
-        false
+    fn is_tile_draggable(&self, _tiles: &egui_tiles::Tiles<View>, tile_id: TileId) -> bool {
+        // a view, by its title bar; a tab is dragged by `tab_ui`, and the empty part of a
+        // tab bar, which would drag the group, drags nothing. Asked while egui_tiles has
+        // the tile out of `tiles`, but every group has a name.
+        !self.group_names.contains_key(&tile_id)
+    }
+
+    fn on_edit(&mut self, edit_action: egui_tiles::EditAction) {
+        self.dropped |= edit_action == egui_tiles::EditAction::TileDropped;
+    }
+
+    fn paint_drag_preview(
+        &self,
+        visuals: &egui::Visuals,
+        painter: &egui::Painter,
+        _parent_rect: Option<egui::Rect>,
+        preview_rect: egui::Rect,
+    ) {
+        // where the drop lands, not the group it goes into; all of an empty group, which
+        // the drop fills
+        let stroke = theme::drop_stroke(visuals, 1.0);
+        let fill = stroke.color.gamma_multiply(0.15);
+        painter.rect(
+            self.filled.unwrap_or(preview_rect),
+            theme::CARD_RADIUS,
+            fill,
+            stroke,
+            egui::StrokeKind::Inside,
+        );
+    }
+
+    fn drag_ui(&mut self, _tiles: &egui_tiles::Tiles<View>, _ui: &mut egui::Ui, _tile_id: TileId) {
+        // no title follows the pointer, the dragged one is veiled in its place
+    }
+
+    fn dragged_overlay_color(&self, _visuals: &egui::Visuals) -> egui::Color32 {
+        // veiled in `paint_on_top_of_tile`, with the corners of its card
+        egui::Color32::TRANSPARENT
     }
 
     fn simplification_options(&self) -> egui_tiles::SimplificationOptions {
-        // the layout keeps the groups as the user made them
-        egui_tiles::SimplificationOptions::OFF
+        SIMPLIFY
     }
-}
-
-/// What lies inside the padding of `card`, the frame of a group shown as tabs, below its
-/// tab row. egui_tiles lays out the open tab below the top padding but over the others,
-/// so the views and groups in it keep to this rect when they are painted, see [`padded`].
-fn tab_content(card: egui::Rect) -> egui::Rect {
-    let pad = theme::DROP_BAND;
-    egui::Rect::from_min_max(
-        card.min + egui::vec2(pad, TAB_BAR_HEIGHT + pad),
-        card.max - egui::vec2(pad, pad),
-    )
-}
-
-/// The frame of the innermost of `tab_groups`, the frames of the groups shown as tabs so far,
-/// outer ones first, that the tile laid out at `rect` lies in. The groups around a tile
-/// are those it starts below the tab row and padding of; a group inside it starts lower.
-fn card_around(tab_groups: &[(TileId, egui::Rect)], rect: egui::Rect) -> Option<egui::Rect> {
-    tab_groups
-        .iter()
-        .rev()
-        .map(|&(_, card)| card)
-        .find(|&card| {
-            let content = tab_content(card);
-            content.intersects(rect) && rect.top() >= content.top()
-        })
-}
-
-/// Where the tile laid out at `rect` is painted: inside the padding of the group shown as
-/// tabs it lies in, if any, see [`card_around`].
-fn padded(tab_groups: &[(TileId, egui::Rect)], rect: egui::Rect) -> egui::Rect {
-    card_around(tab_groups, rect).map_or(rect, |card| rect.intersect(tab_content(card)))
-}
-
-/// The frame of a group shown as tabs: `row`, its tab row, a strip of the card colour,
-/// alone or at the top of `body`, the whole group, which shows the canvas; edged in
-/// `border_strong`. Painted before the tabs.
-fn paint_tab_frame(painter: &egui::Painter, row: egui::Rect, body: Option<egui::Rect>) {
-    let tokens = painter.ctx().global_style().visuals.tokens();
-    let frame = body.unwrap_or(row);
-    let mut painter = painter.clone();
-    painter.set_clip_rect(frame);
-    painter.rect_filled(frame, theme::CARD_RADIUS, tokens.canvas);
-    painter.rect_filled(row, TOP_CORNERS, tokens.card);
-    let edge = egui::Stroke::new(1.0, tokens.border_strong);
-    painter.rect_stroke(frame, theme::CARD_RADIUS, edge, egui::StrokeKind::Inside);
 }
 
 #[cfg(test)]
