@@ -94,8 +94,9 @@ In blip, the ``Connections`` of the workbench show the list of addresses from
 the status chip and add a ``WebSocket`` to the session for each open one, with
 the address as its label. After each ``Session::update`` they read what
 happened with ``Connections::observe(&session)``, from the ``source_events`` of
-the session. An application without the workbench adds its sources to the
-session itself.
+the session. The names of the open ones come from the session,
+``Session::open_sources``, as for any source. An application without the
+workbench adds its sources to the session itself.
 
 Writing a source
 ----------------
