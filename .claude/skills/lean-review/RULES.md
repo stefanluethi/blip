@@ -51,10 +51,13 @@ Go down this list and stop at the first step that does the job.
 - **Comments say why.** No comment that repeats the name or the next line, none that
   tells what the change did. A doc comment on a public item is a line or two; more only
   where its user needs it.
-- **Nothing fast without a missed target.** No cache, pool, batching, summary or
-  hand-rolled structure unless the baseline shows the plain form misses a target the
-  user agreed to. Build the least that reaches the target and stop: faster than the
-  target pays for no code. When the change's own choice made the code slower, that
+- **Simplest first, fast only when too slow.** Build the plain form first: a pass over
+  the data, a sort, no cache, pool, batching, summary or hand-rolled structure. Add one
+  only when the baseline shows the app too slow overall: a frame visibly late, ingest
+  behind the data, a measure far worse than before. About 10 % worse than before is a
+  guideline for when to look, not a limit: a small miss is reported with its numbers
+  and the user decides. Build the least that makes it fast enough and stop: faster than
+  needed pays for no code. When the change's own choice made the code slower, that
   choice is the first thing to question, before a fast path that makes up for it.
 - **Tests check behaviour, once.** One test per behaviour a requirement names, at the
   lowest layer that shows it. Variants of one behaviour are rows of one table-driven
@@ -91,7 +94,7 @@ and the lines it saves.
 | **One-user abstraction** | A trait, generic, wrapper, builder or config struct with one implementation or one caller. A function called once that only renames another. |
 | **Dead** | Not called outside its own tests. `#[allow(dead_code)]`. `pub` items no application, example or doc uses. Variants never built, fields never read, arguments every caller passes alike. |
 | **Speculative** | Options and settings nobody sets, feature switches, "for later" hooks. |
-| **Unneeded mechanism** | A whole cache, summary, index, estimator or API layer that no agreed point needs: it has callers and numbers, but the plain form meets every target. A fast path that makes up for a slowdown the same change caused. A requirement the change wrote only to justify its own mechanism. |
+| **Unneeded mechanism** | A whole cache, summary, index, estimator or API layer that no agreed point needs: it has callers and numbers, but the plain form is fast enough. A fast path that makes up for a slowdown the same change caused. A requirement the change wrote only to justify its own mechanism. |
 | **Defensive** | A check repeated at each layer, a fallback for what cannot happen, errors mapped and mapped again, clamping of values that are in range by construction. |
 | **Long-hand** | A loop that is an iterator chain, a `match` that is a `map` or `?`, a hand-written `impl` that is a `derive`, a `Default` written out, getters around public data, state kept that can be computed. |
 | **Comments** | Narration, restated names, doc comments longer than the function, history ("now uses", "no longer"). |

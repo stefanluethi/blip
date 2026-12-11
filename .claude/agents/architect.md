@@ -58,9 +58,9 @@ needs nobody has named.
 
 Design the plain form: the answers come from a pass over the data as it is stored.
 Caches, summaries kept beside the data, indexes and precomputed structures are not in
-an option. Where the plain form may miss a speed target, say which measure of
+an option. Where the plain form may be too slow, say which measure of
 `kit/tests/baseline.rs` will show it and name the fast path that would follow, with
-its lines, as a later step that only a missed target starts.
+its lines, as a later step that starts only if the measure shows the app too slow.
 
 End with your recommendation and why. Recommend the smallest option that does what
 the brief asks; a larger one needs a requirement it meets and the smaller does not.

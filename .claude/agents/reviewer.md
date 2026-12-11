@@ -72,7 +72,9 @@ changed its behaviour is a must-fix finding: it may hide what the change broke.
 queries of the widgets, drawing a plot), look for a new allocation, copy or pass per
 sample. If your brief has baseline results from before and after, compare them; if it
 has none, say so as a must-fix finding for the lead, and do not measure yourself
-unless the brief says it is the last pass.
+unless the brief says it is the last pass. About 10 % worse is a guideline, not a
+limit: a result over it is an info finding with both numbers, and must-fix only when
+the app gets too slow overall (a frame visibly late, ingest behind the data).
 
 **Size.** Run `.claude/skills/lean-review/loc.sh <base>` (the base is the snapshot or
 the branch point in your brief, else `git merge-base HEAD main`; with the scope
@@ -80,8 +82,8 @@ coverage, the facts of section 4 have the table) and report its table
 with the **Budget** of the Agreed file or the brief, not a plan's estimate. Then name
 each new mechanism (a module, a cache or summary beside the data, a fast path, an API
 layer) and the Agreed point that fails without it. A mechanism with no such point, or
-one that only makes something faster than its target, is a must-fix finding that the
-lead puts to the user. Then check the added code against
+a fast path where the plain form was fast enough, is a must-fix finding that the lead
+puts to the user. Then check the added code against
 `.claude/skills/lean-review/RULES.md`: a copy of code that exists (search the sibling
 modules), an abstraction with one user, an option nobody sets, a check for what cannot
 happen, obsolete code left beside its replacement, tests that repeat each other. A
