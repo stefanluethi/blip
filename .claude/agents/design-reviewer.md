@@ -25,7 +25,7 @@ Build and run in release mode only (see `CLAUDE.md`).
 
 ## Look at it
 
-Run `doc/shots.sh`. It renders the screenshots in both themes into a scratch
+Run `doc/shots.sh` (it needs lavapipe: `vulkan-swrast` on Arch). It renders the screenshots in both themes into a scratch
 directory (`blip/src/app/screenshots.rs`), lists the ones that differ from the
 committed ones and writes each of those to `<scratch>/review` with the committed
 version on the left and the new one on the right, at half size. Open the review

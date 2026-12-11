@@ -86,3 +86,6 @@ before and after.
    bucket per pixel by rows, did not need, and the groups hold no time of their
    min and max, so the plot scans the group that holds one. A frame of a plot
    of tens of millions of samples stays within about 2 ms.
+
+   The speed is measured by hand with ``kit/tests/baseline.rs`` (ignored), on
+   one machine before and after.

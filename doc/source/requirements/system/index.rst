@@ -1,8 +1,8 @@
 System Requirements
 ===================
 
-What the software shall do, one page per area. Each page of
-:doc:`/requirements/tests/index` holds the tests of the same area.
+What the software shall do, one page per area. The box of each requirement
+lists the tests that verify it.
 
 .. toctree::
    :maxdepth: 1

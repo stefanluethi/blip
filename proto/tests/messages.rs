@@ -38,6 +38,7 @@ fn labels() -> BTreeMap<i64, String> {
 
 #[test]
 fn samples_and_metadata_have_the_new_names() {
+    // verifies REQ_PROTO_NAMES
     let metadata = Message::TraceMetadata(TraceMetadata {
         path: "a".to_owned(),
         unit: "%".to_owned(),
@@ -66,19 +67,69 @@ fn samples_and_metadata_have_the_new_names() {
 }
 
 #[test]
-fn trace_metadata_round_trips() {
-    let full = Message::TraceMetadata(TraceMetadata {
+fn messages_round_trip() {
+    // verifies REQ_PROTO_HELLO, REQ_PROTO_METADATA
+    let state = TraceMetadata {
         path: "motor/state".to_owned(),
-        unit: String::new(),
         description: "Drive state".to_owned(),
         labels: labels(),
-        range: Some(ExpectedRange {
-            min: -1.0,
-            max: 1.0,
-        }),
-    });
-    assert_eq!(decode(&encode(&full)), full);
+        ..Default::default()
+    };
+    let hello = Hello {
+        version: 1,
+        name: Some("rig".to_owned()),
+        clock: Some(Clock::Boot),
+        sender: Some("sonde 1.2".to_owned()),
+    };
+    let range = |min, max| Some(ExpectedRange { min, max });
+    // the message and its bytes on the wire
+    let rows = [
+        (
+            Message::TraceMetadata(TraceMetadata {
+                range: range(-1.0, 1.0),
+                ..state.clone()
+            }),
+            "a16d54726163654d65746164617461a464706174686b6d6f746f722f73746174656b6465736372697074696f6e6b447269766520737461746564656e756da320656661756c7400636f666601626f6e6572616e6765a2636d696ef9bc00636d6178f93c00",
+        ),
+        (
+            Message::TraceMetadata(TraceMetadata {
+                path: "motor/current".to_owned(),
+                unit: "A".to_owned(),
+                range: range(-2.5, 10.0),
+                ..Default::default()
+            }),
+            "a16d54726163654d65746164617461a364706174686d6d6f746f722f63757272656e7464756e697461416572616e6765a2636d696ef9c100636d6178f94900",
+        ),
+        (
+            Message::TraceMetadata(state),
+            "a16d54726163654d65746164617461a364706174686b6d6f746f722f73746174656b6465736372697074696f6e6b447269766520737461746564656e756da320656661756c7400636f666601626f6e",
+        ),
+        (
+            Message::Hello(hello.clone()),
+            "a16548656c6c6fa46776657273696f6e01646e616d656372696765636c6f636b64626f6f746673656e64657269736f6e646520312e32",
+        ),
+        (
+            Message::Hello(Hello {
+                clock: Some(Clock::Epoch),
+                ..hello
+            }),
+            "a16548656c6c6fa46776657273696f6e01646e616d656372696765636c6f636b6565706f63686673656e64657269736f6e646520312e32",
+        ),
+        (
+            Message::Hello(Hello {
+                version: 1,
+                ..Default::default()
+            }),
+            "a16548656c6c6fa16776657273696f6e01",
+        ),
+    ];
+    for (message, wire) in rows {
+        let bytes = encode(&message);
+        assert_eq!(hex(&bytes), wire, "{message:?}");
+        assert_eq!(decode(&bytes), message);
+    }
 
+    // the fields left out are empty
     #[derive(Serialize)]
     enum PathOnly {
         TraceMetadata { path: &'static str },
@@ -91,37 +142,11 @@ fn trace_metadata_round_trips() {
             ..Default::default()
         })
     );
-
-    let current = Message::TraceMetadata(TraceMetadata {
-        path: "motor/current".to_owned(),
-        unit: "A".to_owned(),
-        range: Some(ExpectedRange {
-            min: -2.5,
-            max: 10.0,
-        }),
-        ..Default::default()
-    });
-    let bytes = encode(&current);
-    assert_eq!(bytes.len(), 63);
-    assert_eq!(
-        hex(&bytes),
-        "a16d54726163654d65746164617461a364706174686d6d6f746f722f63757272656e7464756e697461416572616e6765a2636d696ef9c100636d6178f94900"
-    );
-    assert_eq!(decode(&bytes), current);
-
-    let state = Message::TraceMetadata(TraceMetadata {
-        path: "motor/state".to_owned(),
-        description: "Drive state".to_owned(),
-        labels: labels(),
-        ..Default::default()
-    });
-    let bytes = encode(&state);
-    assert_eq!(bytes.len(), 79);
-    assert_eq!(decode(&bytes), state);
 }
 
 #[test]
 fn integer_range_ends_widen() {
+    // verifies REQ_PROTO_METADATA
     #[derive(Serialize)]
     struct Range {
         min: u8,
@@ -144,6 +169,7 @@ fn integer_range_ends_widen() {
 
 #[test]
 fn a_label_key_out_of_range_fails() {
+    // verifies REQ_PROTO_METADATA
     #[derive(Serialize)]
     struct Metadata {
         path: &'static str,
@@ -163,40 +189,8 @@ fn a_label_key_out_of_range_fails() {
 }
 
 #[test]
-fn hello_round_trips() {
-    let hello = Hello {
-        version: 1,
-        name: Some("rig".to_owned()),
-        clock: Some(Clock::Boot),
-        sender: Some("sonde 1.2".to_owned()),
-    };
-    let bytes = encode(&Message::Hello(hello.clone()));
-    assert_eq!(
-        hex(&bytes),
-        "a16548656c6c6fa46776657273696f6e01646e616d656372696765636c6f636b64626f6f746673656e64657269736f6e646520312e32"
-    );
-    assert_eq!(decode(&bytes), Message::Hello(hello.clone()));
-
-    let epoch = Hello {
-        clock: Some(Clock::Epoch),
-        ..hello
-    };
-    assert_eq!(
-        decode(&encode(&Message::Hello(epoch.clone()))),
-        Message::Hello(epoch)
-    );
-
-    let bare = Hello {
-        version: 1,
-        ..Default::default()
-    };
-    let bytes = encode(&Message::Hello(bare.clone()));
-    assert_eq!(hex(&bytes), "a16548656c6c6fa16776657273696f6e01");
-    assert_eq!(decode(&bytes), Message::Hello(bare));
-}
-
-#[test]
 fn a_hello_with_sorted_keys_decodes() {
+    // verifies REQ_PROTO_HELLO
     #[derive(Serialize)]
     struct Sorted {
         clock: &'static str,
@@ -228,6 +222,7 @@ fn a_hello_with_sorted_keys_decodes() {
 
 #[test]
 fn an_unknown_clock_is_none_and_a_missing_version_fails() {
+    // verifies REQ_PROTO_HELLO
     #[derive(Serialize)]
     struct Newer {
         clock: &'static str,
@@ -264,6 +259,7 @@ fn an_unknown_clock_is_none_and_a_missing_version_fails() {
 
 #[test]
 fn the_version_and_levels() {
+    // verifies REQ_PROTO_HELLO
     assert_eq!(blip_proto::VERSION, 1);
     assert_eq!(
         [

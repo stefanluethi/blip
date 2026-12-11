@@ -243,7 +243,7 @@ img.diagram {
   background: #181b1f;
 }
 
-/* Screenshots of blip (doc/source/screenshots, `make screenshots`), rendered at
+/* Screenshots of blip (doc/source/screenshots, `doc/shots.sh`), rendered at
    two pixels per point. */
 img.screenshot {
   display: block;

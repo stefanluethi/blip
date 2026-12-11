@@ -26,6 +26,7 @@ fn read(file: &Value) -> Vec<presets::Preset> {
 
 #[test]
 fn written_layouts_load_in_the_workbench() {
+    // verifies REQ_LIB_MCP_LAYOUT
     let connections = [("sim", "ws://sim:1/ws")];
     for (arrange, kind) in [
         (Arrange::Tabs, "Tabs"),
@@ -66,6 +67,7 @@ fn written_layouts_load_in_the_workbench() {
 
 #[test]
 fn one_view_is_the_layout_and_the_preset_joins_the_others() {
+    // verifies REQ_LIB_MCP_LAYOUT
     let one = &views()[..1];
     let file = presets_file("Agent", one, Arrange::Tabs, &[]);
     let loaded = read(&file);

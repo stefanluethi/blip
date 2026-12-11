@@ -28,6 +28,9 @@ Typed entry
    none. A store, and what it keeps, shall take and need neither CBOR nor the
    bytes of a message.
 
+   That no CBOR is in the path from the source to the store is checked by
+   review of the modules the typed path uses.
+
 .. req:: Bytes and typed data give the same
    :id: REQ_LIB_INGEST_SAME
    :status: implemented
@@ -79,6 +82,9 @@ Typed entry
    queries of the store (:need:`REQ_LIB_QUERY_AT`, :need:`REQ_LIB_QUERY_RAW`), and
    no column of the store shall be public.
 
+   That the API documentation lists no public module of these is checked by
+   review of the public modules of ``kit/src/lib.rs`` and of the store.
+
 .. req:: No change for the blip user by the typed entry
    :id: REQ_LIB_INGEST_NO_CHANGE
    :status: implemented
@@ -91,6 +97,9 @@ Typed entry
    blip shall behave and look as before the typed entry: its traces, logs and
    actions, the readbacks of actions while not recording, the notices, and
    opening and saving recordings.
+
+   The screenshots of the documentation are compared by hand with those from
+   before the change.
 
 Connections as sources
 ----------------------

@@ -32,7 +32,7 @@ checks pass, and someone other than the builder has reviewed the code.
   files the first one wrote.
 
 **Briefs.** A brief holds what is special to this task: the file with the **Agreed**
-points, the requirement and `TEST_*` IDs, the files you found, the chosen design, the
+points, the requirement IDs, the files you found, the chosen design, the
 user's decisions, the base commit or snapshot, what other agents are doing at the same
 time and what done looks like. It does not repeat what the agent files and `CLAUDE.md`
 say (release builds, which checks, the log, the length of the report) and does not
@@ -190,7 +190,7 @@ that only builds for the web.
 
 Stop after two rounds that still have must-fix findings, and ask the user how to go on.
 
-When the reviewers pass, set the requirements and test cases in scope with
+When the reviewers pass, set the requirements in scope with
 `doc/trace.py set implemented <ID>...` (a `STK_*` item follows when all its
 requirements are implemented) and run `cd doc && make html` once more. Leave `verified`
 to the user.

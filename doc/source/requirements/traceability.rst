@@ -6,16 +6,16 @@ All requirements
 
 .. needtable::
    :types: req
-   :columns: id, title, status, component, satisfies, satisfies_back as "Satisfied by", verifies_back as "Verified by"
+   :columns: id, title, status, component, satisfies, satisfies_back as "Satisfied by"
    :style: table
    :sort: id
 
-Requirements without test
--------------------------
+Implemented requirements without test
+-------------------------------------
 
 .. needtable::
    :types: req
-   :filter: len(verifies_back) == 0 and status != "rejected"
+   :filter: not tests and status in ("implemented", "verified")
    :columns: id, title, status, component
    :style: table
 
@@ -44,5 +44,7 @@ Trace graph
 -----------
 
 .. needflow::
-   :types: stk, req, test
+   :types: stk, req
    :show_link_names:
+
+.. include:: verification.txt

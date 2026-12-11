@@ -18,6 +18,9 @@ what the selected view shows.
    The titles of the panels and of their sections shall be written in sentence
    case, and the left panel shall be called "Traces, actions and logs".
 
+   The sentence case of the titles and the cut of long names are checked by
+   hand.
+
 .. req:: Narrowing the traces tree
    :id: REQ_SEL_FILTER
    :status: implemented
@@ -124,6 +127,9 @@ what the selected view shows.
    and a caret for an array, in its place. While the session does not record and
    keeps only the latest value of a trace, the trace shall keep "No samples yet".
    The name rows of the table view shall show the same mark in their type column.
+
+   The screenshots of the tree with a declared row and of a table with one are
+   looked at by hand.
 
 .. req:: Declared traces in the views
    :id: REQ_SEL_DECLARED_PICK

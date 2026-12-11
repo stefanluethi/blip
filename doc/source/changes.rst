@@ -218,6 +218,16 @@ outpost
      it fell behind, e.g. after a suspend. Before, they stayed hours in the past,
      and the timeline stretched over those hours with the bars too thin to see.
 
+documentation
+   * The box of each requirement lists the tests that verify it. A test names
+     its requirements in a ``verifies`` comment; the ``TEST_*`` items and the
+     Test Cases pages are gone.
+   * Ten requirements that only describe a look moved to ``design/DESIGN.md``,
+     each with the screenshots that guard it: the menu band, the bottom bar, the
+     open menu of the band, the view picker, the frames and fills of fields and
+     checkboxes, the lines that stay, the gap of the centre pane, the values in
+     the cells of a Heatmap grid and the look of the memory gauge.
+
 Upgrading
    An application on ``blip-kit`` that builds a ``Match::Crosses`` adds
    ``before: None`` (or the number to cross from, when the store holds none before

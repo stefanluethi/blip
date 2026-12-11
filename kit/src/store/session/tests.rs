@@ -1,35 +1,22 @@
 use super::*;
 use crate::store::numbers::Number;
 use crate::store::recording::read_file;
-use crate::store::testing::{Got, Recorded, Scripted, Told};
+use crate::store::testing::{
+    Got, Recorded, Scripted, Told, action, block, frame, hello, record, sample,
+};
 use crate::store::time_base::TimeBase;
-use crate::store::value::record;
+use crate::store::value;
 use crate::store::{Datum, Sample, Times, from};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-fn sample(timestamp: u64, path: &str, value: f64) -> proto::Message {
-    proto::Message::Sample(proto::Sample {
-        timestamp,
-        path: path.to_owned(),
-        value: proto::Data::Float(value),
-    })
-}
-
 fn announce(path: &str) -> proto::Message {
-    proto::Message::Actions(vec![proto::ActionDescriptor {
-        path: path.to_owned(),
-        description: String::new(),
-        params: vec![],
-        readback: None,
-        confirm: false,
-        enabled: true,
-        disabled_reason: None,
-    }])
+    proto::Message::Actions(vec![action(path, vec![])])
 }
 
 #[test]
 fn a_source_of_the_application_feeds_the_store() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
     let source = Scripted::default();
     let mut session = Session::recording_from_start();
     session.add_source("sim", source.clone());
@@ -47,39 +34,22 @@ fn a_source_of_the_application_feeds_the_store() {
 
 #[test]
 fn a_frame_may_hold_several_messages() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
     let source = Scripted::default();
     let mut session = Session::recording_from_start();
     session.add_source("sim", source.clone());
-    let mut frame = serde_cbor_2::to_vec(&sample(1_000, "a", 1.0)).unwrap();
-    frame.extend(serde_cbor_2::to_vec(&sample(2_000, "b", 2.0)).unwrap());
+    let mut bytes = frame(&sample(1_000, "a", 1.0));
+    bytes.extend(frame(&sample(2_000, "b", 2.0)));
     source.tell(Told::Opened);
-    source.tell(Told::Frame(frame));
+    source.tell(Told::Frame(bytes));
     session.update(0.0);
     assert!(session.store.traces.get("a").is_some());
     assert!(session.store.traces.get("b").is_some());
 }
 
 #[test]
-fn samples_are_kept_only_while_recording() {
-    let source = Scripted::default();
-    let mut session = Session::default();
-    session.add_source("sim", source.clone());
-    source.tell(Told::Opened);
-    source.tell(Told::Message(sample(1_000, "rpm", 1.0)));
-    session.update(0.0);
-    assert!(!session.store.has_samples());
-
-    // a recording starts only while connected
-    assert!(!session.set_recording(true, false));
-    assert!(!session.recording);
-    assert!(session.set_recording(true, true));
-    source.tell(Told::Message(sample(2_000, "rpm", 2.0)));
-    session.update(0.1);
-    assert!(session.store.has_samples());
-}
-
-#[test]
 fn invocations_go_to_the_source_that_announced_the_action() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
     let source = Scripted::default();
     let other = Scripted::default();
     let mut session = Session::recording_from_start();
@@ -110,6 +80,7 @@ fn invocations_go_to_the_source_that_announced_the_action() {
 
 #[test]
 fn a_source_that_ends_is_dropped_with_a_notice() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
     let source = Scripted::default();
     let mut session = Session::recording_from_start();
     session.add_source("sim", source.clone());
@@ -130,6 +101,8 @@ fn a_source_that_ends_is_dropped_with_a_notice() {
 
 #[test]
 fn sources_of_the_same_name_are_told_apart() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_CONN_SOURCES, REQ_LIB_SESSION, REQ_LIB_SOURCE
+    // verifies REQ_LIB_SOURCE_OWN, REQ_LIB_SOURCE_SAME_NAME
     let (a, b, c) = (
         Scripted::default(),
         Scripted::default(),
@@ -193,6 +166,8 @@ fn sources_of_the_same_name_are_told_apart() {
 
 #[test]
 fn the_notices_of_a_source_name_its_label() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
+    // verifies REQ_LIB_SOURCE_SAME_NAME
     let (x, y, z) = (
         Scripted::default(),
         Scripted::default(),
@@ -225,6 +200,8 @@ fn the_notices_of_a_source_name_its_label() {
 
 #[test]
 fn an_update_tells_the_messages_and_a_fresh_start() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_CONN_SOURCES, REQ_LIB_SESSION, REQ_LIB_SOURCE
+    // verifies REQ_LIB_SOURCE_OWN
     let (first, second) = (Scripted::default(), Scripted::default());
     let mut session = Session::default();
     session.add_source("one", first.clone());
@@ -249,14 +226,16 @@ fn an_update_tells_the_messages_and_a_fresh_start() {
     );
     second.tell(Told::Opened);
     assert!(!session.update(0.2).started_fresh);
-    let mut frame = serde_cbor_2::to_vec(&sample(4_000, "a", 4.0)).unwrap();
-    frame.extend(serde_cbor_2::to_vec(&sample(5_000, "a", 5.0)).unwrap());
-    second.tell(Told::Frame(frame));
+    let mut bytes = frame(&sample(4_000, "a", 4.0));
+    bytes.extend(frame(&sample(5_000, "a", 5.0)));
+    second.tell(Told::Frame(bytes));
     assert_eq!(session.update(0.3).messages, 2);
 }
 
 #[test]
 fn a_request_goes_to_the_source_that_announced_last() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_ADDRESSEE
+    // verifies REQ_LIB_SOURCE_OWN, REQ_LIB_SOURCE_SAME_NAME
     use crate::store::actions::ActionId;
     let (a, b, c, d) = (
         Scripted::default(),
@@ -309,6 +288,8 @@ fn a_request_goes_to_the_source_that_announced_last() {
 
 #[test]
 fn an_action_its_source_no_longer_announces_is_not_requested() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_ADDRESSEE
+    // verifies REQ_LIB_SOURCE_OWN
     let source = Scripted::default();
     let mut session = Session::recording_from_start();
     session.add_source("sim", source.clone());
@@ -332,6 +313,7 @@ fn an_action_its_source_no_longer_announces_is_not_requested() {
 
 #[test]
 fn removing_a_source_closes_it() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
     let source = Scripted::default();
     let mut session = Session::default();
     let id = session.add_source("sim", source.clone());
@@ -341,6 +323,7 @@ fn removing_a_source_closes_it() {
 
 #[test]
 fn the_first_source_to_open_starts_afresh_unless_recording() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
     let mut session = Session::default();
     session.inbox("old", 0.0).message(&announce("reset"));
     assert!(!session.store.actions.is_empty());
@@ -353,6 +336,7 @@ fn the_first_source_to_open_starts_afresh_unless_recording() {
 
 #[test]
 fn a_source_that_opens_after_the_last_one_ended_starts_afresh() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
     let first = Scripted::default();
     let second = Scripted::default();
     let mut session = Session::default();
@@ -375,17 +359,18 @@ fn a_source_that_opens_after_the_last_one_ended_starts_afresh() {
 
 #[test]
 fn a_source_of_the_application_delivers_traces_logs_and_actions() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
     let source = Scripted::default();
     let mut session = Session::recording_from_start();
     session.add_source("sim", source.clone());
     source.tell(Told::Opened);
     source.tell(Told::Message(sample(1_000, "rpm", 1.0)));
-    source.tell(Told::Message(proto::Message::Log(proto::LogRecord {
-        timestamp: 2_000,
-        path: "log/sim".to_owned(),
-        level: proto::level::WARN,
-        message: "hot".to_owned(),
-    })));
+    source.tell(Told::Message(record(
+        2_000,
+        "log/sim",
+        proto::level::WARN,
+        "hot",
+    )));
     source.tell(Told::Message(announce("reset")));
     session.update(0.0);
 
@@ -397,6 +382,7 @@ fn a_source_of_the_application_delivers_traces_logs_and_actions() {
 
 #[test]
 fn the_progress_and_the_answer_of_an_invocation_are_readable() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
     use crate::store::actions::{ActionId, Outcome};
     let source = Scripted::default();
     let mut session = Session::recording_from_start();
@@ -435,6 +421,7 @@ fn the_progress_and_the_answer_of_an_invocation_are_readable() {
 
 #[test]
 fn typed_calls_reach_the_store_and_the_recording() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
     let mut session = Session::recording_from_start();
     let mut inbox = session.inbox("sim", 0.0);
     inbox.sample(1, "a", 3.2);
@@ -456,13 +443,8 @@ fn typed_calls_reach_the_store_and_the_recording() {
     let mut session = Session::default();
     let mut inbox = session.inbox("sim", 0.0);
     inbox.actions(&[proto::ActionDescriptor {
-        path: "set".to_owned(),
-        description: String::new(),
-        params: vec![],
         readback: Some("a".to_owned()),
-        confirm: false,
-        enabled: true,
-        disabled_reason: None,
+        ..action("set", vec![])
     }]);
     inbox.sample(1, "a", 3.2);
     assert!(session.store.traces.get("a").is_none());
@@ -472,6 +454,7 @@ fn typed_calls_reach_the_store_and_the_recording() {
 
 #[test]
 fn a_block_that_does_not_fit_is_cut_to_its_rows() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
     let mut session = Session::recording_from_start();
     let mut inbox = session.inbox("sim", 0.0);
     inbox.samples("a", Times::Each(&[1, 2, 3]), [1.0, 2.0]);
@@ -482,6 +465,7 @@ fn a_block_that_does_not_fit_is_cut_to_its_rows() {
 
 #[test]
 fn a_block_of_endless_values_ends_with_its_timestamps() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
     let mut session = Session::recording_from_start();
     let mut inbox = session.inbox("sim", 0.0);
     inbox.samples("adc", Times::Each(&[10, 20]), std::iter::repeat(1.5));
@@ -493,6 +477,7 @@ fn a_block_of_endless_values_ends_with_its_timestamps() {
 
 #[test]
 fn an_ended_inbox_ignores_calls_and_frames_count() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
     let mut session = Session::recording_from_start();
     let mut inbox = session.inbox("sim", 0.0);
     inbox.hello(&proto::Hello::default());
@@ -525,18 +510,13 @@ impl Source for Typed {
         self.polls += 1;
         if self.polls == 1 {
             inbox.opened();
-            inbox.hello(&proto::Hello {
-                version: 1,
-                name: Some("app".to_owned()),
-                clock: Some(proto::Clock::Boot),
-                sender: None,
-            });
+            inbox.hello(&hello(1, Some("app"), Some(proto::Clock::Boot)));
             inbox.metadata(&proto::TraceMetadata {
                 path: "float".to_owned(),
                 unit: "V".to_owned(),
                 ..Default::default()
             });
-            inbox.actions(&[reset_action()]);
+            inbox.actions(&[action("reset", vec![])]);
             inbox.sample(1, "none", None::<f64>);
             inbox.sample(2, "int", -3i64);
             inbox.sample(3, "float", 2.5);
@@ -547,11 +527,11 @@ impl Source for Typed {
             inbox.sample(
                 8,
                 "record",
-                record(|r| {
+                value::record(|r| {
                     r.field("t", 21.5);
                     r.field(
                         "pos",
-                        record(|p| {
+                        value::record(|p| {
                             p.field("x", 1.0);
                             p.field("y", 2.0);
                         }),
@@ -589,28 +569,10 @@ impl Source for Typed {
     fn close(&mut self) {}
 }
 
-fn action(
-    path: &str,
-    readback: Option<&str>,
-    params: Vec<proto::Param>,
-) -> proto::ActionDescriptor {
-    proto::ActionDescriptor {
-        path: path.to_owned(),
-        description: String::new(),
-        params,
-        readback: readback.map(str::to_owned),
-        confirm: false,
-        enabled: true,
-        disabled_reason: None,
-    }
-}
-
-fn reset_action() -> proto::ActionDescriptor {
-    action("reset", None, vec![])
-}
-
 #[test]
 fn a_store_of_the_application_takes_typed_data() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_INGEST_TYPED, REQ_LIB_SESSION, REQ_LIB_SOURCE
+    // verifies REQ_LIB_SOURCE_OWN
     use crate::store::actions::{ActionId, Outcome};
     use proto::Data::{Array, Bool, Float, Int, Null, Record, String as Text, Uint};
     let sent = Rc::new(RefCell::new(Vec::new()));
@@ -648,7 +610,7 @@ fn a_store_of_the_application_takes_typed_data() {
         },
         Got::Actions {
             source: app(),
-            actions: vec![reset_action()],
+            actions: vec![action("reset", vec![])],
         },
         sample(1, "none", Null),
         sample(2, "int", Int(-3)),
@@ -759,37 +721,13 @@ fn agreement_messages() -> (Agreed, usize) {
         let bytes = serde_cbor_2::to_vec(&typed).expect("bytes");
         (source, typed, bytes)
     }
-    fn hello(
-        clock: Option<proto::Clock>,
-        name: Option<&str>,
-        sender: Option<&str>,
-    ) -> proto::Message {
-        proto::Message::Hello(proto::Hello {
-            version: 1,
-            name: name.map(str::to_owned),
-            clock,
-            sender: sender.map(str::to_owned),
-        })
-    }
-    fn at(timestamp: u64, path: &str, value: proto::Data) -> proto::Message {
-        proto::Message::Sample(proto::Sample {
-            timestamp,
-            path: path.to_owned(),
-            value,
-        })
-    }
-    fn log(timestamp: u64, path: &str, level: u8, message: &str) -> proto::Message {
-        proto::Message::Log(proto::LogRecord {
-            timestamp,
-            path: path.to_owned(),
-            level,
-            message: message.to_owned(),
-        })
-    }
     let mut list = vec![
         same(
             "a",
-            hello(Some(proto::Clock::Boot), Some("rig"), Some("sonde 1.2")),
+            proto::Message::Hello(proto::Hello {
+                sender: Some("sonde 1.2".to_owned()),
+                ..hello(1, Some("rig"), Some(proto::Clock::Boot))
+            }),
         ),
         same(
             "a",
@@ -814,21 +752,23 @@ fn agreement_messages() -> (Agreed, usize) {
         same(
             "a",
             proto::Message::Actions(vec![
-                action(
-                    "reset",
-                    Some("motor/rpm"),
-                    vec![proto::Param {
-                        name: "rpm".to_owned(),
-                        kind: proto::ParamKind::Float {
-                            min: Some(0.0),
-                            max: None,
-                            step: None,
-                        },
-                        unit: "rpm".to_owned(),
-                        default: Some(Float(1.0)),
-                    }],
-                ),
-                action("stop", None, vec![]),
+                proto::ActionDescriptor {
+                    readback: Some("motor/rpm".to_owned()),
+                    ..action(
+                        "reset",
+                        vec![proto::Param {
+                            name: "rpm".to_owned(),
+                            kind: proto::ParamKind::Float {
+                                min: Some(0.0),
+                                max: None,
+                                step: None,
+                            },
+                            unit: "rpm".to_owned(),
+                            default: Some(Float(1.0)),
+                        }],
+                    )
+                },
+                action("stop", vec![]),
             ]),
         ),
     ];
@@ -893,29 +833,29 @@ fn agreement_messages() -> (Agreed, usize) {
             result: Err("jammed".to_owned()),
         }),
     ));
-    list.push(same("a", log(10, "motor", proto::level::WARN, "hot")));
-    list.push(same("a", log(11, "", proto::level::INFO, "up")));
+    list.push(same("a", record(10, "motor", proto::level::WARN, "hot")));
+    list.push(same("a", record(11, "", proto::level::INFO, "up")));
     for (timestamp, path, value) in samples {
-        list.push(same("a", at(timestamp, path, value)));
+        list.push(same("a", sample(timestamp, path, value)));
     }
     list.push(same(
         "a",
-        proto::Message::Samples(proto::Samples {
-            path: "adc".to_owned(),
-            values: vec![Uint(1), Uint(2), Uint(3)],
-            times: proto::SampleTimes::Period {
+        proto::Message::Samples(block(
+            "adc",
+            vec![Uint(1), Uint(2), Uint(3)],
+            proto::SampleTimes::Period {
                 timestamp: 40,
                 period: 5,
             },
-        }),
+        )),
     ));
     list.push(same(
         "a",
-        proto::Message::Samples(proto::Samples {
-            path: "flags".to_owned(),
-            values: vec![Bool(true), Bool(false)],
-            times: proto::SampleTimes::Each(vec![50, 52]),
-        }),
+        proto::Message::Samples(block(
+            "flags",
+            vec![Bool(true), Bool(false)],
+            proto::SampleTimes::Each(vec![50, 52]),
+        )),
     ));
     let old = proto::Sample {
         timestamp: 60,
@@ -938,8 +878,11 @@ fn agreement_messages() -> (Agreed, usize) {
         }),
         bytes,
     ));
-    list.push(same("b", hello(Some(proto::Clock::Epoch), None, None)));
-    list.push(same("c", hello(None, None, None)));
+    list.push(same(
+        "b",
+        proto::Message::Hello(hello(1, None, Some(proto::Clock::Epoch))),
+    ));
+    list.push(same("c", proto::Message::Hello(hello(1, None, None))));
     (list, part_a)
 }
 
@@ -1008,6 +951,8 @@ fn hold(recording: bool, typed: bool) -> Held {
 
 #[test]
 fn the_parser_and_the_typed_way_agree() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_INGEST_SAME, REQ_LIB_SESSION, REQ_LIB_SOURCE
+    // verifies REQ_LIB_SOURCE_OWN
     use proto::Data::{Bool, Uint};
     for recording in [true, false] {
         let typed = hold(recording, true);
@@ -1076,11 +1021,6 @@ fn the_parser_and_the_typed_way_agree() {
     }
 }
 
-/// The bytes of `message` as a source of the protocol sends them.
-fn serde(message: &proto::Message) -> Vec<u8> {
-    serde_cbor_2::to_vec(message).expect("bytes")
-}
-
 /// A block with both a period and timestamps, written by hand: the parser refuses it.
 fn malformed_block() -> Vec<u8> {
     let mut both = vec![0xa1, 0x67];
@@ -1099,23 +1039,6 @@ fn malformed_block() -> Vec<u8> {
     both.extend(b"timestamps");
     both.extend([0x81, 0x01]);
     both
-}
-
-fn log_message(timestamp: u64, path: &str, level: u8, message: &str) -> proto::Message {
-    proto::Message::Log(proto::LogRecord {
-        timestamp,
-        path: path.to_owned(),
-        level,
-        message: message.to_owned(),
-    })
-}
-
-fn sample_message(timestamp: u64, path: &str, value: proto::Data) -> proto::Message {
-    proto::Message::Sample(proto::Sample {
-        timestamp,
-        path: path.to_owned(),
-        value,
-    })
 }
 
 /// The last value of a readback as the widgets show it.
@@ -1138,36 +1061,63 @@ impl Source for Feeder {
         if self.polls == 1 {
             inbox.opened();
             let actions = [
-                action("set_rpm", Some("rpm"), vec![]),
-                action("set_adc", Some("adc"), vec![]),
-                action("set_level", Some("level"), vec![]),
+                proto::ActionDescriptor {
+                    readback: Some("rpm".to_owned()),
+                    ..action("set_rpm", vec![])
+                },
+                proto::ActionDescriptor {
+                    readback: Some("adc".to_owned()),
+                    ..action("set_adc", vec![])
+                },
+                proto::ActionDescriptor {
+                    readback: Some("level".to_owned()),
+                    ..action("set_level", vec![])
+                },
             ];
+            let unit = proto::TraceMetadata {
+                path: "rpm".to_owned(),
+                unit: "rpm".to_owned(),
+                ..Default::default()
+            };
             if self.bytes {
-                let block = proto::Message::Samples(proto::Samples {
-                    path: "adc".to_owned(),
-                    values: vec![Uint(1), Uint(2), Uint(3)],
-                    times: proto::SampleTimes::Each(vec![4, 5, 6]),
-                });
+                let block = proto::Message::Samples(block(
+                    "adc",
+                    vec![Uint(1), Uint(2), Uint(3)],
+                    proto::SampleTimes::Each(vec![4, 5, 6]),
+                ));
                 for message in [
-                    sample_message(1, "level", Text("INFO".to_owned())),
+                    sample(1, "level", Text("INFO".to_owned())),
+                    proto::Message::TraceMetadata(unit),
                     proto::Message::Actions(actions.to_vec()),
-                    sample_message(2, "rpm", Uint(5)),
-                    sample_message(3, "rpm", Uint(7)),
+                    sample(2, "rpm", Uint(5)),
+                    sample(3, "rpm", Uint(7)),
                     block,
-                    log_message(7, "motor", proto::level::WARN, "hot"),
+                    record(7, "motor", proto::level::WARN, "hot"),
                 ] {
-                    inbox.frame(&serde(&message));
+                    inbox.frame(&frame(&message));
                 }
             } else {
                 inbox.sample(1, "level", "INFO");
+                inbox.metadata(&unit);
                 inbox.actions(&actions);
                 inbox.sample(2, "rpm", 5u64);
                 inbox.sample(3, "rpm", 7u64);
                 inbox.samples("adc", Times::Each(&[4, 5, 6]), [1u64, 2, 3]);
                 inbox.log(7, "motor", proto::level::WARN, "hot");
             }
+        } else if self.polls == 2 {
+            // the answer to an invocation made once the source opened
+            let answer = proto::ActionResult {
+                id: 0,
+                result: Ok(()),
+            };
+            if self.bytes {
+                inbox.frame(&frame(&proto::Message::ActionResult(answer)));
+            } else {
+                inbox.action_result(&answer);
+            }
         } else if self.bytes {
-            inbox.frame(&serde(&sample_message(10, "rpm", Uint(9))));
+            inbox.frame(&frame(&sample(10, "rpm", Uint(9))));
         } else {
             inbox.sample(10, "rpm", 9u64);
         }
@@ -1180,12 +1130,22 @@ impl Source for Feeder {
 
 #[test]
 fn samples_are_not_kept_while_not_recording_but_the_latest_value_is() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_INGEST_LATEST, REQ_LIB_SESSION, REQ_LIB_SOURCE
+    // verifies REQ_LIB_SOURCE_OWN, REQ_LIB_STORE_DECLARED
+    use crate::store::actions::{ActionId, Outcome};
     for bytes in [true, false] {
         let mut session = Session::default();
         session.add_source("feeder", Feeder { bytes, polls: 0 });
         session.update(0.0);
+        // the answer goes to the invoker, as the session routes it
+        let action = ActionId::new("feeder", "x");
+        session.invoker.invoke(&action, None, vec![], 0.0);
+        session.update(0.0);
+        let answered = session.invoker.outcome(&action, 0.0);
+        assert_eq!(answered, Some(&Outcome::Accepted(0.0)), "bytes {bytes}");
         let store = &session.store;
         assert!(!store.has_samples(), "bytes {bytes}");
+        assert_eq!(store.time_span(), None, "bytes {bytes}");
         assert_eq!(store.logs.paths().next(), None, "bytes {bytes}");
         assert_eq!(readback_value(store, "rpm").as_deref(), Some("7"));
         assert_eq!(store.readback_samples(Some("rpm")), 2, "bytes {bytes}");
@@ -1195,19 +1155,24 @@ fn samples_are_not_kept_while_not_recording_but_the_latest_value_is() {
         assert_eq!(readback_value(store, "level").as_deref(), Some("INFO"));
         assert_eq!(session.recorder.messages(), 0, "bytes {bytes}");
 
-        // recording starts from what was received, as before
+        // a recording starts only while connected, with the kept unit and actions
+        assert!(!session.set_recording(true, false), "bytes {bytes}");
+        assert!(!session.recording, "bytes {bytes}");
         assert!(session.set_recording(true, true));
-        assert_eq!(session.recorder.messages(), 1, "bytes {bytes}");
+        assert_eq!(session.recorder.messages(), 2, "bytes {bytes}");
         session.update(0.1);
         let rpm = session.store.traces.get("rpm").expect("rpm");
         assert_eq!(rpm.timestamps.len(), 1, "bytes {bytes}");
         assert_eq!(rpm.timestamps[0], 10, "bytes {bytes}");
-        assert_eq!(session.recorder.messages(), 2, "bytes {bytes}");
+        assert_eq!(session.store.traces.unit("rpm"), Some("rpm"));
+        assert_eq!(session.recorder.messages(), 3, "bytes {bytes}");
     }
 }
 
 #[test]
 fn what_arrives_live_is_recorded_without_loss() {
+    // verifies REQ_FILE_REENCODE, REQ_FILE_UNREADABLE, REQ_LIB_ACTIONS, REQ_LIB_SESSION
+    // verifies REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
     use proto::Data::{Array, Float, String as Text, Uint};
     #[derive(serde::Serialize)]
     enum Old {
@@ -1224,26 +1189,21 @@ fn what_arrives_live_is_recorded_without_loss() {
         unit: unit.to_owned(),
         ..Default::default()
     };
-    let hello = proto::Hello {
-        version: 1,
-        name: Some("rig".to_owned()),
-        clock: Some(proto::Clock::Boot),
-        sender: None,
-    };
-    let adc = proto::Message::Samples(proto::Samples {
-        path: "adc".to_owned(),
-        values: vec![Uint(1), Uint(2), Uint(3)],
-        times: proto::SampleTimes::Period {
+    let hello = hello(1, Some("rig"), Some(proto::Clock::Boot));
+    let adc = proto::Message::Samples(block(
+        "adc",
+        vec![Uint(1), Uint(2), Uint(3)],
+        proto::SampleTimes::Period {
             timestamp: 40,
             period: 5,
         },
-    });
-    let flags = proto::Message::Samples(proto::Samples {
-        path: "flags".to_owned(),
-        values: vec![proto::Data::Bool(true), proto::Data::Bool(false)],
-        times: proto::SampleTimes::Each(vec![50, 52]),
-    });
-    let strings = sample_message(
+    ));
+    let flags = proto::Message::Samples(block(
+        "flags",
+        vec![proto::Data::Bool(true), proto::Data::Bool(false)],
+        proto::SampleTimes::Each(vec![50, 52]),
+    ));
+    let strings = sample(
         6,
         "strings",
         Array(vec![Text("a".into()), Text("b".into())]),
@@ -1274,60 +1234,57 @@ fn what_arrives_live_is_recorded_without_loss() {
         id: 9,
         result: Err("no".to_owned()),
     };
-    let reset = proto::Message::Actions(vec![reset_action()]);
+    let reset = proto::Message::Actions(vec![action("reset", vec![])]);
 
     let mut session = Session::recording_from_start();
     let wire = |session: &mut Session<MemoryStore>, bytes: &[u8]| {
         session.inbox("wire", 0.0).frame(bytes);
     };
-    wire(&mut session, &serde(&proto::Message::Hello(hello.clone())));
+    wire(&mut session, &frame(&proto::Message::Hello(hello.clone())));
     session.inbox("app", 0.0).metadata(&metadata("°C"));
-    wire(&mut session, &serde(&reset));
+    wire(&mut session, &frame(&reset));
     session.inbox("app", 0.0).action_result(&result);
-    let mut frame = serde(&log_message(5, "", proto::level::INFO, "up"));
-    frame.extend(serde(&strings));
-    wire(&mut session, &frame);
+    let mut bytes = frame(&record(5, "", proto::level::INFO, "up"));
+    bytes.extend(frame(&strings));
+    wire(&mut session, &bytes);
     {
         let mut inbox = session.inbox("app", 0.0);
         inbox.sample(
             7,
             "records",
-            [1u64, 2].map(|n| record(move |r| r.field("a", n))),
+            [1u64, 2].map(|n| value::record(move |r| r.field("a", n))),
         );
         inbox.log(8, "app", proto::level::WARN, "hot");
     }
-    wire(&mut session, &serde(&adc));
-    wire(&mut session, &serde(&flags));
+    wire(&mut session, &frame(&adc));
+    wire(&mut session, &frame(&flags));
     wire(&mut session, &old_value);
     wire(&mut session, &old_metadata);
-    let mut frame = serde(&log_message(10, "", proto::level::INFO, "x"));
-    frame.extend(&malformed);
-    frame.extend(serde(&sample_message(11, "rpm", Uint(5))));
-    wire(&mut session, &frame);
+    let mut bytes = frame(&record(10, "", proto::level::INFO, "x"));
+    bytes.extend(&malformed);
+    bytes.extend(frame(&sample(11, "rpm", Uint(5))));
+    wire(&mut session, &bytes);
     wire(&mut session, &future);
 
     let mut expected: Vec<(&str, Vec<u8>)> = vec![
-        ("wire", serde(&proto::Message::Hello(hello))),
-        ("app", serde(&proto::Message::TraceMetadata(metadata("°C")))),
-        ("wire", serde(&reset)),
-        ("app", serde(&proto::Message::ActionResult(result))),
-        ("wire", serde(&log_message(5, "", proto::level::INFO, "up"))),
-        ("wire", serde(&strings)),
-        ("app", serde(&sample_message(7, "records", records))),
-        (
-            "app",
-            serde(&log_message(8, "app", proto::level::WARN, "hot")),
-        ),
-        ("wire", serde(&adc)),
-        ("wire", serde(&flags)),
-        ("wire", serde(&proto::Message::Sample(old_sample))),
+        ("wire", frame(&proto::Message::Hello(hello))),
+        ("app", frame(&proto::Message::TraceMetadata(metadata("°C")))),
+        ("wire", frame(&reset)),
+        ("app", frame(&proto::Message::ActionResult(result))),
+        ("wire", frame(&record(5, "", proto::level::INFO, "up"))),
+        ("wire", frame(&strings)),
+        ("app", frame(&sample(7, "records", records))),
+        ("app", frame(&record(8, "app", proto::level::WARN, "hot"))),
+        ("wire", frame(&adc)),
+        ("wire", frame(&flags)),
+        ("wire", frame(&proto::Message::Sample(old_sample))),
         (
             "wire",
-            serde(&proto::Message::TraceMetadata(old_as_metadata.clone())),
+            frame(&proto::Message::TraceMetadata(old_as_metadata.clone())),
         ),
-        ("wire", serde(&log_message(10, "", proto::level::INFO, "x"))),
+        ("wire", frame(&record(10, "", proto::level::INFO, "x"))),
         ("wire", malformed.clone()),
-        ("wire", serde(&sample_message(11, "rpm", Uint(5)))),
+        ("wire", frame(&sample(11, "rpm", Uint(5)))),
         ("wire", future.clone()),
     ];
     let read = |file: &[u8]| {
@@ -1375,18 +1332,18 @@ fn what_arrives_live_is_recorded_without_loss() {
         name: Some("rig2".to_owned()),
         ..Default::default()
     };
-    wire(&mut session, &serde(&proto::Message::Hello(rig2.clone())));
+    wire(&mut session, &frame(&proto::Message::Hello(rig2.clone())));
     session.inbox("app", 1.0).metadata(&metadata("K"));
     assert!(session.set_recording(true, true));
     assert_eq!(
         read(&session.recorder.to_file()),
         want(&[
-            ("wire", serde(&proto::Message::Hello(rig2))),
-            ("app", serde(&proto::Message::TraceMetadata(metadata("K")))),
-            ("wire", serde(&reset)),
+            ("wire", frame(&proto::Message::Hello(rig2))),
+            ("app", frame(&proto::Message::TraceMetadata(metadata("K")))),
+            ("wire", frame(&reset)),
             (
                 "wire",
-                serde(&proto::Message::TraceMetadata(old_as_metadata))
+                frame(&proto::Message::TraceMetadata(old_as_metadata))
             ),
         ])
     );
@@ -1394,10 +1351,12 @@ fn what_arrives_live_is_recorded_without_loss() {
 
 #[test]
 fn a_malformed_block_is_dropped_alone() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
+    // verifies REQ_PROTO_SAMPLES_APPLY, REQ_VIS_PLOT
     let both = malformed_block();
-    let mut sequence = serde(&log_message(10, "", 2, "hi"));
+    let mut sequence = frame(&record(10, "", 2, "hi"));
     sequence.extend(&both);
-    sequence.extend(serde(&sample_message(20, "rpm", proto::Data::Uint(5))));
+    sequence.extend(frame(&sample(20, "rpm", proto::Data::Uint(5))));
     let mut session = Session::recording_from_start();
     session.inbox("a", 0.0).frame(&sequence);
     assert_eq!(session.store.logs.entries().count(), 1);
@@ -1423,6 +1382,8 @@ fn a_malformed_block_is_dropped_alone() {
 
 #[test]
 fn recorded_samples_are_unsaved_until_saved_cleared_or_replaced() {
+    // verifies REQ_FILE_UNSAVED, REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE
+    // verifies REQ_LIB_SOURCE_OWN, REQ_LIB_UNSAVED, REQ_VIS_PLAYBACK
     let message = sample(1_000, "rpm", 1.0);
     let mut session = Session::default();
     // samples dropped while not recording are nothing to save
@@ -1451,6 +1412,8 @@ fn recorded_samples_are_unsaved_until_saved_cleared_or_replaced() {
 
 #[test]
 fn the_first_source_to_open_keeps_an_unsaved_recording() {
+    // verifies REQ_CONN_ERRORS, REQ_CONN_WS, REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE
+    // verifies REQ_LIB_SOURCE_OWN, REQ_LIB_UNSAVED
     let message = sample(1_000, "rpm", 1.0);
     let mut session = Session::default();
     session.set_recording(true, true);
@@ -1467,6 +1430,8 @@ fn the_first_source_to_open_keeps_an_unsaved_recording() {
 
 #[test]
 fn a_session_waits_for_record_while_connected_without_samples() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
+    // verifies REQ_LIB_UNSAVED, REQ_VIS_RECORD_HINT
     let source = Scripted::default();
     let mut session = Session::default();
     assert!(!session.waiting_for_record());
@@ -1487,6 +1452,8 @@ fn a_session_waits_for_record_while_connected_without_samples() {
 
 #[test]
 fn a_kept_recording_takes_no_logs_of_a_new_connection() {
+    // verifies REQ_CONN_ERRORS, REQ_CONN_WS, REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE
+    // verifies REQ_LIB_SOURCE_OWN, REQ_LIB_UNSAVED
     let mut session = Session::default();
     session.set_recording(true, true);
     session
@@ -1494,12 +1461,7 @@ fn a_kept_recording_takes_no_logs_of_a_new_connection() {
         .message(&sample(1_000, "rpm", 1.0));
     session.set_recording(false, false);
     assert!(!session.first_opened());
-    let log = proto::Message::Log(proto::LogRecord {
-        timestamp: 9_000_000_000,
-        path: "log/sim".to_owned(),
-        level: proto::level::WARN,
-        message: "hot".to_owned(),
-    });
+    let log = record(9_000_000_000, "log/sim", proto::level::WARN, "hot");
     session.inbox("new", 0.0).message(&log);
     assert!(session.store.logs.get("log/sim").is_none());
     assert_eq!(session.store.time_span(), Some((1_000, 1_000)));
@@ -1507,10 +1469,12 @@ fn a_kept_recording_takes_no_logs_of_a_new_connection() {
 
 #[test]
 fn the_recording_holds_what_the_store_dropped() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_SESSION, REQ_LIB_SOURCE, REQ_LIB_SOURCE_OWN
+    // verifies REQ_MEM_RECORDING
     let mut session = Session::recording_from_start();
     session.store.set_memory_limit(1 << 18);
     for i in 0..50_000u64 {
-        let frame = serde_cbor_2::to_vec(&sample(i * 1_000_000, "a", i as f64)).unwrap();
+        let frame = frame(&sample(i * 1_000_000, "a", i as f64));
         session.inbox("t", 0.0).frame(&frame);
     }
     assert!(session.store.dropped_before().is_some());

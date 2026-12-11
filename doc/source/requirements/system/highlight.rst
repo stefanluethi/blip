@@ -20,6 +20,9 @@ How blip marks what is chosen, hovered, pressed, in focus or a drop target.
    selected one shall have an edge: the other view cards shall be told from
    the canvas by their fill.
 
+   That the open tab has no underline, and the look of the panels in both
+   themes, are checked by eye in the screenshots.
+
 .. req:: Hover, chosen, pressed, focus and drop target differ
    :id: REQ_APP_HL_STATES
    :status: implemented
@@ -38,9 +41,12 @@ How blip marks what is chosen, hovered, pressed, in focus or a drop target.
    shapes, the line and the frame, drawn in the strong text colour, without a
    hatch. The menu band has no hover of its own: a hovered entry shall take the
    ``hover`` fill, one with its menu open the ``selected`` fill
-   (:need:`REQ_APP_SF_BAND_OPEN`) and a pressed one the ``pressed`` fill,
+   and a pressed one the ``pressed`` fill,
    without an edge. On every surface where they appear, hover, chosen and
    pressed shall stay distinct from each other and from the surface.
+
+   The drop targets (line and frame in the strong text colour, no hatch) and
+   the states side by side in the screenshots are checked by eye.
 
 .. req:: Keyboard focus is a ring
    :id: REQ_APP_HL_FOCUS
@@ -71,3 +77,5 @@ How blip marks what is chosen, hovered, pressed, in focus or a drop target.
    of a notice, the title of an active filter, the icon of the properties,
    links, selected text, the needle and the readback mark of an action and the
    hover frame of the view types.
+
+   What the highlights paint is checked by eye in the screenshots.

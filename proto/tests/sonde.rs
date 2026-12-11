@@ -65,6 +65,8 @@ fn messages() -> Vec<(Message, &'static [u8])> {
 
 #[test]
 fn decodes_a_recording_of_sonde() {
+    // verifies REQ_FILE_VERSION, REQ_PROTO_HELLO, REQ_PROTO_LOG, REQ_PROTO_NAMES, REQ_SONDE_HELLO
+    // verifies REQ_SONDE_METADATA
     let ms = 1_000_000;
     let expected = vec![
         Message::Hello(Hello {
@@ -158,6 +160,8 @@ fn decodes_a_recording_of_sonde() {
 
 #[test]
 fn sonde_encodes_as_serde_does() {
+    // verifies REQ_FILE_VERSION, REQ_PROTO_ENCODING, REQ_PROTO_LOG, REQ_PROTO_NAMES
+    // verifies REQ_SONDE_HELLO, REQ_SONDE_METADATA
     for (message, bytes) in messages() {
         assert_eq!(
             serde_cbor_2::to_vec(&message).unwrap(),

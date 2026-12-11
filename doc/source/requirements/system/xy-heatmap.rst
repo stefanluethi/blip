@@ -17,6 +17,9 @@ The properties of the XY plot and of the Heatmap of an array at the cursor.
    trace already used on the other side shall swap the two. XY shall show no
    hover rulers. XY plots saved before shall load to the same picture.
 
+   The sections X axis and Y axis with their Label and the absence of hover
+   rulers are checked by hand.
+
 .. req:: Heatmap of an array at the cursor
    :id: REQ_VIS_HEATMAP_PROPS
    :status: implemented
@@ -112,15 +115,6 @@ The properties of the XY plot and of the Heatmap of an array at the cursor.
    to the high end in yellow, and show nothing for a null. A colour bar beside it
    shall show the map from the low values at the bottom to the high ones at the
    top, labelled with the lowest, the middle and the highest value.
-
-.. req:: Values in the cells of a Heatmap grid
-   :id: REQ_VIS_HEATMAP_CELLS
-   :status: implemented
-   :component: blip-kit
-   :satisfies: STK_LIVE_OBSERVE
-
-   A Heatmap showing a grid shall write the value in each cell, in a colour that
-   reads on the cell, once the cells are at least 40 points wide, and none below.
 
 .. req:: Zoom and pan of a Heatmap grid
    :id: REQ_VIS_HEATMAP_ZOOM

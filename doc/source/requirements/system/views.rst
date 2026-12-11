@@ -74,6 +74,8 @@ What the views show and how blip displays values.
    table shall move to the newest record of the shown time range as the range
    moves only if its autoscroll is on. The table shall show only whole rows.
 
+   The context menu with Copy message and Copy row is checked by hand.
+
 .. req:: Log records and the time cursor
    :id: REQ_VIS_LOG_CURSOR
    :status: implemented
@@ -179,6 +181,9 @@ What the views show and how blip displays values.
    The time in a header shall have as many decimals as the zoom of the view
    needs to tell neighbouring pixels apart, and a Plot whose rows share the
    time of one sample shall show the time of that sample.
+
+   That the tooltips of Plot and Heatmap look like the tooltip of a box of
+   Distribution is checked by eye in the screenshots.
 
 .. req:: Exact integers
    :id: REQ_VIS_INT

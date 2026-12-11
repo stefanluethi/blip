@@ -80,11 +80,14 @@ impl Served {
             .unwrap_or_else(|| panic!("no message in {body}"))
     }
 
-    fn call(&self, id: u64, method: &str, params: Value) -> (u16, String) {
+    /// Calls `tool` with `args` as the request `id`: its result, see `common::result`.
+    fn call(&self, id: u64, tool: &str, args: Value) -> Value {
         let host = format!("127.0.0.1:{}", self.port);
         let auth = [("Authorization", "Bearer secret")];
-        let body = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params});
-        self.post(&host, &auth, &body)
+        let params = json!({"name": tool, "arguments": args});
+        let (code, body) = self.post(&host, &auth, &common::request(id, "tools/call", params));
+        assert_eq!(code, 200, "{body}");
+        common::result(&Self::message(&body))
     }
 }
 
@@ -95,21 +98,11 @@ impl Drop for Served {
     }
 }
 
-fn initialize() -> Value {
-    json!({
-        "jsonrpc": "2.0", "id": 1, "method": "initialize",
-        "params": {
-            "protocolVersion": "2025-11-25",
-            "capabilities": {},
-            "clientInfo": {"name": "test", "version": "0"},
-        },
-    })
-}
-
 #[test]
 fn http_needs_the_token_its_origin_and_host() {
+    // verifies REQ_LIB_MCP_HTTP_TRUST, REQ_LIB_MCP_TRANSPORTS, REQ_MCP_HTTP
     let target = common::fake_target();
-    let served = Served::start(&target.url);
+    let served = Served::start(&target.fake.url);
     let host = format!("127.0.0.1:{}", served.port);
     let evil = "http://evil.example";
     for (host, extra, status) in [
@@ -128,7 +121,7 @@ fn http_needs_the_token_its_origin_and_host() {
         ),
         (&host, vec![("Authorization", "Bearer secret")], 200),
     ] {
-        let (code, body) = served.post(host, &extra, &initialize());
+        let (code, body) = served.post(host, &extra, &common::initialize());
         assert_eq!(code, status, "{host} {extra:?}: {body}");
         match status {
             401 => assert!(body.is_empty(), "{body}"),
@@ -140,14 +133,7 @@ fn http_needs_the_token_its_origin_and_host() {
     common::walk(
         &mut |tool, args| {
             id += 1;
-            let (code, body) =
-                served.call(id, "tools/call", json!({"name": tool, "arguments": args}));
-            assert_eq!(code, 200, "{body}");
-            let result = &Served::message(&body)["result"];
-            if result["isError"] == json!(true) {
-                return json!({"error": result["content"][0]["text"]});
-            }
-            result["structuredContent"].clone()
+            served.call(id, tool, args)
         },
         &target,
     );
@@ -155,8 +141,9 @@ fn http_needs_the_token_its_origin_and_host() {
 
 #[test]
 fn blip_mcp_starts_http_only_when_asked() {
+    // verifies REQ_MCP_HTTP
     let target = common::fake_target();
-    let port = Served::start(&target.url).port;
+    let port = Served::start(&target.fake.url).port;
     let mut stdio = command()
         .stdin(Stdio::piped())
         .stdout(Stdio::null())

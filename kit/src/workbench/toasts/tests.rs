@@ -1,9 +1,11 @@
 use super::*;
+use crate::widgets::testing::harness_builder;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
 #[test]
 fn toasts_expire_after_they_are_shown() {
+    // verifies REQ_APP_NOTICES, REQ_LIB_NOTICES
     let mut toasts = Toasts::default();
     toasts.info("saved");
     toasts.expire(100.0);
@@ -18,6 +20,7 @@ fn toasts_expire_after_they_are_shown() {
 
 #[test]
 fn errors_stay_until_they_are_closed() {
+    // verifies REQ_APP_NOTICES, REQ_LIB_NOTICES
     let mut toasts = Toasts::default();
     toasts.error("refused");
     toasts.expire(0.0);
@@ -27,6 +30,7 @@ fn errors_stay_until_they_are_closed() {
 
 #[test]
 fn a_repeated_toast_is_counted_and_shown_for_longer() {
+    // verifies REQ_APP_NOTICES, REQ_LIB_NOTICES
     let mut toasts = Toasts::default();
     toasts.warning("refused");
     toasts.expire(0.0);
@@ -46,6 +50,7 @@ fn a_repeated_toast_is_counted_and_shown_for_longer() {
 
 #[test]
 fn notices_of_the_store_keep_their_level() {
+    // verifies REQ_APP_NOTICES, REQ_LIB_NOTICES
     let mut toasts = Toasts::default();
     toasts.notice(crate::store::Level::Warning, "cut off");
     toasts.notice(crate::store::Level::Error, "broke");
@@ -56,19 +61,17 @@ fn notices_of_the_store_keep_their_level() {
 }
 
 fn harness() -> Harness<'static, Toasts> {
-    Harness::builder()
-        .with_context_setup(crate::widgets::theme::install)
-        .with_size(egui::vec2(400.0, 300.0))
-        .build_ui_state(
-            |ui, toasts: &mut Toasts| {
-                toasts.ui(ui.ctx(), ui.max_rect(), None);
-            },
-            Toasts::default(),
-        )
+    harness_builder(egui::vec2(400.0, 300.0)).build_ui_state(
+        |ui, toasts: &mut Toasts| {
+            toasts.ui(ui.ctx(), ui.max_rect(), None);
+        },
+        Toasts::default(),
+    )
 }
 
 #[test]
 fn a_toast_is_shown_until_it_is_closed() {
+    // verifies REQ_APP_NOTICES, REQ_FILE_SAVED, REQ_LIB_NOTICES
     let mut harness = harness();
     harness.state_mut().error("ws://a cannot be connected");
     harness.run();
@@ -89,6 +92,7 @@ fn a_toast_is_shown_until_it_is_closed() {
 
 #[test]
 fn the_action_of_a_toast_is_given_back_once_clicked() {
+    // verifies REQ_APP_NOTICES, REQ_LAY_UNDO, REQ_LIB_NOTICES
     let mut harness = harness();
     harness
         .state_mut()
@@ -110,6 +114,7 @@ fn the_action_of_a_toast_is_given_back_once_clicked() {
 
 #[test]
 fn the_close_button_is_as_high_as_the_controls() {
+    // verifies REQ_APP_NOTICES, REQ_LIB_NOTICES
     let mut harness = harness();
     harness.state_mut().info("Saved a.blip");
     harness.run();
@@ -119,6 +124,7 @@ fn the_close_button_is_as_high_as_the_controls() {
 
 #[test]
 fn a_toast_is_dismissed_by_the_value_of_its_action() {
+    // verifies REQ_APP_NOTICES, REQ_LAY_UNDO, REQ_LIB_NOTICES
     let mut toasts = Toasts::default();
     toasts.with_action(Level::Info, "Deleted Speed", "Undo", 1);
     toasts.with_action(Level::Info, "Deleted Logs", "Undo", 2);

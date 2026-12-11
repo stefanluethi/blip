@@ -11,6 +11,7 @@ from blip_client import connect, receive, sent
 
 
 def test_a_block_has_a_period_or_timestamps():
+    # verifies REQ_OUTPOST_SAMPLES
     periodic = Message.create_samples("adc", [1, 2, 3], timestamp_ns=1000, period_ns=500)
     assert periodic.to_dict() == {
         "Samples": {"path": "adc", "values": [1, 2, 3], "timestamp": 1000, "period": 500}}
@@ -23,6 +24,7 @@ def test_a_block_has_a_period_or_timestamps():
 
 
 def test_a_malformed_block_is_refused():
+    # verifies REQ_OUTPOST_SAMPLES
     with pytest.raises(ValueError, match="either timestamps"):
         Message.create_samples("a", [1])
     with pytest.raises(ValueError, match="either timestamps"):
@@ -40,6 +42,7 @@ def test_a_malformed_block_is_refused():
 
 
 async def test_a_script_hands_a_block_over_as_one_message():
+    # verifies REQ_OUTPOST_SAMPLES
     async with Outpost(port=3955) as outpost:
         async with connect(3955) as ws:
             outpost.series("adc", list(range(100)), start_ns=1_000_000, period_ns=1000)
@@ -59,6 +62,7 @@ async def test_a_script_hands_a_block_over_as_one_message():
 
 
 def test_a_batch_hands_a_block_over_with_its_messages():
+    # verifies REQ_OUTPOST_SAMPLES
     outpost = Outpost()
     messages = sent(outpost)
     with outpost.batch(timestamp_ns=5):

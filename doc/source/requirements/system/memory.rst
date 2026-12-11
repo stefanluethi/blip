@@ -159,6 +159,9 @@ What an application on blip-kit can do
    drops data, the rate of taking in samples shall stay within 10 % of the rate of
    the same run without a limit.
 
+   The speed is measured by hand with ``kit/tests/baseline.rs`` (ignored), on
+   one machine before and after.
+
 .. req:: Opening a recording larger than the limit loads its end
    :id: REQ_MEM_OPEN_NEWEST
    :status: implemented
@@ -231,6 +234,9 @@ The setting in blip
    drop at once what exceeds it, without asking, as the recording keeps it
    (:need:`REQ_MEM_RECORDING`).
 
+   The list of the WebAssembly build is checked by its build and by review
+   only.
+
 The gauge
 ---------
 
@@ -269,23 +275,6 @@ The gauge
    add "Data before 17:12:03.412 was dropped to stay within it.", the time with
    milliseconds and the limit in the unit of the limit. The gauge shall look the
    same when it drops as when it does not, and shall use no warning colour.
-
-.. req:: The look of the gauge
-   :id: REQ_MEM_GAUGE_LOOK
-   :status: implemented
-   :component: blip-kit
-   :satisfies: STK_CONFIDENCE
-   :rationale: Dropping is the limit at work and not a problem, so the gauge is
-      quiet as the other chips of the bar are (design/DESIGN.md).
-
-   The gauge shall be a chip as the connections chip of blip is: filled
-   ``control``, ``hover`` under the pointer and ``selected`` while its popup is
-   open, with the rounding of a control and 24 high. Inside, a bar 40 wide and 4
-   high with a radius of 2, its track ``hover`` and its used part ``text_weak``, and
-   the text in the monospace font at size 12 in ``text_weak``, with digits of equal
-   width so that the chip keeps its width while the number changes. The bar shall
-   not change its colour near the limit or while data is dropped. Where the chip
-   has no room for the text, it shall show the bar only, 56 wide.
 
 .. req:: The popup of the gauge
    :id: REQ_MEM_GAUGE_POPUP

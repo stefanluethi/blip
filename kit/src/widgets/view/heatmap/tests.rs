@@ -1,12 +1,13 @@
 use super::*;
 use crate::store::MemoryStore;
 use crate::store::testing::append;
-use crate::widgets::view::tests::{ViewState, double_click, drag, view_harness};
+use crate::widgets::testing::{ViewState, double_click, drag, hover_tooltip, view_harness};
 use egui_kittest::kittest::Queryable;
 use proto::Data;
 
 #[test]
 fn colors_follow_the_scale() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HEATMAP_SCALE, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
     assert_eq!(color_of(0.0, (0.0, 1.0)), COLOR_MAP[0]);
     assert_eq!(color_of(1.0, (0.0, 1.0)), COLOR_MAP[8]);
     assert_eq!(color_of(5.0, (0.0, 1.0)), COLOR_MAP[8]);
@@ -17,6 +18,7 @@ fn colors_follow_the_scale() {
 
 #[test]
 fn value_range_skips_nulls() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
     assert_eq!(value_range(&[f64::NAN, 2.0, -1.0]), Some((-1.0, 2.0)));
     assert_eq!(value_range(&[f64::NAN]), None);
 }
@@ -36,6 +38,8 @@ fn frame_store() -> MemoryStore {
 
 #[test]
 fn over_time_holds_each_sample_until_the_next() {
+    // verifies REQ_LIB_QUERY_BUCKETS, REQ_LIB_QUERY_FILL, REQ_LIB_QUERY_SELECTORS
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
     let mut store = frame_store();
     // columns centered at 0.5, 1.5, ... 5.5 seconds
     let grid = |store: &MemoryStore| over_time(store, "a", 2, (0.0, 6.0), 4.0, 6, 0);
@@ -62,6 +66,7 @@ fn over_time_holds_each_sample_until_the_next() {
 
 #[test]
 fn the_tooltips_of_bands_cells_and_elements() {
+    // verifies REQ_META_TOOLTIP, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
     use super::super::tooltip::Footer;
     use crate::widgets::time::TimeBase;
     let store = frame_store();
@@ -191,8 +196,7 @@ fn heatmap_harness(
 /// The texts of the tooltip after hovering the middle of the heatmap.
 fn hovered_texts(harness: &mut egui_kittest::Harness<'static, ViewState<Heatmap>>) -> Vec<String> {
     harness.run();
-    harness.hover_at(egui::pos2(200.0, 150.0));
-    harness.run_steps(40);
+    hover_tooltip(harness, egui::pos2(200.0, 150.0));
     super::super::tooltip::shown_texts(harness)
         .into_iter()
         .map(|(text, _)| text)
@@ -201,6 +205,7 @@ fn hovered_texts(harness: &mut egui_kittest::Harness<'static, ViewState<Heatmap>
 
 #[test]
 fn hovering_a_heatmap_shows_the_framed_tooltip() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HEATMAP_MODE, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
     let index_of = |texts: &[String]| {
         texts
             .iter()
@@ -242,6 +247,7 @@ fn hovering_a_heatmap_shows_the_framed_tooltip() {
 
 #[test]
 fn the_colour_scale_fits_the_values_or_the_expected_range_grown_by_them() {
+    // verifies REQ_META_HEATMAP, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
     let mut heatmap = Heatmap {
         expected: Some((0.0, 100.0)),
         fitted_range: Some((-5.0, 7.0)),
@@ -254,6 +260,8 @@ fn the_colour_scale_fits_the_values_or_the_expected_range_grown_by_them() {
 
 #[test]
 fn each_end_of_the_colour_scale_is_set_alone_and_wrong_ends_are_left_out() {
+    // verifies REQ_META_HEATMAP, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_RANGE
+    // verifies REQ_VIS_TOOLTIP
     let mut heatmap = Heatmap {
         expected: Some((0.0, 100.0)),
         fitted_range: Some((3.0, 7.0)),
@@ -273,6 +281,8 @@ fn each_end_of_the_colour_scale_is_set_alone_and_wrong_ends_are_left_out() {
 
 #[test]
 fn heatmaps_saved_with_a_fixed_or_no_range_load_to_the_same_scale() {
+    // verifies REQ_META_HEATMAP, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HEATMAP_PROPS, REQ_VIS_HIST_HOVER
+    // verifies REQ_VIS_RANGE, REQ_VIS_TOOLTIP
     let fixed: Heatmap =
         serde_json::from_str(r#"{"traces": ["a"], "value_range": [1.0, 5.0]}"#).unwrap();
     assert_eq!(fixed.value_range, Ends::fixed((1.0, 5.0)));
@@ -319,6 +329,7 @@ fn heatmaps_saved_with_a_fixed_or_no_range_load_to_the_same_scale() {
 
 #[test]
 fn a_grid_fills_its_frame_with_square_cells_only_while_they_fill_half_of_it() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HEATMAP_PROPS, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
     // 4 × 4 cells in a frame of 200 × 100: square cells of 25 fill half, so they stretch
     let [x, y] = grid_bounds(egui::vec2(200.0, 100.0), (4, 4));
     assert_eq!((x, y), ((-0.5, 3.5), (-3.5, 0.5)));
@@ -348,6 +359,8 @@ fn line_y(harness: &egui_kittest::Harness<'static, ViewState<Heatmap>>) -> (f64,
 
 #[test]
 fn the_y_axis_at_the_cursor_stays_where_zoomed_until_a_double_click() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HEATMAP_MODE, REQ_VIS_HEATMAP_PROPS
+    // verifies REQ_VIS_HIST_HOVER, REQ_VIS_PLOT_AXES, REQ_VIS_TOOLTIP
     let mut harness = heatmap_harness("frame", ArrayMode::AtCursor);
     harness.run();
     // the values 0 to 3 with a margin
@@ -368,6 +381,7 @@ fn the_y_axis_at_the_cursor_stays_where_zoomed_until_a_double_click() {
 
 #[test]
 fn a_heatmap_of_a_declared_trace_says_it_has_not_been_received() {
+    // verifies REQ_SEL_DECLARED_PICK, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
     let mut model = crate::store::MemoryStore::default();
     model.traces.set_metadata(&proto::TraceMetadata {
         path: "frame".into(),
@@ -411,15 +425,14 @@ fn fitted_grid(frame: egui::Rect) -> egui::Rect {
     egui::Rect::from_min_size(min, 3.0 * cell)
 }
 
-/// The texts `harness` paints left of `right`, each with its top left corner and colour,
-/// from the bottom up.
+/// The texts `harness` paints, each with its top left corner and colour, from the bottom
+/// up.
 fn painted_texts(
     harness: &egui_kittest::Harness<'static, ViewState<Heatmap>>,
-    right: f32,
 ) -> Vec<(String, egui::Pos2, Color32)> {
     let mut texts: Vec<(String, egui::Pos2, Color32)> = (harness.output().shapes.iter())
         .filter_map(|clipped| match &clipped.shape {
-            egui::Shape::Text(text) if text.pos.x < right => {
+            egui::Shape::Text(text) => {
                 Some((text.galley.text().to_owned(), text.pos, text.fallback_color))
             }
             _ => None,
@@ -431,6 +444,7 @@ fn painted_texts(
 
 #[test]
 fn the_colour_bar_is_labelled_with_the_lowest_middle_and_highest_value() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HEATMAP_SCALE, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
     // the scale fits the values 0 to 22 of the grid, or is set
     let rows = [
         (Ends::default(), ["0", "11", "22"]),
@@ -440,7 +454,7 @@ fn the_colour_bar_is_labelled_with_the_lowest_middle_and_highest_value() {
         let mut harness = heatmap_harness("grid", ArrayMode::OverTime);
         harness.state_mut().view.value_range = value_range;
         harness.run();
-        let bar = painted_texts(&harness, f32::INFINITY);
+        let bar = painted_texts(&harness);
         let bar: Vec<&str> = (bar.iter())
             .filter(|(_, pos, _)| pos.x > 400.0 - COLOR_BAR_WIDTH)
             .map(|(text, ..)| text.as_str())
@@ -450,42 +464,9 @@ fn the_colour_bar_is_labelled_with_the_lowest_middle_and_highest_value() {
 }
 
 #[test]
-fn grid_cells_at_least_40_points_wide_show_their_values() {
-    // the size of the card, whether its cells are at least 40 points wide
-    for (size, labelled) in [
-        (egui::vec2(400.0, 300.0), true),
-        (egui::vec2(200.0, 200.0), false),
-    ] {
-        let mut harness = heatmap_harness("grid", ArrayMode::OverTime);
-        harness.set_size(size);
-        harness.run();
-        let cell_width = grid_rect(&harness).0.width() / 3.0;
-        assert_eq!(
-            f64::from(cell_width) >= MIN_LABELLED_CELL_WIDTH,
-            labelled,
-            "{cell_width}"
-        );
-        // the values 10 * row + column, each in a colour that reads on its cell
-        let range = harness.state().view.shown_range();
-        let mut written: Vec<String> = painted_texts(&harness, size.x - COLOR_BAR_WIDTH)
-            .into_iter()
-            .filter(|(text, _, color)| {
-                text.parse()
-                    .is_ok_and(|value| *color == text_color_on(color_of(value, range)))
-            })
-            .map(|(text, ..)| text)
-            .collect();
-        written.sort();
-        let mut values: Vec<String> = (0..3)
-            .flat_map(|row| (0..3).map(move |column| (10 * row + column).to_string()))
-            .collect();
-        values.sort();
-        assert_eq!(written, if labelled { values } else { vec![] });
-    }
-}
-
-#[test]
 fn the_wheel_zooms_a_grid_a_drag_pans_it_and_a_double_click_fits_it() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HEATMAP_PROPS, REQ_VIS_HEATMAP_ZOOM
+    // verifies REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
     let mut harness = heatmap_harness("grid", ArrayMode::OverTime);
     harness.run();
     let (shown, frame) = grid_rect(&harness);

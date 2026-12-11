@@ -69,6 +69,7 @@ static_assert(static_cast<int>(sonde::Level::Error) == 4);
 // --- Data ---------------------------------------------------------------------------
 
 TEST_CASE("null") {
+    // verifies REQ_SONDE_LOG, REQ_SONDE_TYPES
     CHECK(encoded(nullptr) == hex("f6"));
     CHECK(encoded(sonde::null) == hex("f6"));
     CHECK(encoded(std::optional<int>{}) == hex("f6"));
@@ -77,6 +78,7 @@ TEST_CASE("null") {
 }
 
 TEST_CASE("integers take the major type of their sign") {
+    // verifies REQ_SONDE_LOG, REQ_SONDE_TYPES
     CHECK(encoded(5u) == hex("05"));
     CHECK(encoded(5) == hex("05"));
     CHECK(encoded(-5) == hex("24"));
@@ -88,11 +90,13 @@ TEST_CASE("integers take the major type of their sign") {
 }
 
 TEST_CASE("bools") {
+    // verifies REQ_SONDE_LOG, REQ_SONDE_TYPES
     CHECK(encoded(true) == hex("f5"));
     CHECK(encoded(false) == hex("f4"));
 }
 
 TEST_CASE("floats take the shortest width that keeps the value") {
+    // verifies REQ_SONDE_LOG, REQ_SONDE_TYPES
     CHECK(encoded(1.5) == hex("f93e00"));
     CHECK(encoded(1.5f) == hex("f93e00"));
     CHECK(encoded(12.5f) == hex("f94a40"));
@@ -138,6 +142,7 @@ TEST_CASE("floats take the shortest width that keeps the value") {
 }
 
 TEST_CASE("strings") {
+    // verifies REQ_SONDE_LOG, REQ_SONDE_TYPES
     CHECK(encoded("ab") == hex("626162"));
     CHECK(encoded(std::string_view{"ab"}) == hex("626162"));
     CHECK(encoded(std::string{"ab"}) == hex("626162"));
@@ -149,6 +154,7 @@ TEST_CASE("strings") {
 }
 
 TEST_CASE("arrays") {
+    // verifies REQ_SONDE_LOG, REQ_SONDE_TYPES
     const int plain[3] = {1, -1, 2};
     CHECK(encoded(plain) == hex("830120" "02"));
     CHECK(encoded(std::array<bool, 2>{true, false}) == hex("82f5f4"));
@@ -165,6 +171,7 @@ TEST_CASE("arrays") {
 }
 
 TEST_CASE("records keep the order of their fields") {
+    // verifies REQ_SONDE_LOG, REQ_SONDE_TYPES
     // proto: composites_are_plain_arrays_and_maps
     CHECK(encoded(sonde::record(2, [](sonde::Record& record) {
               record.field("x", 1u);
@@ -204,6 +211,7 @@ void encode(sonde::Encoder& encoder, const Position& position) {
 }  // namespace motors
 
 TEST_CASE("user types encode with an encode function next to them") {
+    // verifies REQ_SONDE_LOG, REQ_SONDE_TYPES
     CHECK(encoded(motors::Position{0.5, 1.0}) == hex("82f93800f93c00"));
     const motors::Position path[2] = {{0.0, 0.0}, {1.0, 0.5}};
     CHECK(encoded(path) == hex("8282f90000f90000" "82f93c00f93800"));
@@ -213,6 +221,7 @@ TEST_CASE("user types encode with an encode function next to them") {
 // --- Messages -----------------------------------------------------------------------
 
 TEST_CASE("samples are the messages of proto") {
+    // verifies REQ_PROTO_NAMES, REQ_SONDE_LOG
     // the fixtures of proto/src/data.rs, of the outpost
     const auto motor = traced([](sonde::Queue& queue) {
         queue.value(sonde::Timestamp{1}, "motor", motors::Motor{1500, true, "running"});
@@ -239,6 +248,7 @@ TEST_CASE("samples are the messages of proto") {
 }
 
 TEST_CASE("timestamps come from the clock") {
+    // verifies REQ_SONDE_CLOCK, REQ_SONDE_LOG
     sonde::MemorySink sink;
     sonde::Storage<256, 1> storage;
     sonde::Queue queue{storage, sink, [] { return std::uint64_t{1}; }};
@@ -250,6 +260,7 @@ TEST_CASE("timestamps come from the clock") {
 }
 
 TEST_CASE("a hosted queue without a clock timestamps with the system clock") {
+    // verifies REQ_SONDE_CLOCK, REQ_SONDE_LOG
     using std::chrono::duration_cast;
     using std::chrono::nanoseconds;
     using std::chrono::system_clock;
@@ -273,6 +284,7 @@ TEST_CASE("a hosted queue without a clock timestamps with the system clock") {
 }
 
 TEST_CASE("a unit is trace metadata") {
+    // verifies REQ_PROTO_NAMES, REQ_SONDE_LOG, REQ_SONDE_METADATA
     CHECK(traced([](sonde::Queue& queue) { queue.unit("speed", "rpm"); }) ==
           hex("a16d54726163654d65746164617461"  // {"TraceMetadata":
               "a2" "6470617468" "657370656564"  // {"path": "speed",
@@ -283,6 +295,7 @@ TEST_CASE("a unit is trace metadata") {
 }
 
 TEST_CASE("trace metadata leaves out what is not declared") {
+    // verifies REQ_SONDE_LOG, REQ_SONDE_METADATA
     using sonde::Label;
     using sonde::Metadata;
     using sonde::Range;
@@ -319,6 +332,7 @@ TEST_CASE("trace metadata leaves out what is not declared") {
 }
 
 TEST_CASE("sonde writes the new names and no old one") {
+    // verifies REQ_PROTO_NAMES, REQ_SONDE_LOG
     const Bytes bytes = traced([](sonde::Queue& queue) {
         queue.value("a", 1u);
         queue.unit("a", "m");
@@ -339,6 +353,7 @@ TEST_CASE("sonde writes the new names and no old one") {
 }
 
 TEST_CASE("logs have no component and leave out an empty path") {
+    // verifies REQ_SONDE_CLOCK, REQ_SONDE_LOG, REQ_SONDE_LOGF
     // {"Log": {"timestamp": 3, "path": "log/imu", "level": 3, "message": "hot"}}
     CHECK(traced([](sonde::Queue& queue) {
               queue.log(sonde::Timestamp{3}, "log/imu", sonde::Level::Warn, "hot");
@@ -370,6 +385,7 @@ TEST_CASE("logs have no component and leave out an empty path") {
 }
 
 TEST_CASE("logf formats into a message") {
+    // verifies REQ_SONDE_LOG, REQ_SONDE_LOGF
     CHECK(traced([](sonde::Queue& queue) {
               queue.logf(sonde::Level::Info, "%d mA", 12);
           }) == traced([](sonde::Queue& queue) {
@@ -383,6 +399,7 @@ TEST_CASE("logf formats into a message") {
 }
 
 TEST_CASE("logf cuts off long messages before a UTF-8 sequence") {
+    // verifies REQ_SONDE_LOG, REQ_SONDE_LOGF
     // 126 bytes and a 2-byte sequence, of which the buffer of 128 bytes keeps 127
     const std::string text = std::string(126, 'x') + "\xc3\xa4" "x";
     CHECK(traced([&](sonde::Queue& queue) {
@@ -401,6 +418,7 @@ TEST_CASE("logf cuts off long messages before a UTF-8 sequence") {
 // --- Invalid values -----------------------------------------------------------------
 
 TEST_CASE("wrong counts are invalid and leave the batch unchanged") {
+    // verifies REQ_SONDE_DROP, REQ_SONDE_LOG
     sonde::MemorySink sink;
     sonde::Storage<256, 1> storage;
     sonde::Queue queue{storage, sink, nullptr};
@@ -437,6 +455,7 @@ static_assert(sonde::detail::is_timestamps<const sonde::Timestamp[2]>::value);
 static_assert(!sonde::detail::is_timestamps<std::uint64_t[2]>::value);
 
 TEST_CASE("samples at a period") {
+    // verifies REQ_SONDE_LOG, REQ_SONDE_SAMPLES
     const std::uint16_t raw[3] = {512, 513, 511};
     const Bytes expected = hex(
         "a16753616d706c6573a46470617468636164636676616c756573831902001902011901ff"
@@ -477,6 +496,7 @@ TEST_CASE("samples at a period") {
 }
 
 TEST_CASE("samples at timestamps") {
+    // verifies REQ_SONDE_LOG, REQ_SONDE_SAMPLES
     const sonde::Timestamp times[2] = {{4'000'000}, {4'500'000}};
     const Bytes expected = hex(
         "a16753616d706c6573a36470617468647065616b6676616c75657382f93e00f6"
@@ -504,6 +524,7 @@ TEST_CASE("samples at timestamps") {
 }
 
 TEST_CASE("samples need as many timestamps as values") {
+    // verifies REQ_SONDE_LOG, REQ_SONDE_SAMPLES
     sonde::MemorySink sink;
     sonde::Storage<256, 1> storage;
     sonde::Queue queue{storage, sink, nullptr};

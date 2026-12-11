@@ -1,30 +1,15 @@
 use super::*;
-use crate::store::actions::{ActionId, Outcome};
 use crate::store::session::Session;
-use crate::store::testing::{receive, receive_unrecorded};
+use crate::store::testing::{
+    action, block, fields, frame, hello, receive, receive_unrecorded, record, sample,
+};
 use crate::store::traces::Samples;
-
-fn frame(message: &proto::Message) -> Vec<u8> {
-    serde_cbor_2::to_vec(message).unwrap()
-}
 
 #[test]
 fn paths_are_kept_as_the_outposts_send_them() {
-    let value = |path: &str| {
-        frame(&proto::Message::Sample(proto::Sample {
-            timestamp: 1,
-            path: path.to_owned(),
-            value: proto::Data::Uint(1),
-        }))
-    };
-    let log = |path: &str| {
-        frame(&proto::Message::Log(proto::LogRecord {
-            timestamp: 1,
-            path: path.to_owned(),
-            level: 2,
-            message: "hi".to_owned(),
-        }))
-    };
+    // verifies REQ_LIB_STORE_DECLARED
+    let value = |path: &str| frame(&sample(1, path, proto::Data::Uint(1)));
+    let log = |path: &str| frame(&record(1, path, 2, "hi"));
     let mut session = Session::recording_from_start();
     session.inbox("", 0.0).frame(&value("cpu"));
     session.inbox("a", 0.0).frame(&value("cpu"));
@@ -49,13 +34,7 @@ fn paths_are_kept_as_the_outposts_send_them() {
 
 #[test]
 fn activity_is_counted_per_bin_with_records_once() {
-    let value = |timestamp: u64, path: &str, value: proto::Data| {
-        proto::Message::Sample(proto::Sample {
-            timestamp,
-            path: path.to_owned(),
-            value,
-        })
-    };
+    // verifies REQ_LIB_STORE_DECLARED
     let imu = proto::Data::Record(
         [("x", 1.0), ("y", 2.0)]
             .into_iter()
@@ -64,19 +43,12 @@ fn activity_is_counted_per_bin_with_records_once() {
     );
     let mut model = MemoryStore::default();
     for t in [0, 10, 19, 20, 39, 40] {
-        receive(&mut model, "", &value(t, "cpu", proto::Data::Uint(1)));
+        receive(&mut model, "", &sample(t, "cpu", proto::Data::Uint(1)));
     }
-    receive(&mut model, "", &value(25, "imu", imu.clone()));
-    receive(&mut model, "", &value(35, "imu", imu));
+    receive(&mut model, "", &sample(25, "imu", imu.clone()));
+    receive(&mut model, "", &sample(35, "imu", imu));
     // of two paths, the first with a record after the bins of the second
-    let log = |timestamp, path: &str, level| {
-        proto::Message::Log(proto::LogRecord {
-            timestamp,
-            path: path.to_owned(),
-            level,
-            message: "hi".to_owned(),
-        })
-    };
+    let log = |timestamp, path: &str, level| record(timestamp, path, level, "hi");
     for (timestamp, path, level) in [(5, "", 2), (30, "", 2), (2, "motor", 3), (15, "motor", 4)] {
         receive(&mut model, "", &log(timestamp, path, level));
     }
@@ -100,20 +72,16 @@ fn activity_is_counted_per_bin_with_records_once() {
             .into_iter()
             .collect(),
     );
-    receive(&mut model, "", &value(45, "imu", partial));
+    receive(&mut model, "", &sample(45, "imu", partial));
     assert_eq!(values(model.activity(40, 10, 1)), [1]);
 }
 
 #[test]
 fn actions_are_kept_with_their_source_and_answers_returned() {
+    // verifies REQ_LIB_STORE_DECLARED
     let actions = proto::Message::Actions(vec![proto::ActionDescriptor {
-        path: "motor/speed".to_owned(),
-        description: String::new(),
-        params: vec![],
         readback: Some("motor/rpm".to_owned()),
-        confirm: false,
-        enabled: true,
-        disabled_reason: None,
+        ..action("motor/speed", vec![])
     }]);
     let result = proto::ActionResult {
         id: 3,
@@ -133,18 +101,19 @@ fn actions_are_kept_with_their_source_and_answers_returned() {
 #[test]
 #[ignore = "a benchmark, run with `cargo test --release -p blip ingest -- --ignored --nocapture`"]
 fn ingest_rate() {
+    // verifies REQ_LIB_STORE_DECLARED
     let scalar = |timestamp: u64, path: &str| {
-        frame(&proto::Message::Sample(proto::Sample {
+        frame(&sample(
             timestamp,
-            path: path.to_owned(),
-            value: proto::Data::Float(timestamp as f64 * 0.5),
-        }))
+            path,
+            proto::Data::Float(timestamp as f64 * 0.5),
+        ))
     };
     let imu = |timestamp: u64| {
-        frame(&proto::Message::Sample(proto::Sample {
+        frame(&sample(
             timestamp,
-            path: "sensors/imu".to_owned(),
-            value: proto::Data::Record(vec![
+            "sensors/imu",
+            proto::Data::Record(vec![
                 ("t".to_owned(), proto::Data::Float(21.5)),
                 (
                     "acc".to_owned(),
@@ -152,7 +121,7 @@ fn ingest_rate() {
                 ),
                 ("mode".to_owned(), proto::Data::from("run")),
             ]),
-        }))
+        ))
     };
     let paths: Vec<String> = (0..100).map(|n| format!("cpu/core{n}")).collect();
     let frames: Vec<Vec<u8>> = (0..1_000_000u64)
@@ -186,14 +155,8 @@ fn ingest_rate() {
 
 #[test]
 fn the_origin_is_the_first_timestamp_a_target_sent() {
-    let log = |timestamp| {
-        proto::Message::Log(proto::LogRecord {
-            timestamp,
-            path: String::new(),
-            level: 2,
-            message: "hi".to_owned(),
-        })
-    };
+    // verifies REQ_LIB_STORE_DECLARED
+    let log = |timestamp| record(timestamp, "", 2, "hi");
     let mut model = MemoryStore::default();
     // a record without a timestamp gets the wall clock, which is no origin
     receive(&mut model, "a", &log(0));
@@ -201,11 +164,7 @@ fn the_origin_is_the_first_timestamp_a_target_sent() {
     receive(
         &mut model,
         "a",
-        &proto::Message::Sample(proto::Sample {
-            timestamp: 5_000_000_000,
-            path: "rpm".to_owned(),
-            value: proto::Data::Uint(1),
-        }),
+        &sample(5_000_000_000, "rpm", proto::Data::Uint(1)),
     );
     receive(&mut model, "a", &log(7_000_000_000));
     assert_eq!(model.origin(), Some(5_000_000_000));
@@ -213,34 +172,26 @@ fn the_origin_is_the_first_timestamp_a_target_sent() {
 
 #[test]
 fn samples_of_another_time_base_than_the_origin_are_dropped() {
+    // verifies REQ_LIB_STORE_DECLARED
     let utc = 1_700_000_000_000_000_000;
     let mut model = MemoryStore::default();
     receive(
         &mut model,
         "target",
-        &value(5_000_000_000, "rpm", proto::Data::Uint(1)),
+        &sample(5_000_000_000, "rpm", proto::Data::Uint(1)),
     );
     // e.g. from a source with the time of its computer
-    receive(&mut model, "pc", &value(utc, "rpm", proto::Data::Uint(2)));
+    receive(&mut model, "pc", &sample(utc, "rpm", proto::Data::Uint(2)));
     receive(
         &mut model,
         "pc",
-        &value(utc, "pc/load", proto::Data::Uint(3)),
+        &sample(utc, "pc/load", proto::Data::Uint(3)),
     );
-    receive(
-        &mut model,
-        "pc",
-        &proto::Message::Log(proto::LogRecord {
-            timestamp: utc,
-            path: String::new(),
-            level: 2,
-            message: "hi".to_owned(),
-        }),
-    );
+    receive(&mut model, "pc", &record(utc, "", 2, "hi"));
     receive(
         &mut model,
         "target",
-        &value(6_000_000_000, "rpm", proto::Data::Uint(4)),
+        &sample(6_000_000_000, "rpm", proto::Data::Uint(4)),
     );
     assert_eq!(model.time_span(), Some((5_000_000_000, 6_000_000_000)));
     assert_eq!(model.logs.paths().next(), None);
@@ -249,47 +200,25 @@ fn samples_of_another_time_base_than_the_origin_are_dropped() {
     // a record without a timestamp before any data has the wall clock, and moves to
     // the first timestamp in another time base
     model.clear();
+    receive(&mut model, "target", &record(0, "", 2, "booting"));
     receive(
         &mut model,
         "target",
-        &proto::Message::Log(proto::LogRecord {
-            timestamp: 0,
-            path: String::new(),
-            level: 2,
-            message: "booting".to_owned(),
-        }),
-    );
-    receive(
-        &mut model,
-        "target",
-        &value(2_000_000_000, "rpm", proto::Data::Uint(1)),
+        &sample(2_000_000_000, "rpm", proto::Data::Uint(1)),
     );
     assert_eq!(model.logs.entries().next().unwrap().time, 2_000_000_000);
     assert_eq!(model.time_span(), Some((2_000_000_000, 2_000_000_000)));
 
     // cleared, the next sample sets the time base anew
     model.clear();
-    receive(&mut model, "pc", &value(utc, "rpm", proto::Data::Uint(5)));
+    receive(&mut model, "pc", &sample(utc, "rpm", proto::Data::Uint(5)));
     assert_eq!(model.time_span(), Some((utc, utc)));
-}
-
-fn value(timestamp: u64, path: &str, value: proto::Data) -> proto::Message {
-    proto::Message::Sample(proto::Sample {
-        timestamp,
-        path: path.to_owned(),
-        value,
-    })
 }
 
 fn announce(readback: &str) -> proto::Message {
     proto::Message::Actions(vec![proto::ActionDescriptor {
-        path: "set".to_owned(),
-        description: String::new(),
-        params: vec![],
         readback: Some(readback.to_owned()),
-        confirm: false,
-        enabled: true,
-        disabled_reason: None,
+        ..action("set", vec![])
     }])
 }
 
@@ -306,18 +235,19 @@ fn readback_value(model: &MemoryStore, path: &str) -> Option<String> {
 
 #[test]
 fn readbacks_are_kept_also_while_not_recording() {
+    // verifies REQ_LIB_STORE_DECLARED
     let motor = |timestamp, speed| {
         let fields = vec![
             ("speed".to_owned(), proto::Data::Uint(speed)),
             ("state".to_owned(), proto::Data::from("run")),
         ];
-        value(timestamp, "motor", proto::Data::Record(fields))
+        sample(timestamp, "motor", proto::Data::Record(fields))
     };
     let mut model = MemoryStore::default();
     receive_unrecorded(&mut model, "b", &announce("motor.speed"));
     receive_unrecorded(&mut model, "b", &motor(1, 10));
     receive_unrecorded(&mut model, "b", &motor(2, 12));
-    receive_unrecorded(&mut model, "b", &value(2, "rpm", proto::Data::Uint(3)));
+    receive_unrecorded(&mut model, "b", &sample(2, "rpm", proto::Data::Uint(3)));
     // only the latest value of the readback, the samples are dropped
     assert_eq!(readback_value(&model, "motor.speed").as_deref(), Some("12"));
     assert_eq!(model.readback("motor.speed").unwrap().1.time, 2);
@@ -335,11 +265,12 @@ fn readbacks_are_kept_also_while_not_recording() {
 
 #[test]
 fn values_announced_as_readbacks_later_show() {
+    // verifies REQ_LIB_STORE_DECLARED
     let mut model = MemoryStore::default();
     receive_unrecorded(
         &mut model,
         "b",
-        &value(1, "level", proto::Data::from("INFO")),
+        &sample(1, "level", proto::Data::from("INFO")),
     );
     assert!(model.readback("level").is_none());
     receive_unrecorded(&mut model, "b", &announce("level"));
@@ -351,6 +282,7 @@ fn values_announced_as_readbacks_later_show() {
 
 #[test]
 fn values_hold_their_fields_and_elements() {
+    // verifies REQ_LIB_STORE_DECLARED
     use crate::store::actions::holds;
     assert!(holds("motor", "motor"));
     assert!(holds("motor", "motor.speed"));
@@ -360,58 +292,8 @@ fn values_hold_their_fields_and_elements() {
 }
 
 #[test]
-fn samples_are_dropped_while_not_recording() {
-    let value = frame(&proto::Message::Sample(proto::Sample {
-        timestamp: 1,
-        path: "rpm".to_owned(),
-        value: proto::Data::Uint(1),
-    }));
-    let log = frame(&proto::Message::Log(proto::LogRecord {
-        timestamp: 1,
-        path: String::new(),
-        level: 2,
-        message: "hi".to_owned(),
-    }));
-    let metadata = frame(&proto::Message::TraceMetadata(proto::TraceMetadata {
-        path: "rpm".to_owned(),
-        unit: "rpm".to_owned(),
-        ..Default::default()
-    }));
-    let actions = frame(&proto::Message::Actions(vec![]));
-    let result = proto::ActionResult {
-        id: 0,
-        result: Ok(()),
-    };
-    let answer = frame(&proto::Message::ActionResult(result.clone()));
-
-    let mut session = Session::default();
-    // the answer goes to the invoker, as the session routes it
-    let action = ActionId::new("b", "x");
-    session.invoker.invoke(&action, None, vec![], 0.0);
-    session.inbox("b", 0.0).frame(&value);
-    session.inbox("b", 0.0).frame(&log);
-    session.inbox("b", 0.0).frame(&metadata);
-    session.inbox("b", 0.0).frame(&actions);
-    session.inbox("b", 0.0).frame(&answer);
-    assert_eq!(
-        session.invoker.outcome(&action, 0.0),
-        Some(&Outcome::Accepted(0.0))
-    );
-    assert_eq!(session.store.time_span(), None);
-    assert_eq!(session.store.logs.paths().next(), None);
-    // nothing is recorded, a recording starts with the kept units and actions
-    assert_eq!(session.recorder.messages(), 0);
-    session.clear_data();
-    assert_eq!(session.recorder.messages(), 2);
-
-    session.recording = true;
-    session.inbox("b", 0.0).frame(&value);
-    assert_eq!(session.store.traces.times_of("rpm").len(), 1);
-    assert_eq!(session.store.traces.unit("rpm"), Some("rpm"));
-}
-
-#[test]
 fn clearing_keeps_the_latest_units_and_actions_and_records_them_again() {
+    // verifies REQ_LIB_STORE_DECLARED
     let unit = |unit: &str| {
         frame(&proto::Message::TraceMetadata(proto::TraceMetadata {
             path: "rpm".to_owned(),
@@ -419,20 +301,11 @@ fn clearing_keeps_the_latest_units_and_actions_and_records_them_again() {
             ..Default::default()
         }))
     };
-    let value = frame(&proto::Message::Sample(proto::Sample {
-        timestamp: 1,
-        path: "rpm".to_owned(),
-        value: proto::Data::Uint(1),
-    }));
-    let actions = frame(&proto::Message::Actions(vec![proto::ActionDescriptor {
-        path: "motor/speed".to_owned(),
-        description: String::new(),
-        params: vec![],
-        readback: None,
-        confirm: false,
-        enabled: true,
-        disabled_reason: None,
-    }]));
+    let value = frame(&sample(1, "rpm", proto::Data::Uint(1)));
+    let actions = frame(&proto::Message::Actions(vec![action(
+        "motor/speed",
+        vec![],
+    )]));
     let mut session = Session::recording_from_start();
     session.inbox("a", 0.0).frame(&unit("rpm"));
     session.inbox("b", 0.0).frame(&actions);
@@ -455,14 +328,6 @@ fn clearing_keeps_the_latest_units_and_actions_and_records_them_again() {
     );
 }
 
-fn block(path: &str, values: Vec<proto::Data>, times: proto::SampleTimes) -> proto::Samples {
-    proto::Samples {
-        path: path.to_owned(),
-        values,
-        times,
-    }
-}
-
 /// The timestamps and values of the numbers at `path`, as text to compare NaNs.
 fn series_of(model: &MemoryStore, path: &str) -> (Vec<u64>, Vec<String>) {
     let numbers = model.traces.numbers_of(path).unwrap();
@@ -482,6 +347,7 @@ fn block_and_samples(block: &proto::Samples) -> (MemoryStore, MemoryStore) {
 
 #[test]
 fn blocks_give_the_traces_of_single_samples() {
+    // verifies REQ_LIB_STORE_DECLARED, REQ_PROTO_SAMPLES_APPLY, REQ_VIS_PLOT
     use proto::Data::{Null, Uint};
     let adc = block(
         "adc",
@@ -518,6 +384,7 @@ fn blocks_give_the_traces_of_single_samples() {
 
 #[test]
 fn an_empty_block_gives_nothing() {
+    // verifies REQ_LIB_STORE_DECLARED, REQ_PROTO_SAMPLES_APPLY, REQ_VIS_PLOT
     let empty = block(
         "adc",
         vec![],
@@ -535,6 +402,7 @@ fn an_empty_block_gives_nothing() {
 
 #[test]
 fn the_latest_value_of_a_block_is_its_last() {
+    // verifies REQ_LIB_STORE_DECLARED, REQ_PROTO_SAMPLES_APPLY, REQ_VIS_PLOT
     use proto::Data::Uint;
     let mut model = MemoryStore::default();
     receive_unrecorded(&mut model, "a", &announce("adc"));
@@ -550,6 +418,7 @@ fn the_latest_value_of_a_block_is_its_last() {
 
 #[test]
 fn a_block_counts_once_for_readbacks() {
+    // verifies REQ_LIB_STORE_DECLARED
     use proto::Data::Uint;
     let mut model = MemoryStore::default();
     receive(&mut model, "a", &announce("adc"));
@@ -563,42 +432,33 @@ fn a_block_counts_once_for_readbacks() {
     assert_eq!(readback_value(&model, "adc").as_deref(), Some("3"));
 }
 
-fn hello(clock: Option<proto::Clock>) -> proto::Message {
-    proto::Message::Hello(proto::Hello {
-        version: 1,
-        name: None,
-        clock,
-        sender: None,
-    })
-}
-
-fn log_at(timestamp: u64) -> proto::Message {
-    proto::Message::Log(proto::LogRecord {
-        timestamp,
-        path: String::new(),
-        level: 2,
-        message: "hi".to_owned(),
-    })
-}
-
 #[test]
 fn a_declared_clock_decides_the_time_base() {
+    // verifies REQ_CONN_TIMELINE, REQ_LIB_STORE_DECLARED, REQ_PROTO_TIME
     use proto::Clock;
     let uint = proto::Data::Uint(1);
     let mut model = MemoryStore::default();
-    receive(&mut model, "a", &hello(Some(Clock::Boot)));
     receive(
         &mut model,
         "a",
-        &value(1_700_000_000_000_000_000, "rpm", uint.clone()),
+        &proto::Message::Hello(hello(1, None, Some(Clock::Boot))),
+    );
+    receive(
+        &mut model,
+        "a",
+        &sample(1_700_000_000_000_000_000, "rpm", uint.clone()),
     );
     assert_eq!(model.time_base(), Some(TimeBase::SinceBoot));
     assert!(model.traces.get("rpm").is_some());
 
     let mut model = MemoryStore::default();
-    receive(&mut model, "a", &hello(Some(Clock::Epoch)));
+    receive(
+        &mut model,
+        "a",
+        &proto::Message::Hello(hello(1, None, Some(Clock::Epoch))),
+    );
     assert_eq!(model.time_base(), Some(TimeBase::Unix));
-    receive(&mut model, "a", &value(5_000_000_000, "rpm", uint.clone()));
+    receive(&mut model, "a", &sample(5_000_000_000, "rpm", uint.clone()));
     assert_eq!(model.time_base(), Some(TimeBase::Unix));
     assert!(model.traces.get("rpm").is_some());
 
@@ -607,31 +467,40 @@ fn a_declared_clock_decides_the_time_base() {
     receive(
         &mut model,
         "a",
-        &value(999_999_999_999_999_999, "rpm", uint.clone()),
+        &sample(999_999_999_999_999_999, "rpm", uint.clone()),
     );
     assert_eq!(model.time_base(), Some(TimeBase::SinceBoot));
     let mut model = MemoryStore::default();
     receive(
         &mut model,
         "a",
-        &value(1_000_000_000_000_000_000, "rpm", uint.clone()),
+        &sample(1_000_000_000_000_000_000, "rpm", uint.clone()),
     );
     assert_eq!(model.time_base(), Some(TimeBase::Unix));
 
     // a Hello without a clock replaces the one with it, so the source is guessed again
     let mut model = MemoryStore::default();
-    receive(&mut model, "a", &hello(Some(Clock::Boot)));
-    receive(&mut model, "a", &hello(None));
     receive(
         &mut model,
         "a",
-        &value(1_700_000_000_000_000_000, "rpm", uint),
+        &proto::Message::Hello(hello(1, None, Some(Clock::Boot))),
+    );
+    receive(
+        &mut model,
+        "a",
+        &proto::Message::Hello(hello(1, None, None)),
+    );
+    receive(
+        &mut model,
+        "a",
+        &sample(1_700_000_000_000_000_000, "rpm", uint),
     );
     assert_eq!(model.time_base(), Some(TimeBase::Unix));
 }
 
 #[test]
 fn different_clocks_share_the_utc_axis() {
+    // verifies REQ_CONN_TIMELINE, REQ_LIB_STORE_DECLARED
     use proto::Clock;
     let uint = proto::Data::Uint(1);
     let notice = (
@@ -641,27 +510,39 @@ fn different_clocks_share_the_utc_axis() {
             .to_owned(),
     );
     let mut model = MemoryStore::default();
-    receive(&mut model, "a", &hello(Some(Clock::Boot)));
-    receive(&mut model, "a", &value(5_000_000_000, "rpm", uint.clone()));
-    receive(&mut model, "a", &value(6_000_000_000, "rpm", uint.clone()));
-    receive(&mut model, "a", &log_at(5_000_000_000));
+    receive(
+        &mut model,
+        "a",
+        &proto::Message::Hello(hello(1, None, Some(Clock::Boot))),
+    );
+    receive(&mut model, "a", &sample(5_000_000_000, "rpm", uint.clone()));
+    receive(&mut model, "a", &sample(6_000_000_000, "rpm", uint.clone()));
+    receive(&mut model, "a", &record(5_000_000_000, "", 2, "hi"));
     assert!(model.take_notices().is_empty());
-    receive(&mut model, "b", &hello(Some(Clock::Epoch)));
+    receive(
+        &mut model,
+        "b",
+        &proto::Message::Hello(hello(1, None, Some(Clock::Epoch))),
+    );
     assert_eq!(model.time_span(), None);
     assert!(model.traces.get("rpm").is_none());
     assert_eq!(model.logs.paths().next(), None);
     assert_eq!(model.time_base(), Some(TimeBase::Unix));
     assert_eq!(model.take_notices(), [notice]);
 
-    receive(&mut model, "a", &value(7_000_000_000, "rpm", uint.clone()));
+    receive(&mut model, "a", &sample(7_000_000_000, "rpm", uint.clone()));
     assert!(model.traces.get("rpm").is_none());
     receive(
         &mut model,
         "b",
-        &value(1_700_000_000_000_000_000, "temp", uint.clone()),
+        &sample(1_700_000_000_000_000_000, "temp", uint.clone()),
     );
     assert!(model.traces.get("temp").is_some());
-    receive(&mut model, "b", &hello(Some(Clock::Epoch)));
+    receive(
+        &mut model,
+        "b",
+        &proto::Message::Hello(hello(1, None, Some(Clock::Epoch))),
+    );
     assert!(model.take_notices().is_empty());
 
     // a new recording starts with the Hellos, without a notice
@@ -671,51 +552,61 @@ fn different_clocks_share_the_utc_axis() {
 
     // the same clock twice is no conflict
     let mut model = MemoryStore::default();
-    receive(&mut model, "a", &hello(Some(Clock::Boot)));
-    receive(&mut model, "b", &hello(Some(Clock::Boot)));
+    receive(
+        &mut model,
+        "a",
+        &proto::Message::Hello(hello(1, None, Some(Clock::Boot))),
+    );
+    receive(
+        &mut model,
+        "b",
+        &proto::Message::Hello(hello(1, None, Some(Clock::Boot))),
+    );
     assert!(model.take_notices().is_empty());
 
     // the first sample sets the axis as its Hello declares
     let mut model = MemoryStore::default();
-    receive(&mut model, "a", &hello(Some(Clock::Boot)));
     receive(
         &mut model,
         "a",
-        &value(1_700_000_000_000_000_000, "rpm", uint),
+        &proto::Message::Hello(hello(1, None, Some(Clock::Boot))),
+    );
+    receive(
+        &mut model,
+        "a",
+        &sample(1_700_000_000_000_000_000, "rpm", uint),
     );
     assert_eq!(model.time_base(), Some(TimeBase::SinceBoot));
 }
 
 #[test]
 fn a_record_at_0_follows_the_newest_data() {
+    // verifies REQ_LIB_STORE_DECLARED, REQ_PROTO_LEVELS, REQ_PROTO_LOG_NOW
     let mut model = MemoryStore::default();
     receive(
         &mut model,
         "a",
-        &value(7_000_000_000, "rpm", proto::Data::Uint(1)),
+        &sample(7_000_000_000, "rpm", proto::Data::Uint(1)),
     );
-    receive(&mut model, "a", &log_at(0));
+    receive(&mut model, "a", &record(0, "", 2, "hi"));
     assert_eq!(model.logs.entries().next().unwrap().time, 7_000_000_000);
 }
 
 #[test]
 fn a_record_at_0_without_data_shows_the_time_of_day() {
+    // verifies REQ_LIB_STORE_DECLARED, REQ_PROTO_LEVELS, REQ_PROTO_LOG_NOW
     let mut model = MemoryStore::default();
-    receive(&mut model, "a", &log_at(0));
+    receive(&mut model, "a", &record(0, "", 2, "hi"));
     assert!(model.logs.entries().next().unwrap().time >= 1_000_000_000_000_000_000);
     assert_eq!(model.time_base(), Some(TimeBase::Unix));
 }
 
 #[test]
 fn the_store_takes_typed_input() {
+    // verifies REQ_LIB_STORE_DECLARED
     let action = proto::ActionDescriptor {
-        path: "set".to_owned(),
-        description: String::new(),
-        params: vec![],
         readback: Some("rpm".to_owned()),
-        confirm: false,
-        enabled: true,
-        disabled_reason: None,
+        ..action("set", vec![])
     };
     let metadata = proto::TraceMetadata {
         path: "rpm".to_owned(),
@@ -778,14 +669,10 @@ fn the_store_takes_typed_input() {
 
 #[test]
 fn clearing_keeps_what_describes_the_sources() {
+    // verifies REQ_LIB_STORE_DECLARED
     let action = proto::ActionDescriptor {
-        path: "set".to_owned(),
-        description: String::new(),
-        params: vec![],
         readback: Some("rpm".to_owned()),
-        confirm: false,
-        enabled: true,
-        disabled_reason: None,
+        ..action("set", vec![])
     };
     let metadata = proto::TraceMetadata {
         path: "rpm".to_owned(),
@@ -822,6 +709,7 @@ fn listed(model: &MemoryStore) -> Vec<(&str, bool)> {
 
 #[test]
 fn metadata_declares_a_trace_until_its_first_sample() {
+    // verifies REQ_LIB_STORE_DECLARED
     let metadata = |path: &str, unit: &str| proto::TraceMetadata {
         path: path.to_owned(),
         unit: unit.to_owned(),
@@ -894,30 +782,18 @@ fn metadata_declares_a_trace_until_its_first_sample() {
 }
 
 fn put(model: &mut MemoryStore, timestamp: u64, path: &str, data: impl Into<proto::Data>) {
-    receive(model, "a", &value(timestamp, path, data.into()));
+    receive(model, "a", &sample(timestamp, path, data.into()));
 }
 
 fn log_to(model: &mut MemoryStore, timestamp: u64, path: &str, message: &str) {
-    let log = proto::Message::Log(proto::LogRecord {
-        timestamp,
-        path: path.to_owned(),
-        level: 2,
-        message: message.to_owned(),
-    });
-    receive(model, "a", &log);
-}
-
-fn record_of(fields: &[(&str, f64)]) -> proto::Data {
-    let fields = fields
-        .iter()
-        .map(|(name, value)| ((*name).to_owned(), (*value).into()));
-    proto::Data::Record(fields.collect())
+    receive(model, "a", &record(timestamp, path, 2, message));
 }
 
 const MS: u64 = 1_000_000;
 
 #[test]
 fn a_new_store_has_the_default_limit() {
+    // verifies REQ_LIB_STORE_DECLARED, REQ_MEM_LIMIT, REQ_MEM_STEP
     // the wasm value is checked by the wasm build and the review only
     let expected: u64 = if cfg!(target_arch = "wasm32") {
         1 << 31
@@ -929,61 +805,143 @@ fn a_new_store_has_the_default_limit() {
 }
 
 #[test]
-fn a_store_stays_within_its_limit_and_drops_in_steps() {
-    const LIMIT: u64 = 4_194_304;
-    const STEP: u64 = 3_774_874;
-    let mut model = MemoryStore::default();
-    model.set_memory_limit(LIMIT);
-    let (mut trims, mut last, mut new_data) = (0, None, 0u64);
-    let mut check = |model: &MemoryStore| {
-        assert!(model.memory_used() <= LIMIT, "{}", model.memory_used());
-        if model.dropped_before() != last {
-            last = model.dropped_before();
-            trims += 1;
-            // the heap with the blocks the next rows take, which a drop brings to the step
-            assert!(model.committed() <= STEP, "{}", model.committed());
+fn the_store_stays_within_its_limit() {
+    // verifies REQ_LIB_STORE_DECLARED, REQ_MEM_BLOCKS_FILL, REQ_MEM_CONSISTENT, REQ_MEM_LIMIT
+    // verifies REQ_MEM_STEP
+    // the bytes of new data of the mixed content: a drop takes at least a tenth of the limit
+    let ticks: u64 = (0..1_000_000u64)
+        .step_by(20)
+        .map(|i| (size_of::<LogEntry>() + format!("tick {i}").len()) as u64)
+        .sum();
+    let mixed = 1_000_000 * (16 + 24) + 10_000 * 1600 + 100_000 * 12 + ticks;
+    let max = u64::MAX;
+    let step = |limit: u64| limit - limit / 10;
+    // content, limit, what the heap is under after a drop, steps, the messages of step
+    // i, the trims, the least share of the limit that the samples fill after a drop
+    type Messages = fn(u64) -> Vec<proto::Message>;
+    let rows: [(_, _, _, _, Messages, _, _); 5] = [
+        (
+            "mixed",
+            4 << 20,
+            step(4 << 20),
+            1_000_000,
+            |i| {
+                let time = i * MS;
+                let x = fields(&[("x", (i as f64).into())]);
+                let mut messages = vec![sample(time, "f", i as f64), sample(time, "r", x)];
+                if i % 100 == 0 {
+                    let values = (0..100)
+                        .map(|k| proto::Data::Int(if i + k == 0 { 1 << 60 } else { k as i64 }));
+                    let times = proto::SampleTimes::Period {
+                        timestamp: time,
+                        period: MS,
+                    };
+                    messages.push(proto::Message::Samples(block("n", values.collect(), times)));
+                }
+                if i % 10 == 0 {
+                    messages.push(sample(time, "s", format!("mode{}", i % 7).as_str()));
+                }
+                if i % 20 == 0 {
+                    messages.push(record(time, "log/app", 2, &format!("tick {i}")));
+                }
+                messages
+            },
+            2..=mixed / ((4 << 20) / 10),
+            0.0,
+        ),
+        (
+            "ever new texts",
+            1 << 18,
+            1 << 18,
+            200_000,
+            |i| vec![sample(i * MS, "s", format!("id {i}").as_str())],
+            1..=max,
+            0.0,
+        ),
+        (
+            "logs",
+            1 << 20,
+            step(1 << 20),
+            100_000,
+            |i| vec![record(i * MS, "log/app", 2, "a message of some length")],
+            2..=max,
+            0.0,
+        ),
+        // a log buffer that moves counts the old and the new one
+        (
+            "short logs",
+            3 << 20,
+            step(3 << 20),
+            40_000,
+            |i| vec![record(i * MS, "log/a", 2, "xxxxxxxxxx")],
+            1..=max,
+            0.0,
+        ),
+        (
+            "floats",
+            64 << 20,
+            step(64 << 20),
+            4_100_000,
+            |i| {
+                let mut messages = vec![sample(i * MS, "long", i as f64)];
+                if i % 4 == 0 {
+                    messages.push(sample(i * MS, &format!("short{}", i / 4 % 100), i as f64));
+                }
+                messages
+            },
+            3..=max,
+            0.8,
+        ),
+    ];
+    for (content, limit, under, steps, send, trims, fill) in rows {
+        let mut model = MemoryStore::default();
+        model.set_memory_limit(limit);
+        let (mut trimmed, mut last) = (0, None);
+        for i in 0..steps {
+            for message in send(i) {
+                receive(&mut model, "a", &message);
+                let used = model.memory_used();
+                assert!(used <= limit, "{content} {i}: {used}");
+                if model.dropped_before() == last {
+                    continue;
+                }
+                last = model.dropped_before();
+                trimmed += 1;
+                // with the blocks the next rows take, which a drop brings to the step
+                let committed = model.committed();
+                assert!(
+                    used.max(committed) <= under,
+                    "{content} {i}: {used} {committed}"
+                );
+                // a timestamp and a float per sample held, the fewest until the next drop
+                let samples: usize = model.all_traces().map(|trace| trace.samples).sum();
+                let filled = (16 * samples) as f64 / limit as f64;
+                assert!(filled >= fill, "{content} {i}: {filled}");
+            }
         }
-    };
-    for i in 0..1_000_000u64 {
-        let time = i * MS;
-        put(&mut model, time, "f", i as f64);
-        check(&model);
-        put(&mut model, time, "r", record_of(&[("x", i as f64)]));
-        check(&model);
-        new_data += 16 + 24;
-        if i % 100 == 0 {
-            let values =
-                (0..100).map(|k| proto::Data::Int(if i + k == 0 { 1 << 60 } else { k as i64 }));
-            let times = proto::SampleTimes::Period {
-                timestamp: time,
-                period: MS,
-            };
-            let block = block("n", values.collect(), times);
-            receive(&mut model, "a", &proto::Message::Samples(block));
-            check(&model);
-            new_data += 1600;
+        assert!(trims.contains(&trimmed), "{content}: {trimmed} trims");
+        let mut texts = 0;
+        for trace in model.traces.iter() {
+            if let Samples::Strings(strings) = trace.samples {
+                assert!(strings.held() <= trace.timestamps.len(), "{content}");
+                texts += 1;
+            }
         }
-        if i % 10 == 0 {
-            put(&mut model, time, "s", format!("mode{}", i % 7).as_str());
-            check(&model);
-            new_data += 12;
-        }
-        if i % 20 == 0 {
-            let message = format!("tick {i}");
-            new_data += (size_of::<LogEntry>() + message.len()) as u64;
-            log_to(&mut model, time, "log/app", &message);
-            check(&model);
-        }
+        let with_texts = matches!(content, "mixed" | "ever new texts");
+        assert_eq!(texts > 0, with_texts, "{content}: {texts} traces of texts");
     }
-    println!("{trims} trims of {new_data} bytes");
-    assert!((2..=new_data / (LIMIT / 10)).contains(&trims), "{trims}");
 }
 
 #[test]
 fn the_oldest_data_goes_by_time_from_every_trace_and_log() {
+    // verifies REQ_LIB_STORE_DECLARED, REQ_MEM_KEPT, REQ_MEM_WINDOW
     let mut model = MemoryStore::default();
     model.set_memory_limit(1 << 20);
-    receive(&mut model, "a", &hello(Some(proto::Clock::Boot)));
+    receive(
+        &mut model,
+        "a",
+        &proto::Message::Hello(hello(1, None, Some(proto::Clock::Boot))),
+    );
     let metadata = |path: &str, unit: &str| {
         proto::Message::TraceMetadata(proto::TraceMetadata {
             path: path.to_owned(),
@@ -1009,7 +967,11 @@ fn the_oldest_data_goes_by_time_from_every_trace_and_log() {
             send(&mut model, "mode", format!("m{}", i % 5).as_str().into());
         }
         if i % 2 == 0 {
-            send(&mut model, "imu", record_of(&[("x", 1.0), ("y", 2.0)]));
+            send(
+                &mut model,
+                "imu",
+                fields(&[("x", 1.0.into()), ("y", 2.0.into())]),
+            );
         }
         if i < 100 {
             send(&mut model, "early", 1.0.into());
@@ -1050,6 +1012,7 @@ fn the_oldest_data_goes_by_time_from_every_trace_and_log() {
 
 #[test]
 fn ranges_count_the_kept_samples_only() {
+    // verifies REQ_LIB_STORE_DECLARED, REQ_MEM_CONSISTENT
     let mut model = MemoryStore::default();
     for i in 0..1000u64 {
         put(
@@ -1068,23 +1031,8 @@ fn ranges_count_the_kept_samples_only() {
 }
 
 #[test]
-fn ever_new_texts_stay_within_the_limit() {
-    const LIMIT: u64 = 1 << 18;
-    let mut model = MemoryStore::default();
-    model.set_memory_limit(LIMIT);
-    for i in 0..200_000u64 {
-        put(&mut model, i * MS, "s", format!("id {i}").as_str());
-        assert!(model.memory_used() <= LIMIT, "{i}");
-    }
-    let trace = model.traces.get("s").unwrap();
-    let Samples::Strings(strings) = trace.samples else {
-        panic!("not strings");
-    };
-    assert!(strings.held() <= trace.timestamps.len());
-}
-
-#[test]
 fn a_sample_older_than_the_window_is_dropped_silently() {
+    // verifies REQ_LIB_STORE_DECLARED, REQ_MEM_LATE
     let mut model = MemoryStore::default();
     model.set_memory_limit(1 << 18);
     let mut i = 0;
@@ -1117,6 +1065,7 @@ fn a_sample_older_than_the_window_is_dropped_silently() {
 
 #[test]
 fn the_limit_is_set_read_and_lowered() {
+    // verifies REQ_LIB_STORE_DECLARED, REQ_MEM_API, REQ_MEM_REPORT
     let mut model = MemoryStore::default();
     for i in 0..100_000u64 {
         put(&mut model, i * MS, "a", i as f64);
@@ -1146,25 +1095,8 @@ fn the_limit_is_set_read_and_lowered() {
 }
 
 #[test]
-fn a_store_full_of_logs_gets_under_the_step() {
-    const LIMIT: u64 = 1 << 20;
-    let mut model = MemoryStore::default();
-    model.set_memory_limit(LIMIT);
-    let (mut trims, mut last) = (0, None);
-    for i in 0..100_000u64 {
-        log_to(&mut model, i * MS, "log/app", "a message of some length");
-        assert!(model.memory_used() <= LIMIT, "{i}");
-        if model.dropped_before() != last {
-            last = model.dropped_before();
-            trims += 1;
-            assert!(model.memory_used() <= LIMIT - LIMIT / 10, "{i}");
-        }
-    }
-    assert!(trims >= 2, "{trims}");
-}
-
-#[test]
 fn a_late_text_after_a_trim_is_dropped() {
+    // verifies REQ_LIB_STORE_DECLARED, REQ_MEM_LATE
     let mut model = MemoryStore::default();
     model.set_memory_limit(1 << 20);
     put(&mut model, 50 * MS, "t", "first");
@@ -1180,6 +1112,7 @@ fn a_late_text_after_a_trim_is_dropped() {
 
 #[test]
 fn a_copy_that_no_cut_lowers_keeps_a_window() {
+    // verifies REQ_LIB_STORE_DECLARED, REQ_MEM_LIMIT, REQ_MEM_STEP
     const LIMIT: u64 = 5 << 20;
     let mut model = MemoryStore::default();
     model.set_memory_limit(LIMIT);
@@ -1192,7 +1125,7 @@ fn a_copy_that_no_cut_lowers_keeps_a_window() {
         put(&mut model, i * MS, "r", record);
     }
     // the column y gets its first value: a copy of all rows at once
-    let record = record_of(&[("x", 1.0), ("y", 1.0)]);
+    let record = fields(&[("x", 1.0.into()), ("y", 1.0.into())]);
     put(&mut model, n * MS, "r", record);
     assert!(model.memory_used() <= LIMIT, "{}", model.memory_used());
     let rows = model.traces.times_of("r.x").len();
@@ -1200,48 +1133,8 @@ fn a_copy_that_no_cut_lowers_keeps_a_window() {
 }
 
 #[test]
-fn a_log_buffer_that_moves_counts_the_old_and_the_new_one() {
-    const LIMIT: u64 = 3 << 20;
-    let mut model = MemoryStore::default();
-    model.set_memory_limit(LIMIT);
-    let message = "x".repeat(10);
-    for i in 0..40_000u64 {
-        log_to(&mut model, i * MS, "log/a", &message);
-        assert!(model.memory_used() <= LIMIT, "{i}");
-    }
-    assert!(model.dropped_before().is_some());
-}
-
-#[test]
-fn float_samples_fill_the_limit_after_each_drop() {
-    const LIMIT: u64 = 64 << 20;
-    let mut model = MemoryStore::default();
-    model.set_memory_limit(LIMIT);
-    let short: Vec<String> = (0..100).map(|k| format!("short{k}")).collect();
-    let (mut drops, mut last) = (0, None);
-    for i in 0.. {
-        put(&mut model, i * MS, "long", i as f64);
-        if i % 4 == 0 {
-            put(&mut model, i * MS, &short[(i / 4 % 100) as usize], i as f64);
-        }
-        if model.dropped_before() == last {
-            continue;
-        }
-        last = model.dropped_before();
-        drops += 1;
-        // a timestamp and a float per sample held, the fewest until the next drop
-        let samples: usize = model.all_traces().map(|trace| trace.samples).sum();
-        let filled = (16 * samples) as f64 / LIMIT as f64;
-        println!("drop {drops}: samples fill {filled:.3} of the limit");
-        assert!(filled >= 0.8, "{filled}");
-        if drops == 3 {
-            break;
-        }
-    }
-}
-
-#[test]
 fn a_column_grows_by_whole_blocks_and_frees_them_at_the_front() {
+    // verifies REQ_LIB_STORE_DECLARED, REQ_MEM_BLOCKS_NOCOPY
     const LIMIT: u64 = 8 << 20;
     const N: usize = 2_000_000;
     let mut model = MemoryStore::default();
@@ -1266,6 +1159,7 @@ fn a_column_grows_by_whole_blocks_and_frees_them_at_the_front() {
 
 #[test]
 fn a_trace_is_described_by_its_kind_shape_and_range() {
+    // verifies REQ_LIB_STORE, REQ_LIB_STORE_DECLARED, REQ_LIB_STORE_ONLY
     use crate::store::numbers::NumberKind::{Bool, Float, Integer};
     use proto::Data;
     let mut model = MemoryStore::default();

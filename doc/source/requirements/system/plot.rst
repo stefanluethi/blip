@@ -24,6 +24,8 @@ and drags, and the legends.
    view shall fit the values instead. Presets saved with a fixed range, or with
    none, shall load to the same picture.
 
+   The outline in the error colour is checked by hand.
+
 .. req:: Zoom and fit the axes of a plot
    :id: REQ_VIS_PLOT_AXES
    :status: implemented
@@ -37,6 +39,9 @@ and drags, and the legends.
    zoomed, its Min and Max fields shall show the range in use as their hints
    and a row Zoomed shall offer a button to fit the axis. The y axis of a Heatmap showing an array at the
    cursor shall stay where the user zoomed it until a double click.
+
+   The row Zoomed with its button, and the zoomed range shown as the hints,
+   are checked by hand.
 
 .. req:: Legends of the plot-like views
    :id: REQ_VIS_LEGEND
@@ -54,6 +59,9 @@ and drags, and the legends.
    and leave out the entries after it for a "…". The value in the legend and
    the tooltip of a Plot shall be those of the same sample. Hovering a value of
    the legend or a statistic below the plot shall show it with all its digits.
+
+   The unit left out for entries that fit, and the legend and tooltip of a
+   Plot showing one sample, are checked by hand.
 
 .. req:: Zoom the shown time range with the mouse wheel
    :id: REQ_VIS_PLOT_WHEEL
@@ -85,6 +93,8 @@ and drags, and the legends.
    in the title row of the view, in one of the four corners of the plot, or
    Hidden.
 
+   The Width of the lines is checked by hand.
+
 .. req:: Line style of a trace
    :id: REQ_VIS_PLOT_LINE_STYLE
    :status: implemented
@@ -95,6 +105,8 @@ and drags, and the legends.
    Solid, Dashed, Dotted or None, saved with the layout. With None the Plot shall
    draw the samples of the trace as points only, whatever Points says. A line
    too long on screen for its pattern to be drawn quickly shall be drawn solid.
+
+   The row of each trace in the properties is checked by hand.
 
 .. req:: Stats of the traces of a Plot
    :id: REQ_VIS_PLOT_STATS
@@ -115,6 +127,8 @@ and drags, and the legends.
    value, with a hysteresis so that noise around it makes no cycles. The stats
    shall be saved with the layout; those of a trace that is not shown shall be
    kept but not shown.
+
+   The buttons that add and remove a stat are checked by hand.
 
 .. req:: A curve is drawn from time buckets
    :id: REQ_VIS_PLOT_M4

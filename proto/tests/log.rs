@@ -39,6 +39,7 @@ fn keys(message: &Message) -> Vec<String> {
 
 #[test]
 fn log_records_round_trip() {
+    // verifies REQ_PROTO_LOG
     for path in ["robot/arm", ""] {
         let bytes = serde_cbor_2::to_vec(&record(path)).unwrap();
         assert_eq!(
@@ -50,6 +51,7 @@ fn log_records_round_trip() {
 
 #[test]
 fn an_empty_path_is_left_out() {
+    // verifies REQ_PROTO_LOG
     assert_eq!(keys(&record("")), ["level", "message", "timestamp"]);
     assert_eq!(
         keys(&record("robot/arm")),
@@ -59,6 +61,7 @@ fn an_empty_path_is_left_out() {
 
 #[test]
 fn a_component_of_an_old_record_is_ignored() {
+    // verifies REQ_PROTO_LOG
     let old = |path, component| {
         let bytes = serde_cbor_2::to_vec(&OldMessage::Log(OldLogRecord {
             timestamp: 3,

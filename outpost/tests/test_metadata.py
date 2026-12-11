@@ -30,6 +30,7 @@ class Drive:
 
 
 def test_a_trace_declares_description_labels_and_range():
+    # verifies REQ_OUTPOST_METADATA
     outpost = Outpost()
     messages = sent(outpost)
     outpost.metadata("motor/state", description="State of the drive", labels={0: "idle", 1: "running", 2: "fault"})
@@ -42,6 +43,7 @@ def test_a_trace_declares_description_labels_and_range():
 
 
 def test_calls_merge_per_path():
+    # verifies REQ_OUTPOST_METADATA
     outpost = Outpost()
     messages = sent(outpost)
     outpost.unit("temp", "°C")
@@ -58,6 +60,7 @@ def test_calls_merge_per_path():
 
 
 def test_metadata_without_the_optional_fields_is_as_before():
+    # verifies REQ_OUTPOST_METADATA
     outpost = Outpost()
     messages = sent(outpost)
     outpost.unit("a", "V")
@@ -75,6 +78,7 @@ def test_metadata_without_the_optional_fields_is_as_before():
     {"value_range": (1,)},
 ])
 def test_bad_metadata_is_refused(kwargs):
+    # verifies REQ_OUTPOST_METADATA
     outpost = Outpost()
     messages = sent(outpost)
     with pytest.raises(ValueError):
@@ -83,6 +87,7 @@ def test_bad_metadata_is_refused(kwargs):
 
 
 def test_the_fields_of_a_dataclass_declare_metadata():
+    # verifies REQ_OUTPOST_METADATA
     outpost = Outpost()
     messages = sent(outpost)
     drive = Drive(1200, 1, 0.5, True, Pose(1.0, 2.0))
@@ -107,6 +112,7 @@ def test_the_fields_of_a_dataclass_declare_metadata():
 
 
 def test_the_module_function_sends_metadata(monkeypatch):
+    # verifies REQ_OUTPOST_METADATA
     messages: List[dict] = []
     # undone after the test, as the outpost is the global one
     monkeypatch.setattr(
@@ -118,6 +124,7 @@ def test_the_module_function_sends_metadata(monkeypatch):
 
 @pytest.mark.asyncio
 async def test_clients_connecting_later_get_the_merged_metadata_once():
+    # verifies REQ_OUTPOST_METADATA
     outpost = Outpost(port=3954)
     outpost.unit("a", "V")
     outpost.metadata("a", description="x")

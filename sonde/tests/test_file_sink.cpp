@@ -92,6 +92,7 @@ void trace(sonde::Queue& queue) {
 }  // namespace
 
 TEST_CASE("a file sink writes a recording") {
+    // verifies REQ_FILE_VERSION, REQ_SONDE_HELLO, REQ_SONDE_SINKS
     const auto path = std::filesystem::path{"traces"} / "file_sink.blip";
     std::filesystem::remove(path);
     sonde::MemorySink memory;
@@ -120,6 +121,7 @@ TEST_CASE("a file sink writes a recording") {
 }
 
 TEST_CASE("the recording fixture is what sonde writes") {
+    // verifies REQ_FILE_VERSION, REQ_PROTO_SCHEMA, REQ_SONDE_SINKS
     const std::filesystem::path fixture = std::filesystem::path{SONDE_TEST_DATA} /
                                           "recording.blip";
     const char* update = std::getenv("SONDE_UPDATE_FIXTURES");
@@ -141,6 +143,7 @@ TEST_CASE("the recording fixture is what sonde writes") {
 }
 
 TEST_CASE("a file sink that cannot open its file fails") {
+    // verifies REQ_SONDE_SINKS
     std::filesystem::create_directories("traces/directory.blip");
     sonde::FileSink file{"traces/directory.blip"};
     CHECK(!file.is_open());
@@ -155,6 +158,7 @@ TEST_CASE("a file sink that cannot open its file fails") {
 }
 
 TEST_CASE("a memory sink clears") {
+    // verifies REQ_SONDE_SINKS
     sonde::MemorySink memory;
     const std::uint8_t byte = 0xf6;
     CHECK(memory.write(&byte, 1));

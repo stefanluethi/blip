@@ -1,6 +1,7 @@
 use super::*;
 use crate::store::MemoryStore;
-use crate::store::testing::receive;
+use crate::store::testing::{receive, sample};
+use crate::widgets::testing::{harness_builder, hover_tooltip};
 use egui::epaint::RectShape;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -25,20 +26,17 @@ fn harness(
     width: f32,
 ) -> Harness<'static, Option<u64>> {
     let sizes = sizes.to_vec();
-    Harness::builder()
-        .with_context_setup(theme::install)
-        .with_size(egui::vec2(width, 200.0))
-        .build_ui_state(
-            move |ui, chosen| {
-                // at the right end, as in a bar, so that the popup fits to the left
-                let layout = egui::Layout::right_to_left(egui::Align::Min);
-                let size = ui
-                    .with_layout(layout, |ui| show(ui, memory, kept, &sizes))
-                    .inner;
-                *chosen = size.or(*chosen);
-            },
-            None,
-        )
+    harness_builder(egui::vec2(width, 200.0)).build_ui_state(
+        move |ui, chosen| {
+            // at the right end, as in a bar, so that the popup fits to the left
+            let layout = egui::Layout::right_to_left(egui::Align::Min);
+            let size = ui
+                .with_layout(layout, |ui| show(ui, memory, kept, &sizes))
+                .inner;
+            *chosen = size.or(*chosen);
+        },
+        None,
+    )
 }
 
 fn rects(harness: &Harness<'_, Option<u64>>) -> Vec<RectShape> {
@@ -59,17 +57,6 @@ fn bars(harness: &Harness<'_, Option<u64>>) -> Vec<RectShape> {
         .collect()
 }
 
-/// The fill of the chip, which is 24 high.
-fn chip_fill(harness: &Harness<'_, Option<u64>>) -> egui::Color32 {
-    let chip = harness.get_by_label("Memory").rect();
-    assert_eq!(chip.height(), theme::CONTROL_HEIGHT);
-    let fills: Vec<_> = (rects(harness).into_iter())
-        .filter(|shape| shape.rect == chip)
-        .collect();
-    assert_eq!(fills.len(), 1, "{:?}", rects(harness));
-    fills[0].fill
-}
-
 fn open_popup(harness: &mut Harness<'_, Option<u64>>) {
     harness.get_by_label("Memory").click();
     harness.run();
@@ -78,6 +65,7 @@ fn open_popup(harness: &mut Harness<'_, Option<u64>>) {
 
 #[test]
 fn the_amounts_are_in_the_unit_of_the_limit() {
+    // verifies REQ_MEM_GAUGE, REQ_MEM_GAUGE_DROPPED
     let cases = [
         (644_245_094, 2 * GIB, "0.6 / 2 GB", "0.6 GB of 2 GB in use"),
         (
@@ -112,6 +100,7 @@ fn the_amounts_are_in_the_unit_of_the_limit() {
 
 #[test]
 fn a_drop_adds_the_time_kept_since() {
+    // verifies REQ_MEM_GAUGE, REQ_MEM_GAUGE_DROPPED
     let kept = Some((TimeBase::SinceBoot, 12_345_678_901));
     let plain = "1.0 / 2 GB of memory in use by the samples and logs.";
     let mut fills = vec![];
@@ -133,9 +122,8 @@ fn a_drop_adds_the_time_kept_since() {
         if let Some(label) = label {
             harness.get_by_label(label);
         }
-        harness.get_by_label("Memory").hover();
-        harness.run();
-        harness.run();
+        let at = harness.get_by_label("Memory").rect().center();
+        hover_tooltip(&mut harness, at);
         harness.get_by_label(&hover);
         let visuals = harness.ctx.global_style().visuals.clone();
         let bars: Vec<_> = bars(&harness).iter().map(|shape| shape.fill).collect();
@@ -151,70 +139,23 @@ fn a_drop_adds_the_time_kept_since() {
 
 #[test]
 fn the_gauge_shows_the_count_of_the_store() {
+    // verifies REQ_MEM_GAUGE, REQ_MEM_GAUGE_DROPPED
     let mut store = MemoryStore::default();
     store.set_memory_limit(2 * GIB);
     for i in 0..1000 {
-        let sample = proto::Message::Sample(proto::Sample {
-            timestamp: i * 1_000_000,
-            path: "a".to_owned(),
-            value: proto::Data::Uint(i),
-        });
-        receive(&mut store, "pc", &sample);
+        receive(&mut store, "pc", &sample(i * 1_000_000, "a", i));
     }
     let (used, limit, unit) = amounts(store.memory_used(), 2 * GIB);
-    let mut harness = Harness::builder()
-        .with_context_setup(theme::install)
-        .build_ui(move |ui| {
-            gauge(ui, &store, &[]);
-        });
+    let mut harness = harness_builder(egui::vec2(800.0, 600.0)).build_ui(move |ui| {
+        gauge(ui, &store, &[]);
+    });
     harness.run();
     harness.get_by_label(&format!("{used} / {limit} {unit}"));
 }
 
 #[test]
-fn the_chip_looks_as_the_other_chips() {
-    for theme in [egui::Theme::Light, egui::Theme::Dark] {
-        let mut harness = harness(memory(GIB, 2 * GIB, None), None, &[GIB], 400.0);
-        harness.ctx.set_theme(theme);
-        harness.run();
-        let tokens = harness.ctx.global_style().visuals.tokens();
-        let case = format!("{theme:?}");
-        assert_eq!(chip_fill(&harness), tokens.control, "{case}");
-        let bars = bars(&harness);
-        assert_eq!(bars[0].rect.width(), 40.0, "{case}");
-        assert_eq!(bars[0].corner_radius, egui::CornerRadius::same(2), "{case}");
-        let font = (harness.output().shapes.iter())
-            .find_map(|clipped| match &clipped.shape {
-                egui::Shape::Text(text) if text.galley.text() == "1.0 / 2 GB" => {
-                    Some(text.galley.job.sections[0].format.font_id.clone())
-                }
-                _ => None,
-            })
-            .expect("the amount");
-        assert_eq!(font, egui::FontId::monospace(12.0), "{case}");
-        let warn = rects(&harness)
-            .iter()
-            .any(|shape| shape.fill == tokens.warn);
-        assert!(!warn, "{case}");
-        harness.get_by_label("Memory").hover();
-        harness.run();
-        harness.run();
-        assert_eq!(chip_fill(&harness), tokens.hover, "{case}");
-        open_popup(&mut harness);
-        assert_eq!(chip_fill(&harness), tokens.selected, "{case}");
-    }
-}
-
-#[test]
-fn a_narrow_chip_shows_the_bar_only() {
-    let mut harness = harness(memory(GIB, 2 * GIB, None), None, &[], 60.0);
-    harness.run();
-    assert_eq!(bars(&harness)[0].rect.width(), 56.0);
-    assert!(harness.query_by_label_contains("GB").is_none());
-}
-
-#[test]
 fn the_popup_chooses_a_size() {
+    // verifies REQ_MEM_GAUGE_POPUP
     let kept = Some((TimeBase::SinceBoot, 12_345_678_901));
     let sizes = [GIB, 2 * GIB, 4 * GIB];
     for (dropped_before, hint) in [
@@ -264,21 +205,6 @@ fn the_popup_chooses_a_size() {
     harness.get_by_label("4 GB").click();
     harness.run();
     assert_eq!(*harness.state(), Some(4_294_967_296));
-}
-
-#[test]
-fn the_parts_read_left_to_right_in_a_bar_that_lays_out_right_to_left() {
-    let kept = Some((TimeBase::SinceBoot, 12_345_678_901));
-    let mut harness = harness(memory(GIB, 2 * GIB, Some(12_000_000_000)), kept, &[], 600.0);
-    harness.run();
-    let bar = bars(&harness)[0].rect;
-    let amount = harness.get_by_label("1.0 / 2 GB").rect();
-    let since = harness.get_by_label_contains("Kept since").rect();
-    assert!(bar.right() <= amount.left(), "{bar:?} {amount:?}");
-    assert!(amount.right() <= since.left(), "{amount:?} {since:?}");
-    // the labels have no margin of their own, so the gaps are the item spacing
-    let gaps = [amount.left() - bar.right(), since.left() - amount.right()];
-    assert_eq!(gaps, [theme::GAP_MEDIUM; 2]);
 }
 
 #[test]

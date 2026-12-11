@@ -1,6 +1,7 @@
 use super::*;
 use crate::store::MemoryStore;
 use crate::store::numbers::DisplayFormat;
+use crate::widgets::testing::harness_builder;
 use crate::widgets::view::plot::Interpolation;
 use crate::widgets::view::{ViewKind, ViewType};
 use egui_kittest::Harness;
@@ -29,25 +30,23 @@ fn harness_with(
 
 /// A harness showing the properties panel of `layout`, with what is selected in it.
 fn harness_of(layout: Layout, model: MemoryStore) -> Harness<'static, Layout> {
-    Harness::builder()
-        .with_context_setup(crate::widgets::theme::install)
-        .with_size(egui::vec2(300.0, 800.0))
-        .build_ui_state(
-            move |ui, layout: &mut Layout| {
-                let connected = Default::default();
-                let context = PropertiesContext {
-                    store: &model,
-                    connected: &connected,
-                    plots: &crate::widgets::view::NO_PLOTS,
-                };
-                layout.properties_ui(ui, &context);
-            },
-            layout,
-        )
+    harness_builder(egui::vec2(300.0, 800.0)).build_ui_state(
+        move |ui, layout: &mut Layout| {
+            let connected = Default::default();
+            let context = PropertiesContext {
+                store: &model,
+                connected: &connected,
+                plots: &crate::widgets::view::NO_PLOTS,
+            };
+            layout.properties_ui(ui, &context);
+        },
+        layout,
+    )
 }
 
 #[test]
 fn properties_of_the_selected_view_are_changed() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS
     let mut harness = harness(|_, views| views[0]);
     harness.run();
     harness.get_by_label("Step").click();
@@ -71,6 +70,7 @@ fn selected_plot(harness: &Harness<'_, Layout>) -> crate::widgets::view::plot::P
 
 #[test]
 fn stats_are_added_and_removed_in_the_properties() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS
     use crate::widgets::view::stats::Stat;
 
     let mut harness = harness(|_, views| views[0]);
@@ -104,6 +104,7 @@ fn stats_are_added_and_removed_in_the_properties() {
 
 #[test]
 fn number_fields_keep_partial_numbers_and_are_auto_when_empty() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS
     let mut harness = harness(|_, views| views[0]);
     harness.run();
     // the fields are the name, the y axis min, max and label
@@ -127,6 +128,7 @@ fn number_fields_keep_partial_numbers_and_are_auto_when_empty() {
 
 #[test]
 fn numbers_take_a_format_and_other_traces_do_not() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS
     let mut model = MemoryStore::default();
     for (path, value) in [
         ("motor/errors", proto::Data::Uint(3)),
@@ -169,6 +171,7 @@ fn numbers_take_a_format_and_other_traces_do_not() {
 
 #[test]
 fn floats_are_not_offered_hex_or_binary() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS
     let mut model = MemoryStore::default();
     model.traces.append(&proto::Sample {
         timestamp: 0,
@@ -196,6 +199,7 @@ fn floats_are_not_offered_hex_or_binary() {
 
 #[test]
 fn groups_are_renamed_while_typing_but_not_to_blank_names() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS
     let mut harness = harness(|tab, _| tab);
     harness.run();
     let tab = harness.state().selected.unwrap();
@@ -214,6 +218,7 @@ fn groups_are_renamed_while_typing_but_not_to_blank_names() {
 
 #[test]
 fn a_blank_name_shows_the_name_kept_and_comes_back_on_leaving_the_field() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS
     let mut harness = harness(|_, views| views[0]);
     harness.run();
     let plot = harness.state().selected.unwrap();
@@ -241,6 +246,7 @@ fn a_blank_name_shows_the_name_kept_and_comes_back_on_leaving_the_field() {
 
 #[test]
 fn groups_are_arranged_by_a_choice_of_three() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS
     let mut harness = harness(|tab, _| tab);
     harness.run();
     let tab = harness.state().selected.unwrap();
@@ -262,6 +268,7 @@ fn groups_are_arranged_by_a_choice_of_three() {
 
 #[test]
 fn arranging_views_as_tabs_puts_each_in_a_tab_named_after_it() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS
     use crate::workbench::layout::tests::assert_tab_of;
 
     let mut harness = harness(|tab, _| tab);
@@ -294,6 +301,7 @@ fn arranging_views_as_tabs_puts_each_in_a_tab_named_after_it() {
 
 #[test]
 fn a_long_name_is_cut_off_before_the_kind() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS
     let long = "A view with a name far too long for the properties panel";
     let mut harness = harness(|_, views| views[0]);
     let plot = harness.state().selected.unwrap();
@@ -306,6 +314,7 @@ fn a_long_name_is_cut_off_before_the_kind() {
 
 #[test]
 fn nested_groups_are_arranged_and_named_in_the_properties() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS
     use crate::workbench::layout::tests::nested;
 
     for depth in [2, 3] {

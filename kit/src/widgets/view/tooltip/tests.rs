@@ -1,6 +1,6 @@
 use super::*;
+use crate::widgets::testing::harness_builder;
 use crate::widgets::theme;
-use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
 fn trace(name: &str, path: &str, index: usize) -> TraceName {
@@ -13,6 +13,7 @@ fn trace(name: &str, path: &str, index: usize) -> TraceName {
 
 #[test]
 fn the_values_line_up_right_in_columns_as_wide_as_the_widest() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
     let tooltip = Tooltip::new(Header::Text("0:00:30.000".into()))
         .group(vec![
             Row::new(
@@ -25,11 +26,9 @@ fn the_values_line_up_right_in_columns_as_wide_as_the_widest() {
             Row::new(Label::Weak("Samples".into()), [Value::text("42")]),
             Row::new(Label::Weak("Outliers".into()), [Value::faint("0")]),
         ]);
-    let mut harness = Harness::builder()
-        .with_context_setup(crate::widgets::theme::install)
-        .build_ui(|ui| {
-            tooltip.ui(ui);
-        });
+    let mut harness = harness_builder(egui::vec2(800.0, 600.0)).build_ui(|ui| {
+        tooltip.ui(ui);
+    });
     harness.run();
     let rect = |label: &str| harness.get_by_label(label).rect();
     let right = rect("1200 rpm").right();
@@ -49,6 +48,7 @@ fn the_values_line_up_right_in_columns_as_wide_as_the_widest() {
 
 #[test]
 fn columns_are_as_wide_as_their_widest_text() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
     let tooltip = Tooltip::default().group(vec![
         Row::new(
             Label::Weak("a".into()),
@@ -66,8 +66,7 @@ fn columns_are_as_wide_as_their_widest_text() {
         ),
     ]);
     let traced = Tooltip::default().group(vec![Row::new(Label::Trace(trace("x", "x", 0)), [])]);
-    Harness::builder()
-        .with_context_setup(crate::widgets::theme::install)
+    harness_builder(egui::vec2(800.0, 600.0))
         .build_ui(|ui| {
             let width = |text: &str| text_size(ui, text, egui::TextStyle::Body).x;
             assert_eq!(
@@ -82,6 +81,7 @@ fn columns_are_as_wide_as_their_widest_text() {
 
 #[test]
 fn tones_take_their_colours_from_the_theme() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
     for theme in [egui::Theme::Dark, egui::Theme::Light] {
         let ctx = egui::Context::default();
         theme::install(&ctx);
@@ -97,6 +97,7 @@ fn tones_take_their_colours_from_the_theme() {
 
 #[test]
 fn missing_and_null_values_are_faint() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
     assert_eq!(Value::missing(), Value::new("—", Tone::Faint));
     let number = |number, format, unit| Value::number(number, 4, format, unit);
     let default = DisplayFormat::Default;
@@ -117,6 +118,8 @@ fn missing_and_null_values_are_faint() {
 
 #[test]
 fn labelled_values_have_their_number_faint() {
+    // verifies REQ_META_LABELS, REQ_META_TOOLTIP, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER
+    // verifies REQ_VIS_TOOLTIP
     use crate::store::numbers::Number::{Null, Uint};
     let labels: Labels = [(0, "off".to_owned()), (1, "on".to_owned())].into();
     let labelled =
@@ -130,6 +133,7 @@ fn labelled_values_have_their_number_faint() {
 
 #[test]
 fn the_footer_has_the_name_and_description_in_at_most_3_lines() {
+    // verifies REQ_META_TOOLTIP, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
     let tooltip = Tooltip::default().describe("mode", Some("Operating mode"));
     assert_eq!(
         tooltip.footer,
@@ -142,25 +146,21 @@ fn the_footer_has_the_name_and_description_in_at_most_3_lines() {
     assert_eq!(Tooltip::default().describe("mode", Some("")).footer, None);
 
     let long = Tooltip::default().describe("mode", Some(&"word ".repeat(120)));
-    let mut harness = Harness::builder()
-        .with_context_setup(crate::widgets::theme::install)
-        .build_ui(|ui| {
-            let job = long.footer_job(ui, 200.0).expect("a footer");
-            let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
-            assert_eq!(galley.rows.len(), 3);
-            let last = galley.rows[2].row.glyphs.last().expect("glyphs");
-            assert_eq!(last.chr, '…');
-        });
+    let mut harness = harness_builder(egui::vec2(800.0, 600.0)).build_ui(|ui| {
+        let job = long.footer_job(ui, 200.0).expect("a footer");
+        let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
+        assert_eq!(galley.rows.len(), 3);
+        let last = galley.rows[2].row.glyphs.last().expect("glyphs");
+        assert_eq!(last.chr, '…');
+    });
     harness.run();
 
     let tooltip = Tooltip::new(Header::Text("0:00:01.000".into()))
         .group(vec![Row::new(Label::Weak("a".into()), [Value::text("1")])])
         .describe("mode", Some("Operating mode"));
-    let mut harness = Harness::builder()
-        .with_context_setup(crate::widgets::theme::install)
-        .build_ui(|ui| {
-            tooltip.ui(ui);
-        });
+    let mut harness = harness_builder(egui::vec2(800.0, 600.0)).build_ui(|ui| {
+        tooltip.ui(ui);
+    });
     harness.run();
     let footer = harness.get_by_label("mode Operating mode");
     assert!(footer.rect().top() > harness.get_by_label("a").rect().bottom());

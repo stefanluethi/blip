@@ -17,6 +17,7 @@ fn rect(x: f32, y: f32, w: f32, h: f32) -> egui::Rect {
 
 #[test]
 fn the_middle_of_a_view_is_inset_by_a_quarter_and_at_least_40_px() {
+    // verifies REQ_LAY_DROP_CENTER, REQ_LAY_DROP_SIDE
     assert_eq!(
         middle(rect(0.0, 0.0, 100.0, 100.0)),
         rect(25.0, 25.0, 50.0, 50.0)
@@ -37,6 +38,7 @@ fn the_middle_of_a_view_is_inset_by_a_quarter_and_at_least_40_px() {
 
 #[test]
 fn a_card_takes_the_middle_as_a_whole_and_the_rest_by_side() {
+    // verifies REQ_LAY_DROP_CENTER, REQ_LAY_DROP_SIDE
     let card = rect(0.0, 0.0, 100.0, 100.0);
     assert_eq!(drop_on_card(card, egui::pos2(50.0, 50.0)), Drop::Into);
     assert_eq!(drop_on_card(card, egui::pos2(26.0, 50.0)), Drop::Into);
@@ -58,6 +60,7 @@ fn a_card_takes_the_middle_as_a_whole_and_the_rest_by_side() {
 
 #[test]
 fn the_marker_is_the_half_at_a_side_and_the_whole_view_in_the_middle() {
+    // verifies REQ_LAY_DROP_CENTER, REQ_LAY_DROP_SIDE
     let n = nested();
     let card = rect(0.0, 0.0, 100.0, 100.0);
     let shown = Shown {
@@ -83,6 +86,7 @@ fn the_marker_is_the_half_at_a_side_and_the_whole_view_in_the_middle() {
 
 #[test]
 fn the_empty_part_of_a_tab_row_takes_the_dragged_one_as_last_tab() {
+    // verifies REQ_LAY_DROP_TABS, REQ_LAY_NEST_ROW
     let n = nested();
     let row = rect(300.0, 0.0, 100.0, 28.0);
     let shown = Shown {
@@ -116,6 +120,7 @@ fn the_empty_part_of_a_tab_row_takes_the_dragged_one_as_last_tab() {
 
 #[test]
 fn the_padding_of_a_group_of_tabs_takes_the_drop_beside_the_whole_group() {
+    // verifies REQ_LAY_DROP_EDGE
     let n = nested();
     let outer = root(&n.layout);
     // the group nested at the right and bottom of the outer one, below its padding, and

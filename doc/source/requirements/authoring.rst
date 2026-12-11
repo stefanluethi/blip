@@ -20,22 +20,17 @@ Need types
    * - ``arch``
      - ``ARCH_``
      - Architecture elements (components) that implement requirements.
-   * - ``test``
-     - ``TEST_``
-     - Test cases that verify requirements.
 
-IDs are mandatory and must match ``^(STK|REQ|ARCH|TEST)_[A-Z0-9_]+$``.
+IDs are mandatory and must match ``^(STK|REQ|ARCH)_[A-Z0-9_]+$``.
 
 Where items go
 --------------
 
 Stakeholder needs are in :doc:`stakeholder` and architecture elements in
 :doc:`architecture`. Requirements have one page per area in ``system/`` (and
-``documentation/`` for the documentation), tests one page per area in
-``tests/``, named like the requirements page of the first requirement each
-verifies. A new area gets a page in ``system/`` and in ``tests/``, listed in the
-toctree of both ``index.rst`` files. Keep a page to a few hundred lines; split
-one that grows past that by topic.
+``documentation/`` for the documentation). A new area gets a page in
+``system/``, listed in its ``index.rst``. Keep a page to a few hundred lines;
+split one that grows past that by topic.
 
 Options and links
 -----------------
@@ -52,12 +47,44 @@ Options and links
    Optional justification.
 ``:satisfies:``
    ``req`` |rarr| ``stk``, ``arch`` |rarr| ``req``.
-``:verifies:``
-   ``test`` |rarr| ``req``.
 ``:implements:``
    Reserved for linking code-level items to ``arch`` elements.
 
 .. |rarr| unicode:: U+2192
+
+Tests
+-----
+
+A test is not a need. It names the requirements it verifies in a ``verifies``
+comment with one or more IDs, comma separated; more than fit in 100 columns
+go on a second ``verifies`` line. ``doc/trace.py`` collects the comments from
+the code, lists the tests in the box of each requirement and fails the build
+when an ``implemented`` or ``verified`` requirement has none. A comment that
+names an ID that is not a requirement fails the build too. A requirement
+that cannot be tested by a program says in its text how it is checked (by
+review, by hand, by eye in the screenshots).
+
+The comment names the nearest definition above it in the same file (``fn``,
+``def`` or ``TEST_CASE``), so it goes inside the test:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
+
+   * - Where
+     - Form
+   * - Rust ``#[test] fn``
+     - ``// verifies REQ_A, REQ_B`` as the first line inside the ``{``
+   * - pytest ``def test_x``
+     - ``# verifies REQ_A`` as the first line of the body, before the docstring
+   * - Catch2 ``TEST_CASE``
+     - ``// verifies REQ_A`` as the first line inside the ``{``; a ``SECTION``
+       about another requirement gets its own line inside it
+   * - a row of a table-driven test
+     - ``// verifies REQ_C`` at the end of the row or on the line above it,
+       inside the test function
+   * - ``check.sh``, ``doc/Makefile``, a workflow
+     - ``# verifies REQ_A`` on the line above the command or step
 
 Example
 -------

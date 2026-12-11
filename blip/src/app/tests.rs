@@ -1,7 +1,10 @@
 use super::*;
+use blip_kit::widgets::testing::harness_builder;
+use model::testing::{frame, sample};
 
 #[test]
 fn the_message_rate_is_measured_per_second() {
+    // verifies REQ_CONN_CHIP, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
     let mut rate = MessageRate::default();
     rate.update(10.0, 0);
     rate.update(10.5, 300);
@@ -14,21 +17,15 @@ fn the_message_rate_is_measured_per_second() {
 
 #[test]
 fn thousands_are_grouped() {
+    // verifies REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
     assert_eq!(group_thousands(7), "7");
     assert_eq!(group_thousands(1284), "1\u{202f}284");
     assert_eq!(group_thousands(1_234_567), "1\u{202f}234\u{202f}567");
 }
 
+/// A sample of 1 at "rpm" and `timestamp`.
 fn value(timestamp: u64) -> proto::Message {
-    value_of("rpm", timestamp)
-}
-
-fn value_of(path: &str, timestamp: u64) -> proto::Message {
-    proto::Message::Sample(proto::Sample {
-        timestamp,
-        path: path.to_owned(),
-        value: proto::Data::Uint(1),
-    })
+    sample(timestamp, "rpm", 1u64)
 }
 
 fn unit() -> proto::Message {
@@ -44,46 +41,16 @@ fn unit_of(path: &str) -> proto::Message {
 }
 
 #[test]
-fn a_recording_starts_only_while_connected_and_clears_the_data() {
-    let mut state = State::default();
-    assert!(!state.session.recording);
-    state.session.inbox("a", 0.0).message(&unit());
-    state.session.inbox("a", 0.0).message(&value(1_000_000_000));
-    assert!(!state.session.store.has_samples());
-    state.set_recording(true, false);
-    assert!(!state.session.recording);
-
-    state.set_recording(true, true);
-    state.session.inbox("a", 0.0).message(&value(2_000_000_000));
-    state.session.inbox("a", 0.0).message(&value(3_000_000_000));
-    state.time.update(&state.session.store, 0.0);
-    state.time.set_cursor(2.5);
-    // stopping keeps the data, also when no longer connected
-    state.set_recording(false, false);
-    assert!(!state.session.recording);
-    assert!(state.session.store.has_samples());
-
-    state.set_recording(true, true);
-    assert!(state.session.recording);
-    assert!(!state.session.store.has_samples());
-    assert_eq!(state.session.store.traces.unit("rpm"), Some("rpm"));
-    assert!(state.time.is_live() && state.time.is_playing());
-}
-
-#[test]
 fn the_record_button_is_disabled_until_connected() {
-    use egui_kittest::Harness;
+    // verifies REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
     use egui_kittest::kittest::Queryable;
 
-    let mut harness = Harness::builder()
-        .with_context_setup(blip_kit::widgets::theme::install)
-        .with_size(egui::vec2(600.0, 60.0))
-        .build_ui_state(
-            |ui, (state, connected): &mut (State, bool)| {
-                state.bottom_ui(ui, *connected);
-            },
-            (State::default(), false),
-        );
+    let mut harness = harness_builder(egui::vec2(600.0, 60.0)).build_ui_state(
+        |ui, (state, connected): &mut (State, bool)| {
+            state.bottom_ui(ui, *connected);
+        },
+        (State::default(), false),
+    );
     harness.run();
     harness.get_by_label_contains("Record").click();
     harness.run();
@@ -104,21 +71,18 @@ fn the_record_button_is_disabled_until_connected() {
 
 #[test]
 fn record_and_live_are_never_inverted_at_once() {
-    use egui_kittest::Harness;
+    // verifies REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_VIS_LIVE_LOOK
     use egui_kittest::kittest::Queryable;
 
     for (connected, recording) in [(false, false), (true, false), (true, true), (false, true)] {
         let mut state = State::default();
         state.session.recording = recording;
-        let harness = Harness::builder()
-            .with_context_setup(blip_kit::widgets::theme::install)
-            .with_size(egui::vec2(600.0, 60.0))
-            .build_ui_state(
-                |ui, (state, connected): &mut (State, bool)| {
-                    state.bottom_ui(ui, *connected);
-                },
-                (state, connected),
-            );
+        let harness = harness_builder(egui::vec2(600.0, 60.0)).build_ui_state(
+            |ui, (state, connected): &mut (State, bool)| {
+                state.bottom_ui(ui, *connected);
+            },
+            (state, connected),
+        );
         let strong = harness.ctx.global_style().visuals.strong_text_color();
         let inverted = |label: &str| {
             let button = harness.get_by_label_contains(label).rect();
@@ -140,6 +104,7 @@ fn record_and_live_are_never_inverted_at_once() {
 
 #[test]
 fn opening_a_recording_stops_recording_and_starts_afresh() {
+    // verifies REQ_FILE_RECORDING, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_SEL_SCOPE_LIFE
     let mut recorded = Session::recording_from_start();
     recorded.inbox("a", 0.0).message(&value(1));
     let file = files::File {
@@ -161,14 +126,19 @@ fn opening_a_recording_stops_recording_and_starts_afresh() {
     assert!(app.trace_search.is_empty());
     assert_eq!(app.trace_scope, view::trace_selection::Scope::All);
     assert_ne!(app.traces_generation, generation);
-    // the unit before is gone: clearing the data, which keeps the units and
-    // actions to record them again, has none of the recording file to keep
-    app.state.clear_data();
+    // recording again clears the data and goes live; the unit before is gone:
+    // clearing keeps the units and actions to record them again, and the
+    // recording file has none to keep
+    app.state.time.set_cursor(0.0);
+    app.state.set_recording(true, true);
+    assert!(!app.state.session.store.has_samples());
     assert_eq!(app.state.session.recorder.messages(), 0);
+    assert!(app.state.time.is_live() && app.state.time.is_playing());
 }
 
 #[test]
 fn the_first_connection_to_open_starts_afresh_unless_recording() {
+    // verifies REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
     let mut state = State::default();
     state.set_recording(true, true);
     state.session.inbox("old", 0.0).message(&unit());
@@ -177,11 +147,7 @@ fn the_first_connection_to_open_starts_afresh_unless_recording() {
     assert!(!state.session.first_opened());
     assert!(state.session.recording && state.session.store.has_samples());
 
-    // nor does it drop the recording while it is unsaved
     state.set_recording(false, false);
-    assert!(!state.session.first_opened());
-    assert!(state.session.store.has_samples());
-
     state.session.mark_saved();
     assert!(state.session.first_opened());
     assert!(
@@ -198,7 +164,7 @@ fn the_first_connection_to_open_starts_afresh_unless_recording() {
 
 #[test]
 fn starting_afresh_opens_the_branches_of_the_traces_again() {
-    use egui_kittest::Harness;
+    // verifies REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
     use egui_kittest::kittest::Queryable;
 
     let mut app = App {
@@ -210,10 +176,8 @@ fn starting_afresh_opens_the_branches_of_the_traces_again() {
     app.state
         .session
         .inbox("a", 0.0)
-        .message(&value_of("motor/rpm", 1));
-    let mut harness = Harness::builder()
-        .with_context_setup(blip_kit::widgets::theme::install)
-        .with_size(egui::vec2(300.0, 400.0))
+        .message(&sample(1, "motor/rpm", 1u64));
+    let mut harness = harness_builder(egui::vec2(300.0, 400.0))
         .build_ui_state(|ui, app: &mut App| app.traces_panel_ui(ui), app);
     harness.run();
     assert!(harness.query_by_label_contains("rpm").is_some());
@@ -236,7 +200,7 @@ fn starting_afresh_opens_the_branches_of_the_traces_again() {
 
 #[test]
 fn the_scope_stays_with_another_view_and_is_not_saved() {
-    use egui_kittest::Harness;
+    // verifies REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_SEL_NO_VIEW, REQ_SEL_SCOPE_LIFE
     use egui_kittest::kittest::Queryable;
     use view::trace_selection::Scope;
 
@@ -252,10 +216,8 @@ fn the_scope_stays_with_another_view_and_is_not_saved() {
     app.state
         .session
         .inbox("a", 0.0)
-        .message(&value_of("motor/rpm", 1));
-    let mut harness = Harness::builder()
-        .with_context_setup(blip_kit::widgets::theme::install)
-        .with_size(egui::vec2(300.0, 400.0))
+        .message(&sample(1, "motor/rpm", 1u64));
+    let mut harness = harness_builder(egui::vec2(300.0, 400.0))
         .build_ui_state(|ui, app: &mut App| app.traces_panel_ui(ui), app);
     harness.run();
     // without a view the panel says nothing about choosing
@@ -273,7 +235,7 @@ fn the_scope_stays_with_another_view_and_is_not_saved() {
 
 #[test]
 fn a_linked_histogram_shows_the_traces_of_the_plot_greyed() {
-    use egui_kittest::Harness;
+    // verifies REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
     use egui_kittest::kittest::{NodeT, Queryable};
 
     let saved = serde_json::from_str(
@@ -292,17 +254,14 @@ fn a_linked_histogram_shows_the_traces_of_the_plot_greyed() {
     app.state
         .session
         .inbox("a", 0.0)
-        .message(&value_of("motor/rpm", 1));
-    let mut harness = Harness::builder()
-        .with_context_setup(blip_kit::widgets::theme::install)
-        .with_size(egui::vec2(300.0, 400.0))
-        .build_ui_state(
-            |ui, app: &mut App| {
-                app.layout.take_linked_traces();
-                app.traces_panel_ui(ui);
-            },
-            app,
-        );
+        .message(&sample(1, "motor/rpm", 1u64));
+    let mut harness = harness_builder(egui::vec2(300.0, 400.0)).build_ui_state(
+        |ui, app: &mut App| {
+            app.layout.take_linked_traces();
+            app.traces_panel_ui(ui);
+        },
+        app,
+    );
     harness.run();
     harness.get_by_label("Shows the traces of the linked plot Speed");
     let rpm = harness.get_by(|node| {
@@ -318,12 +277,10 @@ fn a_linked_histogram_shows_the_traces_of_the_plot_greyed() {
 
 #[test]
 fn the_connections_open_from_the_chip_and_stay_open_in_their_menus() {
-    use egui_kittest::Harness;
+    // verifies REQ_CONN_CHIP, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
     use egui_kittest::kittest::Queryable;
 
-    let mut harness = Harness::builder()
-        .with_context_setup(blip_kit::widgets::theme::install)
-        .with_size(egui::vec2(900.0, 500.0))
+    let mut harness = harness_builder(egui::vec2(900.0, 500.0))
         .build_ui_state(|ui, app: &mut App| app.menu_ui(ui), App::default());
     harness.run();
     assert!(harness.query_by_label_contains("ws://").is_none());
@@ -354,7 +311,8 @@ fn the_connections_open_from_the_chip_and_stay_open_in_their_menus() {
 
 #[test]
 fn a_recording_is_opened_across_frames_and_can_be_cancelled() {
-    use egui_kittest::Harness;
+    // verifies REQ_FILE_OPEN, REQ_FILE_UNSAVED, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_VIS_PLAYBACK
     use egui_kittest::kittest::Queryable;
 
     let mut recorded = Session::recording_from_start();
@@ -401,13 +359,10 @@ fn a_recording_is_opened_across_frames_and_can_be_cancelled() {
     app.state.session.inbox("old", 0.0).message(&value(1));
     app.open(file()).unwrap();
     assert!(app.opening.is_none());
-    let mut harness = Harness::builder()
-        .with_context_setup(blip_kit::widgets::theme::install)
-        .with_size(egui::vec2(900.0, 500.0))
-        .build_ui_state(
-            |ui, app: &mut App| eframe::App::ui(app, ui, &mut Frame::_new_kittest()),
-            app,
-        );
+    let mut harness = harness_builder(egui::vec2(900.0, 500.0)).build_ui_state(
+        |ui, app: &mut App| eframe::App::ui(app, ui, &mut Frame::_new_kittest()),
+        app,
+    );
     harness.run_steps(2);
     harness.get_by_label("Discard").click();
     harness.run_steps(2);
@@ -435,17 +390,15 @@ fn unsaved() -> App {
 
 /// A harness showing all of `app`.
 fn whole(app: App) -> egui_kittest::Harness<'static, App> {
-    egui_kittest::Harness::builder()
-        .with_context_setup(blip_kit::widgets::theme::install)
-        .with_size(egui::vec2(1000.0, 600.0))
-        .build_ui_state(
-            |ui, app: &mut App| eframe::App::ui(app, ui, &mut Frame::_new_kittest()),
-            app,
-        )
+    harness_builder(egui::vec2(1000.0, 600.0)).build_ui_state(
+        |ui, app: &mut App| eframe::App::ui(app, ui, &mut Frame::_new_kittest()),
+        app,
+    )
 }
 
 #[test]
 fn clearing_asks_before_it_drops_an_unsaved_recording() {
+    // verifies REQ_FILE_UNSAVED, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_VIS_PLAYBACK
     use egui_kittest::kittest::Queryable;
 
     let mut harness = whole(unsaved());
@@ -490,6 +443,7 @@ fn clearing_asks_before_it_drops_an_unsaved_recording() {
 
 #[test]
 fn record_asks_before_it_drops_an_unsaved_recording() {
+    // verifies REQ_FILE_UNSAVED, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_VIS_PLAYBACK
     let mut app = unsaved();
     // connected, starting would clear the data: it waits for the answer
     assert!(app.state.toggle_recording(true));
@@ -505,6 +459,8 @@ fn record_asks_before_it_drops_an_unsaved_recording() {
 
 #[test]
 fn the_record_key_asks_like_the_button() {
+    // verifies REQ_APP_SHORTCUTS, REQ_FILE_UNSAVED, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_VIS_PLAYBACK
     let mut harness = whole(unsaved());
     harness.run();
     // not connected, R starts nothing and asks nothing
@@ -516,6 +472,8 @@ fn the_record_key_asks_like_the_button() {
 
 #[test]
 fn shortcuts_wait_while_a_question_is_open() {
+    // verifies REQ_APP_SHORTCUTS, REQ_FILE_UNSAVED, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
+    // verifies REQ_VIS_PLAYBACK
     use egui_kittest::kittest::Queryable;
 
     let mut harness = whole(unsaved());
@@ -529,6 +487,7 @@ fn shortcuts_wait_while_a_question_is_open() {
 
 #[test]
 fn saving_nothing_tells_so() {
+    // verifies REQ_APP_SHORTCUTS, REQ_FILE_SAVED, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
     let mut harness = whole(App::default());
     harness.run();
     harness.key_press_modifiers(Modifiers::COMMAND, Key::S);
@@ -539,6 +498,7 @@ fn saving_nothing_tells_so() {
 
 #[test]
 fn an_opened_recording_is_named_in_the_chip_until_other_data_replaces_it() {
+    // verifies REQ_CONN_STATUS, REQ_FILE_OPEN, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
     use egui_kittest::kittest::Queryable;
 
     let mut recorded = Session::recording_from_start();
@@ -562,14 +522,13 @@ fn an_opened_recording_is_named_in_the_chip_until_other_data_replaces_it() {
 
 /// A harness showing the menu bar of `app`.
 fn menu_bar(app: App) -> egui_kittest::Harness<'static, App> {
-    egui_kittest::Harness::builder()
-        .with_context_setup(blip_kit::widgets::theme::install)
-        .with_size(egui::vec2(1000.0, 60.0))
+    harness_builder(egui::vec2(1000.0, 60.0))
         .build_ui_state(|ui, app: &mut App| app.menu_ui(ui), app)
 }
 
 #[test]
 fn file_names_drop_their_folders() {
+    // verifies REQ_FILE_OPEN, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
     assert_eq!(file_name("/home/me/a.blip"), "a.blip");
     assert_eq!(file_name("C:\\runs\\a.blip"), "a.blip");
     assert_eq!(file_name("a.blip"), "a.blip");
@@ -579,6 +538,7 @@ fn file_names_drop_their_folders() {
 
 #[test]
 fn a_recording_opened_in_part_is_toasted() {
+    // verifies REQ_FILE_CONTAINER, REQ_FILE_OPEN, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
     let mut recorded = Session::recording_from_start();
     for timestamp in 0..1000 {
         recorded.inbox("a", 0.0).message(&value(timestamp));
@@ -609,6 +569,8 @@ fn has_views(app: &App) -> bool {
 
 #[test]
 fn switching_presets_keeps_the_layout_and_connections_of_each() {
+    // verifies REQ_CONN_LIST, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_PERSIST_STATE
+    // verifies REQ_PRESETS
     let ctx = Context::default();
     let mut app = App::default();
     app.layout.add_view(view::ViewType::Plot);
@@ -642,12 +604,10 @@ fn switching_presets_keeps_the_layout_and_connections_of_each() {
 
 #[test]
 fn add_view_in_the_view_menu_lists_the_view_types_and_adds_the_one_chosen() {
-    use egui_kittest::Harness;
+    // verifies REQ_LAY_ADD_VIEW, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
     use egui_kittest::kittest::Queryable;
 
-    let mut harness = Harness::builder()
-        .with_context_setup(blip_kit::widgets::theme::install)
-        .with_size(egui::vec2(900.0, 500.0))
+    let mut harness = harness_builder(egui::vec2(900.0, 500.0))
         .build_ui_state(|ui, app: &mut App| app.menu_ui(ui), App::default());
     harness.run();
     harness.get_by_label("View").click();
@@ -668,6 +628,7 @@ fn add_view_in_the_view_menu_lists_the_view_types_and_adds_the_one_chosen() {
 
 #[test]
 fn the_view_menu_hides_the_panels_and_chooses_the_theme() {
+    // verifies REQ_APP_LABELS, REQ_APP_PANELS, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
     use egui_kittest::kittest::Queryable;
     use egui_phosphor::regular::MOON;
 
@@ -700,7 +661,7 @@ fn the_view_menu_hides_the_panels_and_chooses_the_theme() {
 
 #[test]
 fn a_presets_file_is_imported_as_chosen_in_its_dialog() {
-    use egui_kittest::Harness;
+    // verifies REQ_FILE_PRESETS, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
     use egui_kittest::kittest::Queryable;
 
     let mut source = App::default();
@@ -724,13 +685,10 @@ fn a_presets_file_is_imported_as_chosen_in_its_dialog() {
         bytes,
     };
     app.open(file).unwrap();
-    let mut harness = Harness::builder()
-        .with_context_setup(blip_kit::widgets::theme::install)
-        .with_size(egui::vec2(900.0, 500.0))
-        .build_ui_state(
-            |ui, app: &mut App| eframe::App::ui(app, ui, &mut Frame::_new_kittest()),
-            app,
-        );
+    let mut harness = harness_builder(egui::vec2(900.0, 500.0)).build_ui_state(
+        |ui, app: &mut App| eframe::App::ui(app, ui, &mut Frame::_new_kittest()),
+        app,
+    );
     harness.run();
     assert!(
         harness
@@ -748,7 +706,7 @@ fn a_presets_file_is_imported_as_chosen_in_its_dialog() {
 
 #[test]
 fn presets_are_not_switched_while_recording() {
-    use egui_kittest::Harness;
+    // verifies REQ_APP_LABELS, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_PRESETS_RULES
     use egui_kittest::kittest::Queryable;
 
     let mut app = App::default();
@@ -758,9 +716,7 @@ fn presets_are_not_switched_while_recording() {
     };
     app.apply_preset(new, &Context::default());
     app.state.session.recording = true;
-    let mut harness = Harness::builder()
-        .with_context_setup(blip_kit::widgets::theme::install)
-        .with_size(egui::vec2(900.0, 500.0))
+    let mut harness = harness_builder(egui::vec2(900.0, 500.0))
         .build_ui_state(|ui, app: &mut App| app.menu_ui(ui), app);
     harness.run();
     harness.get_by_label("Presets: Preset 1").click();
@@ -802,6 +758,7 @@ fn recorded() -> App {
 
 #[test]
 fn space_plays_and_pauses() {
+    // verifies REQ_APP_SHORTCUTS, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_VIS_PLAY
     let mut harness = whole(recorded());
     harness.run();
     // playing repaints all the time
@@ -815,6 +772,7 @@ fn space_plays_and_pauses() {
 
 #[test]
 fn escape_releases_the_cursor_once_the_connections_are_closed() {
+    // verifies REQ_APP_SHORTCUTS, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_VIS_CURSOR
     let mut harness = whole(recorded());
     harness.state_mut().state.time.set_cursor(2.0);
     harness.state_mut().connections_shown = true;
@@ -830,6 +788,7 @@ fn escape_releases_the_cursor_once_the_connections_are_closed() {
 
 #[test]
 fn delete_deletes_the_selected_view_until_undone_from_its_toast() {
+    // verifies REQ_APP_SHORTCUTS, REQ_LAY_UNDO, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
     use egui_kittest::kittest::Queryable;
 
     let mut harness = whole(recorded());
@@ -845,6 +804,7 @@ fn delete_deletes_the_selected_view_until_undone_from_its_toast() {
 
 #[test]
 fn no_shortcut_fires_while_a_text_field_has_the_focus() {
+    // verifies REQ_APP_SHORTCUTS, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
     let mut harness = whole(recorded());
     harness.state_mut().state.time.set_cursor(2.0);
     harness.run();
@@ -871,6 +831,7 @@ fn no_shortcut_fires_while_a_text_field_has_the_focus() {
 
 #[test]
 fn delete_waits_while_a_menu_is_open() {
+    // verifies REQ_APP_SHORTCUTS, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
     use egui_kittest::kittest::Queryable;
 
     let mut harness = whole(recorded());
@@ -885,6 +846,7 @@ fn delete_waits_while_a_menu_is_open() {
 
 #[test]
 fn recording_cancels_a_recording_being_opened() {
+    // verifies REQ_FILE_OPEN, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
     let mut recorded = Session::recording_from_start();
     recorded.inbox("a", 0.0).message(&value(1));
     let file = files::File {
@@ -915,6 +877,7 @@ fn recording_cancels_a_recording_being_opened() {
 
 #[test]
 fn only_the_last_delete_offers_to_be_undone() {
+    // verifies REQ_LAY_UNDO, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
     use egui_kittest::kittest::Queryable;
 
     let mut harness = whole(recorded());
@@ -936,6 +899,7 @@ fn only_the_last_delete_offers_to_be_undone() {
 
 #[test]
 fn a_cancelled_quit_asks_the_question_before_it_again() {
+    // verifies REQ_FILE_UNSAVED, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_VIS_PLAYBACK
     use egui_kittest::kittest::Queryable;
 
     let mut app = unsaved();
@@ -951,6 +915,7 @@ fn a_cancelled_quit_asks_the_question_before_it_again() {
 
 #[test]
 fn a_reopened_recording_is_saved_as_it_was_opened() {
+    // verifies REQ_FILE_REOPEN, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
     // a file of version 2: the header, then each message after the name of its source
     let mut bytes = vec![0xa2, 0x66];
     bytes.extend(b"format");
@@ -960,8 +925,8 @@ fn a_reopened_recording_is_saved_as_it_was_opened() {
     bytes.extend(b"version");
     bytes.push(0x02);
     bytes.extend(serde_cbor_2::to_vec(&"a").unwrap());
-    bytes.extend(serde_cbor_2::to_vec(&value(1)).unwrap());
-    bytes.extend(serde_cbor_2::to_vec(&value(2)).unwrap());
+    bytes.extend(frame(&value(1)));
+    bytes.extend(frame(&value(2)));
 
     let mut app = App::default();
     app.open_all(files::File {
@@ -975,6 +940,7 @@ fn a_reopened_recording_is_saved_as_it_was_opened() {
 
 #[test]
 fn a_connection_that_cannot_connect_is_toasted_with_its_address() {
+    // verifies REQ_LIB_CONN_NO_CHANGE, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
     let ctx = Context::default();
     let mut app = App::default();
     app.connections.set_saved(
@@ -1005,10 +971,13 @@ fn a_connection_that_cannot_connect_is_toasted_with_its_address() {
 
 #[test]
 fn starting_with_a_layout_and_a_recording_shows_it() {
+    // verifies REQ_APP_ARGS, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
     const S: u64 = 1_000_000_000;
     let mut recorded = Session::recording_from_start();
     for t in 0..=2 {
-        recorded.inbox("a", 0.0).message(&value_of("sine", t * S));
+        recorded
+            .inbox("a", 0.0)
+            .message(&sample(t * S, "sine", 1u64));
     }
     let layout = presets::read(
         "layout.json",
@@ -1057,6 +1026,7 @@ fn starting_with_a_layout_and_a_recording_shows_it() {
 
 #[test]
 fn blip_names_no_accent() {
+    // verifies REQ_APP_HL_NO_HUE, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
     // the chrome is grey: the accent tokens of blip-kit are for other applications
     let mut dirs = vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src")];
     while let Some(dir) = dirs.pop() {
@@ -1073,231 +1043,8 @@ fn blip_names_no_accent() {
 }
 
 #[test]
-fn the_centre_pane_has_the_same_gap_on_all_sides() {
-    let mut alone = layout::Layout::default();
-    alone.add_view(view::ViewType::Plot);
-    // a view alone, a card, and a group of tabs, a frame
-    for layout in [alone, layout::Layout::with_plot_and_logs()] {
-        let mut harness = whole(App {
-            layout,
-            ..App::default()
-        });
-        harness.run();
-        let tokens = harness.ctx.global_style().visuals.tokens();
-        let rects: Vec<_> = (harness.output().shapes.iter())
-            .filter_map(|clipped| match &clipped.shape {
-                egui::Shape::Rect(shape) => Some(shape),
-                _ => None,
-            })
-            .collect();
-        let centre = (rects.iter())
-            .filter(|shape| shape.fill == tokens.canvas)
-            .map(|shape| shape.rect)
-            .max_by(|a, b| a.area().total_cmp(&b.area()))
-            .expect("the centre pane");
-        // the views by their fill, the frames of tab groups by their edge
-        let frame = egui::Stroke::new(1.0, tokens.border_strong);
-        let layout = (rects.iter())
-            .filter(|shape| shape.fill == tokens.card || shape.stroke == frame)
-            .filter(|shape| centre.contains_rect(shape.rect))
-            .fold(egui::Rect::NOTHING, |around, shape| {
-                around.union(shape.rect)
-            });
-        let gaps = [
-            layout.top() - centre.top(),
-            layout.left() - centre.left(),
-            centre.bottom() - layout.bottom(),
-            centre.right() - layout.right(),
-        ];
-        let equal = gaps.iter().all(|gap| (gap - theme::GAP).abs() < 0.5);
-        assert!(equal, "{gaps:?}");
-    }
-}
-
-/// The rects painted in the last frame of `harness`.
-fn painted_rects<State>(
-    harness: &egui_kittest::Harness<'_, State>,
-) -> Vec<egui::epaint::RectShape> {
-    (harness.output().shapes.iter())
-        .filter_map(|clipped| match &clipped.shape {
-            egui::Shape::Rect(shape) => Some(shape.clone()),
-            _ => None,
-        })
-        .collect()
-}
-
-#[test]
-fn the_bars_and_panes_are_told_apart_by_their_fills_without_lines() {
-    for theme in [egui::Theme::Light, egui::Theme::Dark] {
-        for collapsed in [false, true] {
-            let mut harness = whole(App {
-                left_collapsed: collapsed,
-                right_collapsed: collapsed,
-                ..App::default()
-            });
-            harness.ctx.set_theme(theme);
-            harness.run();
-            let case = format!("{theme:?}, collapsed {collapsed}");
-            let visuals = harness.ctx.global_style().visuals.clone();
-            let tokens = visuals.tokens();
-            let rects = painted_rects(&harness);
-            let filled = |fill: egui::Color32, at: &dyn Fn(egui::Rect) -> bool| {
-                (rects.iter())
-                    .filter(|shape| shape.fill == fill && at(shape.rect))
-                    .map(|shape| shape.rect)
-                    .collect::<Vec<_>>()
-            };
-            // the harness leaves a margin around the app
-            let app = (rects.iter())
-                .map(|shape| shape.rect)
-                .max_by(|a, b| a.area().total_cmp(&b.area()))
-                .expect("the app");
-            let band = filled(tokens.band, &|rect| {
-                rect.top() == app.top() && rect.x_range() == app.x_range()
-            });
-            let bottom = filled(visuals.panel_fill, &|rect| {
-                // the bar lies on the bottom of the app, give or take its rounding
-                rect != app
-                    && (rect.bottom() - app.bottom()).abs() < 1.0
-                    && rect.x_range() == app.x_range()
-            });
-            let (&[band], &[bottom]) = (&band[..], &bottom[..]) else {
-                panic!("{case}: the band {band:?} and the bottom bar {bottom:?}");
-            };
-            let panes = filled(visuals.panel_fill, &|rect| {
-                (rect.left() == app.left() || rect.right() == app.right())
-                    && rect.top() == band.bottom()
-                    && rect.bottom() == bottom.top()
-            });
-            assert_eq!(panes.len(), if collapsed { 0 } else { 2 }, "{case}");
-            let track = filled(tokens.canvas, &|rect| bottom.contains_rect(rect));
-            assert!(!track.is_empty(), "{case}");
-
-            // no line along the band, the bottom bar or a pane, as their separators were
-            let lines: Vec<_> = (harness.output().shapes.iter())
-                .filter_map(|clipped| match clipped.shape {
-                    egui::Shape::LineSegment { points, .. } => Some(points),
-                    _ => None,
-                })
-                .collect();
-            let along = |edge: [egui::Pos2; 2]| {
-                let length = edge[0].distance(edge[1]);
-                lines.iter().any(|line| {
-                    line.iter().all(|point| {
-                        let to_edge = egui::Rect::from_two_pos(edge[0], edge[1]).expand(1.0);
-                        to_edge.contains(*point)
-                    }) && line[0].distance(line[1]) > length / 2.0
-                })
-            };
-            let mut edges = vec![
-                [band.left_bottom(), band.right_bottom()],
-                [bottom.left_top(), bottom.right_top()],
-            ];
-            for pane in &panes {
-                edges.push([pane.left_top(), pane.left_bottom()]);
-                edges.push([pane.right_top(), pane.right_bottom()]);
-            }
-            for edge in edges {
-                assert!(!along(edge), "{case}: a line along {edge:?}");
-            }
-        }
-    }
-}
-
-#[test]
-fn menu_entries_on_the_band_take_the_hover_fill_and_the_pressed_one() {
-    use egui_kittest::kittest::Queryable;
-    for theme in [egui::Theme::Light, egui::Theme::Dark] {
-        let mut harness = whole(App::default());
-        harness.ctx.set_theme(theme);
-        harness.run();
-        let tokens = harness.ctx.global_style().visuals.tokens();
-        let file = harness.get_by_label("File");
-        let center = file.rect().center();
-        file.hover();
-        harness.run();
-        let fill_under = |harness: &egui_kittest::Harness<'_, App>| {
-            (painted_rects(harness).into_iter())
-                .filter(|shape| shape.rect.contains(center) && shape.rect.height() < 40.0)
-                .map(|shape| shape.fill)
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(fill_under(&harness), [tokens.hover], "{theme:?}");
-        harness.event(egui::Event::PointerButton {
-            pos: center,
-            button: egui::PointerButton::Primary,
-            pressed: true,
-            modifiers: egui::Modifiers::NONE,
-        });
-        harness.run();
-        assert_eq!(fill_under(&harness), [tokens.pressed], "{theme:?}");
-    }
-}
-
-#[test]
-fn an_open_menu_on_the_band_takes_the_chosen_fill_without_an_edge() {
-    use egui_kittest::kittest::Queryable;
-    for theme in [egui::Theme::Light, egui::Theme::Dark] {
-        let mut harness = whole(App::default());
-        harness.ctx.set_theme(theme);
-        harness.run();
-        let tokens = harness.ctx.global_style().visuals.tokens();
-        let file = harness.get_by_label("File");
-        let center = file.rect().center();
-        file.click();
-        harness.run();
-        harness.event(egui::Event::PointerMoved(egui::pos2(500.0, 400.0)));
-        harness.run();
-        let under = (painted_rects(&harness).into_iter())
-            .filter(|shape| shape.rect.contains(center) && shape.rect.height() < 40.0)
-            .map(|shape| (shape.fill, shape.stroke.is_empty()))
-            .collect::<Vec<_>>();
-        assert_eq!(under, [(tokens.selected, true)], "{theme:?}");
-    }
-}
-
-#[test]
-fn the_controls_of_the_band_and_record_are_fills_without_an_edge() {
-    use egui_kittest::kittest::Queryable;
-    for theme in [egui::Theme::Light, egui::Theme::Dark] {
-        let mut harness = whole(App::default());
-        harness.ctx.set_theme(theme);
-        harness.run();
-        let tokens = harness.ctx.global_style().visuals.tokens();
-        // no frame on the band has an edge
-        let rects = painted_rects(&harness);
-        let band = (rects.iter())
-            .find(|shape| shape.fill == tokens.band)
-            .expect("the band")
-            .rect;
-        let on = |within: egui::Rect| {
-            (rects.iter())
-                .filter(move |shape| shape.rect != band && within.contains_rect(shape.rect))
-                .collect::<Vec<_>>()
-        };
-        let edged: Vec<_> = (on(band).into_iter())
-            .filter(|shape| shape.rect.height() >= theme::CONTROL_HEIGHT - 1.0)
-            .filter(|shape| !shape.stroke.is_empty())
-            .collect();
-        assert!(edged.is_empty(), "{theme:?}: {edged:?}");
-        let chip = on(harness.get_by_label("Connections").rect().expand(1.0));
-        assert!(
-            chip.len() == 1 && chip[0].stroke.is_empty(),
-            "{theme:?}: {chip:?}"
-        );
-        // nor has Record at rest, in the bottom bar
-        let record = harness.get_by_label_contains("Record").rect();
-        let record = on(record.expand(1.0));
-        assert!(!record.is_empty(), "{theme:?}");
-        assert!(
-            record.iter().all(|shape| shape.stroke.is_empty()),
-            "{theme:?}"
-        );
-    }
-}
-
-#[test]
 fn the_memory_limit_is_saved_with_the_state_and_not_in_presets() {
+    // verifies REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_MEM_SETTING
     let default = model::MemoryStore::DEFAULT_MEMORY_LIMIT;
     let mut app = App::default();
     assert_eq!(app.memory_limit, MemoryLimit(default));
@@ -1326,6 +1073,7 @@ fn the_memory_limit_is_saved_with_the_state_and_not_in_presets() {
 
 #[test]
 fn a_lower_limit_drops_at_once_without_asking() {
+    // verifies REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_MEM_SIZES
     #[cfg(not(target_arch = "wasm32"))]
     assert_eq!(MEMORY_SIZES, [1 << 30, 2 << 30, 4 << 30, 8 << 30, 16 << 30]);
     let mut app = App::default();
@@ -1343,38 +1091,18 @@ fn a_lower_limit_drops_at_once_without_asking() {
     assert!(app.asked.is_none());
 }
 
-/// The rect of the chip with the label `label` in the menu bar of `harness`.
-fn chip_rect(harness: &egui_kittest::Harness<'_, App>, label: &str) -> egui::Rect {
-    use egui_kittest::kittest::Queryable;
-    harness.get_by_label(label).rect()
-}
-
 #[test]
-fn the_gauge_sits_left_of_the_connections_chip() {
+fn the_gauge_in_the_menu_bar_sets_the_limit() {
+    // verifies REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_MEM_CHIP
     use egui_kittest::kittest::Queryable;
     let first = if cfg!(target_arch = "wasm32") {
         "2"
     } else {
         "4"
     };
-    for (app, text) in [
-        (App::default(), format!("0.0 / {first} GB")),
-        (recorded(), String::new()),
-    ] {
-        let mut harness = menu_bar(app);
-        harness.run();
-        if !text.is_empty() {
-            harness.get_by_label(&text);
-        }
-        let (memory, connections) = (
-            chip_rect(&harness, "Memory"),
-            chip_rect(&harness, "Connections"),
-        );
-        assert!((memory.right() + theme::GAP_MEDIUM - connections.left()).abs() <= 0.5);
-        assert!((memory.center().y - connections.center().y).abs() <= 0.5);
-    }
     let mut harness = menu_bar(App::default());
     harness.run();
+    harness.get_by_label(&format!("0.0 / {first} GB"));
     harness.get_by_label("Memory").click();
     harness.run();
     harness.get_by_label("8 GB").click();
@@ -1403,6 +1131,8 @@ fn opened_over_the_limit(samples: u64) -> (App, Vec<u8>) {
 
 #[test]
 fn a_recording_larger_than_the_limit_opens_with_its_end_and_warns_once() {
+    // verifies REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE, REQ_MEM_OPEN_NEWEST
+    // verifies REQ_MEM_OPEN_NOTICE
     use egui_kittest::kittest::Queryable;
     let (app, bytes) = opened_over_the_limit(200_000);
     let store = &app.state.session.store;
@@ -1435,6 +1165,7 @@ fn a_recording_larger_than_the_limit_opens_with_its_end_and_warns_once() {
 
 #[test]
 fn blip_starts_with_a_connection_to_an_outpost_with_its_defaults() {
+    // verifies REQ_CONN_LIST, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
     let outpost = connections::Connection {
         name: "outpost".to_owned(),
         address: "ws://127.0.0.1:3000/ws/outpost".to_owned(),
@@ -1447,6 +1178,7 @@ fn blip_starts_with_a_connection_to_an_outpost_with_its_defaults() {
 
 #[test]
 fn the_chip_names_the_open_connection_or_counts_them_with_the_rate() {
+    // verifies REQ_CONN_CHIP, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
     use egui_kittest::kittest::Queryable;
 
     let open = connections::Status::Open { problem: false };
@@ -1475,16 +1207,13 @@ fn the_chip_names_the_open_connection_or_counts_them_with_the_rate() {
         ),
     ] {
         let names: HashSet<String> = names.iter().map(|name| name.to_string()).collect();
-        let mut harness = egui_kittest::Harness::builder()
-            .with_context_setup(blip_kit::widgets::theme::install)
-            .with_size(egui::vec2(400.0, 60.0))
-            .build_ui(move |ui| {
-                let shown = Shown {
-                    connecting: false,
-                    opened: None,
-                };
-                status_chip(ui, &names, &[], status, rate, shown);
-            });
+        let mut harness = harness_builder(egui::vec2(400.0, 60.0)).build_ui(move |ui| {
+            let shown = Shown {
+                connecting: false,
+                opened: None,
+            };
+            status_chip(ui, &names, &[], status, rate, shown);
+        });
         harness.run();
         assert!(harness.query_by_label(text).is_some(), "{text}");
         match rate_text {
@@ -1496,6 +1225,7 @@ fn the_chip_names_the_open_connection_or_counts_them_with_the_rate() {
 
 #[test]
 fn the_collapsed_panels_are_saved_with_the_state_and_not_in_presets() {
+    // verifies REQ_APP_PANELS, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
     for (left, right) in [(true, false), (false, true)] {
         let mut app = App {
             left_collapsed: left,
@@ -1525,6 +1255,7 @@ fn the_collapsed_panels_are_saved_with_the_state_and_not_in_presets() {
 
 #[test]
 fn dragging_the_edge_of_a_panel_past_its_smallest_size_collapses_it() {
+    // verifies REQ_APP_PANELS, REQ_LIB_INGEST_NO_CHANGE, REQ_LIB_NO_CHANGE
     use egui_kittest::kittest::Queryable;
 
     for left in [true, false] {

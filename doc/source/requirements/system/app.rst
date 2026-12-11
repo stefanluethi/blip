@@ -22,6 +22,8 @@ the native application.
    Space and Delete shall wait while a menu is open. R shall ask as the Record
    button does (:need:`REQ_FILE_UNSAVED`).
 
+   The keys L and Ctrl+O and the list under Help are checked by hand.
+
 .. req:: Notices
    :id: REQ_APP_NOTICES
    :status: implemented
@@ -46,6 +48,9 @@ the native application.
    "Properties panel", each checked while its panel is shown, and "Light
    theme", "Dark theme" and "System theme", the one in use chosen. Help ›
    Documentation shall open in a new tab.
+
+   The other entries of the View and Help menus and the new tab of the
+   documentation are checked by hand.
 
 .. req:: Start with a layout and a recording
    :id: REQ_APP_ARGS

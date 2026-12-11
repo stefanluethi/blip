@@ -1,4 +1,5 @@
 use super::*;
+use crate::store::testing::sample;
 
 fn cbor(value: &impl serde::Serialize) -> Vec<u8> {
     serde_cbor_2::to_vec(value).unwrap()
@@ -36,11 +37,12 @@ fn strings_are_borrowed() {
 
 #[test]
 fn a_sequence_is_split_into_its_items() {
-    let a = cbor(&proto::Message::Sample(proto::Sample {
-        timestamp: 1,
-        path: "cpu".to_owned(),
-        value: proto::Data::Array(vec![proto::Data::Float(1.5), proto::Data::Null]),
-    }));
+    // verifies REQ_PROTO_SEQUENCE
+    let a = cbor(&sample(
+        1,
+        "cpu",
+        proto::Data::Array(vec![proto::Data::Float(1.5), proto::Data::Null]),
+    ));
     let b = cbor(&"source");
     // indefinite lengths, as other encoders may write them
     let c = [0x9f, 0x01, 0x7f, 0x61, b'x', 0xff, 0xff];
@@ -68,6 +70,7 @@ fn written(write: impl FnOnce(&mut Writer<'_>)) -> Vec<u8> {
 
 #[test]
 fn numbers_are_written_in_their_shortest_exact_form() {
+    // verifies REQ_FILE_SHORTEST
     let uints: [(u64, &[u8]); 10] = [
         (0, &[0x00]),
         (23, &[0x17]),
@@ -169,6 +172,7 @@ fn numbers_are_written_in_their_shortest_exact_form() {
 
 #[test]
 fn every_half_precision_float_is_written_as_one() {
+    // verifies REQ_FILE_SHORTEST
     for bits in 0..=0xffffu16 {
         if bits >> 10 & 0x1f == 31 && bits & 0x3ff != 0 {
             continue;
@@ -180,6 +184,7 @@ fn every_half_precision_float_is_written_as_one() {
 
 #[test]
 fn floats_read_back_as_the_same_value() {
+    // verifies REQ_FILE_SHORTEST
     let mut x: u64 = 1;
     for _ in 0..10_000 {
         x = x

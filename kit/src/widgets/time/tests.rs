@@ -1,5 +1,6 @@
 use super::*;
 use crate::store::MemoryStore;
+use crate::widgets::testing::harness_builder;
 use egui_kittest::kittest::NodeT;
 
 fn time_range(first: f64, latest: f64, window: f64) -> TimeRange {
@@ -142,6 +143,7 @@ fn going_to_a_time_moves_the_window_only_if_it_is_not_shown() {
 
 #[test]
 fn durations_are_formatted_short_and_read_back() {
+    // verifies REQ_VIS_WINDOW
     assert_eq!(format_duration(0.0123), "12.3 ms");
     assert_eq!(format_duration(20.0), "20.0 s");
     assert_eq!(format_duration(1.5), "1.50 s");
@@ -170,6 +172,7 @@ fn durations_are_formatted_short_and_read_back() {
 
 #[test]
 fn the_wheel_is_taken_for_the_timeline_only_while_it_is_hovered() {
+    // verifies REQ_VIS_TIMELINE_ZOOM
     let wheel = |modifiers| egui::Event::MouseWheel {
         unit: egui::MouseWheelUnit::Line,
         delta: egui::vec2(0.0, 1.0),
@@ -280,6 +283,7 @@ fn zooming_while_paused_stays_paused_also_at_the_newest_data() {
 
 #[test]
 fn the_live_window_runs_on_without_data_while_recording_and_connected() {
+    // verifies REQ_VIS_LIVE_RUNS
     let repaint_delay = |time: &TimeRange| {
         let ctx = egui::Context::default();
         // the first two frames of a context ask for the next one by themselves
@@ -337,22 +341,19 @@ fn the_live_window_runs_on_without_data_while_recording_and_connected() {
 
 #[test]
 fn the_buttons_pause_and_go_live() {
+    // verifies REQ_VIS_LIVE
     fn time<'a>(harness: &'a egui_kittest::Harness<'_, (TimeRange, bool)>) -> &'a TimeRange {
         &harness.state().0
     }
 
-    use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable;
 
-    let mut harness = Harness::builder()
-        .with_context_setup(crate::widgets::theme::install)
-        .with_size(egui::vec2(600.0, 60.0))
-        .build_ui_state(
-            |ui, (time, recording): &mut (TimeRange, bool)| {
-                time.ui(ui, &MemoryStore::default(), *recording, |_| ());
-            },
-            (time_range(100.0, 150.0, 20.0), true),
-        );
+    let mut harness = harness_builder(egui::vec2(600.0, 60.0)).build_ui_state(
+        |ui, (time, recording): &mut (TimeRange, bool)| {
+            time.ui(ui, &MemoryStore::default(), *recording, |_| ());
+        },
+        (time_range(100.0, 150.0, 20.0), true),
+    );
     harness.run();
     harness.get_by_label(regular::PAUSE).click();
     harness.run();
@@ -397,9 +398,7 @@ fn the_buttons_pause_and_go_live() {
 
 /// A harness showing the controls of `time` while recording.
 fn controls_harness(time: TimeRange) -> egui_kittest::Harness<'static, TimeRange> {
-    let mut harness = egui_kittest::Harness::builder()
-        .with_context_setup(crate::widgets::theme::install)
-        .with_size(egui::vec2(600.0, 300.0))
+    let mut harness = harness_builder(egui::vec2(600.0, 300.0))
         .build_ui_state(|ui, time: &mut TimeRange| time.controls_ui(ui, true), time);
     harness.run();
     harness
@@ -420,6 +419,7 @@ fn enter_window(harness: &mut egui_kittest::Harness<'_, TimeRange>, text: &str) 
 
 #[test]
 fn the_window_field_keeps_and_marks_what_it_cannot_read() {
+    // verifies REQ_VIS_WINDOW
     use egui_kittest::kittest::Queryable;
     let mut harness = controls_harness(time_range(100.0, 150.0, 20.0));
     enter_window(&mut harness, "5 Sec");
@@ -451,6 +451,7 @@ fn the_window_field_keeps_and_marks_what_it_cannot_read() {
 
 #[test]
 fn the_window_presets_set_round_lengths() {
+    // verifies REQ_VIS_WINDOW
     use egui_kittest::kittest::Queryable;
     let mut harness = controls_harness(time_range(100.0, 150.0, 20.0));
     // the button of the menu stays inside the field
@@ -469,6 +470,7 @@ fn the_window_presets_set_round_lengths() {
 
 #[test]
 fn live_releases_a_set_cursor_in_a_recording() {
+    // verifies REQ_LIB_TIME_API, REQ_VIS_LIVE
     let mut time = time_range(100.0, 150.0, 20.0);
     assert!(!time.can_go_live(false));
     time.set_cursor(140.0);
@@ -481,6 +483,7 @@ fn live_releases_a_set_cursor_in_a_recording() {
 
 #[test]
 fn releasing_the_cursor_keeps_the_window() {
+    // verifies REQ_LIB_TIME_API, REQ_VIS_CURSOR
     let mut time = time_range(100.0, 150.0, 20.0);
     time.go_to(110.0);
     let range = time.range();
@@ -492,6 +495,7 @@ fn releasing_the_cursor_keeps_the_window() {
 
 #[test]
 fn play_shows_only_while_something_moves_and_needs_data() {
+    // verifies REQ_LIB_TIME_API, REQ_VIS_PLAY
     // an opened recording: live at its end, not recording, nothing moves
     let mut time = time_range(100.0, 150.0, 20.0);
     assert!(time.playing && !time.moves(false));
@@ -510,6 +514,7 @@ fn play_shows_only_while_something_moves_and_needs_data() {
 
 #[test]
 fn the_window_shows_how_far_it_is_behind_the_newest_data() {
+    // verifies REQ_VIS_LIVE
     let mut time = time_range(100.0, 150.0, 20.0);
     assert_eq!(time.behind(), None);
     time.pan_zoom(110.0, 130.0);
@@ -533,25 +538,13 @@ fn window_and_cursor_in_nanoseconds() {
 fn times_count_nanoseconds_and_the_range_takes_the_base_of_the_model() {
     assert_eq!(seconds_since(0, 1_500_000_000), 1.5);
     let mut model = MemoryStore::default();
-    use crate::store::testing::receive;
+    use crate::store::testing::{hello, receive, sample};
+    let hello = hello(1, None, Some(proto::Clock::Boot));
+    receive(&mut model, "a", &proto::Message::Hello(hello));
     receive(
         &mut model,
         "a",
-        &proto::Message::Hello(proto::Hello {
-            version: 1,
-            name: None,
-            clock: Some(proto::Clock::Boot),
-            sender: None,
-        }),
-    );
-    receive(
-        &mut model,
-        "a",
-        &proto::Message::Sample(proto::Sample {
-            timestamp: 1_700_000_000_000_000_000,
-            path: "rpm".to_owned(),
-            value: proto::Data::Uint(1),
-        }),
+        &sample(1_700_000_000_000_000_000, "rpm", 1u64),
     );
     let mut range = TimeRange::default();
     range.update(&model, 0.0);
@@ -560,6 +553,7 @@ fn times_count_nanoseconds_and_the_range_takes_the_base_of_the_model() {
 
 #[test]
 fn leaving_the_window_field_unchanged_keeps_a_length_set_meanwhile() {
+    // verifies REQ_VIS_WINDOW
     use egui_kittest::kittest::Queryable;
     let mut harness = controls_harness(time_range(100.0, 150.0, 20.0));
     harness
@@ -579,12 +573,13 @@ fn leaving_the_window_field_unchanged_keeps_a_length_set_meanwhile() {
 
 #[test]
 fn live_is_inverted_only_while_following_the_newest_data() {
+    // verifies REQ_VIS_LIVE_LOOK
     use egui_kittest::kittest::Queryable;
     let inverted = |time: TimeRange| {
         let harness = controls_harness(time);
         let live = harness.get_by_label_contains("Live").rect();
         let strong = harness.ctx.global_style().visuals.strong_text_color();
-        crate::widgets::theme::tests::painted_rects(&harness.output().shapes)
+        crate::widgets::testing::painted_rects(&harness.output().shapes)
             .iter()
             .any(|shape| shape.rect == live && shape.fill == strong)
     };
@@ -603,14 +598,11 @@ fn live_is_inverted_only_while_following_the_newest_data() {
 
 #[test]
 fn a_drop_keeps_the_times_and_the_origin() {
+    // verifies REQ_MEM_CONSISTENT
     let mut model = MemoryStore::default();
     for i in 1..=1000u64 {
-        let sample = proto::Sample {
-            timestamp: i * 1_000_000,
-            path: "a".to_owned(),
-            value: proto::Data::Float(1.0),
-        };
-        crate::store::testing::receive(&mut model, "a", &proto::Message::Sample(sample));
+        let sample = crate::store::testing::sample(i * 1_000_000, "a", 1.0);
+        crate::store::testing::receive(&mut model, "a", &sample);
     }
     let mut range = TimeRange {
         window: 0.4,

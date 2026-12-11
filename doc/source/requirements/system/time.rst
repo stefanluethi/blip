@@ -64,6 +64,9 @@ The time cursor, recording and playback.
    0 behind until data catches up, and Play or Live from there shall follow the
    newest data again.
 
+   The speed is measured by hand with ``kit/tests/baseline.rs`` (ignored), on
+   one machine before and after.
+
 .. req:: Play and pause
    :id: REQ_VIS_PLAY
    :status: implemented
@@ -105,6 +108,8 @@ The time cursor, recording and playback.
    connected, "Press Record to collect data" while connected, "Waiting for
    data" while recording.
 
+   The date in the hover pill is checked by hand.
+
 .. req:: Window beyond the zoomed timeline
    :id: REQ_VIS_TIMELINE_BEYOND
    :status: implemented
@@ -121,6 +126,8 @@ The time cursor, recording and playback.
    the fill and border of the thumb, in the light and the dark theme, with no
    hover text and no action, and grabbing the thumb and its edges shall work
    as before.
+
+   The screenshot ``panel-time-zoomed`` is checked by eye.
 
 .. req:: Record asks for attention
    :id: REQ_VIS_RECORD_HINT
@@ -140,6 +147,10 @@ The time cursor, recording and playback.
    button shall have a red label and dot, a red tint and a red border, and its
    hover shall say that a click stops. While no connection is open and blip is
    not recording, the button shall be plain and disabled.
+
+   The emphasised Record button (inverted fill, no amber, also with data
+   shown), its red look while recording, its plain disabled look while not
+   connected and its hover texts are checked by hand.
 
 .. req:: Live is inverted while following
    :id: REQ_VIS_LIVE_LOOK
@@ -167,6 +178,8 @@ The time cursor, recording and playback.
    wheel, shall move the zoomed timeline along the data, and following the
    newest data once it reaches its end. While zoomed, a button at the end of the
    ruler shall show all data again ("Show all data on the timeline").
+
+   The button that shows all data is checked by hand.
 
 .. req:: Move and resize the range on the timeline
    :id: REQ_VIS_TIMELINE_THUMB
@@ -202,6 +215,8 @@ The time cursor, recording and playback.
    shall keep its scale until the pointer is released, and the pill shall show
    the time of the cursor meanwhile.
 
+   The pill is checked by hand.
+
 .. req:: Data bars on the timeline
    :id: REQ_VIS_TIMELINE_BARS
    :status: implemented
@@ -216,6 +231,8 @@ The time cursor, recording and playback.
    warnings and errors stronger than the rest. The bars shall be scaled to the
    highest of the complete steps, so that the newest step, which is still
    filling, grows up to the others instead of rescaling them.
+
+   The colours of the levels and the look of the bars are checked by hand.
 
 .. req:: Log records on the timeline
    :id: REQ_VIS_TIMELINE_LOGS

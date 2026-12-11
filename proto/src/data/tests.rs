@@ -10,6 +10,7 @@ fn decode(bytes: &[u8]) -> Result<Data, serde_cbor_2::Error> {
 
 #[test]
 fn scalars_are_plain_cbor_items() {
+    // verifies REQ_PROTO_CBOR, REQ_PROTO_TYPES
     assert_eq!(encode(&Data::Null), [0xf6]);
     assert_eq!(encode(&Data::Uint(5)), [0x05]);
     assert_eq!(encode(&Data::Int(-5)), [0x24]);
@@ -22,6 +23,7 @@ fn scalars_are_plain_cbor_items() {
 
 #[test]
 fn composites_are_plain_arrays_and_maps() {
+    // verifies REQ_PROTO_CBOR, REQ_PROTO_TYPES
     let record = Data::Record(vec![
         ("x".to_owned(), Data::Uint(1)),
         (
@@ -37,6 +39,7 @@ fn composites_are_plain_arrays_and_maps() {
 
 #[test]
 fn round_trips() {
+    // verifies REQ_PROTO_CBOR, REQ_PROTO_TYPES
     let values = [
         Data::Null,
         Data::Uint(u64::MAX),
@@ -60,12 +63,14 @@ fn round_trips() {
 
 #[test]
 fn integers_are_unsigned_unless_negative() {
+    // verifies REQ_PROTO_CBOR, REQ_PROTO_TYPES
     assert_eq!(decode(&encode(&Data::Int(7))).unwrap(), Data::Uint(7));
     assert_eq!(decode(&encode(&Data::Int(-7))).unwrap(), Data::Int(-7));
 }
 
 #[test]
 fn rejects_unsupported_items() {
+    // verifies REQ_PROTO_CBOR, REQ_PROTO_TYPES
     // -2^64, below i64::MIN
     assert!(decode(&[0x3b, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff]).is_err());
     // byte string
@@ -78,6 +83,7 @@ fn rejects_unsupported_items() {
 
 #[test]
 fn value_message_is_a_plain_cbor_map() {
+    // verifies REQ_PROTO_CBOR, REQ_PROTO_TYPES
     use serde_cbor_2::Value as Cbor;
     let map = |entries: Vec<(&str, Cbor)>| {
         Cbor::Map(
@@ -110,6 +116,7 @@ fn value_message_is_a_plain_cbor_map() {
 
 #[test]
 fn decodes_values_of_the_python_outpost() {
+    // verifies REQ_PROTO_CBOR, REQ_PROTO_TYPES
     let value = |hex: &str| {
         let bytes: Vec<u8> = (0..hex.len())
             .step_by(2)

@@ -1,7 +1,7 @@
 use super::*;
 use crate::store::recording::read_file;
 use crate::store::session::{Session, SourceEvent};
-use crate::store::testing::serve;
+use crate::store::testing::{FakeTarget, frame, record, sample};
 use std::time::{Duration, Instant};
 
 /// Polls `socket` through `session` every 10 ms until it ended or 5 s passed. Returns
@@ -27,21 +27,11 @@ fn poll_until_ended(session: &mut Session, socket: &mut WebSocket) -> (Vec<Sourc
 
 #[test]
 fn a_websocket_hands_over_its_frames_as_they_are() {
-    let log = proto::Message::Log(proto::LogRecord {
-        timestamp: 1,
-        path: String::new(),
-        level: 2,
-        message: "hi".to_owned(),
-    });
-    let sample = proto::Message::Sample(proto::Sample {
-        timestamp: 2,
-        path: "a".to_owned(),
-        value: proto::Data::Float(1.5),
-    });
-    let log_bytes = serde_cbor_2::to_vec(&log).unwrap();
-    let sample_bytes = serde_cbor_2::to_vec(&sample).unwrap();
+    // verifies REQ_LIB_SOURCE_WS
+    let log_bytes = frame(&record(1, "", 2, "hi"));
+    let sample_bytes = frame(&sample(2, "a", 1.5));
     let frame = [log_bytes.clone(), sample_bytes.clone()].concat();
-    let address = serve(frame, true);
+    let address = FakeTarget::serve("127.0.0.1:0/ws", FakeTarget::frames(&[frame], true)).url;
 
     let mut session = Session::recording_from_start();
     let mut socket = WebSocket::connect(&address, || {}).unwrap();
@@ -65,6 +55,7 @@ fn a_websocket_hands_over_its_frames_as_they_are() {
 
 #[test]
 fn a_websocket_that_cannot_connect_fails() {
+    // verifies REQ_LIB_SOURCE_WS
     let mut session = Session::recording_from_start();
     let Ok(mut socket) = WebSocket::connect("ws://127.0.0.1:1/x", || {}) else {
         return;

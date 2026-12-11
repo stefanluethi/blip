@@ -28,7 +28,7 @@ what you can, and list each open point in your report so the lead can ask the us
    - an existing `REQ_*` to change, or a new one to add;
    - the `STK_*` it satisfies (add a new stakeholder need only if none fits);
    - the `ARCH_*` element(s) that will satisfy it;
-   - the existing `TEST_*` items that verify it.
+   - the tests that verify it today (`python3 doc/trace.py table ID`).
 3. Look at the code just enough to name the right component and to see what exists.
 
 Each turn rereads all you have read: read the pages of step 2 in one turn, and make the
@@ -44,22 +44,16 @@ edits you have planned for a page in one message.
   functions. The chosen architecture in your brief goes into the `ARCH_*` elements,
   which may name modules and traits. Put it on the
   matching area page in `system/` (or in `documentation/` for docs needs). A new area
-  gets its own page in `system/` and `tests/`, added to the toctree of both
-  `index.rst` files.
-- Put each `TEST_*` item on the `tests/` page of the first requirement it verifies.
-- IDs match `^(STK|REQ|ARCH|TEST)_[A-Z0-9_]+$` and follow the existing prefixes
+  gets its own page in `system/`, added to its `index.rst`.
+- IDs match `^(STK|REQ|ARCH)_[A-Z0-9_]+$` and follow the existing prefixes
   (`REQ_VIS_*`, `REQ_CONN_*`, `REQ_CTRL_*`, …). Never reuse or renumber an ID.
 - New and changed items get `:status: draft`. The lead sets `approved` once it has
   checked them against what the user agreed. Changed requirements that were `implemented` go back to `draft`.
 - Set `:component:` and `:satisfies:`. Add `:priority:` and `:rationale:` when the
   brief gives them.
-- For each new or changed requirement, add or update the `TEST_*` items that will
-  verify it. A test case is one behaviour, not one requirement: when one test checks
-  what several requirements say, one `TEST_*` verifies them all (`:verifies:` takes a
-  list), and its variants are rows of one table-driven test. Each new `TEST_*`
-  item has `:status: draft`, `:verifies:` and a body that says what the test must
-  check. Leave the test function path as `TODO` for the developer to fill in, e.g.
-  ``TODO`` -- checks that … .
+- Write each new or changed requirement so that a test can observe it. Write no test
+  items: the developer writes the test and its `verifies` comment (see `authoring.rst`).
+  A requirement that no program can check says in its text how it is checked.
 - Write nothing as a fact that you have not checked. A requirement or test that says
   where something is built or run (the continuous integration, `check.sh`, a
   workflow) names what is there: look in `.github/workflows` and `check.sh` first, and
@@ -70,14 +64,12 @@ edits you have planned for a page in one message.
   changed or rejected, not left beside the new one. List these in your report.
 - A `STK_*` item is only as far as its requirements: if you add a `draft` requirement to
   one that is `implemented`, say so in your report, the lead sets it back.
-- Check each existing `TEST_*` item you link: if its body names a test, `grep` the code
-  for that name, and report the ones that do not exist.
 
 ## Check
 
 Run `cd doc && make html` (warnings are errors) and fix what you broke. It ends with
-the trace check (`doc/trace.py`), which fails on a requirement without a test, a
-stakeholder need or an architecture element: fix the item, do not add it to
+the trace check (`doc/trace.py`), which fails on an implemented requirement without a test, a
+requirement without a stakeholder need or an architecture element: fix the item, do not add it to
 `doc/trace-baseline.txt`.
 
 ## Report

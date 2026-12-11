@@ -57,7 +57,8 @@ redirects = {
     "blip/views": "views/index.html",
     "requirements/documentation": "documentation/index.html",
     "requirements/system": "system/index.html",
-    "requirements/tests": "tests/index.html",
+    "requirements/tests": "traceability.html",
+    "requirements/tests/index": "../traceability.html",
     "usage/blip/actions": "../../blip/actions.html",
     "usage/blip/connecting": "../../blip/connecting.html",
     "usage/blip/files": "../../blip/files.html",
@@ -230,10 +231,10 @@ def setup(app):
 # -- sphinx-needs ------------------------------------------------------------
 # Requirement hierarchy:
 #   stakeholder (STK) -> system requirement (REQ) -> architecture element (ARCH)
-#   test case (TEST) verifies requirements.
+#   A test names its requirements in a `verifies` comment; see doc/trace.py.
 
 needs_id_required = True
-needs_id_regex = r"^(STK|REQ|ARCH|TEST)_[A-Z0-9_]+$"
+needs_id_regex = r"^(STK|REQ|ARCH)_[A-Z0-9_]+$"
 
 needs_types = [
     {
@@ -257,13 +258,6 @@ needs_types = [
         "color": "#DCB239",
         "style": "component",
     },
-    {
-        "directive": "test",
-        "title": "Test Case",
-        "prefix": "TEST_",
-        "color": "#DF744A",
-        "style": "folder",
-    },
 ]
 
 needs_fields = {
@@ -282,6 +276,10 @@ needs_fields = {
         "description": "Priority of the need",
         "schema": {"type": "string", "enum": ["high", "medium", "low"]},
     },
+    "tests": {
+        "description": "Tests that verify the requirement, from the verifies comments in the code",
+        "schema": {"type": "array", "items": {"type": "string"}},
+    },
     "rationale": {
         "description": "Justification for the need",
         "schema": {"type": "string"},
@@ -298,13 +296,6 @@ needs_links = {
         "description": "Code-level item -> arch",
         "incoming": "implemented by",
         "outgoing": "implements",
-    },
-    "verifies": {
-        "description": "test -> req",
-        "incoming": "verified by",
-        "outgoing": "verifies",
-        "color": "#DF744A",
-        "style": "dashed",
     },
 }
 

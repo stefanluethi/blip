@@ -35,6 +35,7 @@ def connect(port: int):
 
 
 async def test_simulator_outpost():
+    # verifies REQ_OUTPOST_SIM, REQ_PROTO_CBOR
     async with serving(3999, interval_ms=10):
         await asyncio.sleep(0.05)
         async with connect(3999) as ws:
@@ -48,6 +49,7 @@ async def test_simulator_outpost():
 
 
 async def test_simulator_outpost_declares_and_blocks():
+    # verifies REQ_OUTPOST_SIM
     async with serving(3956, interval_ms=10):
         await asyncio.sleep(0.1)
         async with connect(3956) as ws:
@@ -84,6 +86,7 @@ async def test_simulator_outpost_declares_and_blocks():
 
 
 async def test_simulator_outpost_logs():
+    # verifies REQ_OUTPOST_SIM, REQ_PROTO_CBOR
     async with serving(3998, interval_ms=10, log_interval_ms=20):
         async with connect(3998) as ws:
             logs = []
@@ -105,6 +108,7 @@ async def test_simulator_outpost_logs():
 
 
 async def test_simulator_outpost_typed_values():
+    # verifies REQ_OUTPOST_SIM, REQ_PROTO_TYPES
     async with serving(3995, interval_ms=10):
         async with connect(3995) as ws:
             # the first value of each typed trace
@@ -165,6 +169,7 @@ async def test_simulator_outpost_units():
 
 
 async def test_simulator_outpost_rates():
+    # verifies REQ_OUTPOST_SIM
     async with serving(3993, interval_ms=10):
         async with connect(3993) as ws:
             # count the samples of each trace for a while
@@ -192,6 +197,7 @@ async def test_simulator_outpost_rates():
 
 
 async def test_simulator_actions_change_what_it_sends(monkeypatch):
+    # verifies REQ_OUTPOST_SIM
     import simulator as simulator_module
 
     outpost = Outpost()

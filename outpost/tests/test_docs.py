@@ -38,12 +38,14 @@ def options() -> list:
 
 @pytest.mark.parametrize("command, option", options())
 def test_every_option_is_documented(command: str, option: str):
+    # verifies REQ_DOC_CLI_REF, REQ_OUTPOST_CLI
     page = CLI_PAGE.read_text(encoding="utf-8")
     assert f"``{option}``" in page, f"{option} of `blip-outpost {command}` is missing in {CLI_PAGE}"
 
 
 @pytest.mark.parametrize("command", sorted(main.commands))
 def test_every_command_is_documented(command: str):
+    # verifies REQ_DOC_CLI_REF, REQ_OUTPOST_CLI
     page = CLI_PAGE.read_text(encoding="utf-8")
     assert f"blip-outpost {command} " in page, f"`blip-outpost {command}` is missing in {CLI_PAGE}"
 
@@ -67,6 +69,7 @@ def python_blocks(path: Path) -> list:
 
 
 def test_the_python_examples_of_the_guide_compile():
+    # verifies REQ_DOC_EXAMPLES, REQ_OUTPOST_CLI
     blocks = python_blocks(GUIDE)
     assert blocks
     for number, block in enumerate(blocks, 1):
@@ -74,6 +77,7 @@ def test_the_python_examples_of_the_guide_compile():
 
 
 async def test_the_minimal_example_sends_values():
+    # verifies REQ_DOC_EXAMPLES, REQ_OUTPOST_CLI
     # minimal.py serves on the default port; run it on one of the tests instead
     port = 3997
     script = (
@@ -117,6 +121,7 @@ def rust_block(path: Path, header: str) -> str:
 
 
 def test_the_protocol_page_covers_every_message_and_field():
+    # verifies REQ_DOC_FORMATS, REQ_OUTPOST_CLI
     page = PROTOCOL_PAGE.read_text(encoding="utf-8")
     variants = re.findall(r"^    (\w+)\(", rust_block(PROTO / "lib.rs", "pub enum Message"), re.M)
     assert {"Sample", "Samples", "TraceMetadata", "Hello", "Log"} <= set(variants)
@@ -135,6 +140,7 @@ def test_the_protocol_page_covers_every_message_and_field():
 
 
 def test_the_protocol_page_names_the_recording_versions():
+    # verifies REQ_DOC_FORMATS, REQ_OUTPOST_CLI
     page = PROTOCOL_PAGE.read_text(encoding="utf-8")
     assert '"version": 3' in page
     for version in (1, 2, 3):
@@ -163,16 +169,19 @@ def mcp_options() -> list:
 
 
 def test_the_mcp_tools_are_found():
+    # verifies REQ_DOC_MCP, REQ_OUTPOST_CLI
     assert len(mcp_tools()) == 11 and len(mcp_options()) == 6
 
 
 @pytest.mark.parametrize("tool", mcp_tools())
 def test_every_mcp_tool_is_documented(tool: str):
+    # verifies REQ_DOC_MCP, REQ_OUTPOST_CLI
     page = MCP_PAGE.read_text(encoding="utf-8")
     assert f"\n{tool}\n{'-' * len(tool)}\n" in page, f"{tool} has no section in {MCP_PAGE}"
 
 
 @pytest.mark.parametrize("option", mcp_options())
 def test_every_mcp_option_is_documented(option: str):
+    # verifies REQ_DOC_MCP, REQ_OUTPOST_CLI
     page = MCP_PAGE.read_text(encoding="utf-8")
     assert f"``{option}" in page, f"{option} is missing in {MCP_PAGE}"

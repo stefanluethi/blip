@@ -2,6 +2,7 @@ use super::*;
 
 #[test]
 fn values_of_a_range_get_the_same_decimals_and_room() {
+    // verifies REQ_VIS_INT
     assert_eq!(fixed_decimals((-0.2, 9.9), 4), Some(3));
     assert_eq!(fixed_decimals((0.0, 2400.0), 4), Some(0));
     assert_eq!(fixed_decimals((0.0, 0.0), 4), Some(0));
@@ -30,6 +31,7 @@ fn all(numbers: &Numbers) -> Vec<Number> {
 
 #[test]
 fn integers_stay_exact() {
+    // verifies REQ_VIS_INT
     let big: i64 = (1 << 53) + 1;
     let column = numbers(&[Number::Uint(big as u64), Number::Int(-big)]).unwrap();
     assert_eq!(column.kind(), Some(NumberKind::Integer));
@@ -38,6 +40,7 @@ fn integers_stay_exact() {
 
 #[test]
 fn integers_above_i64_become_unsigned() {
+    // verifies REQ_VIS_INT
     let column = numbers(&[Number::Null, Number::Uint(1), Number::Uint(u64::MAX)]).unwrap();
     assert_eq!(
         all(&column),
@@ -53,6 +56,7 @@ fn integers_above_i64_become_unsigned() {
 
 #[test]
 fn integers_switch_to_float() {
+    // verifies REQ_VIS_INT
     let column = numbers(&[Number::Uint(0), Number::Int(-1), Number::Float(0.5)]).unwrap();
     assert_eq!(column.kind(), Some(NumberKind::Float));
     assert_eq!(
@@ -63,6 +67,7 @@ fn integers_switch_to_float() {
 
 #[test]
 fn a_rejected_number_leaves_the_column_unchanged() {
+    // verifies REQ_VIS_INT
     let mut column = Numbers::new(2);
     column
         .push_row(&[Number::Uint(1), Number::Uint(2)])
@@ -78,6 +83,7 @@ fn a_rejected_number_leaves_the_column_unchanged() {
 
 #[test]
 fn nulls_are_kept_in_every_kind() {
+    // verifies REQ_VIS_INT
     let mut column = Numbers::default();
     column.push_nulls(70);
     assert_eq!(column.kind(), None);
@@ -93,6 +99,7 @@ fn nulls_are_kept_in_every_kind() {
 
 #[test]
 fn extents_of_rows_are_read_from_blocks() {
+    // verifies REQ_LIB_QUERY_BUCKETS, REQ_LIB_QUERY_FILL, REQ_LIB_QUERY_SELECTORS, REQ_VIS_INT
     let mut column = Numbers::new(2);
     let rows = 3 * BLOCK + 10;
     for row in 0..rows {
@@ -173,6 +180,7 @@ fn extents_of_rows_are_read_from_blocks() {
 
 #[test]
 fn a_target_nan_is_no_null() {
+    // verifies REQ_VIS_INT
     let column = numbers(&[Number::Float(f64::NAN), Number::Null]).unwrap();
     assert!(!column.is_null(0) && column.get(0, 0).as_f64().is_nan());
     assert!(column.is_null(1));
@@ -180,6 +188,7 @@ fn a_target_nan_is_no_null() {
 
 #[test]
 fn numbers_are_written_in_their_display_format() {
+    // verifies REQ_META_FORMATS, REQ_VIS_INT
     use DisplayFormat::{Binary, Default, Hex, Scientific};
     assert_eq!(Number::Uint(31).format(None, Hex), "0x1f");
     assert_eq!(Number::Int(-5).format(None, Binary), "-0b101");
@@ -203,6 +212,7 @@ fn numbers_are_written_in_their_display_format() {
 
 #[test]
 fn floats_are_shortened_to_significant_digits() {
+    // verifies REQ_VIS_INT
     assert_eq!(format_significant(22.024_154_775, 6), "22.0242");
     assert_eq!(format_significant(25.1234, 3), "25.1");
     assert_eq!(format_significant(0.012_345, 3), "0.0123");
@@ -223,6 +233,7 @@ fn fault_labels() -> Labels {
 
 #[test]
 fn numbers_get_their_labels() {
+    // verifies REQ_META_LABELS, REQ_VIS_INT
     let labels = fault_labels();
     assert_eq!(Number::Int(-1).label(&labels), Some("fault"));
     assert_eq!(Number::Uint(1).label(&labels), Some("on"));
@@ -241,6 +252,7 @@ fn numbers_get_their_labels() {
 
 #[test]
 fn labels_replace_numbers_only_with_the_labels_format() {
+    // verifies REQ_META_LABELS, REQ_VIS_INT
     let labels = fault_labels();
     let write = |number: Number, format, labels| number.format_labelled(Some(4), format, labels);
     let labelled = |number| write(number, DisplayFormat::Labels, Some(&labels));
@@ -257,6 +269,7 @@ fn labels_replace_numbers_only_with_the_labels_format() {
 
 #[test]
 fn labels_are_offered_first_for_labelled_numbers() {
+    // verifies REQ_META_FORMATS, REQ_META_LABELS, REQ_VIS_INT
     use DisplayFormat::*;
     assert_eq!(
         DisplayFormat::of_kind(NumberKind::Integer, true),
@@ -275,6 +288,7 @@ fn labels_are_offered_first_for_labelled_numbers() {
 
 #[test]
 fn dropped_rows_leave_no_trace_in_ranges_and_extents() {
+    // verifies REQ_VIS_INT
     let mut numbers = Numbers::default();
     for row in 0..1000 {
         let value = if row < 300 { 1e6 } else { row as f64 };

@@ -43,16 +43,11 @@ impl Client {
             child,
             stdin,
             lines,
-            next_id: 0,
+            next_id: 1,
             progress: vec![],
         };
-        let init = json!({
-            "protocolVersion": "2025-11-25",
-            "capabilities": {},
-            "clientInfo": {"name": "test", "version": "0"},
-        });
-        let id = client.send("initialize", init);
-        assert!(client.response()["id"] == json!(id));
+        client.write(&common::initialize());
+        assert!(client.response()["id"] == json!(1));
         client.write(&json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
         client
     }
@@ -67,7 +62,7 @@ impl Client {
     fn send(&mut self, method: &str, params: Value) -> u64 {
         self.next_id += 1;
         let id = self.next_id;
-        self.write(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}));
+        self.write(&common::request(id, method, params));
         id
     }
 
@@ -87,20 +82,11 @@ impl Client {
         }
     }
 
-    /// The result of a tool: its structured content, or `{"error": text}` if it refused.
-    fn result(response: &Value) -> Value {
-        let result = &response["result"];
-        if result["isError"] == json!(true) {
-            return json!({"error": result["content"][0]["text"]});
-        }
-        result["structuredContent"].clone()
-    }
-
     fn call(&mut self, tool: &str, args: Value) -> Value {
         let id = self.send("tools/call", json!({"name": tool, "arguments": args}));
         let response = self.response();
         assert_eq!(response["id"], json!(id), "{response}");
-        Self::result(&response)
+        common::result(&response)
     }
 
     /// Closes stdin and waits for the exit of the server.
@@ -119,16 +105,24 @@ impl Client {
 
 #[test]
 fn blip_mcp_walks_the_acceptance_over_stdio() {
+    // verifies REQ_LIB_MCP_CONNECT, REQ_LIB_MCP_INVOKE, REQ_LIB_MCP_LAYOUT, REQ_LIB_MCP_LIST
+    // verifies REQ_LIB_MCP_OPEN, REQ_LIB_MCP_PENDING, REQ_LIB_MCP_READ_LOGS, REQ_LIB_MCP_READ_TRACE
+    // verifies REQ_LIB_MCP_RECORD, REQ_LIB_MCP_SMALL, REQ_LIB_MCP_STATUS, REQ_LIB_MCP_TIME
+    // verifies REQ_LIB_MCP_TRANSPORTS, REQ_LIB_MCP_WAIT, REQ_MCP_CLI
     let target = common::fake_target();
-    let mut client = Client::start(&["--connect", &target.url]);
+    let mut client = Client::start(&["--connect", &target.fake.url]);
     common::walk(&mut |tool, args| client.call(tool, args), &target);
     assert!(client.finish().success());
 }
 
 #[test]
 fn pending_waits_answer_other_calls_and_send_progress() {
+    // verifies REQ_LIB_MCP_CONNECT, REQ_LIB_MCP_INVOKE, REQ_LIB_MCP_LAYOUT, REQ_LIB_MCP_LIST
+    // verifies REQ_LIB_MCP_OPEN, REQ_LIB_MCP_PENDING, REQ_LIB_MCP_READ_LOGS, REQ_LIB_MCP_READ_TRACE
+    // verifies REQ_LIB_MCP_RECORD, REQ_LIB_MCP_SMALL, REQ_LIB_MCP_STATUS, REQ_LIB_MCP_TIME
+    // verifies REQ_LIB_MCP_TRANSPORTS, REQ_LIB_MCP_WAIT, REQ_MCP_CLI
     let target = common::fake_target();
-    let mut client = Client::start(&["--connect", &target.url]);
+    let mut client = Client::start(&["--connect", &target.fake.url]);
     common::start_recording(&mut |tool, args| client.call(tool, args), &target);
     let mut tokens = vec![];
     for i in 0..3 {
@@ -148,7 +142,7 @@ fn pending_waits_answer_other_calls_and_send_progress() {
     let first = client.response();
     assert_eq!(first["id"], json!(status), "{first}");
     for _ in 0..3 {
-        let miss = Client::result(&client.response());
+        let miss = common::result(&client.response());
         assert_eq!(miss["hit"], json!(false), "{miss}");
     }
     for token in tokens {
@@ -163,6 +157,7 @@ fn pending_waits_answer_other_calls_and_send_progress() {
 
 #[test]
 fn without_connect_nothing_happens() {
+    // verifies REQ_MCP_CLI
     let target = common::fake_target();
     let mut client = Client::start(&[]);
     let status = client.call("status", json!({}));
@@ -170,12 +165,19 @@ fn without_connect_nothing_happens() {
         (&status["connections"], &status["recording"]),
         (&json!([]), &json!(false))
     );
-    assert_eq!(target.clients.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert_eq!(
+        target
+            .fake
+            .clients
+            .load(std::sync::atomic::Ordering::SeqCst),
+        0
+    );
     assert!(client.finish().success());
 }
 
 #[test]
 fn help_names_no_memory_limit() {
+    // verifies REQ_MEM_MCP
     let bin = std::env::var("CARGO_BIN_EXE_blip-mcp").unwrap();
     let output = Command::new(bin).arg("--help").output().unwrap();
     let help = String::from_utf8(output.stdout).unwrap();

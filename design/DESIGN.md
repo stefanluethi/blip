@@ -23,28 +23,42 @@ oscilloscope, not like a web app.
   least 1.12:1; panels, the band and the bottom bar have no edge. `text` and
   `text_weak` reach 4.5:1 on every surface and on `control`, `hover` and `selected` over canvas,
   panel and card; on a chosen entry of the band or of a popup, text is drawn in `text`.
+  The band has no line under it; an entry of it is filled `hover` under the pointer and
+  `pressed` while pressed, with no edge, as every control. The bottom bar is filled `panel` like the side panes,
+  with no line to a pane or the centre; the track of its timeline stays `canvas`. Guarded
+  by the shots `window` and `window-sensors` (band and bottom bar), `band-menu-hover`,
+  `band-menu-pressed` and `band-menu-open` (the entries of the band).
 - A text field's frame does not change under the pointer (egui fixes it before the field
   knows its state; the I-beam is the cue). In dark a text field is a darker inset, a
   number field a click fill.
 - The views are cards (radius `CARD_RADIUS` 4, no edge but on the selected one) on the
-  darker `canvas`, with `GAP` 8 between and around them. Plots have no frame of their
-  own; property sections have no line between them.
+  darker `canvas`, with `GAP` 8 between and around them, the top of the centre pane
+  included: the same gap on all four sides. Plots have no frame of their
+  own; property sections have no line between them. The shots `window` and
+  `window-sensors` show the gap.
 - Graphite: no hue in the chrome. The traces and the status colours carry the colour,
   so colour in a view means data. The states are greys on their own channels
   (`blip-highlight.html`, option A):
   - Controls you click are fills without a frame: buttons, combo boxes, number
     (drag) fields, the connections chip, the view picker, the segmented track, Record
-    at rest and the checkboxes (a filled grey box). Fields you type into, the text and
-    search fields, keep their frame (`theme::field`), as do error and warning marks
-    (`view::mark`), the tab groups and the selected view's card. The handle of a slider
+    at rest and the checkboxes (a filled grey box with no edge, a little stronger under
+    the pointer, the tick on that box, the same on canvas, card and panel and in both themes; shots
+    `states-canvas`, `states-card`, `states-panel`; a checkbox in a popup is in no shot). Fields you type into, the text and
+    search fields, keep their frame (`theme::field`) and their sunk fill on every
+    surface, and no frame drawn for a button or a combo box leaks to them: a field is told
+    from a button by its frame (shots `states-canvas`, `states-card`, `states-panel`).
+    Error and warning marks
+    (`view::mark`), the tab groups and the selected view's card keep theirs too. The handle of a slider
     keeps its outline too: it is the one click control on a track of its own tone. Study
     `blip-control-outlines.html`, level L2.
   - The fills are layers: `control`, `hover`, `selected` and `pressed` are the text
     colour at a fixed opacity (light 6.5, 12, 20, 28 %; dark 7.5, 13, 17.5, 23.5 %), so
     a control shows on every surface.
   - Hover: the `hover` fill, no edge. On the band there is no hover of its own: hover
-    is `hover` and an open menu is `selected`. The picker on the canvas takes
-    `selected` under the pointer. No control shows a bare hover fill on `canvas`.
+    is `hover` and an open menu is `selected`, with no edge (shot `band-menu-open`). The picker on the canvas takes
+    `selected` under the pointer, in its list and its icon form, filled `card` at rest
+    and without an edge (shots `layout-picker`, `layout-picker-icons`). No control shows a
+    bare hover fill on `canvas`.
   - Chosen (the open tab, a toggled button, a chosen row, the selected view): the
     `selected` fill, a step stronger than `hover`, without an edge (`theme::selectable`,
     `HoverFrame::selected`), also under the pointer. Only the selected view's card is
@@ -57,6 +71,13 @@ oscilloscope, not like a web app.
   - Drop targets: the line and the frame in `text` (`theme::drop_stroke`), no hatch.
   - Live while following is inverted like Record (`theme::invert_buttons`); the two are
     never inverted at once, as Record is inverted only while not recording.
+- Lines that stay: the frames of the tab groups (the outermost too), of text and search
+  fields, the edges of popups, the edge of the selected view, the separators of menus and
+  tooltips, the rows of tables, the grid of a plot, the thumb and ticks of the timeline
+  ruler and the ring of the keyboard focus. The frames of buttons and other click
+  controls, and the edge of the open tab, are not among them. Guarded by `states-canvas`,
+  `states-card`, `states-panel`, `layout-picker`, `layout-nested-tabs` and
+  `layout-selected`.
 - `accent`, `accent_text` and `on_accent` stay in the tokens for an application's own
   UI; blip-kit and blip do not use them.
 - New UI takes its colours from `ui.tokens()` and the helpers in
@@ -164,6 +185,17 @@ oscilloscope, not like a web app.
   view. A split left with one child is replaced by it. A tab emptied by a move or a
   delete goes; one from + stays until a view was in it. The picker shrinks where there
   is little room: buttons, then icons, then a menu button.
+- The memory gauge is a chip like the connections chip: `control`, `hover` under the
+  pointer, `selected` while its popup is open, `CONTROL_RADIUS`, 24 high. Inside, a bar 40
+  wide and 4 high (radius 2), its track `hover` and its used part `text_weak`, then the
+  text in Fira Code 12 in `text_weak` with tabular digits, so the chip keeps its width.
+  The bar does not change colour near the limit or while data is dropped. Without room for
+  the text the chip shows the bar only, 56 wide. Guarded by `memory-gauge`,
+  `memory-gauge-hover`, `memory-gauge-empty`, `memory-gauge-dropped`,
+  `memory-gauge-sizes` (open) and `memory-gauge-narrow`.
+- A Heatmap grid writes the value in each cell, in a colour that reads on the cell, once
+  the cells are at least 40 pt wide, and none below. Guarded by `view-heatmap-grid` (no
+  values) and `view-heatmap-grid-large` (values).
 - Plot legends sit in the view's title row (dot, name, value at the cursor, the shared
   unit once at the end). Stats are chips below the plot, coloured by their trace. A legend
   never hides traces: a corner legend is a picture, not a control. The title legend keeps

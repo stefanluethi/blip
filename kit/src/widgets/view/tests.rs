@@ -1,6 +1,7 @@
 use super::*;
 use crate::store::MemoryStore;
 use crate::store::testing::append;
+use crate::widgets::testing::harness_builder;
 use egui_kittest::Harness;
 
 /// A harness showing the properties of `view`, run once.
@@ -9,27 +10,25 @@ pub(in crate::widgets::view) fn properties_harness(
     view: View,
     plots: Plots,
 ) -> Harness<'static, View> {
-    let mut harness = Harness::builder()
-        .with_context_setup(crate::widgets::theme::install)
-        .with_size(egui::vec2(300.0, 600.0))
-        .build_ui_state(
-            move |ui, view: &mut View| {
-                let connected = HashSet::new();
-                let context = PropertiesContext {
-                    store: &model,
-                    connected: &connected,
-                    plots: &plots,
-                };
-                view.properties_ui(ui, &context);
-            },
-            view,
-        );
+    let mut harness = harness_builder(egui::vec2(300.0, 600.0)).build_ui_state(
+        move |ui, view: &mut View| {
+            let connected = HashSet::new();
+            let context = PropertiesContext {
+                store: &model,
+                connected: &connected,
+                plots: &plots,
+            };
+            view.properties_ui(ui, &context);
+        },
+        view,
+    );
     harness.run();
     harness
 }
 
 #[test]
 fn the_number_formats_of_a_linked_histogram_are_greyed() {
+    // verifies REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
     let plots = Plots(vec![PlotInfo {
         id: ViewId(7),
         name: "Errors".to_owned(),
@@ -61,14 +60,8 @@ fn the_number_formats_of_a_linked_histogram_are_greyed() {
 
 #[test]
 fn wildcards_pick_new_paths_once_the_model_has_them() {
-    use crate::store::testing::receive;
-    let frame = |path: &str| {
-        proto::Message::Sample(proto::Sample {
-            timestamp: 0,
-            path: path.to_owned(),
-            value: proto::Data::Uint(1),
-        })
-    };
+    use crate::store::testing::{receive, sample};
+    let frame = |path: &str| sample(0, path, 1u64);
     let mut model = MemoryStore::default();
     receive(&mut model, "a", &frame("motor/a"));
     let mut view = View::new(ViewType::Plot, "plot".to_owned());
@@ -96,23 +89,20 @@ fn wildcards_pick_new_paths_once_the_model_has_them() {
 /// XY and heatmap views, in a ui that is `enabled` or not. Its state is the shown
 /// bounds.
 fn plot_harness(enabled: bool) -> Harness<'static, Option<egui_plot::PlotBounds>> {
-    Harness::builder()
-        .with_context_setup(crate::widgets::theme::install)
-        .with_size(egui::vec2(400.0, 300.0))
-        .build_ui_state(
-            move |ui, bounds: &mut Option<egui_plot::PlotBounds>| {
-                ui.add_enabled_ui(enabled, |ui| {
-                    let plot = egui_plot::Plot::new("plot").show(ui, |plot_ui| {
-                        let points: Vec<[f64; 2]> =
-                            (0..=10).map(|i| [f64::from(i), f64::from(i)]).collect();
-                        plot_ui.line(egui_plot::Line::new("", points));
-                    });
-                    zoom_on_wheel(&plot.response);
-                    *bounds = Some(*plot.transform.bounds());
+    harness_builder(egui::vec2(400.0, 300.0)).build_ui_state(
+        move |ui, bounds: &mut Option<egui_plot::PlotBounds>| {
+            ui.add_enabled_ui(enabled, |ui| {
+                let plot = egui_plot::Plot::new("plot").show(ui, |plot_ui| {
+                    let points: Vec<[f64; 2]> =
+                        (0..=10).map(|i| [f64::from(i), f64::from(i)]).collect();
+                    plot_ui.line(egui_plot::Line::new("", points));
                 });
-            },
-            None,
-        )
+                zoom_on_wheel(&plot.response);
+                *bounds = Some(*plot.transform.bounds());
+            });
+        },
+        None,
+    )
 }
 
 fn widths(bounds: &egui_plot::PlotBounds) -> [f64; 2] {
@@ -121,6 +111,7 @@ fn widths(bounds: &egui_plot::PlotBounds) -> [f64; 2] {
 
 #[test]
 fn the_wheel_zooms_a_plot_along_both_axes_without_panning_it() {
+    // verifies REQ_VIS_PLOT_WHEEL
     let mut harness = plot_harness(true);
     harness.run();
     let before = harness.state().unwrap();
@@ -137,6 +128,7 @@ fn the_wheel_zooms_a_plot_along_both_axes_without_panning_it() {
 
 #[test]
 fn the_wheel_does_not_zoom_a_disabled_plot() {
+    // verifies REQ_VIS_PLOT_WHEEL
     let mut harness = plot_harness(false);
     harness.run();
     let before = harness.state().unwrap();
@@ -231,6 +223,7 @@ fn per_path_keeps_only_values_off_the_default() {
 
 #[test]
 fn per_path_writes_the_bytes_of_the_old_newtypes() {
+    // verifies REQ_VIS_PLOT_LINE_STYLE
     use super::plot::{LineStyle, LineStyles};
     #[derive(serde::Serialize)]
     struct OldFormats(BTreeMap<String, DisplayFormat>);
@@ -288,6 +281,7 @@ fn the_nearest_point_is_within_the_radius() {
 
 #[test]
 fn labels_are_the_default_of_labelled_traces() {
+    // verifies REQ_META_LABELS, REQ_META_SAVED
     let mut formats = Formats::default();
     assert_eq!(formats.format_of("a", true), DisplayFormat::Labels);
     assert_eq!(formats.format_of("a", false), DisplayFormat::Default);
@@ -305,6 +299,7 @@ fn labels_are_the_default_of_labelled_traces() {
 
 #[test]
 fn the_facts_of_a_trace_are_written_in_one_line_each() {
+    // verifies REQ_META_PROPS
     assert_eq!(expected_text((0.0, 100.0)), "Expected 0 to 100");
     assert_eq!(expected_text((-2.5, 10.0)), "Expected -2.5 to 10");
     let labels: Labels = [(-1, "fault"), (0, "off"), (1, "on")]
@@ -355,6 +350,7 @@ fn facts_model(described: bool) -> MemoryStore {
 
 #[test]
 fn the_traces_section_lists_the_facts() {
+    // verifies REQ_META_PROPS
     use egui_kittest::kittest::Queryable;
 
     let model = facts_model(true);
@@ -378,6 +374,7 @@ fn the_traces_section_lists_the_facts() {
 
 #[test]
 fn no_line_parts_the_sections_of_the_properties() {
+    // verifies REQ_APP_SF_NO_LINES
     let model = facts_model(true);
     let view = View::new(ViewType::Plot, "Motor".to_owned());
     let harness = properties_harness(model, view, Plots::default());
@@ -388,6 +385,7 @@ fn no_line_parts_the_sections_of_the_properties() {
 
 #[test]
 fn the_hover_of_a_trace_has_its_path_type_and_description() {
+    // verifies REQ_META_HOVER
     let model = facts_model(true);
     let trace = model.trace("m").expect("the trace");
     assert_eq!(trace_hover(&model, trace), "m\nint\nMode");
@@ -411,6 +409,7 @@ fn the_hover_of_a_trace_has_its_path_type_and_description() {
 
 #[test]
 fn fit_to_and_formats_survive_json() {
+    // verifies REQ_META_SAVED
     use super::plot::Plot;
     use super::xy::Xy;
     let plot = Plot {
@@ -445,6 +444,7 @@ fn fit_to_and_formats_survive_json() {
 
 #[test]
 fn an_end_is_a_finite_number_or_nothing() {
+    // verifies REQ_VIS_RANGE
     assert_eq!(parse_end(" 1.5 "), Ok(Some(1.5)));
     assert_eq!(parse_end("-2e3"), Ok(Some(-2000.0)));
     assert_eq!(parse_end("  "), Ok(None));
@@ -455,6 +455,7 @@ fn an_end_is_a_finite_number_or_nothing() {
 
 #[test]
 fn ends_over_fit_the_ends_that_are_not_set() {
+    // verifies REQ_VIS_RANGE
     let fitted = Some((-1.0, 5.0));
     let over = |min, max, fitted| Ends { min, max }.over(fitted);
     assert_eq!(over(None, None, fitted), fitted);
@@ -468,6 +469,7 @@ fn ends_over_fit_the_ends_that_are_not_set() {
 
 #[test]
 fn ends_out_of_order_blame_the_ends_set() {
+    // verifies REQ_VIS_RANGE
     let fitted = Some((0.0, 10.0));
     let problems = |min, max, fitted| Ends { min, max }.problems(fitted);
     assert_eq!(problems(Some(1.0), Some(2.0), fitted), [None, None]);
@@ -485,18 +487,16 @@ fn ends_out_of_order_blame_the_ends_set() {
 
 #[test]
 fn text_that_is_no_end_stays_and_keeps_the_end() {
+    // verifies REQ_VIS_RANGE
     use egui_kittest::kittest::Queryable;
-    let mut harness = Harness::builder()
-        .with_context_setup(crate::widgets::theme::install)
-        .with_size(egui::vec2(300.0, 100.0))
-        .build_ui_state(
-            |ui, min: &mut Option<f64>| {
-                egui::Grid::new("range").show(ui, |ui| {
-                    end_row(ui, "Min", min, Some(0.0), None);
-                });
-            },
-            None,
-        );
+    let mut harness = harness_builder(egui::vec2(300.0, 100.0)).build_ui_state(
+        |ui, min: &mut Option<f64>| {
+            egui::Grid::new("range").show(ui, |ui| {
+                end_row(ui, "Min", min, Some(0.0), None);
+            });
+        },
+        None,
+    );
     harness.run();
     let field = egui::accesskit::Role::TextInput;
     harness.get_by_role(field).focus();
@@ -512,86 +512,4 @@ fn text_that_is_no_end_stays_and_keeps_the_end() {
     harness.run();
     assert!(harness.query_all_by_value("2x").next().is_some());
     assert_eq!(*harness.state(), Some(2.0));
-}
-
-/// What a harness of a view keeps: the view, the store it shows and the time and
-/// invoker of its context.
-pub(in crate::widgets::view) struct ViewState<V> {
-    pub(in crate::widgets::view) view: V,
-    pub(in crate::widgets::view) model: MemoryStore,
-    pub(in crate::widgets::view) time: TimeRange,
-    pub(in crate::widgets::view) invoker: Invoker,
-}
-
-/// A harness of `size` showing `view` of `model`, or its title row if `titled`.
-pub(in crate::widgets::view) fn view_harness<V: Viewable + 'static>(
-    view: V,
-    model: MemoryStore,
-    size: egui::Vec2,
-    titled: bool,
-) -> Harness<'static, ViewState<V>> {
-    let state = ViewState {
-        view,
-        model,
-        time: TimeRange::default(),
-        invoker: Invoker::default(),
-    };
-    Harness::builder()
-        .with_context_setup(crate::widgets::theme::install)
-        .with_size(size)
-        // fast enough for double clicks
-        .with_step_dt(1.0 / 60.0)
-        .with_max_steps(60)
-        .build_ui_state(
-            move |ui, state: &mut ViewState<V>| {
-                state
-                    .time
-                    .update(&state.model, ui.input(|input| input.time));
-                let mut context =
-                    ViewContext::new(&state.model, &mut state.time, &mut state.invoker);
-                context.titled = titled;
-                if titled {
-                    ui.horizontal(|ui| state.view.title_ui(ui, &mut context));
-                } else {
-                    state.view.view(ui, &mut context);
-                }
-            },
-            state,
-        )
-}
-
-/// Drags the pointer from `from` to `to` in steps.
-pub(in crate::widgets::view) fn drag<State>(
-    harness: &mut Harness<'_, State>,
-    from: egui::Pos2,
-    to: egui::Pos2,
-) {
-    harness.hover_at(from);
-    harness.run();
-    harness.drag_at(from);
-    harness.run();
-    for step in 1..=5 {
-        harness.hover_at(from + (to - from) * step as f32 / 5.0);
-        harness.run();
-    }
-    harness.drop_at(to);
-    harness.run();
-}
-
-/// Double clicks at `at`, without `drop_at`, which takes the pointer away.
-pub(in crate::widgets::view) fn double_click<State>(
-    harness: &mut Harness<'_, State>,
-    at: egui::Pos2,
-) {
-    harness.hover_at(at);
-    harness.run();
-    for pressed in [true, false, true, false] {
-        harness.event(egui::Event::PointerButton {
-            pos: at,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        });
-        harness.run();
-    }
 }

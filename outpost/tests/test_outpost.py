@@ -23,6 +23,7 @@ from blip_client import connect, free_port, messages_until, receive
 
 
 def test_a_started_outpost_serves_from_its_own_thread():
+    # verifies REQ_OUTPOST_PROTOCOL, REQ_OUTPOST_RECORD, REQ_OUTPOST_SERVE, REQ_OUTPOST_WAIT_CLIENT
     outpost = Outpost(port=3970).start()
     try:
         assert outpost.serving
@@ -46,6 +47,7 @@ def test_a_started_outpost_serves_from_its_own_thread():
 
 
 def test_sends_from_other_threads_go_on_after_a_flush_was_lost():
+    # verifies REQ_OUTPOST_PROTOCOL, REQ_OUTPOST_RECORD
     outpost = Outpost(port=3982)
     # the outpost stopped as another thread handed a message over: the loop is closed
     loop = asyncio.new_event_loop()
@@ -78,6 +80,7 @@ def send_from_another_thread(outpost: Outpost) -> None:
 
 
 def test_a_port_in_use_is_reported_by_start():
+    # verifies REQ_OUTPOST_PROTOCOL, REQ_OUTPOST_RECORD, REQ_OUTPOST_SERVE, REQ_OUTPOST_WAIT_CLIENT
     first = Outpost(port=3971).start()
     try:
         with pytest.raises(OSError):
@@ -87,6 +90,7 @@ def test_a_port_in_use_is_reported_by_start():
 
 
 async def test_units_and_actions_reach_blips_connecting_later():
+    # verifies REQ_OUTPOST_PROTOCOL, REQ_OUTPOST_RECORD, REQ_OUTPOST_SERVE, REQ_OUTPOST_WAIT_CLIENT
     outpost = Outpost(port=3972)
     # before serving: the units and the actions are kept, the samples dropped
     outpost.unit("motor/speed_rpm", "rpm")
@@ -111,6 +115,7 @@ async def test_units_and_actions_reach_blips_connecting_later():
 
 
 async def test_the_recording_starts_with_the_units_and_actions_sent_before(tmp_path):
+    # verifies REQ_OUTPOST_HELLO, REQ_OUTPOST_PROTOCOL, REQ_OUTPOST_RECORD
     path = tmp_path / "run.blip"
     outpost = Outpost(port=3973, record=path)
     outpost.unit("speed", "rpm")
@@ -122,6 +127,7 @@ async def test_the_recording_starts_with_the_units_and_actions_sent_before(tmp_p
 
 
 async def test_actions_may_change_from_another_thread():
+    # verifies REQ_OUTPOST_ACTIONS_CHANGE, REQ_OUTPOST_PROTOCOL, REQ_OUTPOST_RECORD
     async with Outpost(port=3974) as outpost:
         outpost.actions.add("stop", lambda: None)
         async with connect(3974) as ws:
@@ -132,6 +138,7 @@ async def test_actions_may_change_from_another_thread():
 
 
 async def test_drain_waits_for_room_from_another_thread():
+    # verifies REQ_OUTPOST_DRAIN, REQ_OUTPOST_PROTOCOL, REQ_OUTPOST_RECORD
     async with Outpost(port=3975, max_queued=10) as outpost:
         # no blip: returns right away
         await asyncio.wait_for(asyncio.to_thread(outpost.drain), 1.0)
@@ -141,6 +148,7 @@ async def test_drain_waits_for_room_from_another_thread():
 
 
 def test_the_module_functions_use_one_outpost():
+    # verifies REQ_OUTPOST_PROTOCOL, REQ_OUTPOST_RECORD
     outpost = blip_outpost.get_outpost()
     assert blip_outpost.serve(port=3976) is outpost
     assert outpost.port == 3976
@@ -164,6 +172,7 @@ def test_the_module_functions_use_one_outpost():
 
 
 def test_stop_finishes_the_recording_of_a_started_outpost(tmp_path):
+    # verifies REQ_OUTPOST_PROTOCOL, REQ_OUTPOST_RECORD, REQ_OUTPOST_SERVE, REQ_OUTPOST_WAIT_CLIENT
     path = tmp_path / "run.blip"
     outpost = Outpost(port=3977, record=path).start()
     # sent right before stopping, still recorded
@@ -173,6 +182,7 @@ def test_stop_finishes_the_recording_of_a_started_outpost(tmp_path):
 
 
 def test_wait_returns_and_stops_the_outpost_when_another_thread_stops_it():
+    # verifies REQ_OUTPOST_EXIT, REQ_OUTPOST_PROTOCOL, REQ_OUTPOST_RECORD
     outpost = Outpost(port=3992).start()
     threading.Timer(0.3, outpost.stop).start()
     started = time.monotonic()
@@ -211,6 +221,7 @@ def run_script(tmp_path, end: str, interrupt: bool) -> tuple[int, str]:
     ("# the script ends here, the outpost still serves", False),
 ])
 def test_wait_on_ctrl_c_and_the_end_of_a_script_finish_the_recording(tmp_path, end, interrupt):
+    # verifies REQ_OUTPOST_EXIT, REQ_OUTPOST_PROTOCOL, REQ_OUTPOST_RECORD
     code, out = run_script(tmp_path, end, interrupt)
     assert code == 0
     if interrupt:
@@ -226,6 +237,7 @@ def hello_of(name: str, clock: str = "epoch") -> dict:
 
 
 async def test_a_client_gets_a_hello_first():
+    # verifies REQ_OUTPOST_HELLO, REQ_OUTPOST_PROTOCOL, REQ_OUTPOST_RECORD, REQ_PROTO_HELLO
     outpost = Outpost(port=3950)
     outpost.unit("a", "V")
     outpost.actions.add("stop", lambda: None)
@@ -245,6 +257,7 @@ async def first_message(port: int) -> dict:
 
 
 async def test_name_and_clock_are_settable():
+    # verifies REQ_OUTPOST_HELLO, REQ_OUTPOST_PROTOCOL, REQ_OUTPOST_RECORD
     async with Outpost(port=3951, name="robby", clock="boot") as outpost:
         assert await first_message(3951) == hello_of("robby", "boot")
         outpost.name = "arm"
@@ -261,6 +274,7 @@ async def test_name_and_clock_are_settable():
 
 
 async def test_the_module_options_set_name_and_clock():
+    # verifies REQ_OUTPOST_HELLO, REQ_OUTPOST_PROTOCOL, REQ_OUTPOST_RECORD
     outpost = blip_outpost.get_outpost()
     try:
         assert blip_outpost.serve(port=3951, name="x", clock="boot") is outpost
@@ -274,6 +288,7 @@ async def test_the_module_options_set_name_and_clock():
 
 
 async def test_a_hello_the_script_sends_replaces_its_own():
+    # verifies REQ_OUTPOST_HELLO, REQ_OUTPOST_PROTOCOL, REQ_OUTPOST_RECORD
     async with Outpost(port=3952) as outpost:
         async with connect(3952) as ws:
             assert "Hello" in cbor2.loads(await receive(ws, 2.0))

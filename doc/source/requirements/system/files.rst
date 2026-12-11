@@ -140,6 +140,9 @@ Recordings and presets as files.
    a question that it replaced. Opening a connection shall not clear an unsaved
    recording, and the logs of the new connection shall not be added to it.
 
+   The warning of the browser on reload and the quit of the native window are
+   checked by hand.
+
 .. req:: Opening a recording
    :id: REQ_FILE_OPEN
    :status: implemented
@@ -157,6 +160,9 @@ Recordings and presets as files.
    in the title of the native window until other data replaces it. Opening a
    recording shall clear the failures shown of the connections.
 
+   The overlay "Drop to open" and the title of the native window are checked
+   by hand.
+
 .. req:: Tell that a recording is saved
    :id: REQ_FILE_SAVED
    :status: implemented
@@ -167,6 +173,8 @@ Recordings and presets as files.
    recorded to save" when saving with nothing recorded. On the web the items
    Save and Export shall have no ellipsis, as they download at once; natively
    they shall have one, as a dialog asks where to save.
+
+   The name a native or web save returns is checked by hand.
 
 .. req:: A presets file is checked when read
    :id: REQ_FILE_PRESETS_CHECKED

@@ -17,6 +17,7 @@ from blip_client import receive, sent
 
 
 def test_the_same_name_gives_the_same_tracer():
+    # verifies REQ_OUTPOST_BATCH, REQ_OUTPOST_TRACERS
     outpost = Outpost()
     motor = outpost.get_tracer("motor")
     assert outpost.get_tracer("motor") is motor
@@ -26,10 +27,12 @@ def test_the_same_name_gives_the_same_tracer():
 
 
 def test_the_module_tracers_use_the_outpost_of_the_module():
+    # verifies REQ_OUTPOST_BATCH, REQ_OUTPOST_TRACERS
     assert blip_outpost.get_tracer("motor").outpost is blip_outpost.get_outpost()
 
 
 def test_a_tracer_sends_below_its_name():
+    # verifies REQ_OUTPOST_BATCH, REQ_OUTPOST_TRACERS
     outpost = Outpost()
     messages = sent(outpost)
     motor = outpost.get_tracer("motor")
@@ -46,6 +49,7 @@ def test_a_tracer_sends_below_its_name():
 
 
 def test_a_tracer_logs_at_its_name():
+    # verifies REQ_OUTPOST_BATCH, REQ_OUTPOST_TRACERS
     outpost = Outpost()
     messages = sent(outpost)
     motor = outpost.get_tracer("motor")
@@ -66,6 +70,7 @@ def test_a_tracer_logs_at_its_name():
 
 
 def test_forwarded_logs_carry_their_path():
+    # verifies REQ_OUTPOST_BATCH, REQ_OUTPOST_TRACERS
     outpost = Outpost()
     messages = sent(outpost)
     outpost.log(3, "hot", path="node3/motor", timestamp_ns=1)
@@ -77,6 +82,7 @@ def test_forwarded_logs_carry_their_path():
 
 
 def test_tracer_actions_and_readbacks_are_below_its_name():
+    # verifies REQ_OUTPOST_BATCH, REQ_OUTPOST_TRACERS
     outpost = Outpost()
     motor = outpost.get_tracer("motor")
 
@@ -103,6 +109,7 @@ class Imu:
 
 
 def test_a_dataclass_is_a_record_whose_units_are_sent_once():
+    # verifies REQ_OUTPOST_BATCH, REQ_OUTPOST_TRACERS
     outpost = Outpost()
     messages = sent(outpost)
     imu = Imu([0.0, 0.0, 9.81], Pose(1.0, 2.0), True)
@@ -134,6 +141,7 @@ class Array:
 
 
 def test_values_with_tolist_are_sent_as_lists():
+    # verifies REQ_OUTPOST_BATCH, REQ_OUTPOST_TRACERS
     outpost = Outpost()
     messages = sent(outpost)
     outpost.value("spectrum", Array([1.0, 2.0]), timestamp_ns=1)
@@ -142,6 +150,7 @@ def test_values_with_tolist_are_sent_as_lists():
 
 
 def test_a_series_is_sent_at_its_timestamps():
+    # verifies REQ_OUTPOST_BATCH, REQ_OUTPOST_SAMPLES, REQ_OUTPOST_TRACERS
     outpost = Outpost()
     messages = sent(outpost)
     adc = outpost.get_tracer("adc")
@@ -162,6 +171,7 @@ def test_a_series_is_sent_at_its_timestamps():
 
 
 def test_a_batch_is_handed_over_at_its_end_with_one_timestamp():
+    # verifies REQ_OUTPOST_BATCH, REQ_OUTPOST_TRACERS
     outpost = Outpost()
     messages = sent(outpost)
     motor = outpost.get_tracer("motor")
@@ -178,6 +188,7 @@ def test_a_batch_is_handed_over_at_its_end_with_one_timestamp():
 
 
 def test_a_batch_without_a_timestamp_shares_the_first_one_needed():
+    # verifies REQ_OUTPOST_BATCH, REQ_OUTPOST_TRACERS
     outpost = Outpost()
     messages = sent(outpost)
     with outpost.batch():
@@ -188,6 +199,7 @@ def test_a_batch_without_a_timestamp_shares_the_first_one_needed():
 
 
 def test_what_a_batch_sent_is_handed_over_when_it_raises():
+    # verifies REQ_OUTPOST_BATCH, REQ_OUTPOST_TRACERS
     outpost = Outpost()
     messages = sent(outpost)
     with pytest.raises(RuntimeError):
@@ -201,6 +213,7 @@ def test_what_a_batch_sent_is_handed_over_when_it_raises():
 
 
 def test_a_batch_from_another_thread_is_one_handover():
+    # verifies REQ_OUTPOST_BATCH, REQ_OUTPOST_TRACERS
     outpost = Outpost(port=3990).start()
     try:
         async def blip() -> List[dict]:
@@ -232,6 +245,7 @@ def test_a_batch_from_another_thread_is_one_handover():
 
 
 def test_the_log_handler_sends_the_records_of_logging():
+    # verifies REQ_OUTPOST_BATCH, REQ_OUTPOST_TRACERS
     outpost = Outpost()
     messages = sent(outpost)
     handler = LogHandler(path="app", outpost=outpost)
@@ -257,6 +271,7 @@ def test_the_log_handler_sends_the_records_of_logging():
 
 
 def test_a_nested_batch_shares_the_timestamp_set_in_it():
+    # verifies REQ_OUTPOST_BATCH, REQ_OUTPOST_TRACERS
     outpost = Outpost()
     messages = sent(outpost)
     with outpost.batch():
@@ -270,6 +285,7 @@ def test_a_nested_batch_shares_the_timestamp_set_in_it():
 
 
 def test_a_single_mapping_formats_by_name_as_in_logging():
+    # verifies REQ_OUTPOST_BATCH, REQ_OUTPOST_TRACERS
     outpost = Outpost()
     messages = sent(outpost)
     motor = outpost.get_tracer("motor")
@@ -279,6 +295,7 @@ def test_a_single_mapping_formats_by_name_as_in_logging():
 
 
 def test_units_of_fields_whose_annotations_resolve_are_sent(caplog):
+    # verifies REQ_OUTPOST_BATCH, REQ_OUTPOST_TRACERS
     @dataclass
     class Local:
         x: float
@@ -302,6 +319,7 @@ def test_units_of_fields_whose_annotations_resolve_are_sent(caplog):
 
 
 def test_a_series_of_dataclasses_sends_their_units_once():
+    # verifies REQ_OUTPOST_BATCH, REQ_OUTPOST_TRACERS
     outpost = Outpost()
     messages = sent(outpost)
     outpost.series("pose", [Pose(1.0, 2.0), Pose(3.0, 4.0)], start_ns=10, period_ns=5)
@@ -322,17 +340,20 @@ def logged(handler_path: str, logger_name: str) -> str:
 
 
 def test_the_log_handler_sends_loggers_below_log_by_default():
+    # verifies REQ_OUTPOST_BATCH, REQ_OUTPOST_LOGGING, REQ_OUTPOST_TRACERS
     assert logged("", "app.motor") == "log/app/motor"
     assert logged("", "app") == "log/app"
     assert logged("robot", "app.motor") == "robot/app/motor"
 
 
 def test_the_root_logger_is_at_the_prefix_or_the_target_as_a_whole():
+    # verifies REQ_OUTPOST_BATCH, REQ_OUTPOST_LOGGING, REQ_OUTPOST_TRACERS
     assert logged("", "root") == ""
     assert logged("robot", "root") == "robot"
 
 
 def test_log_records_have_no_component():
+    # verifies REQ_OUTPOST_BATCH, REQ_OUTPOST_LOGGING, REQ_OUTPOST_TRACERS
     outpost = Outpost()
     messages = sent(outpost)
     outpost.log(2, "hi", timestamp_ns=1)
@@ -341,6 +362,7 @@ def test_log_records_have_no_component():
 
 
 def test_log_and_get_tracer_reject_a_component():
+    # verifies REQ_OUTPOST_BATCH, REQ_OUTPOST_TRACERS
     outpost = Outpost()
     with pytest.raises(TypeError):
         outpost.log(2, "hi", component="x")  # type: ignore[call-arg]
