@@ -98,8 +98,7 @@ Stakeholder Requirements
    As a developer I want an agent or a script to observe and control a target
    through blip, to wait for something to happen in its data, and to read only
    the little it needs, so that tests and diagnoses run without me at the screen.
-   What it collected I want to open in blip afterwards, as a recording with the
-   views of it.
+   What it collected I want to open in blip afterwards, as a recording.
 
 .. stk:: Run for a long time
    :id: STK_LONG_RUN

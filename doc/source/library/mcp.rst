@@ -91,8 +91,6 @@ What the tools need
 -------------------
 
 * The store is any ``Ingest + Store + Default``: ``poll`` is generic over it.
-* ``write_layout`` writes a presets file without the ``workbench``, so an
-  application that has none can still leave a layout for blip.
 * ``wait`` uses the triggers of the store, see :doc:`stores`.
 * Files are written and read by the process of the server, with its rights.
 

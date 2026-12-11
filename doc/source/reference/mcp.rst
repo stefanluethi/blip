@@ -401,41 +401,6 @@ and **closes all connections**. Result: ``messages``, ``span`` (as in
 ``status``) and ``problem`` if the file was cut off or damaged and was read as
 far as it goes.
 
-write_layout
-------------
-
-Writes a presets file with one preset for the user, on the host of the server.
-
-.. list-table::
-   :header-rows: 1
-   :widths: 18 12 70
-
-   * - Argument
-     - Type
-     - Meaning
-   * - ``path``
-     - text
-     - The file, overwritten if it exists.
-   * - ``preset``
-     - text, optional
-     - The name of the preset; ``blip-mcp`` and the date and time by default.
-   * - ``views``
-     - list
-     - At least one view: ``type`` (``plot``, ``states``, ``table``, ``xy``,
-       ``distribution``, ``heatmap``, ``logs`` or ``actions``), ``paths`` (the
-       traces; the log paths of ``logs``; the action paths of ``actions``) and
-       optionally ``name`` (the type by default, *Plot*, *States*, *Table*,
-       *XY*, ...).
-   * - ``arrange``
-     - ``tabs``, ``rows`` or ``columns``, optional
-     - How several views sit: ``tabs`` (default), one above the other, or side
-       by side. One view is the layout itself.
-
-Result: ``{"path": ..., "preset": ...}``. The file is of version 3 (see
-:doc:`/reference/files`) and holds the connections of the session, by name and
-address, as blip lists them without opening them. Open it with ``blip --layout``
-or **Presets › Import presets**.
-
 blip-mcp command line
 ---------------------
 

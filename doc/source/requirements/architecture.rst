@@ -383,7 +383,7 @@ satisfies. How each is built is described on the internals page of its part.
    :id: ARCH_KIT_MCP
    :status: draft
    :component: blip-kit
-   :satisfies: REQ_LIB_FEATURES, REQ_LIB_NO_GUI, REQ_LIB_PLATFORMS, REQ_LIB_SESSION, REQ_LIB_MCP, REQ_LIB_MCP_TRANSPORTS, REQ_LIB_MCP_HTTP_TRUST, REQ_LIB_MCP_SMALL, REQ_LIB_MCP_TIME, REQ_LIB_MCP_ERRORS, REQ_LIB_MCP_STATUS, REQ_LIB_MCP_CONNECT, REQ_LIB_MCP_LIST, REQ_LIB_MCP_READ_TRACE, REQ_LIB_MCP_READ_BUCKETS, REQ_LIB_MCP_READ_AGGS, REQ_LIB_MCP_READ_LIMITS, REQ_LIB_MCP_READ_LOGS, REQ_LIB_MCP_NEEDS_RECORDING, REQ_LIB_MCP_INVOKE, REQ_LIB_MCP_WAIT, REQ_LIB_MCP_PENDING, REQ_LIB_MCP_RECORD, REQ_LIB_MCP_OPEN, REQ_LIB_MCP_LAYOUT
+   :satisfies: REQ_LIB_FEATURES, REQ_LIB_NO_GUI, REQ_LIB_PLATFORMS, REQ_LIB_SESSION, REQ_LIB_MCP, REQ_LIB_MCP_TRANSPORTS, REQ_LIB_MCP_HTTP_TRUST, REQ_LIB_MCP_SMALL, REQ_LIB_MCP_TIME, REQ_LIB_MCP_ERRORS, REQ_LIB_MCP_STATUS, REQ_LIB_MCP_CONNECT, REQ_LIB_MCP_LIST, REQ_LIB_MCP_READ_TRACE, REQ_LIB_MCP_READ_BUCKETS, REQ_LIB_MCP_READ_AGGS, REQ_LIB_MCP_READ_LIMITS, REQ_LIB_MCP_READ_LOGS, REQ_LIB_MCP_NEEDS_RECORDING, REQ_LIB_MCP_INVOKE, REQ_LIB_MCP_WAIT, REQ_LIB_MCP_PENDING, REQ_LIB_MCP_RECORD, REQ_LIB_MCP_OPEN
 
    Feature ``mcp`` of ``blip-kit``, native only, in ``kit/src/mcp``: it uses the
    store and never ``widgets`` or ``workbench``. An application owns a ``Server``,
@@ -408,9 +408,6 @@ satisfies. How each is built is described on the internals page of its part.
    * The sources of the session, with name, address and whether they are open,
      come from ``Session::sources``; the default name of a connection is
      ``name_of`` of the WebSocket source, which the workbench uses too.
-   * ``layout`` writes the presets file of version 3 itself from a description of
-     views, without the types of the workbench; a test loads it with the reader
-     of the workbench.
    * ``wait`` uses the triggers of :need:`ARCH_KIT_TRIGGERS`. ``read_trace`` reads
      through the reads of :need:`ARCH_KIT_QUERY`: the samples of a range by
      the count of one bucket (``m4``) or raw, the changes by runs, the value ``at`` by

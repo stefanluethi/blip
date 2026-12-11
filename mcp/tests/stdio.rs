@@ -105,7 +105,7 @@ impl Client {
 
 #[test]
 fn blip_mcp_walks_the_acceptance_over_stdio() {
-    // verifies REQ_LIB_MCP_INVOKE, REQ_LIB_MCP_LAYOUT, REQ_LIB_MCP_LIST, REQ_LIB_MCP_READ_TRACE
+    // verifies REQ_LIB_MCP_INVOKE, REQ_LIB_MCP_LIST, REQ_LIB_MCP_READ_TRACE
     // verifies REQ_LIB_MCP_RECORD, REQ_LIB_MCP_STATUS, REQ_LIB_MCP_TRANSPORTS, REQ_LIB_MCP_WAIT
     // verifies REQ_MCP_CLI
     let target = common::fake_target();

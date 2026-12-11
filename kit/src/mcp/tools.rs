@@ -1,6 +1,5 @@
 //! The tools of the server: the list clients see, and running one on the session.
 
-use super::layout::{self, WriteLayout};
 use super::read::{self, Level, NOT_RECORDED, limit, with_notes};
 use crate::proto::{Data, ParamKind};
 use crate::store::actions::{ActionId, Outcome};
@@ -219,12 +218,6 @@ pub(super) fn list() -> Vec<Tool> {
             "Opens a recording file on the host of the server in place of the data and the \
              connections of the session.",
         ),
-        tool::<WriteLayout>(
-            "write_layout",
-            "Writes a presets file with one preset of views for the user, on the host of the \
-             server, with the connections of the session. blip opens it with `--layout` or \
-             Import in its preset menu.",
-        ),
     ]
 }
 
@@ -268,7 +261,6 @@ pub(super) fn run<S: Ingest + Store + Default>(
         "wait" => return wait(session, now, parse(tool, args)?),
         "record" => record(session, parse(tool, args)?)?,
         "open_recording" => open_recording(session, parse(tool, args)?)?,
-        "write_layout" => write_layout(session, parse(tool, args)?)?,
         _ => {
             let names: Vec<_> = list().iter().map(|tool| tool.name.to_string()).collect();
             return Err(format!(
@@ -597,34 +589,6 @@ fn open_recording<S: Ingest + Store + Default>(
         answer["problem"] = json!(problem);
     }
     Ok(answer)
-}
-
-fn write_layout<S: Ingest + Store>(
-    session: &Session<S>,
-    args: WriteLayout,
-) -> Result<Value, String> {
-    if args.views.is_empty() {
-        return Err("No views: give at least one in `views`.".to_owned());
-    }
-    let preset = args.preset.unwrap_or_else(|| {
-        format!(
-            "blip-mcp {}",
-            chrono::Local::now().format("%Y-%m-%d %H:%M:%S")
-        )
-    });
-    let connections: Vec<_> = (session.sources())
-        .map(|(_, name, label, _)| (name, label))
-        .collect();
-    let file = layout::presets_file(
-        &preset,
-        &args.views,
-        args.arrange.unwrap_or_default(),
-        &connections,
-    );
-    let bytes = serde_json::to_vec_pretty(&file).unwrap_or_default();
-    std::fs::write(&args.path, bytes)
-        .map_err(|error| format!("Cannot write {}: {error}", args.path))?;
-    Ok(json!({"path": args.path, "preset": preset}))
 }
 
 /// The first and the newest time of the data in seconds since the origin.
