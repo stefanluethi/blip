@@ -34,3 +34,35 @@ fn a_plot_has_no_frame_or_fill_of_its_own() {
         .any(|shape| rect.contains_rect(shape.rect) && shape.fill.a() + shape.stroke.color.a() > 0);
     assert!(!framed);
 }
+
+#[test]
+fn an_index_axis_labels_only_the_indices_of_the_array() {
+    // verifies REQ_VIS_HEATMAP_MODE, REQ_VIS_XY_ARRAYS
+    let label = |negate, len, value: f64| {
+        let mark = egui_plot::GridMark {
+            value,
+            step_size: 1.0,
+        };
+        index_formatter(negate, len)(mark, &(-10.0..=10.0))
+    };
+    // (negate, value) -> label, on an axis of 8 indices
+    let cases = [
+        (false, 0.0, "0"),
+        (false, 7.0, "7"),
+        // not between the indices, and none before the first or past the last
+        (false, 0.5, ""),
+        (false, -1.0, ""),
+        (false, 8.0, ""),
+        // the rows of a grid run down, at -row
+        (true, -7.0, "7"),
+        (true, -8.0, ""),
+        (true, 1.0, ""),
+    ];
+    for (negate, value, expected) in cases {
+        assert_eq!(
+            label(negate, 8, value),
+            expected,
+            "{value}, negated {negate}"
+        );
+    }
+}

@@ -75,7 +75,8 @@ The properties of the XY plot and of the Heatmap of an array at the cursor.
    An XY view showing an array trace of numbers shall plot the elements of the array
    at the time cursor over their index, one line for each array, and a single array
    shall need no second trace. Hovering shall show the element under the pointer
-   with its index and value. The curves of the other traces shall come back
+   with its index and value, and the index axis shall label only the indices the
+   longest array has. The curves of the other traces shall come back
    with the axes they had once no array is shown. The property Fade shall be
    disabled while arrays are shown, as they have no trail.
 
@@ -102,7 +103,9 @@ The properties of the XY plot and of the Heatmap of an array at the cursor.
    colours for each element over the shown time range, or At cursor, with the
    elements at the time cursor as a line over their index. A Heatmap showing an
    array of two dimensions shall have no such choice and always be a grid at the
-   time cursor.
+   time cursor. An axis of indices, of the elements, the rows or the columns,
+   shall label only the indices the array has, also where the axis reaches past
+   the array.
 
 .. req:: Colour map and colour bar of a Heatmap
    :id: REQ_VIS_HEATMAP_SCALE
