@@ -1,6 +1,6 @@
 use super::*;
 use crate::store::numbers::Number;
-use crate::store::recording::read_file;
+use crate::store::recording::{FileReader, read_file};
 use crate::store::testing::{
     Got, Recorded, Scripted, Told, action, block, frame, hello, record, sample,
 };
@@ -943,6 +943,14 @@ fn hold(recording: bool, typed: bool) -> Held {
     }
 }
 
+/// What a store takes from the recording `file`, opened.
+fn opened(file: &[u8]) -> Vec<Got> {
+    let mut store = Recorded::default();
+    let mut reader = FileReader::new(file.to_vec()).expect("a recording");
+    while !reader.read(|| true, &mut store) {}
+    store.got
+}
+
 #[test]
 fn the_parser_and_the_typed_way_agree() {
     // verifies REQ_LIB_INGEST_LATEST, REQ_LIB_INGEST_SAME
@@ -966,12 +974,16 @@ fn the_parser_and_the_typed_way_agree() {
             typed.notices, bytes.notices,
             "the notices, recording {recording}"
         );
+        // the bytes are recorded as received, the typed data as messages: opened, the
+        // two recordings give the same
         assert_eq!(
-            typed.file, bytes.file,
+            opened(&typed.file),
+            opened(&bytes.file),
             "the recording, recording {recording}"
         );
         assert_eq!(
-            typed.cleared, bytes.cleared,
+            opened(&typed.cleared),
+            opened(&bytes.cleared),
             "the recording after clearing, recording {recording}"
         );
         assert_eq!(
@@ -997,7 +1009,7 @@ fn the_parser_and_the_typed_way_agree() {
         if recording {
             assert_eq!(latest, 0);
             assert_eq!(kept(&typed.got), 11 + 1 + 2 + 2);
-            assert!(!typed.file.is_empty());
+            assert_eq!(kept(&opened(&typed.file)), 11 + 1 + 2 + 2);
         } else {
             assert_eq!(kept(&typed.got), 0, "only the latest values are kept");
             // each sample, with the old name, and the last row of each block
@@ -1165,10 +1177,21 @@ fn samples_are_not_kept_while_not_recording_but_the_latest_value_is() {
 fn what_arrives_live_is_recorded_without_loss() {
     // verifies REQ_FILE_REENCODE, REQ_FILE_UNREADABLE
     use proto::Data::{Array, Float, String as Text, Uint};
+    /// Messages as other senders write them: with the old names, or a field blip does
+    /// not know.
     #[derive(serde::Serialize)]
     enum Old {
         Value(proto::Sample),
-        ValueMetadata { path: String, unit: String },
+        ValueMetadata {
+            path: String,
+            unit: String,
+        },
+        Sample {
+            timestamp: u64,
+            path: String,
+            quality: u8,
+            value: u64,
+        },
     }
     #[derive(serde::Serialize)]
     struct Header {
@@ -1219,6 +1242,16 @@ fn what_arrives_live_is_recorded_without_loss() {
         unit: "V".to_owned(),
         ..Default::default()
     };
+    // the value 5 in eight bytes, its last field
+    let mut unknown = serde_cbor_2::to_vec(&Old::Sample {
+        timestamp: 12,
+        path: "rpm".to_owned(),
+        quality: 2,
+        value: 5,
+    })
+    .expect("bytes");
+    assert_eq!(unknown.pop(), Some(5));
+    unknown.extend([0x1b, 0, 0, 0, 0, 0, 0, 0, 5]);
     let future = vec![0xa1, 0x66, b'F', b'u', b't', b'u', b'r', b'e', 0x01];
     let malformed = malformed_block();
     let result = proto::ActionResult {
@@ -1255,6 +1288,7 @@ fn what_arrives_live_is_recorded_without_loss() {
     bytes.extend(&malformed);
     bytes.extend(frame(&sample(11, "rpm", Uint(5))));
     wire(&mut session, &bytes);
+    wire(&mut session, &unknown);
     wire(&mut session, &future);
 
     let mut expected: Vec<(&str, Vec<u8>)> = vec![
@@ -1268,14 +1302,12 @@ fn what_arrives_live_is_recorded_without_loss() {
         ("app", frame(&record(8, "app", proto::level::WARN, "hot"))),
         ("wire", frame(&adc)),
         ("wire", frame(&flags)),
-        ("wire", frame(&proto::Message::Sample(old_sample))),
-        (
-            "wire",
-            frame(&proto::Message::TraceMetadata(old_as_metadata.clone())),
-        ),
+        ("wire", old_value),
+        ("wire", old_metadata),
         ("wire", frame(&record(10, "", proto::level::INFO, "x"))),
         ("wire", malformed.clone()),
         ("wire", frame(&sample(11, "rpm", Uint(5)))),
+        ("wire", unknown),
         ("wire", future.clone()),
     ];
     let read = |file: &[u8]| {

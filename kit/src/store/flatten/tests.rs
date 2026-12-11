@@ -1,4 +1,5 @@
 use super::*;
+use crate::store::Input;
 use crate::store::protocol::Parser;
 use crate::store::said::Said;
 use crate::store::testing::{fields, frame, sample};
@@ -44,9 +45,9 @@ fn typed_values_flatten_as_parsed_ones() {
         let bytes = frame(&sample(1, "p", data.clone()));
         let (mut from_bytes, mut from_data) = (Flat::default(), Flat::default());
         let mut parsed = 0;
-        Parser::default().item(&bytes, true, |said| {
-            assert!(matches!(said, Said::Sample { .. }));
-            if let Said::Sample { value, .. } = said {
+        Parser::default().item(&bytes, true, |said, _| {
+            assert!(matches!(said, Said::Input(Input::Sample { .. })));
+            if let Said::Input(Input::Sample { value, .. }) = said {
                 from_bytes.fill(value);
             }
             parsed += 1;

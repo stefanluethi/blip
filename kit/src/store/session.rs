@@ -120,16 +120,16 @@ pub(crate) struct Router<'a> {
 }
 
 impl Router<'_> {
-    /// Routes what `source` said at the time `now`: to the recorder, then answers to
-    /// the invoker and the rest to the store.
-    pub(crate) fn said(&mut self, source: &str, now: f64, said: Said<'_>) {
+    /// Routes what `source` said at the time `now`, with its `bytes` if it arrived as
+    /// bytes: to the recorder, then answers to the invoker and the rest to the store.
+    pub(crate) fn said(&mut self, source: &str, now: f64, said: Said<'_>, bytes: Option<&[u8]>) {
         *self.changed |= self.recording;
-        self.recorder.record(source, &said, self.recording);
+        self.recorder.record(source, &said, bytes, self.recording);
         match said {
             Said::ActionResult(result) => {
                 self.invoker.receive(source, result, now, &*self.store);
             }
-            Said::Unreadable { name, error, .. } => {
+            Said::Unreadable { name, error } => {
                 log::warn!("error parsing a message of {source}: {error}");
                 if self.recording && name == Some("Samples") {
                     notify(self.notices, Level::Error, said::malformed_block(source));

@@ -199,7 +199,7 @@ fn apply(
     recording: bool,
 ) -> Option<proto::ActionResult> {
     let mut result = None;
-    Parser::default().message(message, recording, |said| {
+    Parser::default().message(message, recording, |said, _| {
         match said {
             Said::ActionResult(answer) => result = Some(answer.clone()),
             Said::Unreadable { name, .. } if recording && name == Some("Samples") => {

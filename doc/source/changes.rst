@@ -111,6 +111,13 @@ blip
    * The store keeps its columns in blocks of a fixed size and reuses the memory
      of the data it drops: with traces of floats the samples fill over 80 % of the
      memory limit, where a column that grew held room for its own copy.
+   * A saved recording holds each message as blip received it, byte for byte:
+     a target that still sends the old names ``Value`` and ``ValueMetadata``
+     keeps them, and so do fields blip does not know. Numbers are no longer
+     rewritten in their shortest form, so a file can be a little larger than
+     before. Only data that enters typed and the latest ``Hello``, actions and
+     metadata at the start of a recording that began late are written anew. The
+     format is version 3 as before, and old files open as before.
 
 blip-kit
    * New: the in-memory store has a memory limit, ``MemoryStore::DEFAULT_MEMORY_LIMIT``
@@ -245,6 +252,10 @@ documentation
      the cells of a Heatmap grid and the look of the memory gauge.
 
 Upgrading
+   A tool that reads the recordings blip saves finds the messages as the target
+   sent them, with the old names and the number forms of the sender, where blip
+   of before wrote the new names and the shortest numbers. Accept both.
+
    An application on ``blip-kit`` that builds a ``Match::Crosses`` adds
    ``before: None`` (or the number to cross from, when the store holds none before
    the range); one that matches on it adds ``..`` or the field.

@@ -435,147 +435,6 @@ fn kept_recordings_show_the_same_data() {
     }
 }
 
-/// A `Sample { 1, "a", value }` with the value as a double precision float, 42 bytes.
-fn sample_f64(value: f64) -> Vec<u8> {
-    let mut bytes = vec![0xa1, 0x66];
-    bytes.extend_from_slice(b"Sample");
-    bytes.extend_from_slice(&[0xa3, 0x69]);
-    bytes.extend_from_slice(b"timestamp");
-    bytes.extend_from_slice(&[0x01, 0x64]);
-    bytes.extend_from_slice(b"path");
-    bytes.extend_from_slice(&[0x61, 0x61, 0x65]);
-    bytes.extend_from_slice(b"value");
-    bytes.push(0xfb);
-    bytes.extend_from_slice(&value.to_bits().to_be_bytes());
-    bytes
-}
-
-/// A block with a period and `values` as double precision floats, as a hand-written
-/// encoder writes it, but for the integers in their shortest form.
-fn block_f64(values: &[f64]) -> Vec<u8> {
-    let mut bytes = vec![0xa1, 0x67];
-    bytes.extend_from_slice(b"Samples");
-    bytes.extend_from_slice(&[0xa4, 0x64]);
-    bytes.extend_from_slice(b"path");
-    bytes.push(0x67);
-    bytes.extend_from_slice(b"adc/ch0");
-    bytes.push(0x66);
-    bytes.extend_from_slice(b"values");
-    bytes.extend_from_slice(&[0x98, values.len() as u8]);
-    for value in values {
-        bytes.push(0xfb);
-        bytes.extend_from_slice(&value.to_bits().to_be_bytes());
-    }
-    bytes.push(0x69);
-    bytes.extend_from_slice(b"timestamp");
-    bytes.push(0x1a);
-    bytes.extend_from_slice(&1_000_000_000u32.to_be_bytes());
-    bytes.push(0x66);
-    bytes.extend_from_slice(b"period");
-    bytes.push(0x1a);
-    bytes.extend_from_slice(&1_000_000u32.to_be_bytes());
-    bytes
-}
-
-/// What recording `item` as `source` and reading the file back gives.
-fn recorded(item: &[u8]) -> Vec<u8> {
-    let mut recording = Recorder::default();
-    crate::store::protocol::Parser::default().item(item, true, |said| {
-        recording.record("", &said, true);
-    });
-    let (mut frames, loaded) = read(&recording.to_file());
-    assert_eq!(loaded.unwrap().messages, 1);
-    assert_eq!(frames.len(), 1);
-    frames.pop().unwrap()
-}
-
-/// The floats of the sample or block in `item`, as bits.
-fn float_bits(item: &[u8]) -> Vec<u64> {
-    let mut bits = vec![];
-    crate::store::protocol::Parser::default().item(item, true, |said| {
-        let floats = |value: crate::store::value::ValueRef<'_>| match value.to_data() {
-            proto::Data::Float(v) => v.to_bits(),
-            other => panic!("{other:?}"),
-        };
-        match said {
-            Said::Sample { value, .. } => bits.push(floats(value)),
-            Said::Samples { values, .. } => bits.extend(values.iter().map(floats)),
-            other => panic!("{other:?}"),
-        }
-    });
-    bits
-}
-
-#[test]
-fn a_recording_is_not_longer_than_the_messages_it_was_made_from() {
-    // verifies REQ_FILE_SHORTEST
-    // the half precision float of 21.0 in the shortest form
-    let mut shortest = sample_f64(21.0);
-    shortest.truncate(33);
-    shortest.extend_from_slice(&[0xf9, 0x4d, 0x40]);
-    assert_eq!(recorded(&sample_f64(21.0)), shortest);
-    assert_eq!(shortest.len(), 36);
-
-    for (value, len) in [
-        (21.0, 36),
-        (1234.5, 38),
-        (0.1, 42),
-        (f64::INFINITY, 36),
-        (-0.0, 36),
-        (f64::NAN, 36),
-    ] {
-        let item = sample_f64(value);
-        assert_eq!(item.len(), 42);
-        let out = recorded(&item);
-        assert_eq!(out.len(), len, "{value}");
-        let (before, after) = (float_bits(&item)[0], float_bits(&out)[0]);
-        if value.is_nan() {
-            assert!(f64::from_bits(after).is_nan());
-        } else {
-            assert_eq!(before, after, "{value}");
-        }
-    }
-
-    // the value 5 written as eight bytes
-    let mut five = sample_f64(0.0);
-    let at = five.len() - 9;
-    five.truncate(at);
-    five.extend_from_slice(&[0x1b, 0, 0, 0, 0, 0, 0, 0, 5]);
-    assert_eq!(five.len(), 42);
-    let out = recorded(&five);
-    assert_eq!(out.len(), 34);
-    assert_eq!(&out[out.len() - 1..], &[0x05]);
-
-    // a block of floats does not grow
-    let halves: Vec<f64> = (0..100).map(|k| f64::from(k) * 0.5).collect();
-    let singles: Vec<f64> = (0..100).map(|k| 1234.5 + f64::from(k)).collect();
-    let doubles: Vec<f64> = (0..100).map(|k| 0.1 * f64::from(k) + 0.1).collect();
-    for (values, len) in [(halves, 359), (singles, 559), (doubles, 863)] {
-        let item = block_f64(&values);
-        assert_eq!(item.len(), 959);
-        let out = recorded(&item);
-        assert_eq!(out.len(), len);
-        assert_eq!(float_bits(&item), float_bits(&out));
-    }
-
-    // what serde wrote is recorded as it is
-    let serde_sample = frame(&sample(1, "a", 0.1));
-    let serde_block = serde_cbor_2::to_vec(&proto::Message::Samples(block(
-        "adc/ch0",
-        (0..100)
-            .map(|k| proto::Data::Float(f64::from(k) * 0.5))
-            .collect(),
-        proto::SampleTimes::Period {
-            timestamp: 1_000_000_000,
-            period: 1_000_000,
-        },
-    )))
-    .unwrap();
-    for item in [serde_sample, serde_block] {
-        assert_eq!(recorded(&item), item);
-    }
-}
-
 #[test]
 fn unreadable_messages_are_recorded_as_they_are() {
     // verifies REQ_FILE_UNREADABLE
@@ -583,16 +442,15 @@ fn unreadable_messages_are_recorded_as_they_are() {
     future.extend_from_slice(b"Future");
     future.push(0x01);
     let mut recording = Recorder::default();
-    let unreadable = |item| Said::Unreadable {
+    let unreadable = Said::Unreadable {
         name: Some("Future"),
         error: "unknown",
-        item,
     };
-    recording.record("a", &unreadable(&future), true);
+    recording.record("a", &unreadable, Some(&future), true);
     // a text string would name a source
-    recording.record("a", &unreadable(&[0x61, b'x']), true);
+    recording.record("a", &unreadable, Some(&[0x61, b'x']), true);
     // not recording: nothing
-    recording.record("a", &unreadable(&future), false);
+    recording.record("a", &unreadable, Some(&future), false);
     let (frames, loaded) = read_sourced(&recording.to_file());
     assert_eq!(frames, [("a".to_owned(), future)]);
     assert_eq!(loaded.unwrap().messages, 1);
@@ -739,8 +597,8 @@ fn a_recording_that_starts_later_begins_with_the_latest_descriptions() {
     let mut recorder = Recorder::default();
     let mut parser = Parser::default();
     let mut feed = |recorder: &mut Recorder, source: &str, message: &proto::Message| {
-        parser.item(&frame(message), true, |said| {
-            recorder.record(source, &said, false);
+        parser.item(&frame(message), true, |said, bytes| {
+            recorder.record(source, &said, bytes, false);
         });
     };
     feed(&mut recorder, "a", &hello("one"));

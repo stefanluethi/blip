@@ -370,9 +370,8 @@ without anything around them, compressed with gzip:
    Layout of a recording file.
 
 #. A header, the map ``{"format": "blip recording", "version": 3}``.
-#. The ``Message`` of each binary frame, in the order of arrival. The outpost and
-   sonde write them byte for byte as received; blip writes each message again
-   (see below).
+#. The ``Message`` of each binary frame, in the order of arrival. The outpost,
+   sonde and blip write them byte for byte as received (see below).
 #. Since version 2, a text string before the messages of another connection
    with the name of that connection, see :doc:`/blip/connecting`. Messages are maps, so
    a name cannot be taken for a message. Messages before the first name, and
@@ -408,16 +407,14 @@ Each writer keeps to a layout:
 blip and the outpost read versions 1 to 3 and refuse a newer one; the outpost
 replays the messages of all connections of a file without their names.
 
-The outpost and sonde store the frames as received, so a recording of theirs
-keeps everything that was sent. blip writes what it received again, the format
-and the version unchanged: integers in their shortest form and floats in the
-shortest of half, single and double precision that reads back the same value, so
-a file does not grow, a block of samples as a block, and the old names ``Value``
-and ``ValueMetadata`` as ``Sample`` and ``TraceMetadata``. Of a message it can
-read, fields it does not know are not kept. A message it cannot read, e.g. of a
-newer protocol or a malformed block, is kept as it arrived. A recording that
-starts later begins with the latest ``Hello``, actions and trace metadata of
-each connection. A file that was opened and is saved again is written as it was
+The outpost, sonde and blip store the frames as received, so a recording keeps
+everything that was sent: the old names ``Value`` and ``ValueMetadata``, fields
+the reader does not know, the number forms of the sender and a message that
+blip cannot read, e.g. of a newer protocol or a malformed block. Only data that
+a program hands to blip as typed values, not as a frame, is written anew, with
+the names ``Sample`` and ``TraceMetadata``. A recording that starts later begins
+with the latest ``Hello``, actions and trace metadata of each connection, also
+written anew. A file that was opened and is saved again is written as it was
 opened, with its version. Appending a frame is writing its
 bytes, so a recording that was cut off, e.g. when the outpost was killed, is
 read up to the last whole message. Readers accept files of several gzip

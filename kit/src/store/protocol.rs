@@ -1,10 +1,11 @@
 //! Parses the messages blip receives, see [`Parser`]. Samples, blocks of samples and log
 //! records, which arrive all the time, are read without allocating once the buffers
 //! grew: a value is read into a tape, see [`Value`]. The other messages are decoded
-//! with serde.
+//! with serde. With what it made of a message it gives the bytes of the message, if it
+//! arrived as bytes, for the recorder.
 
-use super::cbor::{self, Head, Reader, Writer as CborWriter};
-use super::ingest::Times;
+use super::cbor::{self, Head, Reader};
+use super::ingest::{Input, Times};
 use super::said::Said;
 use super::value::{AsValue, RowsBuf, Value, Writer};
 use std::ops::Range;
@@ -24,20 +25,28 @@ pub(crate) struct Parser {
 }
 
 impl Parser {
-    /// Parses the message `item` and calls `said` with what it made of it: once, or not
-    /// at all for a message that gives nothing. A message it cannot read is given as
-    /// [`Said::Unreadable`] with its bytes.
+    /// Parses the message `item` and calls `said` with what it made of it and `item`:
+    /// once, or not at all for a message that gives nothing. A message it cannot read is
+    /// given as [`Said::Unreadable`].
     ///
-    /// With `full` false (not recording) a sample is given as [`Said::Latest`], a block
-    /// is read up to its last value and given as one [`Said::Latest`], a log record is
+    /// With `full` false (not recording) a sample is given as [`Input::Latest`], a block
+    /// is read up to its last value and given as one [`Input::Latest`], a log record is
     /// not read.
-    pub(crate) fn item(&mut self, item: &[u8], full: bool, mut said: impl FnMut(Said<'_>)) {
+    pub(crate) fn item(
+        &mut self,
+        item: &[u8],
+        full: bool,
+        mut said: impl FnMut(Said<'_>, Option<&[u8]>),
+    ) {
         if let Err(error) = self.parse(item, full, &mut said) {
-            said(Said::Unreadable {
-                name: message_name(item),
-                error: &error,
-                item,
-            });
+            let name = message_name(item);
+            said(
+                Said::Unreadable {
+                    name,
+                    error: &error,
+                },
+                Some(item),
+            );
         }
     }
 
@@ -49,7 +58,7 @@ impl Parser {
         source: &str,
         frame: &[u8],
         full: bool,
-        mut said: impl FnMut(Said<'_>),
+        mut said: impl FnMut(Said<'_>, Option<&[u8]>),
     ) -> usize {
         let mut items = 0;
         let mut at = 0;
@@ -76,12 +85,12 @@ impl Parser {
     }
 
     /// Gives what the application hands over as the message `message`, as
-    /// [`Self::item`] does for its bytes, without a trip through CBOR.
+    /// [`Self::item`] does for its bytes, without a trip through CBOR and without bytes.
     pub(crate) fn message(
         &mut self,
         message: &proto::Message,
         full: bool,
-        mut said: impl FnMut(Said<'_>),
+        mut said: impl FnMut(Said<'_>, Option<&[u8]>),
     ) {
         match message {
             proto::Message::Sample(s) => self.sample(s.timestamp, &s.path, &s.value, full, said),
@@ -91,38 +100,43 @@ impl Parser {
             proto::Message::Log(l) => {
                 self.log(l.timestamp, &l.path, l.level, &l.message, full, said)
             }
-            proto::Message::TraceMetadata(metadata) => said(Said::Metadata(metadata)),
-            proto::Message::Actions(actions) => said(Said::Actions(actions)),
-            proto::Message::ActionResult(result) => said(Said::ActionResult(result)),
-            proto::Message::Hello(hello) => said(Said::Hello(hello)),
+            proto::Message::TraceMetadata(metadata) => {
+                said(Said::Input(Input::Metadata(metadata)), None)
+            }
+            proto::Message::Actions(actions) => said(Said::Input(Input::Actions(actions)), None),
+            proto::Message::ActionResult(result) => said(Said::ActionResult(result), None),
+            proto::Message::Hello(hello) => said(Said::Hello(hello), None),
         }
     }
 
     /// Gives a sample the application hands over: written into the value buffer, no
-    /// CBOR. With `full` false it is given as [`Said::Latest`].
+    /// CBOR. With `full` false it is given as [`Input::Latest`].
     pub(crate) fn sample(
         &mut self,
         timestamp: u64,
         path: &str,
         value: impl AsValue,
         full: bool,
-        mut said: impl FnMut(Said<'_>),
+        mut said: impl FnMut(Said<'_>, Option<&[u8]>),
     ) {
         self.value.set(value);
-        said(Said::sample(full, timestamp, path, self.value.as_ref()));
+        said(
+            Said::sample(full, timestamp, path, self.value.as_ref()),
+            None,
+        );
     }
 
     /// Gives a block the application hands over. Rows are taken while `times` has a
     /// timestamp for them: values beyond are not consumed, timestamps beyond the values
     /// are cut, each with a warning. With `full` false the last value is kept and given
-    /// as [`Said::Latest`] with the time of the last row.
+    /// as [`Input::Latest`] with the time of the last row.
     pub(crate) fn samples<V: AsValue>(
         &mut self,
         path: &str,
         times: Times<'_>,
         values: impl IntoIterator<Item = V>,
         full: bool,
-        mut said: impl FnMut(Said<'_>),
+        mut said: impl FnMut(Said<'_>, Option<&[u8]>),
     ) {
         let Self { value, rows, .. } = self;
         rows.clear();
@@ -161,7 +175,9 @@ impl Parser {
             }
             times => times,
         };
-        give_block(path, times, taken, full, rows, value, &mut said);
+        if let Some(block) = block(path, times, taken, full, rows, value) {
+            said(block, None);
+        }
     }
 
     /// Gives a log record the application hands over, only with `full`: not recording,
@@ -173,15 +189,16 @@ impl Parser {
         level: u8,
         message: &str,
         full: bool,
-        mut said: impl FnMut(Said<'_>),
+        mut said: impl FnMut(Said<'_>, Option<&[u8]>),
     ) {
         if full {
-            said(Said::Log {
+            let log = Input::Log {
                 timestamp,
                 path,
                 level,
                 message,
-            });
+            };
+            said(Said::Input(log), None);
         }
     }
 
@@ -189,7 +206,7 @@ impl Parser {
         &mut self,
         item: &[u8],
         full: bool,
-        said: &mut impl FnMut(Said<'_>),
+        said: &mut impl FnMut(Said<'_>, Option<&[u8]>),
     ) -> Result<(), String> {
         if let Some(result) = self.read_item(&mut Reader::new(item), full, said) {
             return result;
@@ -202,18 +219,19 @@ impl Parser {
         {
             return Err("a sample or log that is not a map of one entry".to_owned());
         }
-        self.message(&message, full, said);
+        self.message(&message, full, |one, _| said(one, Some(item)));
         Ok(())
     }
 
     /// Reads the item at `reader` if it is a message read here, a sample, a block of
     /// samples or a log record: `None` for any other. The reader then ends at the end of
-    /// the item, when it is `Some(Ok(..))`. `said` is called only then.
+    /// the item, when it is `Some(Ok(..))`. `said` is called only then, with the bytes
+    /// the reader read.
     fn read_item<'b>(
         &mut self,
         reader: &mut Reader<'b>,
         full: bool,
-        said: &mut impl FnMut(Said<'_>),
+        said: &mut impl FnMut(Said<'_>, Option<&[u8]>),
     ) -> Option<Result<(), String>> {
         let name = (|| -> cbor::Result<Option<&str>> {
             if reader.head()? != Head::Map(Some(1)) {
@@ -240,7 +258,7 @@ impl Parser {
         &mut self,
         reader: &mut Reader<'b>,
         full: bool,
-        said: &mut impl FnMut(Said<'_>),
+        said: &mut impl FnMut(Said<'_>, Option<&[u8]>),
     ) -> cbor::Result<()> {
         let Self { value, keys, .. } = self;
         keys.clear();
@@ -261,7 +279,8 @@ impl Parser {
         let (Some(timestamp), Some(path), Some(())) = (timestamp, path, seen) else {
             return Err(error(reader, "a Sample lacks a field"));
         };
-        said(Said::sample(full, timestamp, path, value.as_ref()));
+        let sample = Said::sample(full, timestamp, path, value.as_ref());
+        said(sample, Some(reader.consumed()));
         Ok(())
     }
 
@@ -271,7 +290,7 @@ impl Parser {
         &mut self,
         reader: &mut Reader<'b>,
         full: bool,
-        said: &mut impl FnMut(Said<'_>),
+        said: &mut impl FnMut(Said<'_>, Option<&[u8]>),
     ) -> Result<(), String> {
         let Self {
             value,
@@ -323,35 +342,37 @@ impl Parser {
         let path = path.ok_or("a Samples lacks its path")?;
         let len = len.ok_or("a Samples lacks its values")?;
         let times = block_times(timestamp, period, listed.map(|()| &times[..]), len)?;
-        give_block(path, times, len, full, rows, value, said);
+        if let Some(block) = block(path, times, len, full, rows, value) {
+            said(block, Some(reader.consumed()));
+        }
         Ok(())
     }
 }
 
-/// Gives a block of `len` values, read into `rows`. With `full` false only its last
-/// value was read, into `last`: it is given as [`Said::Latest`] at the time of its row.
-fn give_block(
-    path: &str,
-    times: Times<'_>,
+/// A block of `len` values, read into `rows`. With `full` false only its last value was
+/// read, into `last`: it is an [`Input::Latest`] at the time of its row, `None` if the
+/// block is empty.
+fn block<'a>(
+    path: &'a str,
+    times: Times<'a>,
     len: usize,
     full: bool,
-    rows: &RowsBuf,
-    last: &Value,
-    said: &mut impl FnMut(Said<'_>),
-) {
+    rows: &'a RowsBuf,
+    last: &'a Value,
+) -> Option<Said<'a>> {
     if full {
-        said(Said::Samples {
+        return Some(Said::Input(Input::Samples {
             path,
             times,
             values: rows.rows(),
-        });
-    } else if let Some(timestamp) = len.checked_sub(1).and_then(|row| times.timestamp(row)) {
-        said(Said::Latest {
-            timestamp,
-            path,
-            value: last.as_ref(),
-        });
+        }));
     }
+    let timestamp = times.timestamp(len.checked_sub(1)?)?;
+    Some(Said::Input(Input::Latest {
+        timestamp,
+        path,
+        value: last.as_ref(),
+    }))
 }
 
 /// The times of a block of `len` values from the fields of a `Samples` message, or why
@@ -487,7 +508,7 @@ fn set<T>(slot: &mut Option<T>, value: T, reader: &Reader<'_>) -> cbor::Result<(
 fn read_log<'b>(
     reader: &mut Reader<'b>,
     full: bool,
-    said: &mut impl FnMut(Said<'_>),
+    said: &mut impl FnMut(Said<'_>, Option<&[u8]>),
 ) -> cbor::Result<()> {
     if !full {
         // not read, but skipped: the reader ends at the end of the item
@@ -511,113 +532,14 @@ fn read_log<'b>(
     let (Some(timestamp), Some(level), Some(message)) = (timestamp, level, message) else {
         return Err(error(reader, "a Log lacks a field"));
     };
-    said(Said::Log {
+    let log = Input::Log {
         timestamp,
         path: path.unwrap_or(""),
         level,
         message,
-    });
+    };
+    said(Said::Input(log), Some(reader.consumed()));
     Ok(())
-}
-
-/// Writes `said` as the CBOR item the outpost would send for it, in the shortest form, and
-/// returns whether it did. `Latest` and `Unreadable` are no message to write: nothing is
-/// written for them. Writes without allocating but for the messages that are seldom: those
-/// that go through serde.
-pub(crate) fn encode(said: &Said<'_>, out: &mut Vec<u8>) -> bool {
-    match said {
-        Said::Hello(hello) => entry(out, "Hello", *hello),
-        Said::Metadata(metadata) => entry(out, "TraceMetadata", *metadata),
-        Said::Actions(actions) => entry(out, "Actions", *actions),
-        Said::ActionResult(result) => entry(out, "ActionResult", *result),
-        Said::Sample {
-            timestamp,
-            path,
-            value,
-        } => {
-            let mut to = CborWriter::new(out);
-            to.map(1);
-            to.text("Sample");
-            to.map(3);
-            to.text("timestamp");
-            to.uint(*timestamp);
-            to.text("path");
-            to.text(path);
-            to.text("value");
-            to.value(*value);
-        }
-        Said::Samples {
-            path,
-            times,
-            values,
-        } => {
-            let mut to = CborWriter::new(out);
-            to.map(1);
-            to.text("Samples");
-            to.map(if matches!(times, Times::Period { .. }) {
-                4
-            } else {
-                3
-            });
-            to.text("path");
-            to.text(path);
-            to.text("values");
-            to.array(values.len());
-            for value in values.iter() {
-                to.value(value);
-            }
-            match times {
-                Times::Period { timestamp, period } => {
-                    to.text("timestamp");
-                    to.uint(*timestamp);
-                    to.text("period");
-                    to.uint(*period);
-                }
-                Times::Each(list) => {
-                    to.text("timestamps");
-                    to.array(list.len());
-                    for timestamp in *list {
-                        to.uint(*timestamp);
-                    }
-                }
-            }
-        }
-        Said::Log {
-            timestamp,
-            path,
-            level,
-            message,
-        } => {
-            let mut to = CborWriter::new(out);
-            to.map(1);
-            to.text("Log");
-            to.map(if path.is_empty() { 3 } else { 4 });
-            to.text("timestamp");
-            to.uint(*timestamp);
-            if !path.is_empty() {
-                to.text("path");
-                to.text(path);
-            }
-            to.text("level");
-            to.uint(u64::from(*level));
-            to.text("message");
-            to.text(message);
-        }
-        Said::Latest { .. } | Said::Unreadable { .. } => return false,
-    }
-    true
-}
-
-/// Writes the map of one entry `name: value`, with serde.
-fn entry<T: serde::Serialize + ?Sized>(out: &mut Vec<u8>, name: &str, value: &T) {
-    use serde::Serializer as _;
-    use serde::ser::SerializeMap as _;
-    let mut serializer = serde_cbor_2::Serializer::new(out);
-    let mut map = (&mut serializer)
-        .serialize_map(Some(1))
-        .expect("writing to memory");
-    map.serialize_entry(name, value).expect("writing to memory");
-    map.end().expect("writing to memory");
 }
 
 #[cfg(test)]
