@@ -48,6 +48,15 @@ fn a_join_pairs_y_with_x_current_then_and_keeps_every_nth_with_the_newest() {
             Data::Float((time - 10) as f64),
         );
     }
+    // x denser than y and in parts of its own, starting after y and ending before it
+    for time in 0..=3000 {
+        if (100..=2000).contains(&time) {
+            append(&mut store.traces, time, "d", Data::Float(time as f64));
+        }
+        if time % 3 == 0 {
+            append(&mut store.traces, time, "e", Data::Float(time as f64));
+        }
+    }
     let joined = |x, y, range, max_points| {
         // NaN as `None`, to compare
         join(&store, (x, y), range, max_points).map(|points| {
@@ -66,6 +75,15 @@ fn a_join_pairs_y_with_x_current_then_and_keeps_every_nth_with_the_newest() {
     ];
     assert_eq!(joined("x", "y", (0, 9), 100), Some(paired.to_vec()));
     assert_eq!(joined("x", "y", (3, 3), 100), Some(vec![paired[2]]));
+    // x with no sample in the range but one before it
+    let points = (0..10).map(|v| [some(2.0), some(v as f64)]).collect();
+    assert_eq!(joined("x", "v", (10, 19), 100), Some(points));
+    // every 4th of 1001 rows of `e`
+    let points = (0..=3000).step_by(12).map(|time| {
+        let x = (time >= 100).then_some(time.min(2000) as f64);
+        [x, some(time as f64)]
+    });
+    assert_eq!(joined("d", "e", (0, 3000), 300), Some(points.collect()));
     // of more than the number given every n-th, counted back from the newest
     for (max_points, kept) in [
         (10, &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9][..]),

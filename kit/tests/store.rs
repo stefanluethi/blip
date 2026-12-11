@@ -46,6 +46,9 @@ struct Loading {
     /// Whether it answers wrong, as a store with a mistake: each list of buckets one
     /// entry short, the times of each part of a pass turned back.
     wrong: bool,
+    /// The rows that each bucket counts fewer of than its pass hands over, as a store
+    /// that took them in between the two reads.
+    uncounted: u64,
 }
 
 impl Store for Loading {
@@ -104,6 +107,9 @@ impl Store for Loading {
             }
             m4.count.pop();
             m4.gaps.pop();
+        }
+        for count in m4.iter_mut().flat_map(|m4| &mut m4.count) {
+            *count = count.saturating_sub(self.uncounted);
         }
         let answered = m4.as_ref().map_or(0, |m4| m4.starts.len());
         self.note(path, range, Asked::M4(every), answered);
@@ -418,6 +424,30 @@ fn every_view_takes_what_fits_of_a_wrong_store() {
         (queried.iter())
             .any(|queried| matches!(queried.select, Asked::M4(_)) && queried.answered > 0)
     );
+}
+
+#[test]
+fn an_xy_view_takes_what_fits_of_more_rows_than_counted() {
+    // verifies REQ_LIB_QUERY_CHECKED
+    // of 40 961 rows the buckets count 40 000: the view keeps every second up to its
+    // 20 000 points, and the last row lies alone in a part of the pass, after those
+    let mut store = Loading {
+        uncounted: 961,
+        ..Loading::default()
+    };
+    for row in 0..40_961u64 {
+        let fields = ["x", "y"].map(|name| (name.to_owned(), proto::Data::Float(row as f64)));
+        let value = Value::from(&proto::Data::Record(fields.into()));
+        (store.loaded).ingest(
+            "target",
+            Input::Sample {
+                timestamp: row * 100_000,
+                path: "r",
+                value: value.as_ref(),
+            },
+        );
+    }
+    every_view(store);
 }
 
 #[test]
