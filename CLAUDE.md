@@ -49,6 +49,22 @@ sccache is not installed: pass that on to the user, then go on.
 The release profile is incremental (`Cargo.toml`): after an edit, cargo recompiles the
 changed parts of a workspace crate only. The web profile is not.
 
+## Tools off by default
+
+Each tool and skill in a session costs context on every turn, used or not. So
+`.claude/settings.json` switches off what work on blip rarely needs: the built-in
+browser, Chrome, artifacts, inline widgets, easel and scheduled tasks (`permissions.deny`),
+the claude.ai connectors and plugins such as draw.io, the document skills and
+`frontend-design` (`disableClaudeAiConnectors`), and hides skills that run only when
+the user types them (`skillOverrides`). Design work with the `designer` or
+`design-reviewer` is a case for turning the claude.ai plugins on, for
+`frontend-design`.
+
+When a task really needs one of them, say which and why, and ask the user. On their
+yes, remove its line from `.claude/settings.json` in this worktree only and do not
+commit that edit: settings reload during the session, and the other sessions keep
+the default. A connector also needs `/reload-plugins` or a new session.
+
 ## While a change is in work
 
 - Check and test the crate you edit, not the workspace, and name the test:
