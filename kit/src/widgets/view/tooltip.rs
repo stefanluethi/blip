@@ -296,6 +296,11 @@ impl Tooltip {
         widths
     }
 
+    /// Shows the tooltip at the pointer while `response` is hovered.
+    pub(crate) fn show(&self, response: egui::Response) {
+        response.on_hover_ui_at_pointer(|ui| self.ui(ui));
+    }
+
     /// Shows the header, the note and the groups with a rule between them, then the
     /// footer under a rule.
     pub fn ui(&self, ui: &mut egui::Ui) {

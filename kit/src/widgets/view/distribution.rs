@@ -865,12 +865,8 @@ impl Viewable for Distribution {
     fn title_ui(&self, ui: &mut egui::Ui, context: &mut ViewContext<'_>) {
         let unit = super::common_unit(context.store, self.traces.iter().map(String::as_str));
         let entries: Vec<TitleEntry<'_>> = (super::indexed_names(&self.traces))
-            .map(|(path, name, index)| TitleEntry {
-                path,
-                name,
-                color: theme::trace_color(ui.visuals(), index),
-                value: None,
-                slot: 0.0,
+            .map(|(path, name, index)| {
+                TitleEntry::named(path, name, theme::trace_color(ui.visuals(), index))
             })
             .collect();
         title_legend(ui, &entries, unit);
@@ -1082,9 +1078,7 @@ impl Viewable for Distribution {
                     unit: store.unit(&trace.path),
                     description: store.description(&trace.path),
                 };
-                response
-                    .response
-                    .on_hover_ui_at_pointer(|ui| tip.tooltip().ui(ui));
+                tip.tooltip().show(response.response);
             }
             None => {}
         }

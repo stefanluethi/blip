@@ -373,9 +373,7 @@ impl Heatmap {
         {
             let t = response.axis.timestamp(t);
             let tooltip = band_tooltip(store, path, written, response.axis.base, t, element);
-            response
-                .response
-                .on_hover_ui_at_pointer(|ui| tooltip.ui(ui));
+            tooltip.show(response.response);
         }
     }
 
@@ -461,9 +459,7 @@ impl Heatmap {
             let header = format!("[{row}][{column}]");
             let label = Label::Weak(name.to_owned());
             let tooltip = value_tooltip((store, path), written, header, label, Some(value));
-            response
-                .response
-                .on_hover_ui_at_pointer(|ui| tooltip.ui(ui));
+            tooltip.show(response.response);
         }
     }
 
@@ -508,9 +504,7 @@ impl Heatmap {
             let label = Label::Trace(TraceName::new(name, path, 0));
             let (header, value) = (format!("[{index}]"), Some(numbers[index]));
             let tooltip = value_tooltip((store, path), written, header, label, value);
-            response
-                .response
-                .on_hover_ui_at_pointer(|ui| tooltip.ui(ui));
+            tooltip.show(response.response);
         }
     }
 
