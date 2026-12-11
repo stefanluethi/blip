@@ -2,13 +2,13 @@
 //! a column per leaf of its values, e.g. the fields of a record, sharing the
 //! timestamps of the table. A column is a trace.
 
+use super::blocks::{Blocks, Count, share};
 use super::flatten::{Flat, Leaf};
-use super::growing::{Count, Growing, share};
-use super::numbers::{DisplayFormat, Extent, Labels, Number, NumberKind, Numbers};
-use super::sorted::{self, lower_bound, upper_bound};
-use super::time_base::seconds_since;
+#[cfg(test)]
+use super::numbers::Number;
+use super::numbers::{BLOCK, Labels, NumberKind, Numbers, count_groups, cut};
+use super::query::{Trace, TraceKind};
 use std::collections::{BTreeMap, HashMap};
-use std::ops::Range;
 
 /// A value older than this many values of its path is dropped: putting it in its place
 /// moves all newer ones, which takes about 1 ms for this many, but a minute for a
@@ -18,8 +18,14 @@ const MAX_LATE: usize = 1 << 16;
 /// The value of a string trace that is null.
 const NULL_TEXT: u32 = u32::MAX;
 
+/// The id of a group of rows of a string trace with different texts.
+const MIXED: u32 = u32::MAX - 1;
+
 /// The samples of a trace declared by metadata that has none yet: its kind is not known.
 static DECLARED: Samples = Samples::Empty(0);
+
+/// The timestamps of a trace without samples.
+static NO_TIMES: Blocks<u64> = Blocks::new(1);
 
 /// What a text held in a [`Strings`] costs beside its bytes: the slots of `texts` and
 /// `known`, counted as a model as the allocator does not tell.
@@ -27,9 +33,9 @@ const TEXT_OVERHEAD: u64 = 96;
 
 /// The texts of a string trace, each different text kept once.
 #[derive(Debug, Default, PartialEq)]
-pub struct Strings {
+pub(crate) struct Strings {
     /// The index of the text of each sample in `texts`, [`NULL_TEXT`] for null.
-    ids: Growing<u32>,
+    ids: Blocks<u32>,
     /// The text of an id, held twice with `known`; empty for an id in `free`.
     texts: Vec<Box<str>>,
     known: HashMap<Box<str>, u32>,
@@ -39,14 +45,20 @@ pub struct Strings {
     free: Vec<u32>,
     /// What the texts held cost, see [`Self::text_bytes`].
     bytes: u64,
+    /// The id that all rows of a group of [`BLOCK`] rows have, else [`MIXED`], from the
+    /// group of the first row on, so that a query passes over a group of one text.
+    same: Blocks<u32>,
+    /// The number of rows dropped from the front.
+    first_row: usize,
 }
 
 impl Strings {
     fn with_nulls(count: usize) -> Self {
-        Self {
-            ids: vec![NULL_TEXT; count].into(),
-            ..Self::default()
+        let mut strings = Self::default();
+        for _ in 0..count {
+            strings.push(None);
         }
+        strings
     }
 
     fn push(&mut self, text: Option<&str>) {
@@ -76,12 +88,54 @@ impl Strings {
                 }
             },
         };
-        self.ids.push(id);
+        self.ids.push([id]);
+        self.add_to_group(self.ids.len() - 1);
+    }
+
+    /// The group of `row` among the groups held.
+    fn group_of(&self, row: usize) -> usize {
+        (self.first_row + row) / BLOCK - self.first_row / BLOCK
+    }
+
+    /// Adds the id of `row`, the last or the next one of the groups, to its group.
+    fn add_to_group(&mut self, row: usize) {
+        let (group, id) = (self.group_of(row), self.ids[row]);
+        if group == self.same.len() {
+            self.same.push([id]);
+        }
+        let same = &mut self.same.row_mut(group)[0];
+        // the first row of a group starts it, also anew after a late sample
+        if (self.first_row + row).is_multiple_of(BLOCK) {
+            *same = id;
+        } else if *same != id {
+            *same = MIXED;
+        }
+    }
+
+    /// Moves the last sample to `row`, after the samples before it.
+    fn move_last_to(&mut self, row: usize) {
+        self.ids.rotate_tail(row);
+        // from `row` on: the rows before it are the same, and their group had one id
+        // only if they had it
+        for row in row..self.ids.len() {
+            self.add_to_group(row);
+        }
+    }
+
+    /// The rows of `rows` that tell where the text changes: a whole group whose samples
+    /// all have one text or are all null by its first row only.
+    pub(crate) fn telling(&self, rows: std::ops::Range<usize>) -> impl Iterator<Item = usize> {
+        cut(self.first_row, rows).flat_map(|(mut piece, whole)| {
+            if whole && self.same[self.group_of(piece.start)] != MIXED {
+                piece.end = piece.start + 1;
+            }
+            piece
+        })
     }
 
     /// Drops the first `rows` samples, and the texts that no sample has then.
     fn drop_front(&mut self, rows: usize) {
-        for &id in &self.ids[..rows] {
+        for &id in self.ids.lane(0..rows, 0) {
             if id == NULL_TEXT {
                 continue;
             }
@@ -95,6 +149,9 @@ impl Strings {
             }
         }
         self.ids.drop_front(rows);
+        let first_group = self.first_row / BLOCK;
+        self.first_row += rows;
+        self.same.drop_front(self.first_row / BLOCK - first_group);
     }
 
     /// What the texts held cost: twice their bytes, as `known` has them too, and a
@@ -110,19 +167,19 @@ impl Strings {
     }
 
     /// The text of the `index`th sample, `None` for null.
-    pub fn get(&self, index: usize) -> Option<&str> {
+    pub(crate) fn get(&self, index: usize) -> Option<&str> {
         self.texts.get(self.ids[index] as usize).map(|text| &**text)
     }
 
     /// Whether the `a`th and the `b`th sample are the same text or both null.
-    pub fn same(&self, a: usize, b: usize) -> bool {
+    pub(crate) fn same(&self, a: usize, b: usize) -> bool {
         self.ids[a] == self.ids[b]
     }
 }
 
 /// The samples of a trace.
 #[derive(Debug, PartialEq)]
-pub enum Samples {
+pub(crate) enum Samples {
     /// This many nulls so far, so the kind is not known yet.
     Empty(usize),
     /// Numbers or bools.
@@ -150,18 +207,13 @@ fn leaf_kind(leaf: &Leaf) -> &'static str {
 
 impl Samples {
     /// The number of samples.
-    pub fn len(&self) -> usize {
+    pub(crate) fn len(&self) -> usize {
         match self {
             Self::Empty(count) => *count,
             Self::Numbers(numbers) => numbers.rows(),
             Self::Strings(strings) => strings.ids.len(),
             Self::Arrays { elements, .. } => elements.rows(),
         }
-    }
-
-    /// Whether there is no sample.
-    pub fn is_empty(&self) -> bool {
-        self.len() == 0
     }
 
     fn push_null(&mut self) {
@@ -235,7 +287,7 @@ impl Samples {
             (samples, leaf) => {
                 return Err(format!(
                     "expected {}, got {}",
-                    samples.type_label(),
+                    samples.trace_kind().label(),
                     leaf_kind(leaf)
                 ));
             }
@@ -255,18 +307,6 @@ impl Samples {
         }
     }
 
-    /// Moves the samples to buffers just large enough for them.
-    fn compact(&mut self) {
-        match self {
-            Self::Empty(_) => {}
-            Self::Numbers(numbers)
-            | Self::Arrays {
-                elements: numbers, ..
-            } => numbers.compact(),
-            Self::Strings(strings) => strings.ids.compact(),
-        }
-    }
-
     /// What the samples count with `dropped_rows` more samples dropped, the texts in
     /// proportion to the samples left.
     fn count(&self, dropped_rows: usize) -> Count {
@@ -279,12 +319,12 @@ impl Samples {
             Self::Strings(strings) => {
                 let len = strings.ids.len();
                 let texts = share(strings.bytes, len.saturating_sub(dropped_rows), len);
-                let count = strings.ids.count(1, dropped_rows);
+                let rows = (strings.first_row, len, dropped_rows);
+                let count =
+                    (strings.ids.count(dropped_rows)).plus(count_groups(&strings.same, rows));
                 count.plus(Count {
                     heap: texts,
-                    committed: texts,
                     next: texts,
-                    compacted: texts,
                     ..Count::NONE
                 })
             }
@@ -299,125 +339,81 @@ impl Samples {
         }
     }
 
-    /// Moves the last sample to `index`, after the samples before it.
-    fn move_last_to(&mut self, index: usize) {
+    /// Moves the last sample to `index`, after the samples before it, with `times` of
+    /// all moved already.
+    fn move_last_to(&mut self, index: usize, times: &Blocks<u64>) {
         match self {
             Self::Empty(_) => {}
             Self::Numbers(numbers)
             | Self::Arrays {
                 elements: numbers, ..
             } => {
-                numbers.move_last_row_to(index);
+                numbers.move_last_row_to(index, times);
             }
-            Self::Strings(strings) => strings.ids.rotate_tail(index, 1),
+            Self::Strings(strings) => strings.move_last_to(index),
         }
     }
 
-    /// The elements of the `index`th sample of an array trace, in row-major order.
-    pub fn array_sample(&self, index: usize) -> Option<Elements<'_>> {
-        let Self::Arrays { shape, elements } = self else {
-            return None;
-        };
-        let len = shape.iter().product::<usize>();
-        ((index + 1) * len <= elements.len()).then_some(Elements {
-            numbers: elements,
-            start: index * len,
-            len,
-        })
-    }
-
-    /// The `index`th sample written as text, arrays with at most `max_len` elements per
-    /// dimension and a line per row as in `format_array`, and numbers in `format`,
-    /// floats with at most `digits` significant digits or all of them if `digits` is
-    /// `None`. With Labels, numbers with a label in `labels` are written as it.
-    pub fn format(
-        &self,
-        index: usize,
-        max_len: usize,
-        digits: Option<usize>,
-        format: DisplayFormat,
-        labels: Option<&Labels>,
-    ) -> String {
-        match self {
-            Self::Empty(_) => "null".to_owned(),
-            Self::Numbers(numbers) => numbers.get(index).format_labelled(digits, format, labels),
-            Self::Strings(strings) => strings.get(index).unwrap_or("null").to_owned(),
-            Self::Arrays { shape, .. } => {
-                let elements: Vec<Number> = self
-                    .array_sample(index)
-                    .map(|elements| elements.iter().collect())
-                    .unwrap_or_default();
-                format_array(shape, &elements, max_len, &|number: Number| {
-                    number.format_labelled(digits, format, labels)
-                })
-            }
+    /// Adds how long the sample before the last held, by `times` of all, see
+    /// [`Numbers::hold`].
+    fn hold(&mut self, times: &Blocks<u64>) {
+        if let Self::Numbers(numbers)
+        | Self::Arrays {
+            elements: numbers, ..
+        } = self
+        {
+            numbers.hold(times);
         }
     }
 
-    /// Whether the `index`th sample is null; an array is not, whatever its elements.
-    pub fn is_null(&self, index: usize) -> bool {
+    /// What the samples are, a trace without any as declared.
+    fn trace_kind(&self) -> TraceKind<'_> {
         match self {
-            Self::Empty(_) => true,
-            Self::Numbers(numbers) => numbers.get(index).is_null(),
-            Self::Strings(strings) => strings.get(index).is_none(),
-            Self::Arrays { .. } => false,
-        }
-    }
-
-    /// The type of the samples, e.g. `float` or `int[2×3]`.
-    pub fn type_label(&self) -> String {
-        match self {
-            Self::Empty(_) => "null".to_owned(),
-            Self::Numbers(numbers) => numbers.kind().map_or("null", NumberKind::name).to_owned(),
-            Self::Strings(_) => "string".to_owned(),
-            Self::Arrays { shape, elements } => {
-                let dimensions: Vec<String> = shape.iter().map(usize::to_string).collect();
-                format!(
-                    "{}[{}]",
-                    elements.kind().map_or("null", NumberKind::name),
-                    dimensions.join("×")
-                )
-            }
+            Self::Empty(0) => TraceKind::Declared,
+            Self::Empty(_) => TraceKind::Nulls,
+            Self::Numbers(numbers) => numbers_kind(numbers),
+            Self::Strings(_) => TraceKind::Strings,
+            Self::Arrays { shape, elements } => TraceKind::Arrays {
+                shape,
+                kind: elements.kind(),
+            },
         }
     }
 }
 
-/// The elements of one sample of an array trace.
+/// The kind of a trace of `numbers` or of an element of them.
+fn numbers_kind(numbers: &Numbers) -> TraceKind<'static> {
+    TraceKind::Numbers(numbers.kind().unwrap_or(NumberKind::Float))
+}
+
+/// A trace as the store holds it: its samples with the timestamps of its table.
 #[derive(Clone, Copy)]
-pub struct Elements<'a> {
-    numbers: &'a Numbers,
-    start: usize,
-    len: usize,
-}
-
-impl<'a> Elements<'a> {
-    pub fn get(&self, index: usize) -> Option<Number> {
-        (index < self.len).then(|| self.numbers.get(self.start + index))
-    }
-
-    pub fn iter(&self) -> impl Iterator<Item = Number> + 'a {
-        let numbers = self.numbers;
-        (self.start..self.start + self.len).map(|index| numbers.get(index))
-    }
-}
-
-/// A trace as views see it: its samples with the timestamps of its table.
-#[derive(Clone, Copy)]
-pub struct Trace<'a> {
-    pub path: &'a str,
+pub(crate) struct Stored<'a> {
+    pub(crate) path: &'a str,
     /// Ascending: a sample older than the newest, e.g. of another outpost sending the
     /// same path, is put in its place, after those with the same timestamp.
-    pub timestamps: &'a [u64],
-    pub samples: &'a Samples,
+    pub(crate) timestamps: &'a Blocks<u64>,
+    pub(crate) samples: &'a Samples,
     /// For a field of a record, the index of the `.` in `path` before the first field
     /// name, e.g. 3 for `imu.acc.z`.
-    pub fields_start: Option<usize>,
+    pub(crate) fields_start: Option<usize>,
 }
 
-impl<'a> Trace<'a> {
+impl<'a> Stored<'a> {
+    /// What the trace is, without its samples.
+    pub(crate) fn descriptor(self) -> Trace<'a> {
+        Trace {
+            path: self.path,
+            fields_start: self.fields_start,
+            kind: self.samples.trace_kind(),
+            samples: self.samples.len(),
+            range: self.value_range(),
+        }
+    }
+
     /// The lowest and highest finite value of all samples, of all elements of an array
     /// trace, `None` if there is none.
-    pub fn value_range(&self) -> Option<(f64, f64)> {
+    fn value_range(&self) -> Option<(f64, f64)> {
         match self.samples {
             Samples::Numbers(numbers)
             | Samples::Arrays {
@@ -426,163 +422,19 @@ impl<'a> Trace<'a> {
             _ => None,
         }
     }
-
-    /// The index of the newest sample at or before `t` (ns), the one current at `t`.
-    pub fn index_at(&self, t: u64) -> Option<usize> {
-        sorted::index_at(self.timestamps, t)
-    }
-
-    /// The index of the sample closest to `t` (ns).
-    pub fn closest_index(&self, t: u64) -> Option<usize> {
-        sorted::closest_index(self.timestamps, t)
-    }
-
-    /// The indices of the samples within `[start, end]` (ns).
-    pub fn within(&self, range: (u64, u64)) -> Range<usize> {
-        sorted::within(self.timestamps, range)
-    }
-
-    /// Whether the trace was declared by metadata and has no samples yet.
-    pub(crate) fn is_declared(&self) -> bool {
-        matches!(self.samples, Samples::Empty(0))
-    }
-
-    /// The numbers of a numeric trace.
-    fn series(self) -> Option<Series<'a>> {
-        let Samples::Numbers(numbers) = self.samples else {
-            return None;
-        };
-        Some(Series::new(self.timestamps, numbers, 0))
-    }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "widgets"))]
 impl Trace<'static> {
-    /// A trace without timestamps, kept for the rest of a test.
-    pub fn leaked(path: &str, fields_start: Option<usize>, samples: Samples) -> Self {
-        Self {
+    /// The descriptor of a trace of `samples`, kept for the rest of a test.
+    pub(crate) fn leaked(path: &str, fields_start: Option<usize>, samples: Samples) -> Self {
+        let stored = Stored {
             path: Box::leak(path.into()),
-            timestamps: &[],
+            timestamps: &NO_TIMES,
             samples: Box::leak(Box::new(samples)),
             fields_start,
-        }
-    }
-}
-
-/// The numbers of a numeric trace or of one element of an array trace.
-#[derive(Clone, Copy)]
-pub struct Series<'a> {
-    pub timestamps: &'a [u64],
-    numbers: &'a Numbers,
-    /// The element of the rows of `numbers`.
-    lane: usize,
-    /// The row of the first sample.
-    first: usize,
-    pub kind: NumberKind,
-    /// The lowest and highest finite value of all samples, also of those outside a
-    /// [`Series::slice`], `None` if there is none.
-    pub range: Option<(f64, f64)>,
-}
-
-impl<'a> Series<'a> {
-    fn new(timestamps: &'a [u64], numbers: &'a Numbers, lane: usize) -> Self {
-        Self {
-            timestamps,
-            numbers,
-            lane,
-            first: 0,
-            kind: numbers.kind().unwrap_or(NumberKind::Float),
-            range: numbers.range(lane),
-        }
-    }
-
-    pub fn len(&self) -> usize {
-        self.timestamps.len()
-    }
-
-    /// Whether there is no sample.
-    pub fn is_empty(&self) -> bool {
-        self.timestamps.is_empty()
-    }
-
-    /// The value of the `index`th sample as a float for plotting, NaN for null.
-    pub fn value(&self, index: usize) -> f64 {
-        self.numbers
-            .value((self.first + index) * self.numbers.lanes() + self.lane)
-    }
-
-    /// The value of the `index`th sample.
-    pub fn number(&self, index: usize) -> Number {
-        self.numbers
-            .get((self.first + index) * self.numbers.lanes() + self.lane)
-    }
-
-    /// The lowest and highest finite value of the samples in `range`, and whether one
-    /// of them is a gap, read from blocks of samples where it can.
-    pub fn extent(&self, range: Range<usize>) -> Extent {
-        self.numbers
-            .extent(self.lane, self.first + range.start..self.first + range.end)
-    }
-
-    /// The index of the newest sample at or before `t` (ns), the one current at `t`.
-    pub fn index_at(&self, t: u64) -> Option<usize> {
-        sorted::index_at(self.timestamps, t)
-    }
-
-    /// The index of the sample closest to `t` (ns).
-    pub fn closest_index(&self, t: u64) -> Option<usize> {
-        sorted::closest_index(self.timestamps, t)
-    }
-
-    /// The indices of the samples within `[start, end]` (ns).
-    pub fn within(&self, range: (u64, u64)) -> Range<usize> {
-        sorted::within(self.timestamps, range)
-    }
-
-    /// The samples within `range`.
-    pub fn slice(&self, range: Range<usize>) -> Self {
-        Self {
-            timestamps: &self.timestamps[range.clone()],
-            first: self.first + range.start,
-            ..*self
-        }
-    }
-
-    /// Reduces the series to about two points per one of `buckets` buckets of equally many
-    /// samples, the lowest and the highest, so peaks stay visible, and a point with a NaN y
-    /// before them for a gap. The extremes come from the blocks of the series, so the cost
-    /// follows the buckets and not the samples. The x coordinates are the sample times in
-    /// seconds since `origin` in nanoseconds. A series of few samples per bucket is kept
-    /// as it is.
-    pub fn thin(&self, origin: u64, buckets: usize) -> Vec<[f64; 2]> {
-        let x = |index: usize| seconds_since(origin, self.timestamps[index]);
-        let len = self.len();
-        let buckets = buckets.max(1);
-        if len <= buckets * 4 {
-            return (0..len)
-                .map(|index| [x(index), self.value(index)])
-                .collect();
-        }
-        let mut points: Vec<[f64; 2]> = Vec::with_capacity(buckets * 3);
-        for bucket in 0..buckets {
-            let (start, end) = (len * bucket / buckets, len * (bucket + 1) / buckets);
-            let extent = self.extent(start..end);
-            if extent.gap {
-                points.push([x(start), f64::NAN]);
-            }
-            if extent.has_values() {
-                // the extreme nearer to the point before first, so the line does not zigzag
-                let (first, second) = match points.last() {
-                    Some(&[_, y]) if (y - extent.max).abs() < (y - extent.min).abs() => {
-                        (extent.max, extent.min)
-                    }
-                    _ => (extent.min, extent.max),
-                };
-                points.push([x(start), first]);
-                points.push([x(end - 1), second]);
-            }
-        }
-        points
+        };
+        stored.descriptor()
     }
 }
 
@@ -601,9 +453,9 @@ struct Column {
 /// The values sent to one path, a column per leaf.
 struct Table {
     path: Box<str>,
-    timestamps: Growing<u64>,
+    timestamps: Blocks<u64>,
     columns: Vec<usize>,
-    /// How many rows can be appended before a buffer of the table reaches a fill point,
+    /// How many rows can be appended before a column of the table takes a new block,
     /// see [`Count::rows`]: at 0 the next value waits for the store to check its memory.
     until_fill: usize,
     /// Whether a value was dropped as it did not fit the columns.
@@ -652,17 +504,17 @@ pub struct Traces {
 #[must_use]
 pub(crate) enum Inserted {
     Done,
-    /// A buffer of the table is at a fill point: the value waits until the store has
+    /// A column of the table takes a new block: the value waits until the store has
     /// checked its memory and counted the traces anew.
     Full,
 }
 
 impl Traces {
-    fn trace(&self, id: usize) -> Trace<'_> {
+    fn trace(&self, id: usize) -> Stored<'_> {
         let column = &self.columns[id];
-        Trace {
+        Stored {
             path: &column.path,
-            timestamps: &self.tables[column.table].timestamps[..],
+            timestamps: &self.tables[column.table].timestamps,
             samples: &column.samples,
             fields_start: column.fields_start,
         }
@@ -670,7 +522,7 @@ impl Traces {
 
     /// The traces, sorted by path, also those declared by metadata that have no samples
     /// yet, as [`Samples::Empty`] of none without timestamps.
-    pub fn iter(&self) -> impl Iterator<Item = Trace<'_>> {
+    pub(crate) fn iter(&self) -> impl Iterator<Item = Stored<'_>> {
         let mut received = self.sorted.iter().map(|&id| self.trace(id)).peekable();
         let mut declared = self.declared().map(declared_trace).peekable();
         std::iter::from_fn(move || match (received.peek(), declared.peek()) {
@@ -705,10 +557,10 @@ impl Traces {
 
     /// The paths values were sent to with the timestamps of their values, e.g. a
     /// record once.
-    pub fn tables(&self) -> impl Iterator<Item = (&str, &[u64])> {
+    pub(crate) fn tables(&self) -> impl Iterator<Item = (&str, &Blocks<u64>)> {
         self.tables
             .iter()
-            .map(|table| (&*table.path, &table.timestamps[..]))
+            .map(|table| (&*table.path, &table.timestamps))
     }
 
     /// Changes whenever a trace is added or removed.
@@ -754,7 +606,7 @@ impl Traces {
     /// Keeps the metadata of the trace at its path, replacing the older: an expected
     /// range that is not finite or not ascending is dropped, metadata with only a path
     /// removes the entry. Returns whether a path got or lost its metadata, which may
-    /// declare a trace or remove one, see [`Self::iter`].
+    /// declare a trace or remove one.
     pub fn set_metadata(&mut self, metadata: &proto::TraceMetadata) -> bool {
         let mut metadata = metadata.clone();
         if let Some(range) = &metadata.range
@@ -817,7 +669,7 @@ impl Traces {
 
     /// The trace at `path`, also one declared by metadata without samples, see
     /// [`Self::iter`].
-    pub fn get(&self, path: &str) -> Option<Trace<'_>> {
+    pub(crate) fn get(&self, path: &str) -> Option<Stored<'_>> {
         match self.by_path.get(path) {
             Some(&id) => Some(self.trace(id)),
             None => (self.metadata.get_key_value(path))
@@ -826,15 +678,33 @@ impl Traces {
         }
     }
 
-    /// The numbers shown for `path`: a numeric trace, or an element of an array
-    /// trace written by [`element_path`].
-    pub fn series(&self, path: &str) -> Option<Series<'_>> {
+    /// What the trace at `path` is, or the element at `path` of an array trace written
+    /// by [`element_path`], see [`Store::trace`](super::Store::trace).
+    pub(crate) fn describe(&self, path: &str) -> Option<Trace<'_>> {
+        match self.resolve(path)? {
+            (trace, None) => Some(trace.descriptor()),
+            (trace, Some(lane)) => {
+                let Samples::Arrays { elements, .. } = trace.samples else {
+                    unreachable!("an element is of an array trace");
+                };
+                Some(Trace {
+                    kind: numbers_kind(elements),
+                    range: elements.range(lane),
+                    ..trace.descriptor()
+                })
+            }
+        }
+    }
+
+    /// The trace at `path`, or the array trace of the element at `path` written by
+    /// [`element_path`] with the lane of the element.
+    pub(crate) fn resolve(&self, path: &str) -> Option<(Stored<'_>, Option<usize>)> {
         if let Some(trace) = self.get(path) {
-            return trace.series();
+            return Some((trace, None));
         }
         let (path, indices) = parse_element_path(path)?;
         let trace = self.get(path)?;
-        let Samples::Arrays { shape, elements } = trace.samples else {
+        let Samples::Arrays { shape, .. } = trace.samples else {
             return None;
         };
         if indices.len() != shape.len()
@@ -846,7 +716,7 @@ impl Traces {
             .iter()
             .zip(shape)
             .fold(0, |offset, (index, len)| offset * len + index);
-        Some(Series::new(trace.timestamps, elements, lane))
+        Some((trace, Some(lane)))
     }
 
     /// The paths of the fields of the record at `path`, also of nested records, but not
@@ -878,6 +748,33 @@ impl Traces {
         column.warned || table.warned || table.warned_late
     }
 
+    /// The timestamps of the trace at `path` or of its array for an element, for tests.
+    #[cfg(test)]
+    pub(crate) fn times_of(&self, path: &str) -> Vec<u64> {
+        let (trace, _) = self.resolve(path).expect("a trace at the path");
+        (0..trace.timestamps.len())
+            .map(|row| trace.timestamps[row])
+            .collect()
+    }
+
+    /// The numbers of the numeric trace or of the element at `path`, `None` for another
+    /// kind, for tests.
+    #[cfg(test)]
+    pub(crate) fn numbers_of(&self, path: &str) -> Option<Vec<Number>> {
+        let (numbers, lane) = match self.resolve(path)? {
+            (trace, None) => match trace.samples {
+                Samples::Numbers(numbers) => (numbers, 0),
+                _ => return None,
+            },
+            (trace, Some(lane)) => match trace.samples {
+                Samples::Arrays { elements, .. } => (elements, lane),
+                _ => return None,
+            },
+        };
+        let rows = 0..numbers.rows();
+        Some(rows.map(|row| numbers.get(row, lane)).collect())
+    }
+
     /// Appends `value` as if received, for tests.
     #[cfg(any(test, feature = "test-util"))]
     pub fn append(&mut self, value: &proto::Sample) {
@@ -892,7 +789,7 @@ impl Traces {
     /// Drops the samples older than `t`, from all traces, and the texts they held.
     pub(crate) fn drop_before(&mut self, t: u64) {
         for table in &mut self.tables {
-            let rows = lower_bound(&table.timestamps, t);
+            let rows = table.timestamps.lower_bound(t);
             table.timestamps.drop_front(rows);
             for &id in &table.columns {
                 let samples = &mut self.columns[id].samples;
@@ -902,7 +799,10 @@ impl Traces {
             }
         }
         self.span = (self.tables.iter())
-            .filter_map(|table| Some((*table.timestamps.first()?, *table.timestamps.last()?)))
+            .filter_map(|table| {
+                let times = &table.timestamps;
+                Some((*times.get(0)?, times[times.len() - 1]))
+            })
             .reduce(|(first, last), (other_first, other_last)| {
                 (first.min(other_first), last.max(other_last))
             });
@@ -910,8 +810,8 @@ impl Traces {
 
     /// What the buffers of `table` count, with the samples older than `cut` dropped.
     fn table_count(&self, table: &Table, cut: Option<u64>) -> Count {
-        let dropped = cut.map_or(0, |t| lower_bound(&table.timestamps, t));
-        let timestamps = table.timestamps.count(1, dropped);
+        let dropped = cut.map_or(0, |t| table.timestamps.lower_bound(t));
+        let timestamps = table.timestamps.count(dropped);
         (table.columns.iter()).fold(timestamps, |count, &id| {
             count.plus(self.columns[id].samples.count(dropped))
         })
@@ -924,9 +824,18 @@ impl Traces {
         })
     }
 
-    /// Counts the buffers of all traces and lets each table take the rows up to its next
-    /// fill point.
+    /// Counts the blocks of all traces and lets each table take the rows up to its next
+    /// new block.
     pub(crate) fn recount(&mut self) -> Count {
+        for column in &mut self.columns {
+            if let Samples::Numbers(numbers)
+            | Samples::Arrays {
+                elements: numbers, ..
+            } = &mut column.samples
+            {
+                numbers.keep_digests();
+            }
+        }
         let mut total = Count::NONE;
         for index in 0..self.tables.len() {
             let count = self.table_count(&self.tables[index], None);
@@ -934,16 +843,6 @@ impl Traces {
             total = total.plus(count);
         }
         total
-    }
-
-    /// Moves the samples of all traces to buffers just large enough for them.
-    pub(crate) fn compact(&mut self) {
-        for table in &mut self.tables {
-            table.timestamps.compact();
-            for &id in &table.columns {
-                self.columns[id].samples.compact();
-            }
-        }
     }
 
     /// What the texts of all string traces cost.
@@ -1007,7 +906,7 @@ impl Traces {
     /// sets its fields: a record with other fields is dropped, a field whose value does
     /// not fit its trace is null. A value that does not fit the trace at `path` is
     /// dropped, as is a value older than `MAX_LATE` values of its path. Takes nothing
-    /// while a buffer of the table is at a fill point, see [`Inserted::Full`].
+    /// while a column of the table would take a new block, see [`Inserted::Full`].
     pub(crate) fn insert(
         &mut self,
         path: &str,
@@ -1022,7 +921,7 @@ impl Traces {
                 }
                 let table_ref = &mut self.tables[table];
                 let timestamps = &table_ref.timestamps;
-                let newer = timestamps.len() - upper_bound(timestamps, timestamp);
+                let newer = timestamps.len() - timestamps.upper_bound(timestamp);
                 if newer > MAX_LATE {
                     if !table_ref.warned_late {
                         table_ref.warned_late = true;
@@ -1042,7 +941,7 @@ impl Traces {
             None => {
                 self.tables.push(Table {
                     path: path.into(),
-                    timestamps: Growing::default(),
+                    timestamps: Blocks::default(),
                     columns: vec![],
                     // the first row allocates a few items, which needs no check
                     until_fill: 1,
@@ -1074,13 +973,17 @@ impl Traces {
 
         let table = &mut self.tables[table];
         // searched before the new timestamp is appended, which would leave them unsorted
-        let at = upper_bound(&table.timestamps, timestamp);
-        table.timestamps.push(timestamp);
+        let at = table.timestamps.upper_bound(timestamp);
+        table.timestamps.push([timestamp]);
         table.until_fill = table.until_fill.saturating_sub(1);
         if at + 1 < table.timestamps.len() {
-            table.timestamps.rotate_tail(at, 1);
+            table.timestamps.rotate_tail(at);
             for &id in &table.columns {
-                self.columns[id].samples.move_last_to(at);
+                self.columns[id].samples.move_last_to(at, &table.timestamps);
+            }
+        } else {
+            for &id in &table.columns {
+                self.columns[id].samples.hold(&table.timestamps);
             }
         }
         self.span = Some(self.span.map_or((timestamp, timestamp), |(first, last)| {
@@ -1144,7 +1047,7 @@ impl Traces {
         // a trace that only received nulls so far turns out to be a record
         if let Some(id) = self.find_column(table, "", 0) {
             if !matches!(self.columns[id].samples, Samples::Empty(_)) {
-                let kind = self.columns[id].samples.type_label();
+                let kind = self.columns[id].samples.trace_kind().label();
                 self.tables[table].warn(&format!("a {kind} trace cannot become a record"));
                 return false;
             }
@@ -1189,83 +1092,6 @@ impl Traces {
     }
 }
 
-/// The `elements` of an array of `shape` written with at most `max_len` elements per
-/// dimension, each written by `format`. A 1D array is written on one line like
-/// `[1, 2]`, a larger one with a line per row and the columns aligned:
-///
-/// ```text
-/// [[ 1, 2],
-///  [10, 3]]
-/// ```
-///
-/// with an empty line between the 2D arrays of a 3D one, and so on.
-fn format_array<T: Copy>(
-    shape: &[usize],
-    elements: &[T],
-    max_len: usize,
-    format: &dyn Fn(T) -> String,
-) -> String {
-    let columns = shape.last().copied().unwrap_or(1);
-    let is_shown = |mut flat_index: usize| {
-        shape.iter().rev().all(|&len| {
-            let index = flat_index % len;
-            flat_index /= len;
-            index < max_len
-        })
-    };
-    let texts: Vec<Option<String>> = elements
-        .iter()
-        .enumerate()
-        .map(|(flat_index, &value)| is_shown(flat_index).then(|| format(value)))
-        .collect();
-    let mut widths = vec![0; columns.min(max_len)];
-    if shape.len() > 1 {
-        for (flat_index, text) in texts.iter().enumerate() {
-            if let (Some(text), Some(width)) = (text, widths.get_mut(flat_index % columns)) {
-                *width = (*width).max(text.chars().count());
-            }
-        }
-    }
-    format_nested(shape, &texts, max_len, &widths, 0)
-}
-
-/// The `texts` of the elements of a nested array of `shape` at `depth` written as in
-/// [`format_array`], with the elements padded to the `widths` of their columns.
-fn format_nested(
-    shape: &[usize],
-    texts: &[Option<String>],
-    max_len: usize,
-    widths: &[usize],
-    depth: usize,
-) -> String {
-    let Some((&len, inner)) = shape.split_first() else {
-        return texts.first().cloned().flatten().unwrap_or_default();
-    };
-    let stride = inner.iter().product::<usize>();
-    let mut parts: Vec<String> = texts
-        .chunks(stride.max(1))
-        .take(len.min(max_len))
-        .enumerate()
-        .map(|(index, chunk)| {
-            let text = format_nested(inner, chunk, max_len, widths, depth + 1);
-            match widths.get(index).filter(|_| inner.is_empty()) {
-                Some(&width) => format!("{text:>width$}"),
-                None => text,
-            }
-        })
-        .collect();
-    if len > max_len {
-        parts.push("…".to_owned());
-    }
-    let separator = if inner.is_empty() {
-        ", ".to_owned()
-    } else {
-        // as many line breaks as dimensions inside, so blocks of rows stand apart
-        format!(",{}{}", "\n".repeat(inner.len()), " ".repeat(depth + 1))
-    };
-    format!("[{}]", parts.join(&separator))
-}
-
 /// The path of an element of an array trace, e.g. `adc[1][0]`.
 pub fn element_path(path: &str, indices: &[usize]) -> String {
     indices
@@ -1274,10 +1100,10 @@ pub fn element_path(path: &str, indices: &[usize]) -> String {
 }
 
 /// The trace at `path` declared by metadata, without samples.
-fn declared_trace(path: &str) -> Trace<'_> {
-    Trace {
+fn declared_trace(path: &str) -> Stored<'_> {
+    Stored {
         path,
-        timestamps: &[],
+        timestamps: &NO_TIMES,
         samples: &DECLARED,
         fields_start: None,
     }

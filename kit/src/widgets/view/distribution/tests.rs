@@ -1,6 +1,7 @@
 use super::*;
 use crate::store::MemoryStore;
 use crate::store::actions::Invoker;
+use crate::store::query::aggregate::count;
 use crate::widgets::view::stats::Stats;
 use crate::widgets::view::tests::{double_click, drag};
 use crate::widgets::view::tooltip::{self, Header, Label, Row, Tone, TraceName, Value};
@@ -94,10 +95,10 @@ fn last_of(distribution: &Distribution) -> Last {
 fn samples_in_window(model: &MemoryStore, time: &TimeRange, path: &str) -> u64 {
     let (start, end) = time.range().unwrap();
     let (start, end) = (time.timestamp(start), time.timestamp(end));
-    let series = model.traces.series(path).unwrap();
-    (0..series.len())
-        .filter(|&index| (start..=end).contains(&series.timestamps[index]))
-        .filter(|&index| !series.value(index).is_nan())
+    let times = model.traces.times_of(path);
+    let numbers = model.traces.numbers_of(path).unwrap();
+    (times.iter().zip(numbers))
+        .filter(|(time, number)| (start..=end).contains(*time) && !number.as_f64().is_nan())
         .count() as u64
 }
 
@@ -197,7 +198,7 @@ fn numbers_and_elements_of_small_arrays_are_checked_but_not_bools_or_strings() {
     ] {
         append(&mut model, path, (0.0, 1.0), &[value]);
     }
-    let selectable = |path| ViewType::Distribution.selectable(model.traces.get(path).unwrap());
+    let selectable = |path| ViewType::Distribution.selectable(model.trace(path).unwrap());
     assert!(matches!(selectable("int"), Selectable::Trace));
     assert!(matches!(selectable("float"), Selectable::Trace));
     assert!(matches!(selectable("small"), Selectable::Elements));
@@ -717,8 +718,7 @@ fn mean_and_sigma_count_each_binned_sample_once() {
     assert_eq!(mean, 5.0);
     let (start, end) = time.range().unwrap();
     let window = (time.timestamp(start), time.timestamp(end));
-    let series = model.traces.series("a").unwrap();
-    let timed = Stats::of_series(&series, window, None).unwrap();
+    let timed = Stats::of(&model, "a", window, None).unwrap();
     assert!((timed.mean - mean).abs() > 1.0, "{} {mean}", timed.mean);
 }
 
@@ -1340,7 +1340,7 @@ fn boxes_of(
     let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
         let id = egui::Id::unique("distribution");
         boxes = distribution
-            .boxes(ui, id, model, window, &counting.shown)
+            .boxes(ui, id, model, window, 0.0, &counting.shown)
             .to_vec();
     });
     boxes

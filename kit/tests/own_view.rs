@@ -4,8 +4,7 @@
 
 use blip_kit::store::actions::Invoker;
 use blip_kit::store::session::Session;
-use blip_kit::store::traces::Trace;
-use blip_kit::store::{MemoryStore, Store as _, Window};
+use blip_kit::store::{Datum, MemoryStore, Pick, Trace, from};
 use blip_kit::widgets::theme;
 use blip_kit::widgets::time::TimeRange;
 use blip_kit::widgets::view::custom;
@@ -30,14 +29,12 @@ impl Viewable for Dial {
             return;
         };
         for path in &self.traces {
-            let Some(series) = context.store.series(path, Window::at(t)).data else {
-                continue;
-            };
-            let Some(index) = series.index_at(t) else {
+            let current = from(path).at(t, Pick::AtOrBefore).of(context.store).data;
+            let Some(Datum::Number(value)) = current.map(|sample| sample.value) else {
                 continue;
             };
             let unit = context.store.unit(path).unwrap_or_default();
-            ui.label(format!("{path}: {} {unit}", series.value(index)));
+            ui.label(format!("{path}: {value} {unit}"));
         }
     }
 
@@ -138,29 +135,22 @@ fn a_registered_view_type_is_kept_by_the_layout() {
 }
 
 #[test]
-fn the_lookups_of_a_series_and_a_trace_find_samples_by_time() {
+fn queries_find_the_samples_at_closest_to_and_within_a_time() {
     let store = store();
-    let series = store
-        .series("tank/level", Window::at(2_000_000_000))
-        .data
-        .expect("a series");
-    assert_eq!(series.index_at(2_000_000_000), Some(0));
-    assert_eq!(series.index_at(500_000_000), None);
-    assert_eq!(series.index_at(3_000_000_000), Some(1));
-    assert_eq!(series.closest_index(2_600_000_000), Some(1));
-    assert_eq!(series.closest_index(1_900_000_000), Some(0));
-    assert_eq!(series.within((0, 2_000_000_000)), 0..1);
-    assert_eq!(series.within((1_000_000_000, 3_000_000_000)), 0..2);
+    let (one, three) = (1_000_000_000, 3_000_000_000);
+    let at = |t, pick| from("tank/level").at(t, pick).of(&store).data;
+    let time_at = |t, pick| at(t, pick).map(|sample| sample.time);
+    assert_eq!(time_at(2_000_000_000, Pick::AtOrBefore), Some(one));
+    assert_eq!(time_at(500_000_000, Pick::AtOrBefore), None);
+    assert_eq!(time_at(three, Pick::AtOrBefore), Some(three));
+    assert_eq!(time_at(2_600_000_000, Pick::Nearest), Some(three));
+    assert_eq!(time_at(1_900_000_000, Pick::Nearest), Some(one));
 
-    let trace = store
-        .trace("tank/level", Window::at(2_000_000_000))
-        .data
-        .expect("a trace");
-    assert_eq!(trace.index_at(2_000_000_000), Some(0));
-    assert_eq!(trace.index_at(500_000_000), None);
-    assert_eq!(trace.index_at(3_000_000_000), Some(1));
-    assert_eq!(trace.closest_index(2_600_000_000), Some(1));
-    assert_eq!(trace.closest_index(1_900_000_000), Some(0));
-    assert_eq!(trace.within((0, 2_000_000_000)), 0..1);
-    assert_eq!(trace.within((1_000_000_000, 3_000_000_000)), 0..2);
+    let within = |start, end| {
+        let rows = from("tank/level").range(start, end).raw(10).of(&store).data;
+        let samples = rows.expect("the samples").samples;
+        samples.iter().map(|sample| sample.time).collect::<Vec<_>>()
+    };
+    assert_eq!(within(0, 2_000_000_000), [one]);
+    assert_eq!(within(one, three), [one, three]);
 }

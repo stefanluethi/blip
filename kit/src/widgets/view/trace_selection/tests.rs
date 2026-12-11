@@ -1,6 +1,7 @@
 use super::*;
 use crate::store::MemoryStore;
 use crate::store::testing::append;
+use crate::store::traces::Samples;
 use egui::accesskit::{Role, Toggled};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
@@ -688,7 +689,7 @@ fn xy_views_check_arrays_as_a_whole_apart_from_other_traces() {
     add_array(&mut model, "sensors/wave", MAX_LISTED_ELEMENTS + 1);
     add_array(&mut model, "sensors/pos", 2);
     add_array(&mut model, "sensors/grid", 4);
-    let mut tree = TraceTree::build(model.traces.iter());
+    let mut tree = TraceTree::build(model.all_traces());
     // a branch picks the elements of small arrays, never whole arrays
     assert_eq!(
         tree.children["sensors"].paths(ViewType::Xy.into()),
@@ -741,7 +742,7 @@ fn tables_of_records_pick_records_and_folders_of_records() {
         view_type: ViewType::Table,
         records: true,
     };
-    let mut tree = TraceTree::build(model.traces.iter());
+    let mut tree = TraceTree::build(model.all_traces());
     tree.fold_records();
     let devices = &tree.children["devices"];
     assert!(devices.children["x"].children.is_empty());
@@ -1245,7 +1246,7 @@ fn the_row_of_a_declared_trace_has_a_dashed_circle_until_its_first_sample() {
             .is_some()
     );
     let model = &harness.state().0;
-    let rpm = model.trace("motor/rpm", Window::NONE).data.unwrap();
+    let rpm = model.trace("motor/rpm").unwrap();
     assert_eq!(
         super::super::trace_hover(model, rpm),
         "motor/rpm\nNo samples yet\nV of motor/rpm"

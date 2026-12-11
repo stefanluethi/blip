@@ -159,7 +159,18 @@ part or by hand.
    :tags: phase3
    :verifies: REQ_LIB_STORE, REQ_LIB_STORE_ONLY
 
-   ``kit/tests/store.rs`` -- a plot reads a store of the test that is not the in-memory one, which says that more is pending and sees that the plot asks for the shown range at the resolution of its width and never for all samples.
+   ``kit/tests/store.rs`` -- a plot reads a store of the test that is not the in-memory one, which says that more is pending and sees that the plot asks for buckets of the shown range, at most two for each pixel of its width, and for raw samples only up to a limit and within it. The store of the test answers the one query method (:need:`TEST_LIB_QUERY_STORE`); it has no method of its own for samples.
+
+   ``kit/src/store/tests.rs::a_trace_is_described_by_its_kind_shape_and_range`` --
+   the in-memory store describes a float, an integer, a bool, a string, a null
+   and a declared trace, a 2×2 and a 1-element array and three elements by their
+   path, kind, number of samples, range of values and type label (an element by
+   the path of its array, its numbers and its own range); it describes no unknown
+   path and no element outside the shape, and lists the same descriptors as it
+   gives by path, without the elements.
+   ``kit/src/widgets/view/actions/tests.rs::an_array_readback_is_written_in_the_shape_of_its_trace``
+   -- the readback of a 2×2 array is written a line per row, also while its trace
+   is not recorded.
 
    Planned and not done: runs the same checks on the in-memory store and on a
    test store that answers late: a query for a path, a window and a maximum

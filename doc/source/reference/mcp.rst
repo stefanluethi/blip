@@ -170,18 +170,80 @@ read_trace
      - See the caps.
    * - ``at``
      - seconds, optional
-     - Instead of a range: the value current at that time. With ``from`` or
-       ``to`` it is refused.
+     - Instead of a range: the value current at that time. With ``from``,
+       ``to`` or any argument below it is refused.
+   * - ``every_s``
+     - seconds, optional
+     - Buckets of this many seconds, each from a whole multiple of it since the
+       origin on (the first starts at ``from``). Not with ``buckets``.
+   * - ``buckets``
+     - integer, optional
+     - This many buckets of equal length across the range, 1 to 1000. Not with
+       ``every_s``.
+   * - ``aggregates``
+     - list of names, optional
+     - What each bucket gives, see below. ``count``, ``min``, ``max`` and
+       ``mean`` by default.
+   * - ``quantiles``
+     - list of numbers, optional
+     - Quantiles from 0 to 1, each given by every bucket as ``p50``, ``p99``,
+       ``p99.9``.
+   * - ``fill``
+     - ``none``, ``null`` or ``previous``, optional
+     - What a bucket without samples gives. ``none`` (the default) leaves it
+       out, ``null`` keeps it with ``null`` for each aggregate and ``previous``
+       gives the last sample before it, with its own time and a ``count`` of 0.
 
-Result of a range of a **numeric trace**: ``path``, ``samples`` (in the range),
-``points`` (``[t, value]``, at most ``max_points``, ``null`` for a gap) and
-``thinned``, whether ``points`` has fewer than ``samples``. Thinning keeps the
-lowest and highest value of each part, as the plot does. For a **bool, a trace
-with labels or a text**: ``changes`` (``[t, value]`` where the value differs from
-the one before, a label for a labelled number), at most ``max_points``, ``more``
-and, when true, ``next_from``, the time to read on from. With ``at``: ``path``,
-``t`` of the sample and its ``value``; refused if the trace starts later. A trace without values, e.g. a declared one,
-answers with no samples, not with an error.
+Without ``every_s``, ``buckets``, ``aggregates``, ``quantiles`` and ``fill``,
+the result of a range of a **numeric trace** is ``path``, ``samples`` (in the
+range, those without a value too), ``points`` (``[t, value]``, ``null`` for a
+gap) and ``thinned``, whether ``points`` has fewer than ``samples``. The points
+are the samples themselves when there are at most ``max_points``, else the
+first, lowest, highest and last sample of each of ``max_points / 5`` parts of
+the time, with a ``null`` point where a part has a gap, as the plot draws.
+Open ends of the range are those of the data. For a **bool, a trace with labels
+or a text**: ``changes`` (``[t, value]`` where the value differs from the one
+before, a label for a labelled number), at most ``max_points``, ``more`` and,
+when true, ``next_from``, the time to read on from. With ``at``: ``path``, ``t``
+of the sample and its ``value``; refused if the trace starts later. A trace
+without values, e.g. a declared one, answers with no samples, not with an
+error.
+
+With any of ``every_s``, ``buckets``, ``aggregates``, ``quantiles`` or ``fill``
+the store answers with buckets, whatever the kind of the trace, and
+``max_points`` does not apply. A range without ``every_s`` and ``buckets`` is
+one bucket. The result is ``path``, ``samples``, ``every_s`` (the length of a
+bucket, left out for a range of one bucket) and ``buckets``, each with ``t``,
+its start in seconds, and one entry per aggregate and quantile:
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 75
+
+   * - Name
+     - Value of the bucket
+   * - ``count``
+     - How many samples with a value there are.
+   * - ``first``, ``last``, ``min``, ``max``
+     - ``[t, value]`` of that sample, with its own time. Of equal values the
+       first is ``min`` and ``max``.
+   * - ``mean``, ``rms``, ``stddev``
+     - Each sample counts once, as in InfluxDB.
+   * - ``mean_time``, ``rms_time``, ``stddev_time``
+     - Each value weighs by the time it holds until the next sample, as the
+       stats of a plot do.
+   * - ``p50``, ``p99``, ...
+     - The quantile, as asked in ``quantiles``. It is an estimate: its rank is
+       within 0.5 % of the one asked for, and 0 and 1 give the exact lowest and
+       highest value (``p0``, ``p100``).
+
+A name without a value in a bucket is ``null``.
+
+The call is refused, with a sentence that says what to change, for ``every_s``
+together with ``buckets``, for an ``every_s`` under a nanosecond, for a
+quantile outside 0 to 1, and for more than 1000 buckets: the answer then names
+the smallest ``every_s`` that gives at most 1000, as a smaller step would
+answer another question than the one asked. An array is refused, as before.
 
 read_logs
 ---------

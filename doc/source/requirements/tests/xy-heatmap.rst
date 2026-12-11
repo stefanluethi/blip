@@ -102,9 +102,9 @@ Tests of the requirements in :doc:`/requirements/system/xy-heatmap`.
    :component: blip-kit
    :verifies: REQ_VIS_XY_THIN
 
-   ``kit/src/widgets/view/xy/tests.rs::thinning_out_keeps_the_last_point`` --
-   thinning ten points to at most four leaves at most four, the last of them
-   the newest. The limit of 20 000 points is the constant it is called with.
+   ``kit/src/store/query/engine/tests.rs::a_join_pairs_y_with_x_current_then_and_keeps_every_nth_with_the_newest``
+   -- a join thinned to at most a limit of points keeps every n-th pair, the
+   last of them the newest. The limit of 20 000 points is the constant it is called with.
 
 .. test:: Show of a one-dimensional array in a Heatmap
    :id: TEST_BLIP_HEATMAP_MODE

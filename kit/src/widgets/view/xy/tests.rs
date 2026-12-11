@@ -1,40 +1,9 @@
 use super::*;
 use crate::store::MemoryStore;
 use crate::store::testing::append;
-use crate::store::traces::Traces;
 use crate::widgets::view::tests::{ViewState, view_harness};
 use proto::Data;
 
-/// Traces of the given samples at the given timestamps.
-fn traces(samples: &[(u64, &str, Data)]) -> Traces {
-    let mut traces = Traces::default();
-    for (timestamp, path, value) in samples {
-        append(&mut traces, *timestamp, path, value.clone());
-    }
-    traces
-}
-
-#[test]
-fn samples_are_paired_with_the_current_x() {
-    let traces = traces(&[
-        (1, "y", Data::Float(10.0)),
-        (2, "x", Data::Float(1.0)),
-        (2, "y", Data::Float(20.0)),
-        (3, "y", Data::Float(30.0)),
-        (4, "x", Data::Float(2.0)),
-        (5, "y", Data::Null),
-    ]);
-    let (x, y) = (traces.series("x").unwrap(), traces.series("y").unwrap());
-    let points = pair(x, y, 0..y.len());
-    assert!(points[0][0].is_nan());
-    assert_eq!(points[1], [1.0, 20.0]);
-    assert_eq!(points[2], [1.0, 30.0]);
-    assert_eq!(points[3][0], 2.0);
-    assert!(!is_point(&points[3]));
-    assert_eq!(pair(x, y, 2..3), [[1.0, 30.0]]);
-}
-
-/// An XY view of the traces at `paths` with their axes assigned.
 fn xy_of(paths: &[&str]) -> Xy {
     let mut xy = Xy {
         traces: paths.iter().map(|&path| path.to_owned()).collect(),
@@ -379,14 +348,6 @@ fn a_single_array_is_plotted_over_its_indices() {
             .query_by_label_contains("Check a second trace")
             .is_some()
     );
-}
-
-#[test]
-fn thinning_out_keeps_the_last_point() {
-    let points: Vec<[f64; 2]> = (0..10).map(|i| [i as f64, 0.0]).collect();
-    let thinned = thin_out(points, 4);
-    assert!(thinned.len() <= 4);
-    assert_eq!(thinned.last(), Some(&[9.0, 0.0]));
 }
 
 #[test]

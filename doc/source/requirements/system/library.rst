@@ -216,10 +216,11 @@ are on :doc:`ingest`.
    :tags: phase3
    :satisfies: STK_OWN_DATA
 
-   ``blip-kit`` shall define a ``Store`` trait with windowed queries by
-   path, time window and maximum number of points or resolution. A query shall
-   be synchronous and shall not block, and each answer shall tell whether more
-   data is pending.
+   ``blip-kit`` shall define a ``Store`` trait that answers queries by path and
+   range of time, as a time-series database does (:need:`REQ_LIB_QUERY_ONE`), with
+   answers of a size that the query limits and not of the samples in the range
+   (:need:`REQ_LIB_QUERY_OWNED`). A query shall be synchronous and shall not
+   block, and each answer shall tell whether more data is pending.
 
 .. req:: Traces declared by metadata are in the store
    :id: REQ_LIB_STORE_DECLARED

@@ -12,13 +12,10 @@ use super::tooltip::{Header, Label, Row, Tooltip, TraceName, Value};
 use super::trace_selection::MAX_LISTED_ELEMENTS;
 use super::{Ends, Fit, PropertiesContext, ViewContext, ViewType, Viewable, short_names};
 use crate::store::numbers::{DisplayFormat, Number, SHOWN_DIGITS};
-use crate::store::sorted::{index_at, upper_bound, within};
-use crate::store::traces::{Samples, Series, Trace};
-use crate::store::{Store, Window};
+use crate::store::{Pick, Store, Trace, TraceKind, from};
 use crate::widgets::theme;
 use crate::widgets::time::TimeRange;
 use std::collections::{BTreeMap, BTreeSet};
-use std::ops::Range;
 
 /// Upper bound of points drawn per trace.
 const MAX_POINTS: usize = 20_000;
@@ -95,43 +92,6 @@ impl Default for Xy {
             line_styles: LineStyles::default(),
         }
     }
-}
-
-/// The points of `y` against `x` for the samples of `y` in `indices`, each paired with
-/// the sample of `x` current at its time. A coordinate is NaN where either is null or
-/// `x` has no sample yet.
-fn pair(x: Series<'_>, y: Series<'_>, indices: Range<usize>) -> Vec<[f64; 2]> {
-    let first = indices.start;
-    // the number of samples of x at or before the current sample of y
-    let mut x_count = y
-        .timestamps
-        .get(first)
-        .map_or(0, |&t| upper_bound(x.timestamps, t));
-    indices
-        .map(|index| {
-            let t = y.timestamps[index];
-            while x_count < x.len() && x.timestamps[x_count] <= t {
-                x_count += 1;
-            }
-            let x_value = x_count.checked_sub(1).map_or(f64::NAN, |i| x.value(i));
-            [x_value, y.value(index)]
-        })
-        .collect()
-}
-
-/// Every `n`th of `points` so at most `max_points` remain, always with the last one.
-fn thin_out(points: Vec<[f64; 2]>, max_points: usize) -> Vec<[f64; 2]> {
-    if points.len() <= max_points {
-        return points;
-    }
-    let step = points.len().div_ceil(max_points.max(1));
-    let last = points.len() - 1;
-    points
-        .into_iter()
-        .enumerate()
-        .filter(|(index, _)| (last - index).is_multiple_of(step))
-        .map(|(_, point)| point)
-        .collect()
 }
 
 /// The opacity of the `step`th of `steps` steps of a trail, oldest first, that fades
@@ -387,10 +347,7 @@ impl Xy {
         self.traces
             .iter()
             .map(String::as_str)
-            .filter(|path| {
-                (store.trace(path, Window::NONE).data)
-                    .is_some_and(|trace| ViewType::Xy.shows_apart(trace))
-            })
+            .filter(|path| (store.trace(path)).is_some_and(|trace| ViewType::Xy.shows_apart(trace)))
             .collect()
     }
 
@@ -654,10 +611,7 @@ impl Xy {
         let range = |paths: &mut dyn Iterator<Item = &str>| {
             paths
                 .map(|path| {
-                    let values = store
-                        .series(path, Window::NONE)
-                        .data
-                        .and_then(|series| series.range);
+                    let values = super::numbers_of(store, path).and_then(|(_, range)| range);
                     super::union(values, expected(path))
                 })
                 .fold(None, super::union)
@@ -671,9 +625,9 @@ impl Xy {
             ]
         } else {
             let x = (arrays.iter())
-                .filter_map(|path| store.trace(path, Window::NONE).data)
-                .filter_map(|trace| match &trace.samples {
-                    Samples::Arrays { shape, .. } => {
+                .filter_map(|path| store.trace(path))
+                .filter_map(|trace| match trace.kind {
+                    TraceKind::Arrays { shape, .. } => {
                         let len = shape.iter().product::<usize>();
                         Some((0.0, len.saturating_sub(1) as f64))
                     }
@@ -682,10 +636,7 @@ impl Xy {
                 .fold(None, |all, range| super::union(all, Some(range)));
             let y = (arrays.iter())
                 .map(|path| {
-                    let values = store
-                        .trace(path, Window::NONE)
-                        .data
-                        .and_then(|t| t.value_range());
+                    let values = store.trace(path).and_then(|trace| trace.range);
                     super::union(values, expected(path))
                 })
                 .fold(None, super::union);
@@ -718,14 +669,13 @@ impl Xy {
             let range = range?;
             let mut hovered: Option<(Hovered, f32)> = None;
             for (index, (&(x_path, y_path), name)) in lines.iter().zip(&names).enumerate() {
-                let (Some(x), Some(y)) = (
-                    store.series(x_path, Window::of(Some(range))).data,
-                    store.series(y_path, Window::of(Some(range))).data,
-                ) else {
+                let joined = from(x_path)
+                    .range(range.0, range.1)
+                    .join(y_path, MAX_POINTS);
+                let Some(points) = joined.of(store).data else {
                     continue;
                 };
                 let color = theme::trace_color(&visuals, index);
-                let points = thin_out(pair(x, y, within(y.timestamps, range)), MAX_POINTS);
                 let near = (plot_ui.response().hover_pos())
                     .and_then(|pos| nearest_point(&points, pos, plot_ui.transform(), radius));
                 if let Some((point, distance)) = near
@@ -738,9 +688,15 @@ impl Xy {
                 self.plot_trail(name, &points, color, style, plot_ui);
 
                 // where the trace was at the cursor
-                let at_cursor = cursor
-                    .and_then(|t| index_at(y.timestamps, t))
-                    .map(|index| pair(x, y, index..index + 1)[0])
+                let at = |path, t| from(path).at(t, Pick::AtOrBefore).of(store).data;
+                let at_cursor = (cursor.and_then(|t| at(y_path, t)))
+                    .map(|y| {
+                        let x = at(x_path, y.time).map(|x| x.value.number());
+                        [
+                            x.map_or(f64::NAN, Number::as_f64),
+                            y.value.number().as_f64(),
+                        ]
+                    })
                     .filter(is_point);
                 if let Some(point) = at_cursor {
                     plot_ui.points(
@@ -784,11 +740,8 @@ impl Xy {
         let visuals = ui.visuals().clone();
         let arrays: Vec<(&str, &str, Vec<Number>)> = (paths.iter().zip(&names))
             .filter_map(|(&path, &name)| {
-                Some((
-                    path,
-                    name,
-                    sample_at_cursor(store.trace(path, Window::of(time.timestamps())).data?, time),
-                ))
+                store.trace(path)?;
+                Some((path, name, sample_at_cursor(store, path, time)))
             })
             .collect();
         let longest = arrays.iter().map(|(_, _, numbers)| numbers.len()).max();
@@ -848,19 +801,19 @@ impl super::ViewInfo for Xy {
     const WRITES_VALUES: bool = false;
 
     fn selectable(trace: Trace<'_>) -> Selectable {
-        match trace.samples {
-            Samples::Strings(_) => Selectable::No("Plots show numbers".into()),
-            Samples::Arrays { shape, .. } if Self::shows_apart(trace) => Selectable::Array {
+        match trace.kind {
+            TraceKind::Strings => Selectable::No("Plots show numbers".into()),
+            TraceKind::Arrays { shape, .. } if Self::shows_apart(trace) => Selectable::Array {
                 elements: shape.iter().product::<usize>() <= MAX_LISTED_ELEMENTS,
             },
-            Samples::Arrays { shape, .. } => super::elements(shape.as_slice()),
+            TraceKind::Arrays { shape, .. } => super::elements(shape),
             _ => Selectable::Trace,
         }
     }
 
     /// A 1D array is plotted as a whole over the indices of its elements.
     fn shows_apart(trace: Trace<'_>) -> bool {
-        matches!(trace.samples, Samples::Arrays { shape, .. } if shape.len() == 1)
+        matches!(trace.kind, TraceKind::Arrays { shape, .. } if shape.len() == 1)
     }
 }
 

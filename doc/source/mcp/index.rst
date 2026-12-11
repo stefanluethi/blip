@@ -25,7 +25,9 @@ that:
 
 * An answer is small. A numeric trace is thinned to at most 1000 points (100 by
   default), a list and the log have a page size, and what was cut says so. The
-  agent asks for another range, or for one value at a time.
+  agent asks for another range, for one value at a time, or lets the store do
+  the sums: ``read_trace`` answers with buckets of a step or a count, each with
+  its count, extremes, mean or quantiles, as a time-series database does.
 * ``wait`` blocks until a condition holds in the data that arrives, e.g. the motor
   speed rises through 2900 rpm or a log record says *flash write failed*, and
   answers with the time and a window of the data around it, so the agent need not

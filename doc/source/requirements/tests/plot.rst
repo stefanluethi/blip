@@ -139,3 +139,26 @@ Tests of the requirements in :doc:`/requirements/system/plot`.
    ``kit/src/widgets/view/plot/tests.rs::stats_are_saved_with_the_plot`` -- they
    are saved with the layout. The buttons that add and remove a stat are
    checked by hand.
+
+.. test:: The curve is drawn from buckets of time
+   :id: TEST_BLIP_PLOT_M4
+   :status: implemented
+   :component: blip-kit
+   :verifies: REQ_VIS_PLOT_M4, REQ_VIS_PLOT_SPARSE
+
+   ``kit/src/widgets/view/plot/tests.rs::the_curve_is_drawn_from_buckets_of_time_and_sparse_ones_as_they_are``,
+   two rows on a store of the test that records its queries: a million samples in
+   the shown second, and about three per bucket. The curve of a plot 400 points
+   wide asks for 800 buckets of the shown range whose first aggregates are the
+   first, min, max and last, for the sample at or before 1 ns before the range and
+   the one at or after 1 ns after it, and for the raw samples of the range (at
+   most 3 200) in the sparse row only. In both rows the points go in the order of
+   their times, a spike of one sample is drawn at its time and value, the first
+   and last points are the samples just before and after the range, and no line
+   joins two points across a stretch of nulls. In the sparse row the points are
+   those of the old drawing, bit for bit: the samples of the range and one beyond
+   each end, nulls as NaN. ``kit/tests/store.rs::a_plot_reads_another_store_and_asks_for_what_it_shows``
+   -- a plot asks another store for buckets of the shown range, 2 to 800 of them,
+   and never for all samples.
+   ``kit/src/store/query/answer/tests.rs::a_curve_keeps_a_spike_among_samples_of_one_time``
+   -- the samples 0, 100 and 0 at one time give the points 0, 100 and 0 at that time.

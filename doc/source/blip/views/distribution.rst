@@ -85,7 +85,10 @@ The **Whiskers** end at:
 
 The statistics count all samples that are not ``null`` and finite in the shown
 time range, each once, however long it lasts, unlike the stats of a plot. The
-quartiles and percentiles are interpolated between samples. Infinite samples
+quartiles and percentiles are interpolated between samples and estimated, so
+that a long recording or live data costs no sort of all samples: each is within
+half a percent of the samples in rank of the exact one, and the lowest and
+highest value are exact. Infinite samples
 are left out of the boxes, while the bars still count them at their ends. The
 boxes do not depend on the range: a set or linked range only cuts them at
 its edge, and a box wholly beyond it shows a faint arrow at that edge (*‹* and

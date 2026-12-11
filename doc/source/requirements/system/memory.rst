@@ -19,8 +19,9 @@ The limit
 
    The in-memory store shall have a memory limit, 4 GB natively and 2 GB in the browser
    (WebAssembly) unless it is set, where 1 GB is 2\ :sup:`30` bytes. It shall count the memory that its samples and log
-   entries take on the heap, the whole buffers and not only the part in use, and a
-   buffer while it is being copied, so that the memory the store really takes
+   entries take on the heap, the whole blocks and buffers and not only the part in
+   use, and a log buffer while it is being copied (no column of samples is copied,
+   :need:`REQ_MEM_BLOCKS_NOCOPY`), so that the memory the store really takes
    stays at or below the limit, in the browser as well. When what it holds would
    exceed the limit it shall drop its oldest data and not grow.
 
@@ -33,10 +34,9 @@ The limit
       takes data in.
 
    When a sample would pass the limit, the store shall drop its oldest data so that
-   what it counts, once the dropped front is freed, is at most 90 % of the limit, so
-   that it drops about once for each tenth of the limit of new data. What it
-   counts shall not exceed the limit while the dropped front is not yet freed
-   (:need:`REQ_MEM_LIMIT` holds at every moment).
+   what it counts is at most 90 % of the limit, so that it drops about once for
+   each tenth of the limit of new data. What it counts shall not exceed the limit
+   at any moment (:need:`REQ_MEM_LIMIT` holds at every moment).
 
 .. req:: The oldest data goes by time, from every trace and log
    :id: REQ_MEM_WINDOW

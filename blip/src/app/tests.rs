@@ -184,7 +184,11 @@ fn the_first_connection_to_open_starts_afresh_unless_recording() {
 
     state.session.mark_saved();
     assert!(state.session.first_opened());
-    assert!(state.session.store.traces.iter().next().is_none());
+    assert!(
+        blip_kit::store::Store::all_traces(&state.session.store)
+            .next()
+            .is_none()
+    );
     assert_eq!(state.session.recorder.messages(), 0);
     state.session.inbox("new", 0.0).message(&unit());
     // a recording starts with the unit of the new connection only, not the old one

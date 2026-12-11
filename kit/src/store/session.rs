@@ -300,7 +300,8 @@ impl<S: Ingest + Store> Session<S> {
 
     /// Does the work of a frame with the sources of the session at the time `now` in
     /// seconds: sends the invocations queued since the last frame, receives from the
-    /// sources and updates the invoker. Call it once a frame before the widgets, and
+    /// sources, updates the invoker and lets the store do the work the queries of the
+    /// last frame left it ([`Ingest::tidy`]). Call it once a frame before the widgets, and
     /// [`Self::send_invocations`] after them to send what they queued without waiting
     /// for the next frame. Returns how many messages arrived and whether the session
     /// started afresh; what the sources told about themselves is in
@@ -310,6 +311,7 @@ impl<S: Ingest + Store> Session<S> {
         let update = self.poll_sources(now);
         let connected = self.open_sources();
         self.update_invoker(connected, now);
+        self.store.tidy();
         update
     }
 

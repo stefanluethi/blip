@@ -115,3 +115,31 @@ and drags, and the legends.
    value, with a hysteresis so that noise around it makes no cycles. The stats
    shall be saved with the layout; those of a trace that is not shown shall be
    kept but not shown.
+
+.. req:: A curve is drawn from time buckets
+   :id: REQ_VIS_PLOT_M4
+   :status: implemented
+   :component: blip-kit
+   :priority: high
+   :satisfies: STK_LIVE_OBSERVE
+   :rationale: A curve of millions of samples drawn from the samples that fall on
+      each pixel column loses a spike between two of them; the extremes of a
+      bucket of time keep it, where it is.
+
+   The Plot shall draw the curve of a numeric trace from buckets of time, two for
+   each pixel of its width: of each bucket the first, last, smallest and greatest
+   sample, each at its own time (:need:`REQ_LIB_QUERY_SELECTORS`), so that a spike
+   or a dip within the shown range is drawn, at its time. The curve shall go on to
+   the edges of the plot, from the sample before the shown range and the one
+   after it, and a null sample shall still leave a gap in it as before.
+
+.. req:: A sparse curve is drawn as before
+   :id: REQ_VIS_PLOT_SPARSE
+   :status: implemented
+   :component: blip-kit
+   :satisfies: STK_LIVE_OBSERVE
+   :rationale: The change to buckets of time shall not show where there is little
+      to thin.
+
+   Where each bucket holds four samples or fewer, the Plot shall draw each sample
+   as it is, so that a plot with few samples looks as before the buckets.

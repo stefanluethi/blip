@@ -922,6 +922,31 @@ fn a_dragged_slider_goes_back_only_once_let_go() {
 }
 
 #[test]
+fn an_array_readback_is_written_in_the_shape_of_its_trace() {
+    use crate::store::testing::{receive, receive_unrecorded};
+    let mut model = MemoryStore::default();
+    let set = ActionDescriptor {
+        readback: Some("m".to_owned()),
+        ..action("set", vec![])
+    };
+    model.actions.set("", vec![set]);
+    let row = |a, b| Data::Array(vec![Data::Uint(a), Data::Uint(b)]);
+    let message = proto::Message::Sample(proto::Sample {
+        timestamp: 0,
+        path: "m".to_owned(),
+        value: Data::Array(vec![row(1, 2), row(3, 40)]),
+    });
+    // a line per row also while the trace is not kept
+    for receive in [receive_unrecorded, receive] {
+        receive(&mut model, "", &message);
+        assert_eq!(
+            latest_text(&model, "m").as_deref(),
+            Some("[[1,  2],\n [3, 40]]")
+        );
+    }
+}
+
+#[test]
 fn rejected_values_go_back_to_what_showed_before_and_not_the_readback() {
     let poke = ActionDescriptor {
         readback: Some("rb".to_owned()),

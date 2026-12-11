@@ -72,7 +72,9 @@ it on :doc:`mcp-cli`, the conditions of ``wait`` on :doc:`triggers`.
    that gives data shall give at most the number of items it caps, thin or page
    what is more, and say in the answer that it cut something and how to go on,
    with a cursor or the time to go on from. A number above the cap of a tool
-   shall be cut to the cap, not refused, and the answer shall say so. The caps
+   shall be cut to the cap, not refused, and the answer shall say so, except where
+   a cut would change what was asked, as the number of buckets of ``read_trace``
+   (:need:`REQ_LIB_MCP_READ_LIMITS`). The caps
    are those of the tools of :doc:`mcp-tools`.
 
 .. req:: Times are seconds since the origin of the store

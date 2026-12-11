@@ -1,7 +1,32 @@
 use super::*;
+use crate::proto::Data;
+use crate::store::MemoryStore;
+use crate::store::digest::exact;
+use crate::store::testing::append;
+
+/// The box of `values` as the samples of a trace, NaN for a null, with the outliers
+/// merged closer than `resolution`.
+fn box_with(values: &[f64], whiskers: Whiskers, resolution: f64) -> Option<BoxStats> {
+    let mut store = MemoryStore::default();
+    for (time, &value) in (0u64..).zip(values) {
+        let value = match value.is_nan() {
+            true => Data::Null,
+            false => Data::Float(value),
+        };
+        append(&mut store.traces, time, "a", value);
+    }
+    BoxStats::of(&store, "a", (0, u64::MAX), whiskers, resolution)
+}
 
 fn box_of(values: &[f64], whiskers: Whiskers) -> BoxStats {
-    BoxStats::of(values.iter().copied(), whiskers).expect("a box")
+    box_with(values, whiskers, 0.0).expect("a box")
+}
+
+/// Whether `estimate` lies between the exact quantiles (type 7) of `sorted` at `q`
+/// less and plus 0.5 %.
+fn near(sorted: &[f64], q: f64, estimate: f64) -> bool {
+    let exact = |q: f64| exact(sorted, q.clamp(0.0, 1.0));
+    (exact(q - 0.005)..=exact(q + 0.005)).contains(&estimate)
 }
 
 #[test]
@@ -13,12 +38,27 @@ fn quartiles_interpolate_between_the_samples_as_numpy() {
     // np.percentile([7, 15, 36, 39, 40, 41], [25, 50, 75]) is 20.25, 37.5, 39.75
     let stats = box_of(&[41.0, 7.0, 39.0, 15.0, 40.0, 36.0], Whiskers::Iqr);
     assert_eq!((stats.q1, stats.median, stats.q3), (20.25, 37.5, 39.75));
-    // on an order statistic, the sample itself
-    let sorted: Vec<f64> = (0..=100).map(f64::from).collect();
-    for p in [0.0, 0.01, 0.05, 0.5, 0.95, 0.99, 1.0] {
-        assert_eq!(quantile(&sorted, p), 100.0 * p);
+    // many samples, skewed: estimates within 0.5 % in rank of numpy's
+    let values: Vec<f64> = (0..200_000u64)
+        .map(|k| ((k * 7_919) % 200_000) as f64 / 200_000.0)
+        .map(|u| u * u * 100.0)
+        .collect();
+    let mut sorted = values.clone();
+    sorted.sort_by(f64::total_cmp);
+    for (whiskers, p) in [(Whiskers::P5, 0.05), (Whiskers::P1, 0.01)] {
+        let stats = box_of(&values, whiskers);
+        let estimates = [
+            (0.25, stats.q1),
+            (0.5, stats.median),
+            (0.75, stats.q3),
+            (p, stats.low),
+            (1.0 - p, stats.high),
+        ];
+        for (q, estimate) in estimates {
+            assert!(near(&sorted, q, estimate), "{q}: {estimate}");
+        }
+        assert_eq!((stats.min, stats.max), (sorted[0], sorted[199_999]));
     }
-    assert_eq!(quantile(&[3.0], 0.25), 3.0);
 }
 
 #[test]
@@ -42,16 +82,18 @@ fn whiskers_end_at_the_fences_the_percentiles_or_the_extremes() {
     sorted.sort_by(f64::total_cmp);
     for (whiskers, (low, high)) in [(Whiskers::P5, (0.05, 0.95)), (Whiskers::P1, (0.01, 0.99))] {
         let stats = box_of(&values, whiskers);
-        assert_eq!(
-            (stats.low, stats.high),
-            (quantile(&sorted, low), quantile(&sorted, high))
-        );
+        assert!(near(&sorted, low, stats.low) && near(&sorted, high, stats.high));
         let beyond: Vec<f64> = (sorted.iter().copied())
             .filter(|&value| value < stats.low || value > stats.high)
             .collect();
-        assert_eq!(stats.outliers, beyond);
+        assert_eq!((&stats.outliers, stats.beyond), (&beyond, beyond.len()));
         assert!(stats.outliers.contains(&-50.0) && stats.outliers.contains(&100.0));
     }
+    // outliers closer than the resolution are one, the lowest, but each is counted
+    values.extend([-49.8, -49.0, 100.0]);
+    let stats = box_with(&values, Whiskers::Iqr, 0.5).expect("a box");
+    assert_eq!(stats.outliers, [-50.0, -49.0, 100.0]);
+    assert_eq!(stats.beyond, 5);
 }
 
 #[test]
@@ -62,8 +104,8 @@ fn nulls_infinite_samples_and_equal_values() {
         Whiskers::Iqr,
     );
     assert_eq!((stats.samples, stats.min, stats.max), (3, 1.0, 3.0));
-    assert!(BoxStats::of([f64::NAN].into_iter(), Whiskers::Iqr).is_none());
-    assert!(BoxStats::of(std::iter::empty(), Whiskers::Iqr).is_none());
+    assert!(box_with(&[f64::NAN], Whiskers::Iqr, 0.0).is_none());
+    assert!(box_with(&[], Whiskers::Iqr, 0.0).is_none());
     // all of one value: the box is the median alone, with the mean on it
     for whiskers in Whiskers::ALL {
         let stats = box_of(&[2.5; 7], whiskers);

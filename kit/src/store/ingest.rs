@@ -24,6 +24,12 @@ pub trait Ingest {
     fn take_notices(&mut self) -> Vec<(Level, String)> {
         Vec::new()
     }
+
+    /// Does what the queries since the last call asked for and needs a mutable store,
+    /// e.g. keeps summaries within the memory limit, also while nothing is taken in. A
+    /// [`Session`](super::session::Session) calls it once a frame; a store without such
+    /// work keeps the default, which does nothing.
+    fn tidy(&mut self) {}
 }
 
 /// One input of the model, see [`Ingest::ingest`].

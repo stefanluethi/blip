@@ -1,5 +1,15 @@
 use super::*;
+use crate::store::numbers::DisplayFormat;
+use crate::store::query::engine::sample_of;
+use crate::store::{Datum, Sample};
 use proto::Data;
+
+/// The sample at `row` of the trace at `path`, an array of `shape`, as text with at
+/// most `max_len` elements per dimension.
+fn written(traces: &Traces, path: &str, row: usize, shape: &[usize], max_len: usize) -> String {
+    let value = sample_of(traces, path, row).value;
+    value.format(shape, max_len, None, DisplayFormat::Default, None)
+}
 
 fn record(fields: &[(&str, Data)]) -> Data {
     Data::Record(
@@ -27,8 +37,8 @@ fn traces(samples: &[(&str, Data)]) -> Traces {
 }
 
 fn values(traces: &Traces, path: &str) -> Vec<f64> {
-    let series = traces.series(path).unwrap();
-    (0..series.len()).map(|index| series.value(index)).collect()
+    let numbers = traces.numbers_of(path).unwrap();
+    numbers.into_iter().map(Number::as_f64).collect()
 }
 
 /// Compares the bit patterns, so NaN equals NaN.
@@ -61,13 +71,11 @@ fn series_know_the_range_of_all_their_values() {
         ("v", array(&[-3.0, 20.0])),
         ("n", Data::Null),
     ]);
-    let a = traces.series("a").unwrap();
-    assert_eq!(a.range, Some((-1.0, 5.0)));
-    // also in a slice of the samples
-    assert_eq!(a.slice(0..1).range, Some((-1.0, 5.0)));
-    assert_eq!(traces.series("v[0]").unwrap().range, Some((-3.0, 1.0)));
-    assert_eq!(traces.series("v[1]").unwrap().range, Some((10.0, 20.0)));
-    assert!(traces.series("n").is_none_or(|n| n.range.is_none()));
+    let range = |path| traces.describe(path).unwrap().range;
+    assert_eq!(range("a"), Some((-1.0, 5.0)));
+    assert_eq!(range("v[0]"), Some((-3.0, 1.0)));
+    assert_eq!(range("v[1]"), Some((10.0, 20.0)));
+    assert_eq!(range("n"), None);
     assert_eq!(traces.get("v").unwrap().value_range(), Some((-3.0, 20.0)));
     assert_eq!(traces.get("n").unwrap().value_range(), None);
 }
@@ -83,8 +91,8 @@ fn records_split_into_field_traces() {
     assert_eq!(paths, ["imu.acc.z", "imu.x"]);
     assert_values(values(&traces, "imu.x"), &[0.5]);
     assert_eq!(
-        traces.series("imu.acc.z").unwrap().kind,
-        NumberKind::Integer
+        traces.describe("imu.acc.z").unwrap().kind,
+        TraceKind::Numbers(NumberKind::Integer)
     );
 }
 
@@ -116,24 +124,17 @@ fn late_samples_are_put_in_the_order_of_their_timestamps() {
     push(25, "n", Data::Null);
 
     let n = traces.get("n").unwrap();
-    assert_eq!(n.timestamps, [5, 10, 20, 25, 30, 30]);
+    assert_eq!(traces.times_of("n"), [5, 10, 20, 25, 30, 30]);
     assert_values(values(&traces, "n"), &[0.5, 1.0, 2.0, f64::NAN, 3.0, 4.0]);
     let Samples::Numbers(numbers) = &n.samples else {
         panic!("numbers expected");
     };
     assert!(numbers.is_null(3) && !numbers.is_null(4));
-    let s = traces.get("s").unwrap();
     let texts: Vec<String> = (0..5)
-        .map(|index| {
-            s.samples
-                .format(index, 4, None, DisplayFormat::Default, None)
-        })
+        .map(|index| written(&traces, "s", index, &[], 4))
         .collect();
     assert_eq!(texts, ["0.5", "1", "2", "3", "4"]);
-    let a = traces.get("a").unwrap();
-    let second: Vec<Number> = (0..5)
-        .map(|index| a.samples.array_sample(index).unwrap().get(1).unwrap())
-        .collect();
+    let second = traces.numbers_of("a[1]").unwrap();
     assert_eq!(second, [-0.5, -1.0, -2.0, -3.0, -4.0].map(Number::Float));
 }
 
@@ -170,9 +171,9 @@ fn records_keep_the_fields_of_their_first() {
     append(&mut traces, 14, "x", Data::Null);
 
     assert!(traces.get("a.b").is_none());
-    assert_eq!(traces.get("a.b.c").unwrap().timestamps, [0]);
+    assert_eq!(traces.times_of("a.b.c"), [0]);
     assert_eq!(traces.tables().count(), 2);
-    assert_eq!(traces.get("x.y").unwrap().timestamps, [1, 11, 14]);
+    assert_eq!(traces.times_of("x.y"), [1, 11, 14]);
     assert_values(values(&traces, "x.y"), &[1.0, f64::NAN, f64::NAN]);
     assert!(traces.get("x.z").is_none());
     assert!(traces.warned("x.y"));
@@ -200,7 +201,7 @@ fn values_far_older_than_the_newest_are_dropped() {
     assert_eq!(a.timestamps.len(), MAX_LATE + 11);
     assert_eq!(a.timestamps[0], 10);
     assert_eq!(a.timestamps[MAX_LATE + 9], newest - 5);
-    assert!(a.timestamps.is_sorted());
+    assert!(traces.times_of("a").is_sorted());
     assert!(traces.warned("a"));
 }
 
@@ -229,8 +230,8 @@ fn integer_traces_switch_to_float() {
         ("a", Data::Int(-1)),
         ("a", Data::Float(0.5)),
     ]);
-    let series = traces.series("a").unwrap();
-    assert_eq!(series.kind, NumberKind::Float);
+    let kind = traces.describe("a").unwrap().kind;
+    assert_eq!(kind, TraceKind::Numbers(NumberKind::Float));
     assert_values(values(&traces, "a"), &[0.0, -1.0, 0.5]);
 }
 
@@ -243,7 +244,7 @@ fn samples_of_another_kind_are_dropped() {
         ("a", Data::Float(2.0)),
     ]);
     assert_values(values(&traces, "a"), &[1.0, 2.0]);
-    assert_eq!(traces.get("a").unwrap().timestamps, [0, 3]);
+    assert_eq!(traces.times_of("a"), [0, 3]);
     assert!(traces.warned("a"));
 }
 
@@ -264,7 +265,10 @@ fn null_is_a_gap() {
         ("a", Data::Bool(true)),
         ("a", Data::Null),
     ]);
-    assert_eq!(bools.series("a").unwrap().kind, NumberKind::Bool);
+    assert_eq!(
+        bools.describe("a").unwrap().kind,
+        TraceKind::Numbers(NumberKind::Bool)
+    );
     assert_values(values(&bools, "a"), &[f64::NAN, 1.0, f64::NAN]);
 
     let strings = traces(&[("s", Data::Null), ("s", Data::from("on"))]);
@@ -311,13 +315,13 @@ fn arrays_keep_their_shape() {
         ("m", matrix(10.0)),
     ]);
     let trace = traces.get("m").unwrap();
-    assert_eq!(trace.samples.type_label(), "float[2×3]");
-    assert_eq!(trace.timestamps, [0, 1, 3, 4]);
+    assert_eq!(trace.descriptor().kind.label(), "float[2×3]");
+    assert_eq!(traces.times_of("m"), [0, 1, 3, 4]);
     assert_values(values(&traces, "m[0][0]"), &[f64::NAN, 0.0, 0.0, 10.0]);
     assert_values(values(&traces, "m[1][2]"), &[f64::NAN, 5.0, f64::NAN, 5.0]);
-    assert!(traces.series("m[2][0]").is_none());
-    assert!(traces.series("m[0]").is_none());
-    assert!(traces.series("m").is_none());
+    assert!(traces.numbers_of("m[2][0]").is_none());
+    assert!(traces.numbers_of("m[0]").is_none());
+    assert!(traces.numbers_of("m").is_none());
 }
 
 #[test]
@@ -331,15 +335,12 @@ fn arrays_without_elements_are_kept() {
     ]);
     let e = traces.get("e").unwrap();
     assert_eq!(e.timestamps.len(), 3);
-    assert_eq!(e.samples.type_label(), "null[0]");
-    assert_eq!(
-        e.samples.format(1, 8, None, DisplayFormat::Default, None),
-        "[]"
-    );
+    assert_eq!(e.descriptor().kind.label(), "null[0]");
+    assert_eq!(written(&traces, "e", 1, &[0], 8), "[]");
     assert_eq!(e.value_range(), None);
     let m = traces.get("m").unwrap();
-    assert_eq!(m.samples.type_label(), "null[2×0]");
-    assert!(traces.series("e[0]").is_none());
+    assert_eq!(m.descriptor().kind.label(), "null[2×0]");
+    assert!(traces.numbers_of("e[0]").is_none());
 
     // also when a sample arrives late
     let mut traces = traces;
@@ -348,7 +349,7 @@ fn arrays_without_elements_are_kept() {
         path: "m".to_owned(),
         value: Data::Array(vec![empty(), empty()]),
     });
-    assert_eq!(traces.get("m").unwrap().timestamps, [0, 3]);
+    assert_eq!(traces.times_of("m"), [0, 3]);
 }
 
 #[test]
@@ -359,7 +360,10 @@ fn arrays_hold_numbers_or_bools_only() {
         ("a", Data::Array(vec![Data::Bool(true), Data::Uint(2)])),
         ("a", Data::Array(vec![Data::from("x"), Data::Uint(2)])),
     ]);
-    assert_eq!(traces.get("a").unwrap().samples.type_label(), "float[2]");
+    assert_eq!(
+        traces.get("a").unwrap().descriptor().kind.label(),
+        "float[2]"
+    );
     assert_values(values(&traces, "a[1]"), &[f64::NAN, 2.0]);
 }
 
@@ -373,72 +377,22 @@ fn element_paths_round_trip() {
 }
 
 #[test]
-fn series_slices_keep_the_element() {
-    let traces = traces(&[
-        ("a", array(&[0.0, 1.0])),
-        ("a", array(&[2.0, 3.0])),
-        ("a", array(&[4.0, 5.0])),
-    ]);
-    let slice = traces.series("a[1]").unwrap().slice(1..3);
-    assert_eq!(slice.timestamps, [1, 2]);
-    assert_eq!((slice.value(0), slice.value(1)), (3.0, 5.0));
-}
-
-#[test]
-fn samples_are_formatted_as_text() {
+fn the_elements_of_an_array_sample_are_in_row_major_order() {
     let matrix = Data::Array(vec![array(&[0.5, 1.0, 2.0]), array(&[3.0, 4.0, 5.0])]);
-    let traces = traces(&[
-        ("m", matrix),
-        ("s", Data::from("on")),
-        ("s", Data::Null),
-        ("i", Data::Uint(7)),
-        ("f", Data::Float(0.031_414_634_623_640_13)),
-    ]);
-    let format = |path, index, max_len, digits| {
-        let samples = traces.get(path).unwrap().samples;
-        samples.format(index, max_len, digits, DisplayFormat::Default, None)
-    };
-    assert_eq!(format("m", 0, 8, None), "[[0.5, 1, 2],\n [  3, 4, 5]]");
-    assert_eq!(format("m", 0, 2, None), "[[0.5, 1, …],\n [  3, 4, …]]");
-    assert_eq!(format("m", 0, 1, None), "[[0.5, …],\n …]");
-    assert_eq!(format("s", 0, 8, None), "on");
-    assert_eq!(format("s", 1, 8, None), "null");
-    assert_eq!(format("i", 0, 8, Some(2)), "7");
-    assert_eq!(format("f", 0, 8, Some(6)), "0.0314146");
-    assert_eq!(format("f", 0, 8, None), "0.03141463462364013");
-    let samples = traces.get("m").unwrap().samples;
-    assert_eq!(
-        samples.array_sample(0).unwrap().get(3),
-        Some(Number::Float(3.0))
-    );
-    assert!(samples.array_sample(1).is_none());
-}
-
-#[test]
-fn array_elements_are_written_in_their_display_format() {
-    let traces = traces(&[("a", Data::Array(vec![Data::Uint(10), Data::Uint(255)]))]);
-    let samples = traces.get("a").unwrap().samples;
-    assert_eq!(
-        samples.format(0, 8, None, DisplayFormat::Hex, None),
-        "[0xa, 0xff]"
-    );
+    let traces = traces(&[("m", matrix)]);
+    let elements = [0.5, 1.0, 2.0, 3.0, 4.0, 5.0].map(Number::Float);
+    let Sample { value, .. } = sample_of(&traces, "m", 0);
+    assert_eq!(value, Datum::Array(elements.into()));
 }
 
 #[test]
 fn integers_are_exact() {
     let big = Data::Uint((1 << 53) + 1);
     let traces = traces(&[("a", big.clone()), ("m", Data::Array(vec![big]))]);
-    let samples = |path| traces.get(path).unwrap().samples;
-    assert_eq!(
-        samples("a").format(0, 8, None, DisplayFormat::Default, None),
-        "9007199254740993"
-    );
-    assert_eq!(
-        samples("m").format(0, 8, None, DisplayFormat::Default, None),
-        "[9007199254740993]"
-    );
-    let series = traces.series("m[0]").unwrap();
-    assert_eq!(series.number(0), Number::Int((1 << 53) + 1));
+    assert_eq!(written(&traces, "a", 0, &[], 8), "9007199254740993");
+    assert_eq!(written(&traces, "m", 0, &[1], 8), "[9007199254740993]");
+    let numbers = traces.numbers_of("m[0]").unwrap();
+    assert_eq!(numbers[0], Number::Int((1 << 53) + 1));
 }
 
 #[test]
@@ -458,20 +412,6 @@ fn elements_have_the_unit_of_their_array() {
     assert_eq!(traces.unit("imu.acc[2]"), Some("m/s²"));
     assert_eq!(traces.unit("imu.gyro"), None);
     assert_eq!(traces.unit("speed"), None);
-}
-
-#[test]
-fn arrays_are_formatted_with_a_line_per_row() {
-    let format = |value: f64| value.to_string();
-    assert_eq!(
-        format_array(&[3], &[1.0, 20.0, 3.0], 8, &format),
-        "[1, 20, 3]"
-    );
-    assert_eq!(
-        format_array(&[2, 2, 1], &[1.0, 2.0, 3.0, 40.0], 8, &format),
-        "[[[ 1],\n  [ 2]],\n\n [[ 3],\n  [40]]]"
-    );
-    assert_eq!(format_array(&[0], &[], 8, &format), "[]");
 }
 
 #[test]
@@ -514,43 +454,6 @@ fn metadata_applies_to_fields_and_elements() {
         ..Default::default()
     });
     assert!(traces.metadata("imu.acc").is_none());
-}
-
-/// A float trace `a` of `count` values 1 ms apart, with a null every 7th value if
-/// `with_nulls`.
-fn counted(count: u64, with_nulls: bool) -> Traces {
-    let mut traces = Traces::default();
-    for i in 0..count {
-        let value = if with_nulls && i % 7 == 3 {
-            Data::Null
-        } else {
-            Data::Float((i % 7) as f64)
-        };
-        crate::store::testing::append(&mut traces, i * 1_000_000, "a", value);
-    }
-    traces
-}
-
-#[test]
-fn thin_keeps_small_series() {
-    let traces = counted(10, false);
-    assert_eq!(traces.series("a").unwrap().thin(0, 100).len(), 10);
-}
-
-#[test]
-fn thin_limits_points_keeps_extremes_and_gaps() {
-    for with_nulls in [false, true] {
-        let traces = counted(1_000_003, with_nulls);
-        let points = traces.series("a").unwrap().thin(0, 300);
-        assert!(points.len() <= 1_000);
-        assert!(points.windows(2).all(|p| p[0][0] <= p[1][0]));
-        if with_nulls {
-            assert!(points.iter().any(|p| p[1].is_nan()));
-        } else {
-            assert!(points.iter().any(|p| p[1] == 0.0));
-        }
-        assert!(points.iter().any(|p| p[1] == 6.0));
-    }
 }
 
 #[test]
@@ -618,16 +521,12 @@ fn drop_before_cuts_every_table_at_one_time() {
     }
     traces.drop_before(5);
     fn times(traces: &Traces, path: &str) -> Vec<u64> {
-        traces.get(path).unwrap().timestamps.to_vec()
+        traces.times_of(path)
     }
     assert_eq!(times(&traces, "x"), [5, 6, 7, 8, 9]);
     assert_eq!(times(&traces, "r.a"), [5, 6, 7, 8, 9]);
-    assert_eq!(traces.series("x").unwrap().range, Some((5.0, 9.0)));
-    let strings = traces.get("r.s").unwrap().samples;
-    assert_eq!(
-        strings.format(0, 1, None, DisplayFormat::default(), None),
-        "t2"
-    );
+    assert_eq!(traces.describe("x").unwrap().range, Some((5.0, 9.0)));
+    assert_eq!(written(&traces, "r.s", 0, &[], 1), "t2");
     assert_eq!(
         (traces.time_span(), traces.text_bytes()),
         (Some((5, 9)), 300)
@@ -649,8 +548,9 @@ fn a_full_table_takes_no_row_until_recounted() {
     let mut traces = Traces::default();
     assert_eq!(insert(&mut traces, 0), Inserted::Done);
     assert_eq!(insert(&mut traces, 1), Inserted::Full);
-    assert_eq!(traces.series("x").unwrap().len(), 1);
-    assert_eq!(traces.recount().rows, 3);
+    assert_eq!(traces.times_of("x").len(), 1);
+    // the rest of the first block of timestamps and values
+    assert_eq!(traces.recount().rows, 511);
     assert_eq!(insert(&mut traces, 1), Inserted::Done);
-    assert_eq!(traces.series("x").unwrap().len(), 2);
+    assert_eq!(traces.times_of("x").len(), 2);
 }

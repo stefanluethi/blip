@@ -3,8 +3,7 @@
 
 use super::plot::{LineStyle, ShowPoints};
 use crate::store::numbers::Number;
-use crate::store::sorted::index_at;
-use crate::store::traces::Trace;
+use crate::store::{Datum, Pick, Store, from};
 use crate::widgets::theme;
 use crate::widgets::time::TimeRange;
 
@@ -150,13 +149,14 @@ pub(super) fn nearest_point(
     nearest
 }
 
-/// The elements of the sample of an array trace at the cursor time.
-pub(super) fn sample_at_cursor(trace: Trace<'_>, time: &TimeRange) -> Vec<Number> {
-    time.cursor_timestamp()
-        .and_then(|t| index_at(trace.timestamps, t))
-        .and_then(|index| trace.samples.array_sample(index))
-        .map(|elements| elements.iter().collect())
-        .unwrap_or_default()
+/// The elements of the sample of the array trace at `path` at the cursor time.
+pub(super) fn sample_at_cursor(store: &dyn Store, path: &str, time: &TimeRange) -> Vec<Number> {
+    let sample =
+        (time.cursor_timestamp()).and_then(|t| from(path).at(t, Pick::AtOrBefore).of(store).data);
+    match sample.map(|sample| sample.value) {
+        Some(Datum::Array(elements)) => elements.into_vec(),
+        _ => vec![],
+    }
 }
 
 /// Labels only the integer marks of an axis, negated if `negate`.

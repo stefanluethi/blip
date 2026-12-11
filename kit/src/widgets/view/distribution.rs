@@ -7,15 +7,12 @@ use super::plotting::{
     TIME_Y_AXIS_THICKNESS, TitleEntry, Y_MARGIN, base_plot, corner_legend, title_legend,
     with_margin,
 };
-use super::stats::Sums;
 use super::tooltip::{Header, Label, Row, Tone, Tooltip, TraceName, Value};
 use super::{
     Ends, Fit, Formats, Plots, PropertiesContext, ViewContext, ViewId, Viewable, cut_off, text_size,
 };
 use crate::store::numbers::{DisplayFormat, Number, NumberKind, SHOWN_DIGITS, format_significant};
-use crate::store::sorted::within;
-use crate::store::traces::{Samples, Series, Trace};
-use crate::store::{Store, Window};
+use crate::store::{Agg, Bins, Counts, Every, Store, Trace, TraceKind, from};
 use crate::widgets::theme::{self, TokensExt};
 use crate::widgets::time::TimeRange;
 use boxes::BoxStats;
@@ -285,39 +282,6 @@ struct Last {
     names: Vec<String>,
 }
 
-/// Bins of equal width, the first starting at `start`.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub struct Bins {
-    pub start: f64,
-    pub width: f64,
-    pub count: usize,
-}
-
-impl Bins {
-    /// The lower edge of the `index`th bin, the upper edge of the last one at `count`.
-    pub fn edge(&self, index: usize) -> f64 {
-        self.start + index as f64 * self.width
-    }
-
-    fn center(&self, index: usize) -> f64 {
-        self.start + (index as f64 + 0.5) * self.width
-    }
-
-    /// The bin of `value`, the first or the last one for values beyond them, so that a
-    /// value at the end of a fixed range or just outside by rounding is in the last.
-    fn index(&self, value: f64) -> usize {
-        let index = ((value - self.start) / self.width).floor().max(0.0) as usize;
-        index.min(self.count - 1)
-    }
-
-    /// The bin at `value` on the value axis, `None` beyond the bins.
-    fn at(&self, value: f64) -> Option<usize> {
-        (self.start..self.edge(self.count))
-            .contains(&value)
-            .then(|| self.index(value))
-    }
-}
-
 /// The 1, 2 or 5 times a power of ten nearest to `value`.
 fn nice_near(value: f64) -> f64 {
     let power = 10f64.powf(value.log10().floor());
@@ -486,19 +450,32 @@ impl Distribution {
 
     /// The shown traces that were received, with their samples in `window`, in
     /// nanoseconds, or all of them without one.
-    fn shown_traces<'a>(&self, store: &'a dyn Store, window: Option<(u64, u64)>) -> Vec<Shown<'a>> {
+    fn shown_traces(&self, store: &dyn Store, window: Option<(u64, u64)>) -> Vec<Shown> {
         super::indexed_names(&self.traces)
             .filter_map(|(path, name, index)| {
-                let series = store.series(path, Window::of(window)).data?;
-                let series = match window {
-                    Some(window) => series.slice(within(series.timestamps, window)),
-                    None => series,
-                };
+                let kind = super::numbers_of(store, path)?.0;
+                let range = window.unwrap_or((0, u64::MAX));
+                let aggs = [Agg::Min, Agg::Max, Agg::Count, Agg::Gap];
+                let query = from(path).range(range.0, range.1);
+                let query = query.aggregate_window(Every::All, &aggs);
+                // an empty window has no bucket
+                let buckets = (query.of(store).data).filter(|buckets| !buckets.starts.is_empty());
+                let values = buckets.as_ref().and_then(|buckets| {
+                    let [min, max] = [0, 1].map(|column| buckets.selected(column)[0]);
+                    let value = |(_, number): (u64, Number)| number.as_f64();
+                    min.map(value).zip(max.map(value))
+                });
+                // the rows, also the nulls
+                let samples =
+                    buckets.map_or(0.0, |buckets| buckets.values(2)[0] + buckets.values(3)[0]);
                 Some(Shown {
                     path: path.to_owned(),
                     name: name.to_owned(),
                     index,
-                    series,
+                    range,
+                    kind,
+                    values,
+                    samples: samples as usize,
                 })
             })
             .collect()
@@ -509,22 +486,21 @@ impl Distribution {
     /// long.
     fn count(
         &self,
-        shown: &[Shown<'_>],
+        store: &dyn Store,
+        shown: &[Shown],
         data: (f64, f64),
         fixed: Option<(f64, f64)>,
         length: f32,
     ) -> Counted {
         let (low, high) = fixed.unwrap_or(data);
-        let samples = shown.iter().map(|trace| trace.series.len()).max();
+        let samples = shown.iter().map(|trace| trace.samples).max();
         // automatic bins are at least a few points wide on the fitted value axis
         let view_span = match fixed {
             Some(_) => high - low,
             None => (high - low) * (1.0 + 2.0 * Y_MARGIN),
         };
         let min_width = MIN_BIN_POINTS * view_span / f64::from(length.max(1.0));
-        let integers = shown
-            .iter()
-            .all(|trace| trace.series.kind == NumberKind::Integer);
+        let integers = shown.iter().all(|trace| trace.kind == NumberKind::Integer);
         let bins = self.make_bins(
             (low, high),
             fixed.is_some(),
@@ -534,7 +510,7 @@ impl Distribution {
         );
         let traces = shown
             .iter()
-            .map(|trace| count(values(&trace.series), &bins, fixed))
+            .map(|trace| trace.histogram(store, bins, fixed))
             .collect();
         Counted {
             bins,
@@ -546,13 +522,13 @@ impl Distribution {
     /// Counts the samples of the shown traces of `store` in the shown window of `time`,
     /// following a plot of `plots` or over the fixed range if it is set, in bins for a
     /// value axis `length` points long.
-    fn counting<'a>(
+    fn counting(
         &self,
-        store: &'a dyn Store,
+        store: &dyn Store,
         time: &TimeRange,
         plots: &Plots,
         length: f32,
-    ) -> Counting<'a> {
+    ) -> Counting {
         let window = time.timestamps();
         let shown = self.shown_traces(store, window);
         let following = self.following(plots);
@@ -563,13 +539,23 @@ impl Distribution {
             true => followed,
             false => self.own_range(store, data),
         };
-        let counted = data.map(|data| self.count(&shown, data, fixed, length));
+        let counted = data.map(|data| self.count(store, &shown, data, fixed, length));
         // without bins, the infinite samples are still counted at their ends
         let outside = match &counted {
             Some(counted) => counted.outside(),
-            None => (shown.iter())
-                .map(|trace| infinite(values(&trace.series)))
-                .fold((0, 0), |(below, above), (b, a)| (below + b, above + a)),
+            None => {
+                // one bin for all finite values, so only the infinite ones are outside
+                let all = Bins {
+                    start: 0.0,
+                    width: 1.0,
+                    count: 1,
+                };
+                (shown.iter())
+                    .map(|trace| trace.histogram(store, all, None))
+                    .fold((0, 0), |(below, above), counts| {
+                        (below + counts.below, above + counts.above)
+                    })
+            }
         };
         Counting {
             window,
@@ -583,22 +569,30 @@ impl Distribution {
         }
     }
 
-    /// The boxes of the traces `shown` of `store` in `window`, kept under `id` while
-    /// their samples, the window, the whiskers and the traces stay the same, as sorting
-    /// the samples is slower than counting them in bins.
+    /// The boxes of the traces `shown` of `store` in `window`, their outliers merged
+    /// closer than `resolution`, kept under `id` while their samples, the window, the
+    /// whiskers, the resolution and the traces stay the same, as the quantiles take a
+    /// pass over the samples.
     fn boxes(
         &self,
         ui: &egui::Ui,
         id: egui::Id,
         store: &dyn Store,
         window: (u64, u64),
-        shown: &[Shown<'_>],
+        resolution: f64,
+        shown: &[Shown],
     ) -> Arc<[Option<BoxStats>]> {
         let traces = egui::Id::unique(&self.traces);
-        let key = (store.samples_version(), window, self.whiskers, traces);
+        let key = (
+            store.samples_version(),
+            window,
+            self.whiskers,
+            resolution.to_bits(),
+            traces,
+        );
         super::cached(ui, id.with("boxes"), key, || {
             (shown.iter())
-                .map(|trace| BoxStats::of(values(&trace.series), self.whiskers))
+                .map(|trace| BoxStats::of(store, &trace.path, window, self.whiskers, resolution))
                 .collect()
         })
     }
@@ -630,10 +624,10 @@ impl Distribution {
 }
 
 /// What a distribution counts in a frame, see [`Distribution::counting`].
-struct Counting<'a> {
+struct Counting {
     /// The shown window in nanoseconds, `None` before there is one.
     window: Option<(u64, u64)>,
-    shown: Vec<Shown<'a>>,
+    shown: Vec<Shown>,
     /// The lowest and the highest value of the shown samples, `None` without one.
     data: Option<(f64, f64)>,
     /// Whether a plot is followed, see [`Distribution::following`].
@@ -648,117 +642,47 @@ struct Counting<'a> {
 }
 
 /// A checked trace with its samples in the shown window.
-struct Shown<'a> {
+struct Shown {
     path: String,
     name: String,
     /// Picks its colour.
     index: usize,
-    series: Series<'a>,
+    /// The shown window, or all time.
+    range: (u64, u64),
+    kind: NumberKind,
+    /// The lowest and the highest value in the range, `None` without one.
+    values: Option<(f64, f64)>,
+    /// The samples in the range, also the nulls.
+    samples: usize,
 }
 
-impl Shown<'_> {
+impl Shown {
     /// The trace as a tooltip names it.
     fn trace_name(&self) -> TraceName {
         TraceName::new(&self.name, &self.path, self.index)
     }
-}
 
-/// The values of the samples of `series`, NaN for nulls.
-fn values<'a>(series: &'a Series<'a>) -> impl Iterator<Item = f64> + 'a {
-    (0..series.len()).map(|index| series.value(index))
+    /// The samples in the range of `store` counted in `bins`, those outside `within`
+    /// below or above them.
+    fn histogram(&self, store: &dyn Store, bins: Bins, within: Option<(f64, f64)>) -> Counts {
+        let aggs = [Agg::Histogram { bins, within }];
+        let query = from(&self.path).range(self.range.0, self.range.1);
+        let buckets = query.aggregate_window(Every::All, &aggs).of(store).data;
+        let counts = buckets.and_then(|buckets| buckets.histograms(0).first().cloned());
+        // an empty window has no bucket
+        counts.unwrap_or_else(|| Counts {
+            bins: vec![0; bins.count],
+            ..Counts::default()
+        })
+    }
 }
 
 /// The lowest and the highest value of the samples of `shown`, `None` without values.
-fn data_range(shown: &[Shown<'_>]) -> Option<(f64, f64)> {
+fn data_range(shown: &[Shown]) -> Option<(f64, f64)> {
     shown
         .iter()
-        .map(|trace| trace.series.extent(0..trace.series.len()))
-        .filter(|extent| extent.has_values())
-        .map(|extent| (extent.min, extent.max))
+        .filter_map(|trace| trace.values)
         .reduce(|(low_a, high_a), (low_b, high_b)| (low_a.min(low_b), high_a.max(high_b)))
-}
-
-/// The samples of `values` at minus and plus infinity.
-fn infinite(values: impl Iterator<Item = f64>) -> (u64, u64) {
-    values
-        .filter(|value| value.is_infinite())
-        .fold((0, 0), |(below, above), value| match value > 0.0 {
-            true => (below, above + 1),
-            false => (below + 1, above),
-        })
-}
-
-/// The samples of a trace counted in bins.
-#[derive(Clone, Default, PartialEq, Debug)]
-pub struct Counts {
-    /// The samples in each bin.
-    pub bins: Vec<u64>,
-    /// The samples below and above a fixed range, which are not binned.
-    pub below: u64,
-    pub above: u64,
-    /// The mean and the population standard deviation of the binned samples, each
-    /// counted once, `None` without one.
-    pub mean: Option<f64>,
-    pub std_dev: Option<f64>,
-}
-
-impl Counts {
-    /// All samples counted, binned or below or above the bins.
-    pub fn total(&self) -> u64 {
-        self.bins.iter().sum::<u64>() + self.below + self.above
-    }
-
-    /// The share of `count` samples in percent of all samples counted.
-    pub fn share(&self, count: u64) -> f64 {
-        match self.total() {
-            0 => 0.0,
-            total => 100.0 * count as f64 / total as f64,
-        }
-    }
-
-    /// The share of each bin in percent.
-    pub fn shares(&self) -> Vec<f64> {
-        self.bins.iter().map(|&count| self.share(count)).collect()
-    }
-}
-
-/// Counts `values` in `bins`, without NaN, which marks a null. Values outside `fixed`
-/// and infinite ones are counted below or above instead.
-pub fn count(values: impl Iterator<Item = f64>, bins: &Bins, fixed: Option<(f64, f64)>) -> Counts {
-    let mut counts = Counts {
-        bins: vec![0; bins.count],
-        ..Counts::default()
-    };
-    let mut sums = Sums::default();
-    for value in values {
-        if value.is_nan() {
-            continue;
-        }
-        if value.is_infinite() {
-            match value > 0.0 {
-                true => counts.above += 1,
-                false => counts.below += 1,
-            }
-            continue;
-        }
-        if let Some((low, high)) = fixed {
-            if value < low {
-                counts.below += 1;
-                continue;
-            }
-            if value > high {
-                counts.above += 1;
-                continue;
-            }
-        }
-        counts.bins[bins.index(value)] += 1;
-        sums.add(value, 1.0);
-    }
-    if let Some((mean, variance)) = sums.mean_variance() {
-        counts.mean = Some(mean);
-        counts.std_dev = Some(variance.sqrt());
-    }
-    counts
 }
 
 /// What a distribution counted in a frame.
@@ -935,15 +859,14 @@ impl super::ViewInfo for Distribution {
 
     fn selectable(trace: Trace<'_>) -> Selectable {
         const NO_BOOLS: &str = "Distributions show numbers, not bools";
-        match trace.samples {
-            Samples::Strings(_) => Selectable::No("Distributions show numbers".into()),
-            Samples::Numbers(numbers) if numbers.kind() == Some(NumberKind::Bool) => {
-                Selectable::No(NO_BOOLS.into())
-            }
-            Samples::Arrays { elements, .. } if elements.kind() == Some(NumberKind::Bool) => {
-                Selectable::No(NO_BOOLS.into())
-            }
-            Samples::Arrays { shape, .. } => super::elements(shape),
+        match trace.kind {
+            TraceKind::Strings => Selectable::No("Distributions show numbers".into()),
+            TraceKind::Numbers(NumberKind::Bool)
+            | TraceKind::Arrays {
+                kind: Some(NumberKind::Bool),
+                ..
+            } => Selectable::No(NO_BOOLS.into()),
+            TraceKind::Arrays { shape, .. } => super::elements(shape),
             _ => Selectable::Trace,
         }
     }
@@ -1006,7 +929,12 @@ impl Viewable for Distribution {
         };
         let boxes = match (self.show, window) {
             (Show::Bars, _) | (_, None) => None,
-            (_, Some(window)) => Some(self.boxes(ui, id, store, window, &shown)),
+            (_, Some(window)) => {
+                // the spacing of the outliers in values, on the value axis of the last frame
+                let points = f64::from(boxes::OUTLIER_SPACING / value_length.max(1.0));
+                let resolution = points * (values.1 - values.0);
+                Some(self.boxes(ui, id, store, window, resolution, &shown))
+            }
         };
 
         let paths = || self.traces.iter().map(String::as_str);
@@ -1406,7 +1334,7 @@ impl Distribution {
     /// The names of the `shown` traces on the category axis of Boxes in a plot `frame`
     /// large, cut with "…" to at most a third of the view and, sideways, to their
     /// columns.
-    fn row_names(&self, ui: &egui::Ui, shown: &[Shown<'_>], frame: egui::Vec2) -> Vec<String> {
+    fn row_names(&self, ui: &egui::Ui, shown: &[Shown], frame: egui::Vec2) -> Vec<String> {
         let third = ui.available_width() / 3.0;
         let width = self.orientation.pick(
             // the axis keeps a margin on each side of its labels
@@ -1523,7 +1451,7 @@ impl Distribution {
         &self,
         plot_ui: &mut egui_plot::PlotUi<'_>,
         visuals: &egui::Visuals,
-        (shown, counted): (&[Shown<'_>], &Counted),
+        (shown, counted): (&[Shown], &Counted),
         axis: CountAxis,
         hovered: Option<usize>,
     ) {
@@ -1608,13 +1536,7 @@ impl Distribution {
     /// Paints the markers of the traces in a strip at the end of the counts axis, a row
     /// per trace: a dot at the mean and, for [`Markers::MeanSigma`], a whisker over one
     /// standard deviation on each side.
-    fn paint_markers(
-        &self,
-        ui: &egui::Ui,
-        overlay: &Overlay,
-        shown: &[Shown<'_>],
-        counted: &Counted,
-    ) {
+    fn paint_markers(&self, ui: &egui::Ui, overlay: &Overlay, shown: &[Shown], counted: &Counted) {
         let frame = *overlay.transform.frame();
         for marker in self.markers(shown, counted) {
             let color = theme::trace_color(ui.visuals(), marker.index);
@@ -1660,7 +1582,7 @@ impl Distribution {
     }
 
     /// The markers of the `shown` traces of `counted`, a row each.
-    fn markers(&self, shown: &[Shown<'_>], counted: &Counted) -> Vec<Marker> {
+    fn markers(&self, shown: &[Shown], counted: &Counted) -> Vec<Marker> {
         // in Both, the boxes take their place
         if self.markers == Markers::Off || self.show != Show::Bars {
             return vec![];
@@ -1932,7 +1854,7 @@ impl Bin<'_> {
     }
 
     /// Shows the values of the bin and the share and count of each shown trace in it.
-    fn tooltip_ui(&self, ui: &mut egui::Ui, shown: &[Shown<'_>], store: &dyn Store) {
+    fn tooltip_ui(&self, ui: &mut egui::Ui, shown: &[Shown], store: &dyn Store) {
         let names: Vec<TraceName> = shown.iter().map(Shown::trace_name).collect();
         let description = match shown {
             [trace] => store.description(&trace.path),

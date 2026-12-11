@@ -1,16 +1,34 @@
 use super::*;
+use crate::store::MemoryStore;
+use crate::store::testing::append;
+use proto::Data;
 
 const MS: u64 = 1_000_000;
+
+/// The stats of `values` at `timestamps` in nanoseconds, NaN for null, over `window`,
+/// as a store answers them.
+fn stats_at(
+    timestamps: &[u64],
+    values: &[f64],
+    window: (u64, u64),
+    edges: Option<bool>,
+) -> Option<Stats> {
+    let mut store = MemoryStore::default();
+    for (&time, &value) in timestamps.iter().zip(values) {
+        let value = if value.is_nan() {
+            Data::Null
+        } else {
+            Data::Float(value)
+        };
+        append(&mut store.traces, time, "a", value);
+    }
+    Stats::of(&store, "a", window, edges)
+}
 
 /// The stats of `values` 1 ms apart over the window from `start` to `end` in ms.
 fn stats_of(values: &[f64], (start, end): (u64, u64), linear: bool) -> Option<Stats> {
     let timestamps: Vec<u64> = (0..values.len() as u64).map(|i| i * MS).collect();
-    Stats::of(
-        &timestamps,
-        |i| values[i],
-        (start * MS, end * MS),
-        Some(linear),
-    )
+    stats_at(&timestamps, values, (start * MS, end * MS), Some(linear))
 }
 
 fn assert_near(actual: f64, expected: f64) {
@@ -36,11 +54,11 @@ fn the_sample_before_the_window_holds_into_it() {
     let values = [4.0, 4.0, 8.0];
     // from 0.5 ms to 2 ms: 4 for 1.5 ms, then 8 at the end
     let timestamps = [0, MS, 2 * MS];
-    let stats = Stats::of(&timestamps, |i| values[i], (MS / 2, 2 * MS), Some(false)).unwrap();
+    let stats = stats_at(&timestamps, &values, (MS / 2, 2 * MS), Some(false)).unwrap();
     assert_eq!((stats.min, stats.max), (4.0, 8.0));
     assert_near(stats.mean, 4.0);
     // a sample after the window counts for nothing
-    let stats = Stats::of(&timestamps, |i| values[i], (0, MS + MS / 2), Some(false)).unwrap();
+    let stats = stats_at(&timestamps, &values, (0, MS + MS / 2), Some(false)).unwrap();
     assert_eq!(stats.max, 4.0);
 }
 
@@ -50,7 +68,7 @@ fn a_window_without_time_between_samples_averages_their_values() {
     assert_eq!((stats.min, stats.max, stats.mean), (6.0, 6.0, 6.0));
     let timestamps = [0, 0, 0];
     let values = [1.0, 2.0, 6.0];
-    let stats = Stats::of(&timestamps, |i| values[i], (0, 0), Some(false)).unwrap();
+    let stats = stats_at(&timestamps, &values, (0, 0), Some(false)).unwrap();
     assert_near(stats.mean, 3.0);
 }
 
@@ -154,7 +172,7 @@ fn cycles_are_found_only_when_asked() {
     let values = square(2, 2, 4);
     let timestamps: Vec<u64> = (0..values.len() as u64).map(|i| i * MS).collect();
     let window = (0, (values.len() as u64 - 1) * MS);
-    let stats = Stats::of(&timestamps, |i| values[i], window, None).unwrap();
+    let stats = stats_at(&timestamps, &values, window, None).unwrap();
     assert_eq!(stats.cycles, None);
     assert_eq!((stats.min, stats.max), (0.0, 5.0));
     assert!(

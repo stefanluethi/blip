@@ -91,6 +91,15 @@ blip
      menu button of the window length stays inside its field.
    * A Heatmap grid has square cells from the start; they were only square after
      a double click.
+   * The box plots and the distribution estimate their quantiles (within half a
+     percent in rank, the lowest and highest value exact) instead of sorting all
+     samples in each frame, so a box plot of tens of millions of samples updates
+     while data arrives. A box edge may move by half a point against the exact
+     value. The stats of a long range read summaries of groups of samples and
+     cost far less.
+   * The store keeps its columns in blocks of a fixed size and reuses the memory
+     of the data it drops: with traces of floats the samples fill over 80 % of the
+     memory limit, where a column that grew held room for its own copy.
 
 blip-kit
    * New: the in-memory store has a memory limit, ``MemoryStore::DEFAULT_MEMORY_LIMIT``
@@ -104,7 +113,7 @@ blip-kit
      sizes)`` and ``theme::chip``. Not breaking. ``blip-mcp`` holds its data
      within the default limit.
    * ``all_traces`` and ``trace`` of the in-memory store also give a trace
-     declared by metadata, with ``Samples::Empty(0)``; ``paths_version`` changes
+     declared by metadata, of the kind ``TraceKind::Declared``; ``paths_version`` changes
      when a declaration is added or removed. The MCP ``list`` gives such a trace
      ``samples: 0`` and no ``kind``, and ``read_trace`` answers a trace without
      values with no samples instead of *No trace*.
@@ -146,6 +155,67 @@ blip-kit
      ``name``, a copy of the preset at index ``from`` or an empty one, and
      ``Presets::add_new(name, from)`` does so; ``Action::Duplicate`` and
      ``Presets::duplicate`` are gone.
+   * New: the store answers queries, written as a chain as in InfluxDB's Flux:
+     ``from(path).range(a, b).aggregate_window(every, aggs).fill(fill)``, and
+     ``at`` (the sample at or before, at or after, or closest to a time), ``raw``
+     (the samples with a limit and the time to go on from), ``runs``, ``join`` (two
+     traces on time) and ``find`` (the first match at or after a time).
+     ``Every::{All, Step, Count}``, the aggregates ``Agg`` (count, gap, first,
+     last, min, max with their times, mean, RMS and standard deviation by count or
+     by time as ``Weight``, quantiles, ``MinAbove``, ``MaxBelow``, ``Outside``,
+     histograms and cycles), ``Fill::{None, Null, Previous}`` and ``M4`` are the
+     parts. The type of the answer follows from the chain, ``of(&store)`` runs it
+     on any store, also a ``&dyn Store``, and checks what the store answered. The
+     answers are owned. Quantiles are estimated by a t-digest within half a
+     percent in rank.
+   * Breaking: ``Store::query(&Query) -> Loaded<Option<Answer>>`` is the one method
+     that reads samples, and a store of an application implements it for the six
+     selections. ``Store::series`` and ``store::Window`` are gone, with
+     ``Series`` (its ``thin``, ``slice``, ``extent``, ``index_at``,
+     ``closest_index`` and ``within``): read samples with a query, e.g.
+     ``from(path).at(t, Pick::AtOrBefore)`` in place of ``index_at``, and
+     ``from(path).range(a, b).raw(limit)`` for samples as they are.
+   * Breaking: ``Store::trace(path)`` and ``Store::all_traces`` give a ``Trace``
+     descriptor (``path``, ``fields_start``, ``kind: TraceKind``, ``samples``,
+     ``range``) and no longer the timestamps and samples. ``store::traces::Trace``
+     is gone for it, ``Samples::type_label`` is ``TraceKind::label``, a declared
+     trace is ``TraceKind::Declared`` and no ``Samples::Empty(0)``.
+     ``ViewInfo::selectable``, ``shows_apart`` and ``TableCell::trace`` take it.
+   * Breaking: ``Store::readback`` returns ``Option<(Trace, Sample)>`` and
+     ``TableCell::sample`` is an ``Option<Sample>``, the sample current at the
+     shown time, in place of an index. ``Samples::format`` is ``Datum::format``.
+   * Breaking: ``Store::logs_in`` takes ``Option<(u64, u64)>``, a range in
+     nanoseconds or all with ``None``, in place of a ``Window``.
+   * Breaking: ``store::traces::{Samples, Strings, Elements}``, the borrowing
+     trace and ``Traces::{iter, get, tables, series}`` are no longer public, nor
+     ``store::numbers::{Numbers, Extent, BLOCK}``. ``store::triggers::State``
+     derives ``PartialEq``. ``widgets::view::distribution::{Bins, Counts}`` moved
+     to ``store::{Bins, Counts}``; ``Select`` and ``Answer`` may gain variants, so
+     code that matches them exhaustively may need an arm.
+   * The in-memory store keeps its columns in blocks of 4 KiB, with a summary of
+     each group of 256 samples and a t-digest of each chunk of 16 384 samples
+     that a quantile asked for, so that no column is copied as it grows and the
+     count, extremes, mean, RMS, standard deviation and quantiles of a long range
+     cost the groups it covers. Not breaking; ``memory_used`` counts the whole
+     blocks.
+   * New: the MCP tool ``read_trace`` takes ``every_s`` (buckets of that many seconds at whole
+     steps since the origin) or ``buckets`` (that many of equal length),
+     ``aggregates`` (``count``, ``first``, ``last``, ``min``, ``max``, ``mean``,
+     ``rms``, ``stddev``, and ``mean_time``, ``rms_time``, ``stddev_time``
+     weighted by time), ``quantiles`` (answered as ``p50``, ``p99``) and ``fill``
+     (``none``, ``null``, ``previous``), and answers with ``buckets``. More than
+     1000 buckets is refused with the smallest step that fits. Without these
+     arguments it answers as before; the points of a range are the samples when
+     they fit, else the first, lowest, highest and last sample of buckets of
+     time.
+   * New: ``Ingest::tidy`` (default: nothing) does the work a store has between
+     inputs; a ``Session`` calls it once a frame, and ``MemoryStore`` reserves its
+     digests there, not only at the next sample. ``Match::Crosses`` has the field
+     ``before``, the number to cross from when the store holds none before the
+     range, so that a trigger still sees a crossing after the store dropped the
+     number before it.
+   * The plot curve keeps first, lowest, highest and last value of points of one
+     time, and drops a point only when its time and value equal the one before.
 
 outpost
    * The simulator example stamps its vibration blocks by the clock again after
@@ -153,6 +223,21 @@ outpost
      and the timeline stretched over those hours with the bars too thin to see.
 
 Upgrading
+   An application on ``blip-kit`` that builds a ``Match::Crosses`` adds
+   ``before: None`` (or the number to cross from, when the store holds none before
+   the range); one that matches on it adds ``..`` or the field.
+
+   An application on ``blip-kit`` that implements ``Store`` replaces ``series``
+   with ``query``, which answers a ``Query`` for the samples of its range with an
+   owned ``Answer``, and gives ``trace`` and ``all_traces`` as the ``Trace``
+   descriptor and ``logs_in`` with an ``Option<(u64, u64)>``; see
+   :doc:`/library/stores`. A reader that called ``series(path, Window)`` or used
+   ``Series`` writes a query: ``from(path).at(t, Pick::AtOrBefore).of(store)`` for
+   a value at a time, ``aggregate_window`` for a range with few points,
+   ``raw(limit)`` for samples as they are. A view type that implements
+   ``ViewInfo::selectable`` takes the ``Trace`` of ``store::Trace``, and a table
+   column that read ``TableCell::sample`` as an index reads the ``Sample``.
+
    An application on ``blip-kit`` moves to egui 0.38, see the egui changelog: for
    example ``Id::new`` is ``Id::unique``, ``ui.id()`` is ``ui.scope_id()``, an
    ``Atom::custom`` takes an ``IdSalt`` and ``Behavior::resize_stroke`` of

@@ -1,6 +1,6 @@
 use super::*;
 use crate::store::MemoryStore;
-use crate::store::testing::append;
+use crate::store::testing::{Asked, Recorded, append};
 use crate::widgets::view::tests::{ViewState, double_click, drag, view_harness};
 
 /// A harness showing a plot of a trace `a` whose value is the time in seconds from 0
@@ -29,11 +29,12 @@ fn legend_slots_fit_the_kind_of_the_values() {
             append(&mut model.traces, timestamp, path, value);
         }
     }
-    let slot = |path| legend_slot(&model.traces.series(path).unwrap(), DisplayFormat::Default);
+    let numbers = |path| crate::widgets::view::numbers_of(&model, path).unwrap();
+    let slot = |path| legend_slot(numbers(path), DisplayFormat::Default);
     // integers are written whole, as wide as the largest with its sign
     assert_eq!(slot("i"), (None, Some("-888".to_owned())));
     assert_eq!(slot("b"), (None, Some("false".to_owned())));
-    let hex = legend_slot(&model.traces.series("i").unwrap(), DisplayFormat::Hex);
+    let hex = legend_slot(numbers("i"), DisplayFormat::Hex);
     assert_eq!(hex, (None, None));
 }
 
@@ -255,8 +256,11 @@ fn a_bool_trace_steps_also_under_linear() {
             interpolation,
             ..Plot::default()
         };
-        let series = model.traces.series(path).unwrap();
-        assert_eq!(plot.steps(&series), stepped, "{interpolation:?} {path}");
+        assert_eq!(
+            plot.steps(&model, path),
+            stepped,
+            "{interpolation:?} {path}"
+        );
     }
 }
 
@@ -580,8 +584,8 @@ fn labels_show_in_the_title_legend() {
         labels: [(0, "Idle".to_owned()), (1, "warn".to_owned())].into(),
         ..Default::default()
     });
-    let series = model.traces.series("m").unwrap();
-    assert_eq!(legend_slot(&series, DisplayFormat::Labels), (None, None));
+    let numbers = crate::widgets::view::numbers_of(&model, "m").unwrap();
+    assert_eq!(legend_slot(numbers, DisplayFormat::Labels), (None, None));
     let mut plot = Plot::default();
     plot.traces.insert("m".to_owned());
     let mut harness = view_harness(plot, model, egui::vec2(400.0, 40.0), true);
@@ -742,4 +746,70 @@ fn a_plot_of_declared_traces_is_empty_with_its_legend_and_range() {
     }
     harness.run();
     assert!(curves(&harness) > 0);
+}
+
+#[test]
+fn the_curve_is_drawn_from_buckets_of_time_and_sparse_ones_as_they_are() {
+    const S: u64 = 1_000_000_000;
+    let (a, b) = (S, 2 * S);
+    // dense: a million samples in the range, sparse: about 3 in each of its 800 buckets
+    for (step, sparse) in [(1_000, false), (400_000, true)] {
+        let samples: Vec<(u64, Option<f64>)> = (0..=2 * S / step)
+            .map(|k| {
+                let time = S / 2 + k * step;
+                let value = match time {
+                    1_250_000_000 => Some(1000.0),
+                    1_500_000_000..1_510_000_000 => None,
+                    _ => Some((k % 10) as f64),
+                };
+                (time, value)
+            })
+            .collect();
+        let mut store = Recorded::default();
+        for &(time, value) in &samples {
+            let data = value.map_or(proto::Data::Null, proto::Data::Float);
+            append(&mut store.memory.traces, time, "a", data);
+        }
+        let points = curve(&store, "a", (a, b), 0, 400).unwrap();
+
+        let asked = store.asked.borrow();
+        let buckets = asked
+            .iter()
+            .find_map(|asked| match asked {
+                Asked::Buckets((a, b), every, aggs) => Some(((*a, *b), *every, &aggs[..4])),
+                _ => None,
+            })
+            .unwrap();
+        let m4 = [Agg::First, Agg::Min, Agg::Max, Agg::Last];
+        assert_eq!(buckets, ((a, b), Every::Count(800), &m4[..]), "{step}");
+        assert!(
+            asked.contains(&Asked::At(a - 1, Pick::AtOrBefore)),
+            "{step}"
+        );
+        assert!(asked.contains(&Asked::At(b + 1, Pick::AtOrAfter)), "{step}");
+        assert_eq!(asked.contains(&Asked::Raw((a, b), 3200)), sparse, "{step}");
+
+        let x = |time: u64| time as f64 / S as f64;
+        assert!(points.windows(2).all(|pair| pair[0][0] <= pair[1][0]));
+        // the spike at its time, the edges beyond the range
+        assert!(points.contains(&[1.25, 1000.0]), "{step}");
+        assert_eq!(points[0], [x(a - step), 9.0], "{step}");
+        assert_eq!(points[points.len() - 1], [x(b + step), 1.0], "{step}");
+        // the nulls leave a gap: no line across them
+        let (gap_start, gap_end) = (1.5, 1.51);
+        assert!(points.windows(2).all(|pair| {
+            pair.iter().any(|point| point[1].is_nan())
+                || pair[1][0] < gap_start
+                || pair[0][0] >= gap_end
+        }));
+        if sparse {
+            // the points of the old drawing: the samples in the range and one beyond
+            let old: Vec<[u64; 2]> = (samples.iter())
+                .filter(|(time, _)| (a - step..=b + step).contains(time))
+                .map(|&(time, value)| [x(time), value.unwrap_or(f64::NAN)].map(f64::to_bits))
+                .collect();
+            let drawn: Vec<[u64; 2]> = points.iter().map(|point| point.map(f64::to_bits)).collect();
+            assert_eq!(drawn, old);
+        }
+    }
 }

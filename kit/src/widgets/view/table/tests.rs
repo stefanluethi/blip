@@ -1,7 +1,7 @@
 use super::*;
 use crate::store::MemoryStore;
-use crate::store::Window;
 use crate::store::testing::append;
+use crate::store::traces::Samples;
 
 #[test]
 fn collapsed_branches_hide_their_rows() {
@@ -47,13 +47,13 @@ fn records_have_a_column_per_field_in_the_chosen_order() {
         traces: BTreeSet::from(["dev/a".to_owned(), "dev/b".to_owned(), "gone".to_owned()]),
         ..Table::default()
     };
-    let paths: Vec<&str> = records(&model, &table.traces, Window::ALL)
+    let paths: Vec<&str> = records(&model, &table.traces)
         .iter()
         .map(|record| record.path)
         .collect();
     assert_eq!(paths, ["dev/a", "dev/b"]);
     let columns = |table: &Table| -> Vec<String> {
-        let records = records(&model, &table.traces, Window::ALL);
+        let records = records(&model, &table.traces);
         table
             .columns(&records)
             .into_iter()
@@ -146,10 +146,10 @@ fn columns_are_hidden_and_formatted_in_the_properties() {
 
 #[test]
 fn traces_are_listed_by_path_or_name_without_empty_ones() {
-    let mut traces = crate::store::traces::Traces::default();
+    let mut model = MemoryStore::default();
     for (seconds, path) in [(1, "cpu"), (1, "left/speed"), (3, "right/speed")] {
         append(
-            &mut traces,
+            &mut model.traces,
             seconds * 1_000_000_000,
             path,
             proto::Data::Float(1.0),
@@ -162,7 +162,7 @@ fn traces_are_listed_by_path_or_name_without_empty_ones() {
     };
     let labels = |table: &Table, t| {
         table
-            .table_rows(traces.iter(), t)
+            .table_rows(&model, model.all_traces(), t)
             .iter()
             .map(|row| row.label.to_owned())
             .collect::<Vec<_>>()
@@ -234,18 +234,16 @@ fn a_sample_has_the_unit_of_its_trace_unless_it_is_null() {
             ..Default::default()
         });
     }
-    let written = |path: &str, index: usize| {
-        let trace = model.traces.get(path).unwrap();
-        let value = trace
-            .samples
-            .format(index, 4, None, Default::default(), None);
-        with_unit_of(&model, trace, index, value)
+    let written = |path: &str, t| {
+        let value = sample_at(&model, path, Some(t)).unwrap().value;
+        let text = value.format(&[], 4, None, Default::default(), None);
+        with_unit_of(&model, path, &value, text)
     };
     // a text that reads null is a value
     assert_eq!(written("state", 0), "null V");
     assert_eq!(written("state", 1), "null");
-    assert_eq!(written("u", 0), "1.5 V");
-    assert_eq!(written("u", 1), "null");
+    assert_eq!(written("u", 2), "1.5 V");
+    assert_eq!(written("u", 3), "null");
 }
 
 #[test]

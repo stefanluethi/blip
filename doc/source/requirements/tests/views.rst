@@ -159,7 +159,7 @@ Tests of the requirements in :doc:`/requirements/system/views`.
    :component: blip
    :verifies: REQ_VIS_STATES_NARROW
 
-   ``kit/src/widgets/view/states/tests.rs::neighbouring_narrow_runs_are_merged``
+   ``kit/src/store/query/engine/tests.rs::runs_hold_a_value_until_it_changes_narrow_ones_merge_and_a_limit_stops_them``
    -- neighbouring runs narrower than the least width are merged into one run
    without a value, which is drawn grey, while wide runs and a single narrow run
    beside them stay.

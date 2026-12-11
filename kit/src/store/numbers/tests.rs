@@ -24,8 +24,15 @@ fn numbers(values: &[Number]) -> Result<Numbers, String> {
     Ok(numbers)
 }
 
+/// The times of `rows` rows, 1 ns apart.
+fn times(rows: usize) -> Blocks<u64> {
+    let mut times = Blocks::default();
+    (0..rows as u64).for_each(|time| times.push([time]));
+    times
+}
+
 fn all(numbers: &Numbers) -> Vec<Number> {
-    (0..numbers.len()).map(|index| numbers.get(index)).collect()
+    (0..numbers.rows()).map(|row| numbers.get(row, 0)).collect()
 }
 
 #[test]
@@ -85,10 +92,10 @@ fn nulls_are_kept_in_every_kind() {
     column.push_row(&[Number::Null]).unwrap();
     assert_eq!(column.kind(), Some(NumberKind::Bool));
     assert!(column.is_null(69));
-    assert_eq!(column.get(70), Number::Bool(true));
+    assert_eq!(column.get(70, 0), Number::Bool(true));
     assert!(column.is_null(71));
-    assert!(column.get(71).as_f64().is_nan());
-    assert_eq!(column.get(70).as_f64(), 1.0);
+    assert!(column.get(71, 0).as_f64().is_nan());
+    assert_eq!(column.get(70, 0).as_f64(), 1.0);
 }
 
 #[test]
@@ -104,22 +111,53 @@ fn extents_of_rows_are_read_from_blocks() {
         };
         column.push_row(&[Number::Float(value), second]).unwrap();
     }
-    fn scanned(column: &Numbers, lane: usize, range: std::ops::Range<usize>) -> Extent {
-        let mut extent = Extent::NONE;
+    // the rows of the extremes are the first of equal values, as a scan finds them
+    fn scanned(column: &Numbers, lane: usize, range: std::ops::Range<usize>) -> Fold {
+        let mut fold = Fold::NONE;
         for row in range {
-            extent.add(column.value(row * 2 + lane));
+            let value = column.value(row, lane);
+            if !value.is_finite() {
+                fold.gaps += 1;
+                continue;
+            }
+            fold.count += 1;
+            if value < fold.min.0 {
+                fold.min = (value, row);
+            }
+            if value > fold.max.0 {
+                fold.max = (value, row);
+            }
         }
-        extent
+        fold
     }
     for range in [0..rows, 5..600, 256..512, 700..701, 3..4, 0..0] {
         for lane in 0..2 {
             assert_eq!(
-                column.extent(lane, range.clone()),
+                column.fold(lane, range.clone()),
                 scanned(&column, lane, range.clone())
             );
         }
     }
-    assert!(column.extent(1, 0..rows).gap);
+    // equal extremes in several runs of an edge, 0.0 and -0.0 among the lowest, and
+    // gaps in the first group only
+    let mut repeated = Numbers::new(1);
+    for row in 0..3 * BLOCK {
+        let number = match row % 13 {
+            5 if row < BLOCK => Number::Null,
+            3 if row % 2 == 0 => Number::Float(-0.0),
+            value => Number::Float(value.saturating_sub(6) as f64),
+        };
+        repeated.push_row(&[number]).unwrap();
+    }
+    for range in [0..3 * BLOCK, 1..BLOCK - 1, 70..250, 260..500, 200..700] {
+        let fold = repeated.fold(0, range.clone());
+        assert_eq!(fold, scanned(&repeated, 0, range.clone()), "{range:?}");
+        assert_eq!(
+            fold.min.0.to_bits(),
+            repeated.value(fold.min.1, 0).to_bits()
+        );
+    }
+    assert_eq!(column.fold(1, 0..rows).gaps, 1);
     assert_eq!(column.range(0), Some((0.0, (rows - 1) as f64)));
     assert_eq!(
         column.total_range(),
@@ -130,19 +168,20 @@ fn extents_of_rows_are_read_from_blocks() {
     column
         .push_row(&[Number::Float(-5.0), Number::Float(1.0e6)])
         .unwrap();
-    column.move_last_row_to(1);
-    assert_eq!(column.get(2), Number::Float(-5.0));
-    assert_eq!(column.extent(0, 0..BLOCK).min, -5.0);
+    column.move_last_row_to(1, &times(rows + 1));
+    assert_eq!(column.get(1, 0), Number::Float(-5.0));
+    assert_eq!(column.fold(0, 0..BLOCK).min.0, -5.0);
     assert_eq!(
-        column.extent(1, BLOCK..2 * BLOCK),
+        column.fold(1, BLOCK..2 * BLOCK),
         scanned(&column, 1, BLOCK..2 * BLOCK)
     );
+    assert_eq!(column.fold(0, 0..BLOCK).min, (-5.0, 1));
 }
 
 #[test]
 fn a_target_nan_is_no_null() {
     let column = numbers(&[Number::Float(f64::NAN), Number::Null]).unwrap();
-    assert!(!column.is_null(0) && column.get(0).as_f64().is_nan());
+    assert!(!column.is_null(0) && column.get(0, 0).as_f64().is_nan());
     assert!(column.is_null(1));
 }
 
@@ -249,16 +288,16 @@ fn dropped_rows_leave_no_trace_in_ranges_and_extents() {
         numbers.push_row(&[Number::Float(value)]).unwrap();
     }
     numbers.drop_front(300);
-    assert_eq!((numbers.rows(), numbers.value(0)), (700, 300.0));
+    assert_eq!((numbers.rows(), numbers.value(0, 0)), (700, 300.0));
     assert_eq!(numbers.range(0), Some((300.0, 999.0)));
-    let extent = numbers.extent(0, 0..212);
-    assert_eq!((extent.min, extent.max), (300.0, 511.0));
-    let extent = numbers.extent(0, 212..468);
-    assert_eq!((extent.min, extent.max), (512.0, 767.0));
-    assert_eq!(numbers.blocks.len(), 3);
+    let fold = numbers.fold(0, 0..212);
+    assert_eq!((fold.min.0, fold.max.0), (300.0, 511.0));
+    let fold = numbers.fold(0, 212..468);
+    assert_eq!((fold.min.0, fold.max.0), (512.0, 767.0));
+    assert_eq!(numbers.groups.len(), 3);
 
     numbers.push_row(&[Number::Float(-1.0)]).unwrap();
-    numbers.move_last_row_to(0);
-    assert_eq!(numbers.value(0), -1.0);
+    numbers.move_last_row_to(0, &times(701));
+    assert_eq!(numbers.value(0, 0), -1.0);
     assert_eq!(numbers.range(0), Some((-1.0, 999.0)));
 }

@@ -3,7 +3,7 @@
 //! their name.
 
 use super::{Selectable, ViewContext, ViewInfo, Viewable};
-use crate::store::traces::Trace;
+use crate::store::Trace;
 use std::sync::RwLock;
 
 /// A registered type of view: what [`ViewInfo`] says of it, and how to make and load a

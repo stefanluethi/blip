@@ -149,16 +149,3 @@ fn scrolling_a_time_plot_zooms_the_window() {
     super::super::scroll_wheel(&mut harness, egui::pos2(200.0, 100.0), -200.0);
     assert!(window(&harness) > zoomed_in * 1.1);
 }
-
-#[test]
-fn visible_range_includes_neighbours() {
-    let timestamps: Vec<u64> = (0..100).map(|i| i * 1_000_000).collect(); // 1 ms apart
-    let ms = |ms: f64| (ms * 1.0e6) as u64;
-    assert_eq!(
-        visible_range(&timestamps, Some((ms(10.5), ms(20.5)))),
-        10..22
-    );
-    assert_eq!(visible_range(&timestamps, None), 0..100);
-    assert!(visible_range(&timestamps, Some((ms(1000.0), ms(2000.0)))).len() <= 1);
-    assert!(within(&timestamps, (ms(1000.0), ms(2000.0))).is_empty());
-}

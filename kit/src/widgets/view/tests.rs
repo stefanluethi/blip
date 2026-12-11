@@ -389,10 +389,10 @@ fn no_line_parts_the_sections_of_the_properties() {
 #[test]
 fn the_hover_of_a_trace_has_its_path_type_and_description() {
     let model = facts_model(true);
-    let trace = model.traces.get("m").expect("the trace");
+    let trace = model.trace("m").expect("the trace");
     assert_eq!(trace_hover(&model, trace), "m\nint\nMode");
     let model = facts_model(false);
-    let trace = model.traces.get("m").expect("the trace");
+    let trace = model.trace("m").expect("the trace");
     assert_eq!(trace_hover(&model, trace), "m\nint");
     // a declared trace without samples has none yet in place of its type
     let mut model = MemoryStore::default();
@@ -404,7 +404,7 @@ fn the_hover_of_a_trace_has_its_path_type_and_description() {
             ..Default::default()
         });
     }
-    let hover = |path| trace_hover(&model, model.traces.get(path).expect("declared"));
+    let hover = |path| trace_hover(&model, model.trace(path).expect("declared"));
     assert_eq!(hover("v"), "v\nNo samples yet\nSupply");
     assert_eq!(hover("w"), "w\nNo samples yet");
 }
