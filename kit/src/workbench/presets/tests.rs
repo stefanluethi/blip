@@ -18,12 +18,12 @@ fn refused(bytes: &[u8]) -> String {
 #[derive(Default)]
 struct Memory(std::collections::HashMap<String, String>);
 
-impl Storage for Memory {
-    fn get_string(&self, key: &str) -> Option<String> {
-        self.0.get(key).cloned()
+impl Memory {
+    fn load(&self) -> Presets {
+        Presets::load(|key| self.0.get(key).cloned())
     }
-    fn set_string(&mut self, key: &str, value: String) {
-        self.0.insert(key.to_owned(), value);
+    fn save(&mut self, presets: &Presets) {
+        presets.save(|key, value| _ = self.0.insert(key.to_owned(), value));
     }
 }
 
@@ -173,16 +173,34 @@ fn a_generated_preset_needs_only_a_name() {
 fn presets_are_kept_with_the_active_one() {
     // verifies REQ_PERSIST_STATE
     let mut storage = Memory::default();
-    assert_eq!(Presets::load(&storage).names(), [DEFAULT_NAME]);
+    assert_eq!(storage.load().names(), [DEFAULT_NAME]);
 
     let mut presets = Presets::default();
     add_empty(&mut presets);
     add_empty(&mut presets);
     presets.switch(1);
-    presets.save(&mut storage);
-    let loaded = Presets::load(&storage);
+    storage.save(&presets);
+    let loaded = storage.load();
     assert_eq!(loaded.names(), [DEFAULT_NAME, "Preset 1", "Preset 2"]);
     assert_eq!(loaded.active().name, "Preset 1");
+}
+
+#[test]
+fn presets_kept_before_load_and_are_kept_alike() {
+    // verifies REQ_PERSIST_STATE
+    let kept = "{\n  \"version\": 3,\n  \"presets\": [\n    {\n      \"name\": \"A\",\n      \
+                \"connections\": [],\n      \"layout\": null\n    },\n    {\n      \
+                \"name\": \"B\",\n      \"connections\": [],\n      \"layout\": null\n    }\n  ]\n}";
+    let storage = Memory(
+        [("presets", kept), ("active preset", "B")]
+            .map(|(key, value)| (key.to_owned(), value.to_owned()))
+            .into(),
+    );
+    let presets = storage.load();
+    assert_eq!(presets.active().name, "B");
+    let mut again = Memory::default();
+    again.save(&presets);
+    assert_eq!(again.0, storage.0);
 }
 
 #[test]
@@ -191,28 +209,28 @@ fn kept_presets_that_cannot_be_read_are_not_lost() {
     // those of a newer blip are left as they are
     let mut storage = Memory::default();
     let newer = format!(r#"{{"version": {}, "presets": []}}"#, VERSION + 1);
-    storage.set_string(PRESETS_KEY, newer.clone());
-    let mut presets = Presets::load(&storage);
+    storage.0.insert(PRESETS_KEY.to_owned(), newer.clone());
+    let mut presets = storage.load();
     assert_eq!(presets.names(), [DEFAULT_NAME]);
     assert!(presets.take_problem().unwrap().contains("newer version"));
     assert!(presets.take_problem().is_none());
     add_empty(&mut presets);
-    presets.save(&mut storage);
-    assert_eq!(storage.get_string(PRESETS_KEY), Some(newer));
+    storage.save(&presets);
+    assert_eq!(storage.0.get(PRESETS_KEY), Some(&newer));
 
     // damaged ones are kept aside
     let mut storage = Memory::default();
-    storage.set_string(PRESETS_KEY, "{".to_owned());
-    let mut presets = Presets::load(&storage);
+    storage.0.insert(PRESETS_KEY.to_owned(), "{".to_owned());
+    let mut presets = storage.load();
     assert!(
         presets
             .take_problem()
             .unwrap()
             .contains("unread presets aside")
     );
-    presets.save(&mut storage);
-    assert_eq!(storage.get_string(UNREAD_KEY).as_deref(), Some("{"));
-    assert_eq!(Presets::load(&storage).names(), [DEFAULT_NAME]);
+    storage.save(&presets);
+    assert_eq!(storage.0.get(UNREAD_KEY).map(String::as_str), Some("{"));
+    assert_eq!(storage.load().names(), [DEFAULT_NAME]);
 }
 
 /// Adds an empty preset with the name the dialog offers.
@@ -338,8 +356,8 @@ fn a_layout_is_kept_in_a_preset_as_it_is() {
         let mut presets = Presets::default();
         presets.store(Layout::from_saved(saved.clone()).to_saved(), vec![]);
         let mut storage = Memory::default();
-        presets.save(&mut storage);
-        let kept = Presets::load(&storage).active().layout.clone();
+        storage.save(&presets);
+        let kept = storage.load().active().layout.clone();
         let loaded = Layout::from_saved(kept).to_saved();
         assert_eq!(
             serde_json::to_value(&loaded).unwrap(),
@@ -526,8 +544,8 @@ fn the_presets_menu_tells_while_changes_are_not_kept() {
     assert!(!menu(Presets::default()));
     let mut storage = Memory::default();
     let newer = format!(r#"{{"version": {}, "presets": []}}"#, VERSION + 1);
-    storage.set_string(PRESETS_KEY, newer);
-    let mut presets = Presets::load(&storage);
+    storage.0.insert(PRESETS_KEY.to_owned(), newer);
+    let mut presets = storage.load();
     // it stays after the problem was told
     presets.take_problem();
     assert!(menu(presets));

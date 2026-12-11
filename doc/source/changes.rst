@@ -233,6 +233,11 @@ blip-kit
    * Breaking: the MCP tool ``write_layout`` is removed, with ``mcp::layout``. An
      agent hands over a recording with ``record``, and the views are arranged in
      blip.
+   * Breaking: ``workbench::presets::Storage`` is gone. ``Presets::load`` takes a
+     closure that gives the string kept for a key, ``Presets::save`` one that
+     keeps a string for a key, e.g.
+     ``Presets::load(|key| storage.get_string(key))``. The kept keys and strings
+     are as before.
    * The plot curve keeps first, lowest, highest and last value of points of one
      time, and drops a point only when its time and value equal the one before.
 

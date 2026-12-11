@@ -274,23 +274,14 @@ impl Default for Presets {
     }
 }
 
-/// Where the presets are kept between runs of the application, a string for each
-/// key, e.g. the storage of eframe.
-pub trait Storage {
-    /// The string kept for `key`.
-    fn get_string(&self, key: &str) -> Option<String>;
-
-    /// Keeps `value` for `key`.
-    fn set_string(&mut self, key: &str, value: String);
-}
-
 impl Presets {
-    /// The presets kept in `storage`, with the one that was active, or the default
-    /// preset if there are none. Kept presets that cannot be read start the default
+    /// The presets kept between runs, with the one that was active, or the default
+    /// preset if there are none. `get` gives the string kept for a key, e.g. from the
+    /// storage of eframe. Kept presets that cannot be read start the default
     /// preset too, without losing them: those of a newer version of blip are not
     /// overwritten by [`Self::save`], damaged ones are kept aside.
-    pub fn load(storage: &dyn Storage) -> Self {
-        let Some(saved) = storage.get_string(PRESETS_KEY) else {
+    pub fn load(get: impl Fn(&str) -> Option<String>) -> Self {
+        let Some(saved) = get(PRESETS_KEY) else {
             return Self::default();
         };
         let list = match read("The kept presets", saved.as_bytes()) {
@@ -318,7 +309,7 @@ impl Presets {
                 };
             }
         };
-        let active = storage.get_string(ACTIVE_KEY);
+        let active = get(ACTIVE_KEY);
         let active = (list.iter())
             .position(|preset| Some(&preset.name) == active.as_ref())
             .unwrap_or(0);
@@ -329,17 +320,18 @@ impl Presets {
         }
     }
 
-    /// Keeps the presets in `storage`, as last stored, unless the kept ones are of a
-    /// newer version of blip. Damaged kept presets are kept aside first.
-    pub fn save(&self, storage: &mut dyn Storage) {
+    /// Keeps the presets as last stored through `set`, a string for each key, unless
+    /// the kept ones are of a newer version of blip. Damaged kept presets are kept
+    /// aside first.
+    pub fn save(&self, mut set: impl FnMut(&str, String)) {
         match &self.unread {
             Some(Unread::Newer) => return,
-            Some(Unread::Damaged(json)) => storage.set_string(UNREAD_KEY, json.clone()),
+            Some(Unread::Damaged(json)) => set(UNREAD_KEY, json.clone()),
             None => {}
         }
         let json = String::from_utf8(write(&self.list)).expect("JSON is UTF-8");
-        storage.set_string(PRESETS_KEY, json);
-        storage.set_string(ACTIVE_KEY, self.active().name.clone());
+        set(PRESETS_KEY, json);
+        set(ACTIVE_KEY, self.active().name.clone());
     }
 
     /// What to tell the user about the kept presets once, e.g. why they were not read.
