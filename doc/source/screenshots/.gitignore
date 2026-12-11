@@ -1,0 +1,4 @@
+# the files of egui_kittest beside a reference that differs; doc/shots.sh removes them
+*.new.png
+*.diff.png
+*.old.png

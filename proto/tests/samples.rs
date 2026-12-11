@@ -19,6 +19,7 @@ fn round_trip(samples: Samples) -> String {
 
 #[test]
 fn blocks_round_trip_in_both_forms() {
+    // verifies REQ_PROTO_SAMPLES
     let period = Samples {
         path: "adc".to_owned(),
         values: vec![Data::Uint(512), Data::Uint(513), Data::Uint(511)],
@@ -90,6 +91,7 @@ fn fields() -> Fields {
 
 #[test]
 fn malformed_blocks_are_refused() {
+    // verifies REQ_PROTO_SAMPLES
     let both = Fields {
         timestamp: Some(1),
         period: Some(2),
@@ -132,6 +134,7 @@ fn malformed_blocks_are_refused() {
 
 #[test]
 fn times_of_the_samples() {
+    // verifies REQ_PROTO_SAMPLES
     let times = SampleTimes::Period {
         timestamp: 1000,
         period: 10,

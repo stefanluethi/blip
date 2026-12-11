@@ -1,4 +1,5 @@
-# Runs the checks of the Rust workspace (check.sh --fast and the API docs) and the tests
+# Runs the checks of the Rust workspace (check.sh --fast, the snapshot suite and the API
+# docs) and the tests
 # of the outpost for each change. The workflows crates, pages and sonde check the
 # packaging, the web build with the docs, and sonde.
 
@@ -29,6 +30,10 @@ jobs:
           rustup default stable
       - uses: Swatinem/rust-cache@v2
       - run: ./check.sh --fast
+      # the snapshot suite, as check.sh runs it without --fast, with lavapipe, the
+      # renderer of the references
+      - run: sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
+      - run: TZ=UTC cargo test --quiet --release --workspace --all-targets --all-features -- --ignored app::screenshots
       # the API docs, as check.sh builds them without --fast: a broken link fails here,
       # not on docs.rs
       - run: RUSTDOCFLAGS="-D warnings" cargo doc --quiet --release --no-deps --workspace --all-features

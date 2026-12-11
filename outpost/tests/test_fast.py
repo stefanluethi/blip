@@ -58,6 +58,7 @@ def test_signal_frequencies_span_what_the_rate_shows():
 
 
 async def test_it_sends_what_is_due_once():
+    # verifies REQ_OUTPOST_STRESS
     outpost = Outpost()
     sent = capture(outpost)
     protocol = Fast(
@@ -96,6 +97,7 @@ async def test_it_sends_what_is_due_once():
 
 
 async def test_it_sends_only_what_is_asked_for():
+    # verifies REQ_OUTPOST_STRESS
     outpost = Outpost()
     sent = capture(outpost)
     protocol = Fast(outpost, traces=0, array_size=0, frame_size=0, log_rate_hz=0)
@@ -105,6 +107,7 @@ async def test_it_sends_only_what_is_asked_for():
 
 
 def test_options_are_checked():
+    # verifies REQ_OUTPOST_STRESS
     assert Fast(Outpost(), traces=5, history_s=2.5).traces == 5
     with pytest.raises(ValueError, match="rate_hz must not be negative"):
         Fast(Outpost(), rate_hz=-1)
@@ -125,6 +128,7 @@ class GatedSocket:
 
 
 async def test_only_history_waits_for_the_start_action():
+    # verifies REQ_OUTPOST_STRESS
     outpost = Outpost()
     Fast(outpost)
     assert len(outpost.actions) == 0
@@ -139,6 +143,7 @@ async def test_only_history_waits_for_the_start_action():
 
 
 async def test_drain_waits_until_the_queue_is_half_empty():
+    # verifies REQ_OUTPOST_DRAIN
     client = _Client(GatedSocket(), max_queued=10)  # type: ignore[arg-type]
     for _ in range(6):
         client.enqueue(b"\x01")
@@ -153,6 +158,7 @@ async def test_drain_waits_until_the_queue_is_half_empty():
 
 
 async def test_drain_ends_when_the_client_is_gone():
+    # verifies REQ_OUTPOST_DRAIN
     client = _Client(GatedSocket(), max_queued=10)  # type: ignore[arg-type]
     for _ in range(10):
         client.enqueue(b"\x01")
@@ -164,10 +170,12 @@ async def test_drain_ends_when_the_client_is_gone():
 
 
 async def test_drain_returns_without_clients():
+    # verifies REQ_OUTPOST_DRAIN
     await asyncio.wait_for(Outpost().drain_async(), 1.0)
 
 
 async def test_the_history_reaches_a_client_without_losing_messages():
+    # verifies REQ_OUTPOST_STRESS
     traces, rate_hz, history_s = 10, 1000.0, 2.0
     # a queue that holds one more batch than it may be at, after waiting for room
     outpost = Outpost(port=3988, path="/ws/test", max_queued=2 * DRAIN_EVERY + 1)

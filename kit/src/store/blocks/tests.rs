@@ -9,6 +9,7 @@ fn rows(blocks: &Blocks<u64>) -> Vec<Vec<u64>> {
 
 #[test]
 fn rows_stay_in_order_through_drops_and_late_rows_as_in_a_plain_vector() {
+    // verifies REQ_MEM_BLOCKS_SAME
     // one lane, three (not a power of two) and wider than a block
     for lanes in [1, 3, 600] {
         let (mut blocks, mut plain) = (Blocks::new(lanes), Vec::<Vec<u64>>::new());
@@ -42,6 +43,7 @@ fn rows_stay_in_order_through_drops_and_late_rows_as_in_a_plain_vector() {
 
 #[test]
 fn walks_over_a_range_read_the_rows_block_by_block_as_by_row() {
+    // verifies REQ_MEM_BLOCKS_SAME
     // one lane beside three, which hold fewer rows a block, the first 100 dropped
     let (mut one, mut three) = (Blocks::<u64>::new(1), Blocks::<u64>::new(3));
     for k in 0..2000u64 {
@@ -67,6 +69,7 @@ fn walks_over_a_range_read_the_rows_block_by_block_as_by_row() {
 
 #[test]
 fn a_new_block_is_counted_before_the_row_that_takes_it_and_a_drop_frees_whole_ones() {
+    // verifies REQ_MEM_BLOCKS_SAME
     let mut blocks = Blocks::<u64>::new(1);
     assert_eq!(blocks.count(0).rows, 0);
     blocks.push([0]);
@@ -86,6 +89,7 @@ fn a_new_block_is_counted_before_the_row_that_takes_it_and_a_drop_frees_whole_on
 
 #[test]
 fn bounds_and_gallop_search_across_blocks_after_a_drop() {
+    // verifies REQ_MEM_BLOCKS_SAME
     // equal times in threes over several blocks, the first 100 dropped
     let plain: Vec<u64> = (0..3000).map(|i| i / 3).collect();
     let mut times = Blocks::new(1);
@@ -115,6 +119,7 @@ fn bounds_and_gallop_search_across_blocks_after_a_drop() {
 
 #[test]
 fn closest_picks_the_closest_time() {
+    // verifies REQ_MEM_BLOCKS_SAME
     let mut times = Blocks::new(1);
     assert!(times.closest(1).is_none());
     for i in 0..10 {

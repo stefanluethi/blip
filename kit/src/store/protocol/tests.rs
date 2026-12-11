@@ -1,17 +1,10 @@
 use super::*;
 use crate::store::flatten::{Flat, Leaf};
+use crate::store::testing::{action, block, fields, frame, hello, record, sample};
 use proto::Data;
 
-fn frame(message: &proto::Message) -> Vec<u8> {
-    serde_cbor_2::to_vec(message).unwrap()
-}
-
 fn value_frame(value: Data) -> Vec<u8> {
-    frame(&proto::Message::Sample(proto::Sample {
-        timestamp: 7,
-        path: "imu".to_owned(),
-        value,
-    }))
+    frame(&sample(7, "imu", value))
 }
 
 /// What the parser gave for a message, owned.
@@ -122,22 +115,14 @@ fn leaves(value: Data) -> Vec<(String, String)> {
         .collect()
 }
 
-fn record(fields: Vec<(&str, Data)>) -> Data {
-    Data::Record(
-        fields
-            .into_iter()
-            .map(|(name, value)| (name.to_owned(), value))
-            .collect(),
-    )
-}
-
 #[test]
 fn values_are_flattened_into_their_leaves() {
-    let value = record(vec![
+    // verifies REQ_PROTO_LOG, REQ_PROTO_SEQUENCE
+    let value = fields(&[
         ("x", Data::Float(0.5)),
         (
             "acc",
-            record(vec![("z", Data::Int(-3)), ("ok", Data::Bool(true))]),
+            fields(&[("z", Data::Int(-3)), ("ok", Data::Bool(true))]),
         ),
         ("name", Data::from("on")),
         ("gone", Data::Null),
@@ -170,6 +155,7 @@ fn values_are_flattened_into_their_leaves() {
 
 #[test]
 fn arrays_keep_their_shape() {
+    // verifies REQ_PROTO_LOG, REQ_PROTO_SEQUENCE
     let row = |values: &[f64]| Data::Array(values.iter().map(|&v| Data::Float(v)).collect());
     let matrix = Data::Array(vec![row(&[1.0, 2.0]), Data::Null, row(&[3.0, 4.0])]);
     assert_eq!(
@@ -190,7 +176,7 @@ fn arrays_keep_their_shape() {
     let null_first = Data::Array(vec![Data::Null, row(&[1.0])]);
     assert!(leaves(null_first)[0].1.starts_with("Invalid"));
     // an invalid array leaves the rest of the record readable
-    let value = record(vec![
+    let value = fields(&[
         ("a", Data::Array(vec![Data::from("a")])),
         ("b", Data::Uint(1)),
     ]);
@@ -202,23 +188,14 @@ fn arrays_keep_their_shape() {
 
 #[test]
 fn logs_are_read_and_other_messages_decoded_with_serde() {
-    let log = frame(&proto::Message::Log(proto::LogRecord {
-        timestamp: 3,
-        path: "robot/arm".to_owned(),
-        level: 4,
-        message: "hot".to_owned(),
-    }));
+    // verifies REQ_PROTO_LOG, REQ_PROTO_SEQUENCE
+    let log = frame(&record(3, "robot/arm", 4, "hot"));
     assert_eq!(
         said_of(&log, true),
         [Heard::Log(3, "robot/arm".to_owned(), 4, "hot".to_owned())]
     );
     // without a path, as before logs had one
-    let pathless = frame(&proto::Message::Log(proto::LogRecord {
-        timestamp: 3,
-        path: String::new(),
-        level: 4,
-        message: "hot".to_owned(),
-    }));
+    let pathless = frame(&record(3, "", 4, "hot"));
     assert_eq!(
         said_of(&pathless, true),
         [Heard::Log(3, String::new(), 4, "hot".to_owned())]
@@ -242,6 +219,7 @@ fn logs_are_read_and_other_messages_decoded_with_serde() {
 
 #[test]
 fn a_component_of_an_old_log_record_is_skipped() {
+    // verifies REQ_PROTO_LOG, REQ_PROTO_SEQUENCE
     #[derive(serde::Serialize)]
     enum OldMessage {
         Log {
@@ -266,6 +244,7 @@ fn a_component_of_an_old_log_record_is_skipped() {
 
 #[test]
 fn broken_values_are_refused() {
+    // verifies REQ_PROTO_LOG, REQ_PROTO_SEQUENCE
     // a byte string, a map with an integer key and a duplicate field
     for raw in [
         &[0x41, 0x00][..],
@@ -283,12 +262,9 @@ fn broken_values_are_refused() {
     assert!(unreadable(&cut).is_some());
 }
 
-fn block(times: proto::SampleTimes, values: Vec<Data>) -> Vec<u8> {
-    frame(&proto::Message::Samples(proto::Samples {
-        path: "adc".to_owned(),
-        values,
-        times,
-    }))
+/// The frame of a block at "adc".
+fn adc_frame(times: proto::SampleTimes, values: Vec<Data>) -> Vec<u8> {
+    frame(&proto::Message::Samples(block("adc", values, times)))
 }
 
 fn adc() -> Vec<u8> {
@@ -296,7 +272,7 @@ fn adc() -> Vec<u8> {
         timestamp: 4_000_000,
         period: 250_000,
     };
-    block(
+    adc_frame(
         times,
         vec![Data::Uint(512), Data::Uint(513), Data::Uint(511)],
     )
@@ -304,6 +280,7 @@ fn adc() -> Vec<u8> {
 
 #[test]
 fn old_and_new_names_decode_alike() {
+    // verifies REQ_PROTO_LOG, REQ_PROTO_NAMES, REQ_PROTO_SEQUENCE
     #[derive(serde::Serialize)]
     enum Old {
         Value(proto::Sample),
@@ -321,12 +298,7 @@ fn old_and_new_names_decode_alike() {
     assert!(matches!(heard_old[..], [Heard::Sample(7, _, _)]));
     assert_eq!(heard_old, said_of(&new, true));
     assert_eq!(leaves_of(&old), leaves_of(&new));
-    let log = frame(&proto::Message::Log(proto::LogRecord {
-        timestamp: 1,
-        path: String::new(),
-        level: 2,
-        message: "hi".to_owned(),
-    }));
+    let log = frame(&record(1, "", 2, "hi"));
     // while not recording: the latest value of a sample or block, nothing of a log
     let latest = [Heard::Latest(7, "a".to_owned(), Data::Float(1.5))];
     assert_eq!(said_of(&old, false), latest);
@@ -336,7 +308,7 @@ fn old_and_new_names_decode_alike() {
         [Heard::Latest(4_500_000, "adc".to_owned(), Data::Uint(511))]
     );
     assert_eq!(said_of(&log, false), []);
-    let empty = block(
+    let empty = adc_frame(
         proto::SampleTimes::Period {
             timestamp: 1,
             period: 1,
@@ -354,6 +326,7 @@ fn old_and_new_names_decode_alike() {
 
 #[test]
 fn blocks_are_read_in_one_pass() {
+    // verifies REQ_PROTO_LOG, REQ_PROTO_SAMPLES_APPLY, REQ_PROTO_SEQUENCE, REQ_VIS_PLOT
     let bytes = adc();
     let mut parser = Parser::default();
     let mut given = 0;
@@ -379,7 +352,7 @@ fn blocks_are_read_in_one_pass() {
         assert_eq!(rows, [Data::Uint(512), Data::Uint(513), Data::Uint(511)]);
     });
     assert_eq!(given, 1);
-    let each = block(
+    let each = adc_frame(
         proto::SampleTimes::Each(vec![1, 2, 3]),
         vec![Data::Bool(true), Data::Bool(false), Data::Bool(true)],
     );
@@ -396,6 +369,7 @@ fn blocks_are_read_in_one_pass() {
 
 #[test]
 fn a_block_is_read_only_up_to_its_last_value_while_not_recording() {
+    // verifies REQ_LIB_INGEST_LATEST, REQ_PROTO_LOG, REQ_PROTO_SEQUENCE
     // {"Samples": {"path": "a", "values": [h'00', 5], "timestamps": [1, 2]}}
     let mut bytes = vec![0xa1, 0x67];
     bytes.extend(b"Samples");
@@ -414,7 +388,7 @@ fn a_block_is_read_only_up_to_its_last_value_while_not_recording() {
         said_of(&bytes, false),
         [Heard::Latest(2, "a".to_owned(), Data::Uint(5))]
     );
-    let empty = block(
+    let empty = adc_frame(
         proto::SampleTimes::Period {
             timestamp: 1,
             period: 1,
@@ -430,6 +404,7 @@ fn a_block_is_read_only_up_to_its_last_value_while_not_recording() {
 
 #[test]
 fn malformed_blocks_are_refused() {
+    // verifies REQ_PROTO_LOG, REQ_PROTO_SAMPLES_APPLY, REQ_PROTO_SEQUENCE, REQ_VIS_PLOT
     use proto::SampleTimes::Each;
     let values = |len: usize| vec![Data::Uint(1); len];
     let both = {
@@ -480,11 +455,11 @@ fn malformed_blocks_are_refused() {
         (lacks("values timestamp"), "lacks its path"),
         (lacks("path timestamp"), "lacks its values"),
         (
-            block(Each(vec![1, 2, 3]), values(2)),
+            adc_frame(Each(vec![1, 2, 3]), values(2)),
             "2 values but 3 timestamps",
         ),
         (
-            block(
+            adc_frame(
                 proto::SampleTimes::Period {
                     timestamp: max - 5,
                     period: 10,
@@ -498,7 +473,7 @@ fn malformed_blocks_are_refused() {
         let error = unreadable(&bytes).expect(text);
         assert!(error.contains(text), "{error} for {text}");
     }
-    let one = block(
+    let one = adc_frame(
         proto::SampleTimes::Period {
             timestamp: max - 5,
             period: 10,
@@ -536,6 +511,7 @@ fn raw(name: &str, fields: &[(&str, &[u8])]) -> Vec<u8> {
 
 #[test]
 fn repeated_fields_are_refused() {
+    // verifies REQ_PROTO_LOG, REQ_PROTO_SEQUENCE
     let (path, one) = (&[0x61, b'a'][..], &[0x01][..]);
     let values = &[0x81, 0x01][..];
     let message = &[0x61, b'm'][..];
@@ -560,12 +536,8 @@ fn repeated_fields_are_refused() {
 
 #[test]
 fn samples_and_logs_in_another_encoding_are_refused() {
-    let log = frame(&proto::Message::Log(proto::LogRecord {
-        timestamp: 7,
-        path: String::new(),
-        level: 4,
-        message: "hot".to_owned(),
-    }));
+    // verifies REQ_PROTO_ENCODING, REQ_PROTO_LOG, REQ_PROTO_SEQUENCE
+    let log = frame(&record(7, "", 4, "hot"));
     for mut bytes in [value_frame(Data::Uint(1)), adc(), log] {
         assert!(unreadable(&bytes).is_none());
         // an array of the name and the content, which serde reads as the enum too
@@ -578,6 +550,7 @@ fn samples_and_logs_in_another_encoding_are_refused() {
 
 #[test]
 fn samples_and_logs_of_indefinite_length_are_refused() {
+    // verifies REQ_PROTO_ENCODING, REQ_PROTO_LOG, REQ_PROTO_SEQUENCE
     let text = |text: &str| serde_cbor_2::to_vec(&text).unwrap();
     let fields = [text("timestamp"), vec![0x07], text("path"), text("a")].concat();
     // the message, its fields, an array and a text string of indefinite length
@@ -637,6 +610,7 @@ fn samples_and_logs_of_indefinite_length_are_refused() {
 
 #[test]
 fn samples_are_read_only_up_to_their_latest_value_while_not_recording() {
+    // verifies REQ_LIB_INGEST_LATEST, REQ_PROTO_LOG, REQ_PROTO_SEQUENCE
     #[derive(serde::Serialize)]
     enum Old {
         Value(proto::Sample),
@@ -651,12 +625,7 @@ fn samples_are_read_only_up_to_their_latest_value_while_not_recording() {
     assert_eq!(said_of(&new, false), latest);
     let old = serde_cbor_2::to_vec(&Old::Value(sample)).unwrap();
     assert_eq!(said_of(&old, false), latest);
-    let log = frame(&proto::Message::Log(proto::LogRecord {
-        timestamp: 1,
-        path: String::new(),
-        level: 2,
-        message: "hi".to_owned(),
-    }));
+    let log = frame(&record(1, "", 2, "hi"));
     assert_eq!(said_of(&log, false), []);
     let hello = frame(&proto::Message::Hello(proto::Hello::default()));
     assert_eq!(said_of(&hello, true).len(), 1);
@@ -680,6 +649,7 @@ fn samples_are_read_only_up_to_their_latest_value_while_not_recording() {
 
 #[test]
 fn unreadable_messages_keep_their_bytes() {
+    // verifies REQ_PROTO_ENCODING, REQ_PROTO_LOG, REQ_PROTO_SEQUENCE
     let mut both = vec![0xa1, 0x67];
     both.extend(b"Samples");
     both.extend([0xa5, 0x64]);
@@ -740,20 +710,9 @@ fn leaves_of(item: &[u8]) -> Vec<(String, Leaf)> {
         .collect()
 }
 
-fn data_record(fields: &[(&str, Data)]) -> Data {
-    record(fields.to_vec())
-}
-
-fn sample_message(path: &str, value: Data) -> proto::Message {
-    proto::Message::Sample(proto::Sample {
-        timestamp: 20,
-        path: path.to_owned(),
-        value,
-    })
-}
-
 #[test]
 fn the_writer_writes_what_serde_writes() {
+    // verifies REQ_FILE_SHORTEST, REQ_PROTO_LOG, REQ_PROTO_SEQUENCE
     use proto::{ActionDescriptor, Param, ParamKind};
     let matrix = Data::Array(vec![
         Data::Array(vec![Data::Float(1.0), Data::Float(2.0)]),
@@ -762,17 +721,10 @@ fn the_writer_writes_what_serde_writes() {
     ]);
     let mut messages = vec![
         proto::Message::Hello(proto::Hello {
-            version: 1,
-            name: Some("rig".to_owned()),
-            clock: Some(proto::Clock::Boot),
             sender: Some("sonde 1.2".to_owned()),
+            ..hello(1, Some("rig"), Some(proto::Clock::Boot))
         }),
-        proto::Message::Hello(proto::Hello {
-            version: 1,
-            name: None,
-            clock: None,
-            sender: None,
-        }),
+        proto::Message::Hello(hello(1, None, None)),
         proto::Message::TraceMetadata(proto::TraceMetadata {
             path: "motor/rpm".to_owned(),
             unit: "rpm".to_owned(),
@@ -785,31 +737,26 @@ fn the_writer_writes_what_serde_writes() {
         }),
         proto::Message::Actions(vec![
             ActionDescriptor {
-                path: "reset".to_owned(),
-                description: String::new(),
-                params: vec![Param {
-                    name: "rpm".to_owned(),
-                    kind: ParamKind::Float {
-                        min: Some(0.0),
-                        max: None,
-                        step: None,
-                    },
-                    unit: "rpm".to_owned(),
-                    default: Some(Data::Float(1.0)),
-                }],
                 readback: Some("motor/rpm".to_owned()),
-                confirm: false,
-                enabled: true,
-                disabled_reason: None,
+                ..action(
+                    "reset",
+                    vec![Param {
+                        name: "rpm".to_owned(),
+                        kind: ParamKind::Float {
+                            min: Some(0.0),
+                            max: None,
+                            step: None,
+                        },
+                        unit: "rpm".to_owned(),
+                        default: Some(Data::Float(1.0)),
+                    }],
+                )
             },
             ActionDescriptor {
-                path: "stop".to_owned(),
-                description: String::new(),
-                params: vec![],
-                readback: None,
                 confirm: true,
                 enabled: false,
                 disabled_reason: Some("calibrating".to_owned()),
+                ..action("stop", vec![])
             },
         ]),
         proto::Message::ActionResult(proto::ActionResult {
@@ -820,67 +767,61 @@ fn the_writer_writes_what_serde_writes() {
             id: 1,
             result: Err("jammed".to_owned()),
         }),
-        proto::Message::Log(proto::LogRecord {
-            timestamp: 10,
-            path: "motor".to_owned(),
-            level: proto::level::WARN,
-            message: "hot".to_owned(),
-        }),
-        proto::Message::Log(proto::LogRecord {
-            timestamp: 11,
-            path: String::new(),
-            level: proto::level::INFO,
-            message: "up".to_owned(),
-        }),
-        sample_message("null", Data::Null),
-        sample_message("uint", Data::Uint(7)),
-        sample_message("int", Data::Int(-7)),
-        sample_message("float", Data::Float(0.1)),
-        sample_message("bool", Data::Bool(true)),
-        sample_message("text", Data::String("on".to_owned())),
-        sample_message(
+        record(10, "motor", proto::level::WARN, "hot"),
+        record(11, "", proto::level::INFO, "up"),
+        sample(20, "null", Data::Null),
+        sample(20, "uint", Data::Uint(7)),
+        sample(20, "int", Data::Int(-7)),
+        sample(20, "float", Data::Float(0.1)),
+        sample(20, "bool", Data::Bool(true)),
+        sample(20, "text", Data::String("on".to_owned())),
+        sample(
+            20,
             "array",
             Data::Array(vec![Data::Float(1.0), Data::Null, Data::Float(3.0)]),
         ),
-        sample_message("matrix", matrix),
-        sample_message(
+        sample(20, "matrix", matrix),
+        sample(
+            20,
             "record",
-            data_record(&[
+            fields(&[
                 ("t", Data::Float(21.5)),
                 (
                     "acc",
-                    data_record(&[("x", Data::Float(0.5)), ("y", Data::Int(-1))]),
+                    fields(&[("x", Data::Float(0.5)), ("y", Data::Int(-1))]),
                 ),
                 ("mode", Data::String("run".to_owned())),
             ]),
         ),
-        sample_message(
+        sample(
+            20,
             "strings",
             Data::Array(vec![
                 Data::String("a".to_owned()),
                 Data::String("b".to_owned()),
             ]),
         ),
-        sample_message(
+        sample(
+            20,
             "records",
             Data::Array(vec![
-                data_record(&[("a", Data::Uint(1))]),
-                data_record(&[("a", Data::Uint(2))]),
+                fields(&[("a", Data::Uint(1))]),
+                fields(&[("a", Data::Uint(2))]),
             ]),
         ),
-        proto::Message::Samples(proto::Samples {
-            path: "adc".to_owned(),
-            values: vec![Data::Uint(1), Data::Uint(2), Data::Uint(3)],
-            times: proto::SampleTimes::Period {
+        proto::Message::Samples(block(
+            "adc",
+            vec![Data::Uint(1), Data::Uint(2), Data::Uint(3)],
+            proto::SampleTimes::Period {
                 timestamp: 40,
                 period: 5,
             },
-        }),
-        proto::Message::Samples(proto::Samples {
-            path: "flags".to_owned(),
-            values: vec![Data::Bool(true), Data::Bool(false)],
-            times: proto::SampleTimes::Each(vec![50, 52]),
-        }),
+        )),
+        proto::Message::Samples(block(
+            "flags",
+            vec![Data::Bool(true), Data::Bool(false)],
+            proto::SampleTimes::Each(vec![50, 52]),
+        )),
     ];
     for value in [
         0.0,
@@ -905,11 +846,7 @@ fn the_writer_writes_what_serde_writes() {
         1e300,
         f64::NAN,
     ] {
-        messages.push(proto::Message::Sample(proto::Sample {
-            timestamp: 1,
-            path: "a".to_owned(),
-            value: Data::Float(value),
-        }));
+        messages.push(sample(1, "a", Data::Float(value)));
     }
     for message in &messages {
         let bytes = frame(message);
@@ -940,17 +877,9 @@ fn said_of_frame(bytes: &[u8]) -> (usize, Vec<Heard>) {
 
 #[test]
 fn a_frame_gives_its_messages_in_order() {
-    let log = frame(&proto::Message::Log(proto::LogRecord {
-        timestamp: 3,
-        path: String::new(),
-        level: 2,
-        message: "hi".to_owned(),
-    }));
-    let sample = frame(&proto::Message::Sample(proto::Sample {
-        timestamp: 4,
-        path: "a".to_owned(),
-        value: Data::Uint(1),
-    }));
+    // verifies REQ_PROTO_LOG, REQ_PROTO_SEQUENCE
+    let log = frame(&record(3, "", 2, "hi"));
+    let sample = frame(&sample(4, "a", Data::Uint(1)));
     let heard_log = Heard::Log(3, String::new(), 2, "hi".to_owned());
     let heard_sample = Heard::Sample(4, "a".to_owned(), Data::Uint(1));
 
@@ -984,46 +913,28 @@ fn sample_by_hand(entries: Vec<(&str, serde_cbor_2::Value)>) -> Vec<u8> {
 /// The messages of the frame test: every kind, readable here, by serde or not at all.
 fn mixed_messages() -> Vec<Vec<u8>> {
     use serde_cbor_2::Value;
-    let sample = |value| {
-        frame(&proto::Message::Sample(proto::Sample {
-            timestamp: 1,
-            path: "a".to_owned(),
-            value,
-        }))
-    };
-    let log = |path: &str| {
-        frame(&proto::Message::Log(proto::LogRecord {
-            timestamp: 9,
-            path: path.to_owned(),
-            level: proto::level::INFO,
-            message: "hi".to_owned(),
-        }))
-    };
+    let sample = |value| frame(&sample(1, "a", value));
+    let log = |path: &str| frame(&record(9, path, proto::level::INFO, "hi"));
     vec![
         sample(Data::Float(1.5)),
         sample(Data::Record(vec![
             ("t".to_owned(), Data::String("x".to_owned())),
             ("v".to_owned(), Data::Array(vec![Data::Uint(1), Data::Null])),
         ])),
-        block(
+        adc_frame(
             proto::SampleTimes::Period {
                 timestamp: 10,
                 period: 5,
             },
             vec![Data::Uint(1), Data::Uint(2), Data::Uint(3)],
         ),
-        block(
+        adc_frame(
             proto::SampleTimes::Each(vec![3, 4]),
             vec![Data::Float(0.5), Data::Float(0.25)],
         ),
         log("motor"),
         log(""),
-        frame(&proto::Message::Hello(proto::Hello {
-            version: 1,
-            name: Some("rig".to_owned()),
-            clock: None,
-            sender: None,
-        })),
+        frame(&proto::Message::Hello(hello(1, Some("rig"), None))),
         frame(&proto::Message::TraceMetadata(proto::TraceMetadata {
             path: "a".to_owned(),
             unit: "V".to_owned(),
@@ -1056,6 +967,7 @@ fn mixed_messages() -> Vec<Vec<u8>> {
 
 #[test]
 fn a_frame_is_read_as_its_items_are() {
+    // verifies REQ_PROTO_LOG, REQ_PROTO_SEQUENCE
     let messages = mixed_messages();
     for full in [true, false] {
         let one_by_one = |messages: &[Vec<u8>]| -> Vec<Heard> {

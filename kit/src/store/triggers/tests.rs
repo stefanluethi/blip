@@ -2,25 +2,8 @@ use super::*;
 use crate::store::MemoryStore;
 use crate::store::recording::FileReader;
 use crate::store::session::Session;
-use crate::store::testing::receive;
+use crate::store::testing::{receive, record, sample};
 use proto::Data;
-
-fn sample(t: u64, path: &str, value: Data) -> proto::Message {
-    proto::Message::Sample(proto::Sample {
-        timestamp: t,
-        path: path.to_owned(),
-        value,
-    })
-}
-
-fn record(t: u64, path: &str, level: u8, text: &str) -> proto::Message {
-    proto::Message::Log(proto::LogRecord {
-        timestamp: t,
-        path: path.to_owned(),
-        level,
-        message: text.to_owned(),
-    })
-}
 
 fn feed(store: &mut MemoryStore, messages: &[proto::Message]) {
     for message in messages {
@@ -51,6 +34,7 @@ fn crosses(path: &str, level: f64, edge: Edge) -> Condition {
 
 #[test]
 fn a_trigger_sees_only_what_arrives_after_its_start() {
+    // verifies REQ_LIB_TRIGGERS
     let mut store = fed(&floats("x", &[(10, 0.0)]));
     let mut trigger = Trigger::new(crosses("x", 2.0, Edge::Rising), 10);
     assert_eq!(trigger.check(&store), None);
@@ -138,6 +122,7 @@ fn crossing_a_level() {
 
 #[test]
 fn a_trace_equals_a_state() {
+    // verifies REQ_LIB_TRIGGER_EQUALS
     let mut messages = floats("x", &[(10, 0.), (20, 1.), (30, 2.)]);
     messages.extend([
         sample(10, "b", Data::Bool(false)),
@@ -176,6 +161,7 @@ fn a_trace_equals_a_state() {
 
 #[test]
 fn a_log_record_matches() {
+    // verifies REQ_LIB_TRIGGER_LOG
     use proto::level::{ERROR, INFO, WARN};
     let store = fed(&[
         record(10, "a", INFO, "boot done"),
@@ -203,6 +189,7 @@ fn a_log_record_matches() {
 
 #[test]
 fn a_late_log_record_of_the_watched_path_matches() {
+    // verifies REQ_LIB_TRIGGERS, REQ_LIB_TRIGGER_LOG
     use proto::level::INFO;
     let mut store = fed(&[record(10, "a", INFO, "boot done")]);
     let condition = Condition::Log {
@@ -219,6 +206,7 @@ fn a_late_log_record_of_the_watched_path_matches() {
 
 #[test]
 fn a_late_record_of_another_log_path_matches_without_a_path() {
+    // verifies REQ_LIB_TRIGGER_LOG
     use proto::level::INFO;
     let mut store = fed(&[record(10, "a", INFO, "boot done")]);
     let condition = Condition::Log {
@@ -235,6 +223,7 @@ fn a_late_record_of_another_log_path_matches_without_a_path() {
 
 #[test]
 fn a_new_log_path_is_scanned_from_its_start_without_a_path() {
+    // verifies REQ_LIB_TRIGGER_LOG
     use proto::level::INFO;
     let mut store = fed(&[record(50, "a", INFO, "boot done")]);
     let condition = Condition::Log {
@@ -249,6 +238,7 @@ fn a_new_log_path_is_scanned_from_its_start_without_a_path() {
 
 #[test]
 fn a_trigger_goes_on_after_a_drop() {
+    // verifies REQ_MEM_CONSISTENT
     let mut store = fed(&floats("x", &[(10, 1.0), (20, 5.0), (30, 5.0)]));
     let mut trigger = Trigger::new(crosses("x", 6.0, Edge::Rising), 10);
     assert_eq!(trigger.check(&store), None);
@@ -262,6 +252,7 @@ fn a_trigger_goes_on_after_a_drop() {
 
 #[test]
 fn a_slow_trace_crosses_from_a_number_the_store_dropped() {
+    // verifies REQ_LIB_TRIGGER_CROSS
     // the last sample of x before the start, and one at the start of a trigger from it
     for (x, from) in [((5, 1.0), 10), ((10, 1.0), 10)] {
         let mut store = fed(&floats("x", &[x]));

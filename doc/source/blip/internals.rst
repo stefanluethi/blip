@@ -898,15 +898,14 @@ tested with ``egui_kittest`` harnesses next to the code, e.g. clicking the
 record button or dragging in the trace tree; connection tests run against a
 local ``tungstenite`` WebSocket server.
 
-The screenshots of this documentation are tests of the ``blip`` crate too
-(``blip/src/app/screenshots.rs``,
-behind the ``screenshots`` feature and ignored by default): they render the
-app with wgpu from the recording ``tests/data/demo.blip`` and the preset
+The screenshots of this documentation are the snapshots of the ``blip`` crate
+too: the ignored test ``shots()`` in ``blip/src/app/screenshots.rs``, behind the
+``screenshots`` feature. It renders the app with wgpu (lavapipe, the software
+Vulkan driver) from the recording ``tests/data/demo.blip`` and the preset
 ``tests/data/demo-presets.json``, the window connected to a WebSocket server in
-the test as to an outpost. ``make screenshots`` in ``doc`` runs them;
-``make screenshots SCREENSHOTS_DIR=…`` writes them to another directory, and
-``doc/shots.sh`` does that and lists the ones that differ from the committed
-ones.
+the test as to an outpost, and compares each shot in both themes with its
+reference in ``doc/source/screenshots``. The full ``./check.sh`` and CI run it;
+``doc/shots.sh`` lists the shots that differ and ``--update`` accepts them.
 
 The library has its own tests. ``kit/examples/dashboard.rs`` has a test that
 runs the application in a harness, receives from its simulator and clicks the

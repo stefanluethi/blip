@@ -74,6 +74,7 @@ def messages() -> list[bytes]:
 
 
 def test_the_fixture_is_what_the_outpost_writes():
+    # verifies REQ_PROTO_SCHEMA
     """Run with OUTPOST_UPDATE_FIXTURES=1 to write the fixture anew."""
     written = b"".join(messages())
     if os.environ.get("OUTPOST_UPDATE_FIXTURES") == "1":

@@ -60,6 +60,7 @@ def registered(target: Target, outpost: Optional[Outpost] = None) -> Outpost:
 
 
 def test_parameters_are_taken_from_the_signature():
+    # verifies REQ_CTRL_ACTION, REQ_CTRL_ANNOUNCE, REQ_CTRL_FEEDBACK, REQ_OUTPOST_PROTOCOL
     descriptors = {d["path"]: d for d in registered(Target()).actions.descriptors()}
     assert descriptors["motor/speed"] == {
         "path": "motor/speed",
@@ -81,6 +82,7 @@ def test_parameters_are_taken_from_the_signature():
 
 
 def test_all_parameter_kinds():
+    # verifies REQ_CTRL_ACTION, REQ_CTRL_ANNOUNCE, REQ_CTRL_FEEDBACK, REQ_OUTPOST_PROTOCOL
     def function(
         flag: bool,
         count: int,
@@ -108,6 +110,7 @@ def test_all_parameter_kinds():
 
 @pytest.mark.parametrize("annotation", [list, Optional[int], Annotated[str, Range(0, 1)], Literal[1, 2]])
 def test_unsupported_parameters_are_rejected_when_added(annotation):
+    # verifies REQ_CTRL_ACTION, REQ_CTRL_ANNOUNCE, REQ_CTRL_FEEDBACK, REQ_OUTPOST_PROTOCOL
     def function(value) -> None:
         pass
 
@@ -117,11 +120,13 @@ def test_unsupported_parameters_are_rejected_when_added(annotation):
 
 
 def test_parameters_need_type_hints():
+    # verifies REQ_CTRL_ACTION, REQ_CTRL_ANNOUNCE, REQ_CTRL_FEEDBACK, REQ_OUTPOST_PROTOCOL
     with pytest.raises(TypeError, match="no type hint"):
         Actions().add("bad", lambda value: None)
 
 
 async def test_arguments_are_checked_and_converted():
+    # verifies REQ_CTRL_ACTION, REQ_CTRL_ANNOUNCE, REQ_CTRL_FEEDBACK, REQ_OUTPOST_PROTOCOL
     received: Dict[str, Any] = {}
 
     def function(count: Annotated[int, Range(1, 5)], ratio: float = 0.5, color: Color = Color.RED) -> None:
@@ -152,6 +157,7 @@ async def test_arguments_are_checked_and_converted():
 
 
 async def test_sync_actions_run_outside_the_event_loop():
+    # verifies REQ_CTRL_ACTION, REQ_CTRL_ANNOUNCE, REQ_CTRL_FEEDBACK, REQ_OUTPOST_PROTOCOL
     threads = []
     actions = Actions()
     actions.add("blocking", lambda: threads.append(threading.current_thread()))
@@ -160,6 +166,8 @@ async def test_sync_actions_run_outside_the_event_loop():
 
 
 async def test_disabled_actions_are_rejected():
+    # verifies REQ_CTRL_ACTION, REQ_CTRL_ANNOUNCE, REQ_CTRL_FEEDBACK, REQ_OUTPOST_ACTIONS_CHANGE
+    # verifies REQ_OUTPOST_PROTOCOL
     target = Target()
     actions = registered(target).actions
     actions.set_enabled(False, "motor/enable")
@@ -172,6 +180,8 @@ async def test_disabled_actions_are_rejected():
 
 
 async def test_disabled_actions_say_why():
+    # verifies REQ_CTRL_ACTION, REQ_CTRL_ANNOUNCE, REQ_CTRL_FEEDBACK, REQ_OUTPOST_ACTIONS_CHANGE
+    # verifies REQ_OUTPOST_PROTOCOL
     actions = registered(Target()).actions
     actions.set_enabled(False, "motor/enable", reason="the link is down")
     descriptor = next(d for d in actions.descriptors() if d["path"] == "motor/enable")
@@ -186,6 +196,8 @@ async def test_disabled_actions_say_why():
 
 
 def test_a_new_reason_notifies():
+    # verifies REQ_CTRL_ACTION, REQ_CTRL_ANNOUNCE, REQ_CTRL_FEEDBACK, REQ_OUTPOST_ACTIONS_CHANGE
+    # verifies REQ_OUTPOST_PROTOCOL
     changes = []
     actions = Actions(on_change=lambda: changes.append(1))
     actions.add("a", lambda: None)
@@ -196,11 +208,14 @@ def test_a_new_reason_notifies():
 
 
 async def test_exceptions_of_actions_reject_them():
+    # verifies REQ_CTRL_ACTION, REQ_CTRL_ANNOUNCE, REQ_CTRL_FEEDBACK, REQ_OUTPOST_PROTOCOL
     with pytest.raises(ActionError, match="RuntimeError: flash busy"):
         await registered(Target()).actions.invoke("reboot", {})
 
 
 def test_changes_notify():
+    # verifies REQ_CTRL_ACTION, REQ_CTRL_ANNOUNCE, REQ_CTRL_FEEDBACK, REQ_OUTPOST_ACTIONS_CHANGE
+    # verifies REQ_OUTPOST_PROTOCOL
     changes = []
     actions = Actions(on_change=lambda: changes.append(len(actions)))
     actions.add("a", lambda: None)
@@ -216,6 +231,8 @@ def test_changes_notify():
 
 
 def test_functions_become_actions_and_methods_those_of_registered_objects():
+    # verifies REQ_CTRL_ACTION, REQ_CTRL_ANNOUNCE, REQ_CTRL_FEEDBACK, REQ_OUTPOST_ACTIONS_REGISTER
+    # verifies REQ_OUTPOST_PROTOCOL
     outpost = Outpost()
 
     @outpost.action("pump/run")
@@ -234,6 +251,8 @@ def test_functions_become_actions_and_methods_those_of_registered_objects():
 
 
 def test_registering_announces_the_actions_once():
+    # verifies REQ_CTRL_ACTION, REQ_CTRL_ANNOUNCE, REQ_CTRL_FEEDBACK, REQ_OUTPOST_ACTIONS_REGISTER
+    # verifies REQ_OUTPOST_PROTOCOL
     outpost = Outpost()
     sent: List[dict] = []
     outpost._send_frame = lambda frame: sent.append(cbor2.loads(frame))  # type: ignore[method-assign]
@@ -264,6 +283,7 @@ async def receive(ws, variant: str) -> Any:
 
 
 async def test_clients_get_the_actions_when_connecting():
+    # verifies REQ_CTRL_ACTION, REQ_CTRL_ANNOUNCE, REQ_CTRL_FEEDBACK, REQ_OUTPOST_PROTOCOL
     async with serve(Target(), 3989):
         async with websockets.connect("ws://127.0.0.1:3989/ws/test") as ws:
             actions = await receive(ws, "Actions")
@@ -271,6 +291,7 @@ async def test_clients_get_the_actions_when_connecting():
 
 
 async def test_invocations_are_answered():
+    # verifies REQ_CTRL_ACTION, REQ_CTRL_ANNOUNCE, REQ_CTRL_FEEDBACK, REQ_OUTPOST_PROTOCOL
     target = Target()
     async with serve(target, 3988):
         async with websockets.connect("ws://127.0.0.1:3988/ws/test") as ws:
@@ -292,6 +313,7 @@ async def test_invocations_are_answered():
 
 
 async def test_a_slow_action_holds_up_only_its_own_invocations():
+    # verifies REQ_CTRL_ACTION, REQ_CTRL_ANNOUNCE, REQ_CTRL_FEEDBACK, REQ_OUTPOST_PROTOCOL
     target = Target()
     async with serve(target, 3987):
         async with websockets.connect("ws://127.0.0.1:3987/ws/test") as ws:
@@ -306,6 +328,7 @@ async def test_a_slow_action_holds_up_only_its_own_invocations():
 
 
 def test_messages_are_told_apart_by_their_prefix():
+    # verifies REQ_CTRL_ACTION, REQ_CTRL_ANNOUNCE, REQ_CTRL_FEEDBACK, REQ_OUTPOST_PROTOCOL
     from blip_outpost.proto import ACTION_RESULT_PREFIX, ACTIONS_PREFIX, METADATA_PREFIX, Message
 
     assert Message.create_actions([]).encode_cbor().startswith(ACTIONS_PREFIX)
@@ -315,6 +338,7 @@ def test_messages_are_told_apart_by_their_prefix():
 
 
 async def test_answers_sent_by_the_script_are_dropped():
+    # verifies REQ_CTRL_ACTION, REQ_CTRL_ANNOUNCE, REQ_CTRL_FEEDBACK, REQ_OUTPOST_PROTOCOL
     from blip_outpost.proto import Message
 
     async with serve(Target(), 3983) as outpost:
@@ -328,6 +352,7 @@ async def test_answers_sent_by_the_script_are_dropped():
 
 
 async def test_a_change_while_a_client_connects_reaches_it(monkeypatch):
+    # verifies REQ_CTRL_ACTION, REQ_CTRL_ANNOUNCE, REQ_CTRL_FEEDBACK, REQ_OUTPOST_PROTOCOL
     async with serve(Target(), 3984) as outpost:
         send = ServerConnection.send
         first = []
@@ -354,6 +379,8 @@ async def test_a_change_while_a_client_connects_reaches_it(monkeypatch):
 
 
 async def test_changed_actions_are_announced_to_all_clients():
+    # verifies REQ_CTRL_ACTION, REQ_CTRL_ANNOUNCE, REQ_CTRL_FEEDBACK, REQ_OUTPOST_ACTIONS_CHANGE
+    # verifies REQ_OUTPOST_PROTOCOL
     async with serve(Target(), 3986) as outpost:
         async with websockets.connect("ws://127.0.0.1:3986/ws/test") as first, \
                 websockets.connect("ws://127.0.0.1:3986/ws/test") as second:
@@ -370,6 +397,7 @@ async def test_changed_actions_are_announced_to_all_clients():
 
 
 async def test_results_go_to_the_invoking_client_only():
+    # verifies REQ_CTRL_ACTION, REQ_CTRL_ANNOUNCE, REQ_CTRL_FEEDBACK, REQ_OUTPOST_PROTOCOL
     async with serve(Target(), 3985):
         async with websockets.connect("ws://127.0.0.1:3985/ws/test") as first, \
                 websockets.connect("ws://127.0.0.1:3985/ws/test") as second:

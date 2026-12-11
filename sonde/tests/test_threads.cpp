@@ -11,6 +11,7 @@
 using sonde::Status;
 
 TEST_CASE("a producer and a consumer on two threads") {
+    // verifies REQ_SONDE_DROP, REQ_SONDE_HANDOVER
     constexpr std::uint64_t messages = 200'000;
     sonde::Storage<256, 4> storage;
     sonde::Queue queue{storage, nullptr};

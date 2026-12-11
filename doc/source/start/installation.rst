@@ -138,5 +138,5 @@ This documentation
 
 The diagrams are editable draw.io SVGs (``*.drawio.svg``) in
 ``doc/source/diagrams``; open one in draw.io and save it, there is nothing to
-export. ``make screenshots`` renders the screenshots of blip
+export. ``doc/shots.sh`` renders the screenshots of blip
 again, see ``doc/README.md``.

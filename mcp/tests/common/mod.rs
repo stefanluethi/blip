@@ -2,66 +2,36 @@
 //! an agent does against it through the tools.
 
 use blip_kit::proto::{self, Data, Message};
+use blip_kit::store::testing::{FakeTarget, action, frame, hello, record, sample};
 use serde_json::{Value, json};
 use std::io::ErrorKind;
-use std::net::TcpListener;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const TICK: Duration = Duration::from_millis(10);
 
 pub struct Target {
-    pub url: String,
+    pub fake: FakeTarget,
     pub invocations: Arc<Mutex<Vec<proto::Invocation>>>,
-    pub clients: Arc<AtomicUsize>,
-}
-
-fn descriptor(path: &str, params: Vec<proto::Param>, confirm: bool) -> proto::ActionDescriptor {
-    proto::ActionDescriptor {
-        path: path.to_owned(),
-        description: String::new(),
-        params,
-        readback: None,
-        confirm,
-        enabled: true,
-        disabled_reason: None,
-    }
 }
 
 /// A WebSocket server on a free local port, named "sim" by its address.
 pub fn fake_target() -> Target {
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let url = format!("ws://{}/ws/sim", listener.local_addr().unwrap());
-    let target = Target {
-        url,
-        invocations: Arc::default(),
-        clients: Arc::default(),
-    };
-    let (invocations, clients) = (target.invocations.clone(), target.clients.clone());
-    std::thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
-            let (invocations, clients) = (invocations.clone(), clients.clone());
-            std::thread::spawn(move || {
-                clients.fetch_add(1, Ordering::SeqCst);
-                let Ok(mut socket) = tungstenite::accept(stream) else {
-                    return;
-                };
-                socket.get_ref().set_read_timeout(Some(TICK)).unwrap();
-                let _ = serve(&mut socket, &invocations);
-            });
-        }
+    let invocations = Arc::<Mutex<Vec<proto::Invocation>>>::default();
+    let taken = invocations.clone();
+    let fake = FakeTarget::serve("127.0.0.1:0/ws/sim", move |socket| {
+        socket.get_ref().set_read_timeout(Some(TICK)).unwrap();
+        let _ = simulate(socket, &taken);
     });
-    target
+    Target { fake, invocations }
 }
 
 type Socket = tungstenite::WebSocket<std::net::TcpStream>;
 
-fn serve(socket: &mut Socket, invocations: &Mutex<Vec<proto::Invocation>>) -> Result<(), ()> {
+fn simulate(socket: &mut Socket, invocations: &Mutex<Vec<proto::Invocation>>) -> Result<(), ()> {
     let send = |socket: &mut Socket, message: Message| {
-        let bytes = serde_cbor_2::to_vec(&message).unwrap();
         socket
-            .send(tungstenite::Message::Binary(bytes.into()))
+            .send(tungstenite::Message::Binary(frame(&message).into()))
             .map_err(|_| ())
     };
     let speed = proto::Param {
@@ -74,16 +44,14 @@ fn serve(socket: &mut Socket, invocations: &Mutex<Vec<proto::Invocation>>) -> Re
         unit: String::new(),
         default: None,
     };
-    let hello = proto::Hello {
-        version: proto::VERSION,
-        name: Some("sim".to_owned()),
-        clock: Some(proto::Clock::Boot),
-        ..Default::default()
-    };
+    let hello = hello(proto::VERSION, Some("sim"), Some(proto::Clock::Boot));
     send(socket, Message::Hello(hello))?;
     let actions = vec![
-        descriptor("set_speed", vec![speed], false),
-        descriptor("reboot", vec![], true),
+        action("set_speed", vec![speed]),
+        proto::ActionDescriptor {
+            confirm: true,
+            ..action("reboot", vec![])
+        },
     ];
     send(socket, Message::Actions(actions))?;
     let start = Instant::now();
@@ -112,13 +80,7 @@ fn serve(socket: &mut Socket, invocations: &Mutex<Vec<proto::Invocation>>) -> Re
         while TICK * tick <= start.elapsed() {
             let seconds = f64::from(tick) / 100.0;
             let timestamp = u64::from(tick) * TICK.as_nanos() as u64 + 1;
-            let sample = |path: &str, value| {
-                Message::Sample(proto::Sample {
-                    timestamp,
-                    path: path.to_owned(),
-                    value,
-                })
-            };
+            let sample = |path: &str, value| sample(timestamp, path, value);
             send(
                 socket,
                 sample("sine", Data::Float((std::f64::consts::TAU * seconds).sin())),
@@ -127,14 +89,7 @@ fn serve(socket: &mut Socket, invocations: &Mutex<Vec<proto::Invocation>>) -> Re
                 socket,
                 sample("running", Data::Bool((tick / 50).is_multiple_of(2))),
             )?;
-            let log = |path: &str, level, message: &str| {
-                Message::Log(proto::LogRecord {
-                    timestamp,
-                    path: path.to_owned(),
-                    level,
-                    message: message.to_owned(),
-                })
-            };
+            let log = |path: &str, level, message: &str| record(timestamp, path, level, message);
             if tick.is_multiple_of(25) {
                 send(socket, log("", proto::level::INFO, "tick"))?;
             }
@@ -144,6 +99,28 @@ fn serve(socket: &mut Socket, invocations: &Mutex<Vec<proto::Invocation>>) -> Re
             tick += 1;
         }
     }
+}
+
+/// A JSON-RPC request.
+pub fn request(id: u64, method: &str, params: Value) -> Value {
+    json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params})
+}
+
+/// The request that opens an MCP session, with the id 1.
+pub fn initialize() -> Value {
+    let client = json!({"name": "test", "version": "0"});
+    let params = json!({"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": client});
+    request(1, "initialize", params)
+}
+
+/// The result of a tool in `response`: its structured content, or `{"error": text}` if
+/// it refused.
+pub fn result(response: &Value) -> Value {
+    let result = &response["result"];
+    if result["isError"] == json!(true) {
+        return json!({"error": result["content"][0]["text"]});
+    }
+    result["structuredContent"].clone()
 }
 
 pub fn temp_path(name: &str) -> std::path::PathBuf {

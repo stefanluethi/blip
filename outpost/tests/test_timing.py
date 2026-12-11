@@ -21,6 +21,7 @@ class Clock:
 
 
 def test_the_time_of_a_target_is_kept_until_it_restarts():
+    # verifies REQ_CONN_TIMELINE
     clock = Clock()
     target = TargetClock(clock)
     assert target.now() is None
@@ -31,6 +32,7 @@ def test_the_time_of_a_target_is_kept_until_it_restarts():
 
 
 def test_a_restart_continues_after_the_newest_time_plus_the_time_since():
+    # verifies REQ_CONN_TIMELINE
     clock = Clock()
     restarts = []
     target = TargetClock(clock, on_restart=restarts.append)
@@ -45,6 +47,7 @@ def test_a_restart_continues_after_the_newest_time_plus_the_time_since():
 
 
 def test_samples_a_little_out_of_order_are_no_restart():
+    # verifies REQ_CONN_TIMELINE
     target = TargetClock(Clock())
     target.map(10 * SECOND)
     assert target.map(10 * SECOND - SECOND // 2) == 10 * SECOND - SECOND // 2
@@ -52,6 +55,7 @@ def test_samples_a_little_out_of_order_are_no_restart():
 
 
 def test_after_a_new_connection_a_late_sample_is_no_restart():
+    # verifies REQ_CONN_TIMELINE
     clock = Clock()
     target = TargetClock(clock)
     target.map(5 * SECOND)
@@ -67,6 +71,7 @@ def test_after_a_new_connection_a_late_sample_is_no_restart():
 
 
 def test_after_a_sure_restart_any_earlier_time_is_one():
+    # verifies REQ_CONN_TIMELINE
     clock = Clock()
     target = TargetClock(clock)
     target.map(5 * SECOND)
@@ -77,6 +82,7 @@ def test_after_a_sure_restart_any_earlier_time_is_one():
 
 
 def test_a_run_shorter_than_a_second_is_a_restart_too():
+    # verifies REQ_CONN_TIMELINE
     clock = Clock()
     target = TargetClock(clock)
     # a crash loop: runs of half a second
@@ -91,6 +97,7 @@ def test_a_run_shorter_than_a_second_is_a_restart_too():
 
 
 def test_another_clock_is_shifted_like_the_target():
+    # verifies REQ_CONN_TIMELINE
     clock = Clock()
     target = TargetClock(clock)
     target.map(10 * SECOND)
@@ -102,6 +109,7 @@ def test_another_clock_is_shifted_like_the_target():
 
 
 def test_the_estimate_follows_the_newest_time_only():
+    # verifies REQ_CONN_TIMELINE
     clock = Clock()
     target = TargetClock(clock)
     target.map(5 * SECOND)
@@ -115,6 +123,7 @@ def test_the_estimate_follows_the_newest_time_only():
 
 
 def test_the_timestamp_of_a_value_or_log_is_changed_in_place():
+    # verifies REQ_CONN_TIMELINE
     value = Message.create_value("speed", 1.5, timestamp_ns=7).encode_cbor()
     assert cbor2.loads(retime(value, lambda t: t + 1_000_000_000_000))["Sample"] == {
         "timestamp": 1_000_000_000_007, "path": "speed", "value": 1.5}
@@ -126,6 +135,7 @@ def test_the_timestamp_of_a_value_or_log_is_changed_in_place():
 
 @pytest.mark.parametrize("variant", ["Sample", "Value"])
 def test_a_timestamp_after_other_fields_is_changed_in_place_too(variant):
+    # verifies REQ_CONN_TIMELINE
     value = {"a": [1.5, {"b": b"\x00\x01"}], "c": "x"}
     frame = cbor2.dumps({variant: {"path": "speed", "value": value, "timestamp": 10}})
     retimed = retime(frame, lambda t: t * 2)
@@ -138,12 +148,14 @@ def test_a_timestamp_after_other_fields_is_changed_in_place_too(variant):
 
 @pytest.mark.parametrize("variant", ["Sample", "Value"])
 def test_a_timestamp_in_a_map_of_indefinite_length_is_found(variant):
+    # verifies REQ_CONN_TIMELINE
     fields = b"".join(cbor2.dumps(item) for item in ["path", "p", "value", 1, "timestamp", 7])
     frame = b"\xa1" + cbor2.dumps(variant) + b"\xbf" + fields + b"\xff"
     assert cbor2.loads(retime(frame, lambda t: t + 1))[variant]["timestamp"] == 8
 
 
 def test_no_timestamp_and_other_messages_stay_as_they_are():
+    # verifies REQ_CONN_TIMELINE
     def fail(t: int) -> int:
         raise AssertionError("no time to map")
 
@@ -154,6 +166,7 @@ def test_no_timestamp_and_other_messages_stay_as_they_are():
 
 
 def test_the_timestamp_of_a_block_with_a_period_is_changed_in_place():
+    # verifies REQ_CONN_TIMELINE
     frame = Message.create_samples("adc", [1, 2, 3], timestamp_ns=7, period_ns=2).encode_cbor()
     assert cbor2.loads(retime(frame, lambda t: t + SHIFT)) == {
         "Samples": {"path": "adc", "values": [1, 2, 3], "timestamp": SHIFT + 7, "period": 2}}
@@ -161,6 +174,7 @@ def test_the_timestamp_of_a_block_with_a_period_is_changed_in_place():
 
 
 def test_every_timestamp_of_a_block_is_changed_in_place():
+    # verifies REQ_CONN_TIMELINE
     frame = Message.create_samples("adc", [1, 2, 3], timestamps_ns=[7, 9, 12]).encode_cbor()
     assert cbor2.loads(retime(frame, lambda t: t + SHIFT)) == {
         "Samples": {"path": "adc", "values": [1, 2, 3], "timestamps": [SHIFT + 7, SHIFT + 9, SHIFT + 12]}}
@@ -175,6 +189,7 @@ def test_every_timestamp_of_a_block_is_changed_in_place():
 
 
 def test_zero_and_malformed_timestamps_of_a_block_are_left_alone():
+    # verifies REQ_CONN_TIMELINE
     def fail(t: int) -> int:
         raise AssertionError("no time to map")
 

@@ -1,6 +1,9 @@
 use super::*;
 use crate::store::MemoryStore;
 use crate::store::actions::DRAG_INTERVAL;
+use crate::store::testing::{action, sample};
+use crate::widgets::testing::{ViewState, click, harness_builder, view_ui};
+use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
 fn param(kind: ParamKind) -> Param {
@@ -14,6 +17,7 @@ fn param(kind: ParamKind) -> Param {
 
 #[test]
 fn values_fit_the_kind_and_bounds_of_parameters() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     let int = param(ParamKind::Int {
         min: Some(-5),
         max: Some(5),
@@ -29,6 +33,7 @@ fn values_fit_the_kind_and_bounds_of_parameters() {
 
 #[test]
 fn integers_fit_exactly_and_bounds_the_wrong_way_round_do_not_panic() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     let unbounded = param(register());
     let big = Data::Uint((1 << 53) + 1);
     assert_eq!(fit(&unbounded, &big), Some(big.clone()));
@@ -51,6 +56,7 @@ fn integers_fit_exactly_and_bounds_the_wrong_way_round_do_not_panic() {
 
 #[test]
 fn inputs_start_from_the_readback_the_default_or_the_lowest_value() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     let mut speed = param(ParamKind::Int {
         min: Some(100),
         max: Some(3000),
@@ -73,29 +79,13 @@ fn inputs_start_from_the_readback_the_default_or_the_lowest_value() {
 
 #[test]
 fn steps_show_their_decimals() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     assert_eq!(decimals(1.0), 0);
     assert_eq!(decimals(0.5), 1);
     assert_eq!(decimals(0.25), 2);
 }
 
-struct State {
-    view: Actions,
-    model: MemoryStore,
-    invoker: Invoker,
-    time: crate::widgets::time::TimeRange,
-}
-
-fn action(path: &str, params: Vec<Param>) -> ActionDescriptor {
-    ActionDescriptor {
-        path: path.to_owned(),
-        description: String::new(),
-        params,
-        readback: None,
-        confirm: false,
-        enabled: true,
-        disabled_reason: None,
-    }
-}
+type State = ViewState<Actions>;
 
 fn named(name: &str, kind: ParamKind) -> Param {
     Param {
@@ -134,55 +124,25 @@ fn choice(options: &[&str]) -> ParamKind {
     ParamKind::Enum(options.iter().map(|option| option.to_string()).collect())
 }
 
-/// Clicks the label and runs two frames.
-fn click(harness: &mut egui_kittest::Harness<'_, State>, label: &str) {
-    harness.get_by_label(label).click();
-    harness.run_steps(2);
-}
-
 /// A harness showing a view of `actions`, announced by the connection without a
 /// name.
-fn harness(actions: Vec<ActionDescriptor>) -> egui_kittest::Harness<'static, State> {
+fn harness(actions: Vec<ActionDescriptor>) -> Harness<'static, State> {
     stepped_harness(actions, 1.0 / 4.0)
 }
 
 /// A harness like [`harness`] whose frames are `step_dt` seconds apart.
-fn stepped_harness(
-    actions: Vec<ActionDescriptor>,
-    step_dt: f32,
-) -> egui_kittest::Harness<'static, State> {
+fn stepped_harness(actions: Vec<ActionDescriptor>, step_dt: f32) -> Harness<'static, State> {
     let view = Actions {
         shown: actions.iter().map(|action| action.path.clone()).collect(),
         ..Actions::default()
     };
-    let mut model = MemoryStore::default();
-    model.actions.set("", actions);
-    let mut invoker = Invoker::default();
-    invoker.connected.insert(String::new());
-    invoker.recording = true;
-    let state = State {
-        view,
-        model,
-        invoker,
-        time: crate::widgets::time::TimeRange::default(),
-    };
-    let mut harness = egui_kittest::Harness::builder()
-        .with_context_setup(crate::widgets::theme::install)
+    let mut state = ViewState::new(view, MemoryStore::default());
+    state.model.actions.set("", actions);
+    state.invoker.connected.insert(String::new());
+    state.invoker.recording = true;
+    let mut harness = harness_builder(egui::vec2(800.0, 600.0))
         .with_step_dt(step_dt)
-        .build_ui_state(
-            |ui, state: &mut State| {
-                let mut context = ViewContext {
-                    store: &state.model,
-                    time: &mut state.time,
-                    invoker: &mut state.invoker,
-                    formats: &super::super::NO_FORMATS,
-                    titled: false,
-                    plots: &super::super::NO_PLOTS,
-                };
-                state.view.view(ui, &mut context);
-            },
-            state,
-        );
+        .build_ui_state(|ui, state: &mut State| view_ui(ui, state, false), state);
     harness.run();
     harness
 }
@@ -211,6 +171,7 @@ fn sent_to(harness: &mut egui_kittest::Harness<'_, State>) -> Vec<(String, Strin
 
 #[test]
 fn buttons_and_toggles_send_right_away() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     let mut harness = harness(vec![
         action("reset", vec![]),
         action("enable", vec![named("on", ParamKind::Bool)]),
@@ -233,6 +194,7 @@ fn buttons_and_toggles_send_right_away() {
 
 #[test]
 fn several_parameters_are_sent_with_the_send_button() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_SENDING, REQ_CTRL_VIEW
     let mut harness = harness(vec![action(
         "move",
         vec![
@@ -254,6 +216,7 @@ fn several_parameters_are_sent_with_the_send_button() {
 
 #[test]
 fn several_parameters_chosen_to_be_sent_on_change_are_sent_at_most_every_interval() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_SENDING, REQ_CTRL_VIEW
     let mut harness = stepped_harness(
         vec![action(
             "move",
@@ -297,6 +260,7 @@ fn several_parameters_chosen_to_be_sent_on_change_are_sent_at_most_every_interva
 
 #[test]
 fn confirmed_actions_keep_their_send_button() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     let confirmed = ActionDescriptor {
         confirm: true,
         ..action(
@@ -324,6 +288,7 @@ fn reboot() -> ActionDescriptor {
 
 #[test]
 fn confirmed_actions_are_selected_then_carried_out_in_their_row() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_CONFIRM, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     let mut harness = harness(vec![reboot()]);
     click(&mut harness, &format!("{PLAY} Run…"));
     assert!(sent(&mut harness).is_empty());
@@ -337,6 +302,7 @@ fn confirmed_actions_are_selected_then_carried_out_in_their_row() {
 
 #[test]
 fn selected_actions_are_cancelled_or_lapse() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_CONFIRM, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     let mut harness = harness(vec![reboot()]);
     let run = format!("{PLAY} Run…");
     click(&mut harness, &run);
@@ -359,6 +325,7 @@ fn selected_actions_are_cancelled_or_lapse() {
 
 #[test]
 fn selected_actions_lapse_once_disabled() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_CONFIRM, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     let mut harness = harness(vec![reboot()]);
     click(&mut harness, &format!("{PLAY} Run…"));
     // the target disables the action while it is selected
@@ -378,6 +345,7 @@ fn selected_actions_lapse_once_disabled() {
 
 #[test]
 fn confirmed_forms_send_their_values_and_lapse_when_changed() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_CONFIRM, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     let move_to = ActionDescriptor {
         confirm: true,
         ..action("move", vec![named("far", ParamKind::Bool)])
@@ -396,6 +364,7 @@ fn confirmed_forms_send_their_values_and_lapse_when_changed() {
 
 #[test]
 fn the_reason_of_a_disabled_action_shows_below_it_while_connected() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     let calibrating = ActionDescriptor {
         enabled: false,
         disabled_reason: Some("calibrating".to_owned()),
@@ -420,6 +389,7 @@ fn the_reason_of_a_disabled_action_shows_below_it_while_connected() {
 
 #[test]
 fn actions_are_carried_out_only_while_recording() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     let mut harness = harness(vec![action("reset", vec![])]);
     let run = format!("{PLAY} Run");
     assert!(harness.query_by_label(START_RECORDING).is_none());
@@ -442,6 +412,7 @@ fn actions_are_carried_out_only_while_recording() {
 
 #[test]
 fn buttons_are_disabled_while_disconnected_or_disabled() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     let disabled = ActionDescriptor {
         enabled: false,
         ..action("off", vec![])
@@ -469,6 +440,7 @@ fn buttons_are_disabled_while_disconnected_or_disabled() {
 
 #[test]
 fn chosen_actions_show_also_when_not_announced() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_MISSING, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     let mut harness = harness(vec![action("a", vec![]), action("b", vec![])]);
     harness.state_mut().view.shown = ["b".to_owned(), "gone".to_owned()].into();
     harness.run_steps(2);
@@ -486,6 +458,7 @@ fn chosen_actions_show_also_when_not_announced() {
 
 #[test]
 fn only_the_actions_checked_in_the_tree_show() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     let mut harness = harness(vec![action("a", vec![])]);
     harness.state_mut().view.shown = BTreeSet::new();
     harness.run_steps(2);
@@ -494,6 +467,7 @@ fn only_the_actions_checked_in_the_tree_show() {
 
 #[test]
 fn new_views_show_no_actions_until_checked() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     use crate::widgets::view::{View, ViewType};
 
     let mut view = View::new(ViewType::Actions, "actions".to_owned());
@@ -530,6 +504,7 @@ fn announced_by(outposts: &[&str], connected: &[&str]) -> egui_kittest::Harness<
 
 #[test]
 fn actions_are_sent_to_the_chosen_outpost() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     let mut harness = announced_by(&["a", "b"], &["a", "b"]);
     let run = format!("{PLAY} Run");
     // by default to the first outpost announcing it
@@ -555,6 +530,7 @@ fn actions_are_sent_to_the_chosen_outpost() {
 
 #[test]
 fn by_default_actions_are_sent_to_an_open_connection() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     // the outpost connected before, whose actions are still known, and the one now
     let mut harness = announced_by(&["old", "new"], &["new"]);
     let run = format!("{PLAY} Run");
@@ -571,6 +547,7 @@ fn by_default_actions_are_sent_to_an_open_connection() {
 
 #[test]
 fn the_announced_readback_shows_and_starts_the_inputs_unless_off() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     let enable = ActionDescriptor {
         readback: Some("on".to_owned()),
         ..action("enable", vec![named("on", ParamKind::Bool)])
@@ -617,21 +594,18 @@ fn properties_harness() -> egui_kittest::Harness<'static, (Actions, MemoryStore)
         shown: ["speed".to_owned()].into(),
         ..Actions::default()
     };
-    let mut harness = egui_kittest::Harness::builder()
-        .with_context_setup(crate::widgets::theme::install)
-        .with_size(egui::vec2(300.0, 600.0))
-        .build_ui_state(
-            |ui, (view, model): &mut (Actions, MemoryStore)| {
-                let connected = HashSet::new();
-                let context = PropertiesContext {
-                    store: model,
-                    connected: &connected,
-                    plots: &super::super::NO_PLOTS,
-                };
-                view.properties_ui(ui, &context);
-            },
-            (view, model),
-        );
+    let mut harness = harness_builder(egui::vec2(300.0, 600.0)).build_ui_state(
+        |ui, (view, model): &mut (Actions, MemoryStore)| {
+            let connected = HashSet::new();
+            let context = PropertiesContext {
+                store: model,
+                connected: &connected,
+                plots: &super::super::NO_PLOTS,
+            };
+            view.properties_ui(ui, &context);
+        },
+        (view, model),
+    );
     harness.run();
     harness
 }
@@ -666,6 +640,7 @@ fn readback_checkbox<'a>(
 
 #[test]
 fn the_outpost_of_the_actions_is_chosen_among_those_announcing_actions() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     let mut harness = properties_harness();
     choose(&mut harness, "First announcing", "b");
     assert_eq!(harness.state().0.outpost.as_deref(), Some("b"));
@@ -686,6 +661,7 @@ fn the_outpost_of_the_actions_is_chosen_among_those_announcing_actions() {
 
 #[test]
 fn the_announced_readback_is_turned_off_and_on() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     let mut harness = properties_harness();
     let toggled = |harness: &egui_kittest::Harness<'_, (Actions, MemoryStore)>| {
         readback_checkbox(harness).accesskit_node().toggled()
@@ -703,6 +679,7 @@ fn the_announced_readback_is_turned_off_and_on() {
 
 #[test]
 fn actions_with_several_parameters_are_switched_to_be_sent_on_change() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_SENDING, REQ_CTRL_VIEW
     let mut harness = properties_harness();
     assert!(harness.query_by_label("On change").is_none());
     let point = action(
@@ -730,6 +707,7 @@ fn gain() -> ParamKind {
 
 #[test]
 fn number_inputs_list_bounded_numbers_as_sliders_until_field_is_chosen() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_NUMBER, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     let mut harness = properties_harness();
     assert!(harness.query_by_label("Number inputs").is_none());
     let half = |min, max| ParamKind::Int { min, max };
@@ -773,6 +751,7 @@ fn number_inputs_list_bounded_numbers_as_sliders_until_field_is_chosen() {
 
 #[test]
 fn a_number_field_keeps_its_number_within_the_bounds() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_NUMBER, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     use egui::accesskit::Role;
     for (kind, role, typed, kept) in [
         (percent(), Role::TextInput, "250", Data::Uint(100)),
@@ -797,6 +776,7 @@ fn a_number_field_keeps_its_number_within_the_bounds() {
 
 #[test]
 fn layouts_of_older_versions_load() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     let all: Actions = serde_json::from_str(r#"{"shown": null, "fields": []}"#).unwrap();
     assert!(all.shown.is_empty() && all.outpost.is_none());
     let chosen: Actions = serde_json::from_str(
@@ -819,6 +799,7 @@ fn layouts_of_older_versions_load() {
 
 #[test]
 fn clicking_a_slider_sends_its_new_value_once() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     let mut harness = harness(vec![action("level", vec![named("p", percent())])]);
     harness.get_by_role(egui::accesskit::Role::Slider).click();
     harness.run_steps(3);
@@ -838,11 +819,7 @@ fn receive(
     timestamp: u64,
     value: Data,
 ) {
-    let message = proto::Message::Sample(proto::Sample {
-        timestamp,
-        path: path.to_owned(),
-        value,
-    });
+    let message = sample(timestamp, path, value);
     crate::store::testing::receive_unrecorded(&mut harness.state_mut().model, "", &message);
 }
 
@@ -874,22 +851,101 @@ fn field_text(harness: &egui_kittest::Harness<'_, State>) -> String {
 }
 
 #[test]
-fn rejected_values_go_back_to_the_accepted_one_with_the_reason() {
-    let mut harness = harness(vec![action("poke", vec![named("v", register())])]);
-    enter_text(&mut harness, "5");
-    answer(&mut harness, 0, Ok(()));
-    enter_text(&mut harness, "7");
-    assert_eq!(sent(&mut harness).len(), 2);
-    answer(&mut harness, 1, Err("too big"));
-    assert_eq!(field_text(&harness), "5");
-    harness.get_by_label("7 rejected: too big");
-    // the reason stays until the next invocation
-    enter_text(&mut harness, "6");
-    assert!(harness.query_by_label("7 rejected: too big").is_none());
+fn rejected_values_go_back() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
+    let read_back = ActionDescriptor {
+        readback: Some("rb".to_owned()),
+        ..action("poke", vec![named("v", register())])
+    };
+    let mut ratio = named("r", register());
+    ratio.default = Some(Data::Uint(3));
+    let form = action(
+        "message",
+        vec![
+            named("level", choice(&["info", "warn"])),
+            named("text", ParamKind::String),
+        ],
+    );
+    // the action, what is done until it is rejected, the invocations sent, what the field
+    // shows then and the reason shown
+    type Until = fn(&mut Harness<'static, State>);
+    let rows: [(_, Until, _, _, _); 5] = [
+        // to the accepted one
+        (
+            action("poke", vec![named("v", register())]),
+            |h| {
+                enter_text(h, "5");
+                answer(h, 0, Ok(()));
+                enter_text(h, "7");
+            },
+            2,
+            "5",
+            "7 rejected: no",
+        ),
+        // to what showed before and not to the readback, e.g. a speed still settling
+        (
+            read_back,
+            |h| {
+                receive(h, "rb", 0, Data::Uint(10));
+                h.run_steps(2);
+                // the input starts from the readback
+                h.state_mut().invoker.inputs.clear();
+                h.run_steps(2);
+                assert_eq!(field_text(h), "10");
+                enter_text(h, "50");
+                receive(h, "rb", 1, Data::Uint(4));
+                h.run_steps(2);
+            },
+            1,
+            "10",
+            "50 rejected: no",
+        ),
+        // text is kept to correct it
+        (
+            action("say", vec![named("text", ParamKind::String)]),
+            |h| enter_text(h, "helo"),
+            1,
+            "helo",
+            "helo rejected: no",
+        ),
+        // without an accepted one to the default
+        (
+            action("ratio", vec![ratio]),
+            |h| enter_text(h, "9"),
+            1,
+            "3",
+            "9 rejected: no",
+        ),
+        // forms keep their inputs
+        (
+            form,
+            |h| {
+                enter_text(h, "pump stalled");
+                h.get_by_label("warn").click();
+                click(h, &format!("{PAPER_PLANE_RIGHT} Send"));
+            },
+            1,
+            "pump stalled",
+            "Rejected: no",
+        ),
+    ];
+    for (descriptor, until, invocations, field, reason) in rows {
+        let mut harness = harness(vec![descriptor]);
+        until(&mut harness);
+        assert_eq!(sent(&mut harness).len(), invocations, "{reason}");
+        answer(&mut harness, invocations as u32 - 1, Err("no"));
+        assert_eq!(field_text(&harness), field, "{reason}");
+        harness.get_by_label(reason);
+        // the reason stays until the next invocation
+        enter_text(&mut harness, "6");
+        let next = !sent(&mut harness).is_empty();
+        assert_eq!(harness.query_by_label(reason).is_none(), next, "{reason}");
+    }
 }
 
 #[test]
 fn a_dragged_slider_goes_back_only_once_let_go() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     let mut harness = harness(vec![action("level", vec![named("p", percent())])]);
     let input = |harness: &egui_kittest::Harness<'_, State>| {
         let key = (ActionId::new("", "level"), "p".to_owned());
@@ -923,6 +979,8 @@ fn a_dragged_slider_goes_back_only_once_let_go() {
 
 #[test]
 fn an_array_readback_is_written_in_the_shape_of_its_trace() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW, REQ_LIB_STORE
+    // verifies REQ_LIB_STORE_ONLY
     use crate::store::testing::{receive, receive_unrecorded};
     let mut model = MemoryStore::default();
     let set = ActionDescriptor {
@@ -931,11 +989,7 @@ fn an_array_readback_is_written_in_the_shape_of_its_trace() {
     };
     model.actions.set("", vec![set]);
     let row = |a, b| Data::Array(vec![Data::Uint(a), Data::Uint(b)]);
-    let message = proto::Message::Sample(proto::Sample {
-        timestamp: 0,
-        path: "m".to_owned(),
-        value: Data::Array(vec![row(1, 2), row(3, 40)]),
-    });
+    let message = sample(0, "m", Data::Array(vec![row(1, 2), row(3, 40)]));
     // a line per row also while the trace is not kept
     for receive in [receive_unrecorded, receive] {
         receive(&mut model, "", &message);
@@ -947,66 +1001,8 @@ fn an_array_readback_is_written_in_the_shape_of_its_trace() {
 }
 
 #[test]
-fn rejected_values_go_back_to_what_showed_before_and_not_the_readback() {
-    let poke = ActionDescriptor {
-        readback: Some("rb".to_owned()),
-        ..action("poke", vec![named("v", register())])
-    };
-    let mut harness = harness(vec![poke]);
-    let sample = |harness: &mut egui_kittest::Harness<'_, State>, timestamp, value| {
-        receive(harness, "rb", timestamp, Data::Uint(value));
-        harness.run_steps(2);
-    };
-    sample(&mut harness, 0, 10);
-    // the input starts from the readback
-    harness.state_mut().invoker.inputs.clear();
-    harness.run_steps(2);
-    assert_eq!(field_text(&harness), "10");
-    enter_text(&mut harness, "50");
-    // the readback moves on, e.g. a speed still settling
-    sample(&mut harness, 1, 4);
-    answer(&mut harness, 0, Err("no"));
-    assert_eq!(field_text(&harness), "10");
-}
-
-#[test]
-fn rejected_text_is_kept_to_correct_it() {
-    let mut harness = harness(vec![action("say", vec![named("text", ParamKind::String)])]);
-    enter_text(&mut harness, "helo");
-    answer(&mut harness, 0, Err("misspelt"));
-    assert_eq!(field_text(&harness), "helo");
-    harness.get_by_label("helo rejected: misspelt");
-}
-
-#[test]
-fn rejected_values_without_an_accepted_one_go_back_to_the_default() {
-    let mut ratio = named("r", register());
-    ratio.default = Some(Data::Uint(3));
-    let mut harness = harness(vec![action("ratio", vec![ratio])]);
-    enter_text(&mut harness, "9");
-    answer(&mut harness, 0, Err("no"));
-    assert_eq!(field_text(&harness), "3");
-}
-
-#[test]
-fn forms_keep_their_inputs_when_rejected() {
-    let mut harness = harness(vec![action(
-        "message",
-        vec![
-            named("level", choice(&["info", "warn"])),
-            named("text", ParamKind::String),
-        ],
-    )]);
-    enter_text(&mut harness, "pump stalled");
-    harness.get_by_label("warn").click();
-    click(&mut harness, &format!("{PAPER_PLANE_RIGHT} Send"));
-    answer(&mut harness, 0, Err("busy"));
-    assert_eq!(field_text(&harness), "pump stalled");
-    harness.get_by_label("Rejected: busy");
-}
-
-#[test]
 fn changed_inputs_of_a_form_are_marked_until_sent() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     let mut harness = harness(vec![action(
         "message",
         vec![
@@ -1031,6 +1027,7 @@ fn changed_inputs_of_a_form_are_marked_until_sent() {
 
 #[test]
 fn forms_sent_on_change_and_inputs_sent_at_once_are_not_marked() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     let mut harness = harness(vec![
         action("enable", vec![named("on", ParamKind::Bool)]),
         action(
@@ -1054,23 +1051,101 @@ fn forms_sent_on_change_and_inputs_sent_at_once_are_not_marked() {
 }
 
 #[test]
-fn typed_integers_are_marked_until_entered() {
-    let field = || egui::accesskit::Role::TextInput;
-    for (kind, text) in [(ParamKind::String, "hello"), (register(), "12")] {
-        let mut harness = harness(vec![action("poke", vec![named("v", kind)])]);
-        harness.get_by_role(field()).focus();
+fn typed_values_are_sent_on_enter() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_PENDING, REQ_CTRL_SAFE, REQ_CTRL_TYPED
+    // verifies REQ_CTRL_VIEW
+    use egui::accesskit::Role::{Label, SpinButton, TextInput};
+    let marked = |harness: &Harness<'_, State>, shown: bool, text: &str| {
+        for label in ["Enter to send", "Changed"] {
+            assert_eq!(
+                harness.query_by_label(label).is_some(),
+                shown,
+                "{text}: {label}"
+            );
+        }
+    };
+    let type_in = |harness: &mut Harness<'_, State>, role, text: &str| {
+        harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        harness.get_by_role(role).type_text(text);
         harness.run_steps(2);
-        // focusing alone changes nothing
-        assert!(harness.query_by_label("Enter to send").is_none());
-        harness.get_by_role(field()).type_text(text);
-        harness.run_steps(2);
-        harness.get_by_label("Enter to send");
-        harness.get_by_label("Changed");
+    };
+    let enter = |harness: &mut Harness<'_, State>| {
         harness.key_press(egui::Key::Enter);
         harness.run_steps(2);
-        assert_eq!(sent(&mut harness).len(), 1);
-        assert!(harness.query_by_label("Enter to send").is_none());
-        assert!(harness.query_by_label("Changed").is_none());
+    };
+    let click_field = |harness: &mut Harness<'_, State>, role| {
+        harness.get_by_role(role).click();
+        harness.run_steps(2);
+    };
+    let args = |value| Data::Record(vec![("v".to_owned(), value)]);
+    // the kind, its field, a text and the value it sends, and for a number a draft and
+    // its value
+    let rows = [
+        (
+            ParamKind::String,
+            TextInput,
+            ("hello", Data::from("hello")),
+            None,
+        ),
+        // integers exactly
+        (
+            register(),
+            TextInput,
+            ("9007199254740993", Data::Uint((1 << 53) + 1)),
+            Some(("12", Data::Uint(12))),
+        ),
+        (
+            ratio(),
+            SpinButton,
+            ("125", Data::Float(125.0)),
+            Some(("12", Data::Float(12.0))),
+        ),
+    ];
+    for (kind, role, (text, value), draft) in rows {
+        let mut harness = harness(vec![action("poke", vec![named("v", kind)])]);
+        click_field(&mut harness, role);
+        // focusing alone changes nothing
+        marked(&harness, false, text);
+        type_in(&mut harness, role, text);
+        // neither clicking the field nor typing sends
+        assert!(sent(&mut harness).is_empty(), "{text}");
+        // a text field is marked while typed in, a spin button once left
+        if role == TextInput {
+            marked(&harness, true, text);
+        }
+        enter(&mut harness);
+        assert_eq!(sent(&mut harness), [("poke".to_owned(), args(value))]);
+        marked(&harness, false, text);
+        let Some((draft, drafted)) = draft else {
+            continue;
+        };
+        // clicking elsewhere, here its name, leaves the field without sending; the name
+        // names the field, so it is found by its text
+        click_field(&mut harness, role);
+        type_in(&mut harness, role, draft);
+        harness
+            .get_by(|node| node.role() == Label && node.value().as_deref() == Some("poke"))
+            .click();
+        harness.run_steps(2);
+        assert!(!harness.get_by_role(role).is_focused(), "{text}");
+        assert!(sent(&mut harness).is_empty(), "{text}");
+        marked(&harness, true, draft);
+        harness.run_steps(4);
+        assert!(sent(&mut harness).is_empty(), "{text}");
+        // Enter in the field sends the draft
+        click_field(&mut harness, role);
+        enter(&mut harness);
+        assert_eq!(sent(&mut harness), [("poke".to_owned(), args(drafted))]);
+        marked(&harness, false, text);
+        // Enter without a draft sends nothing again
+        click_field(&mut harness, role);
+        enter(&mut harness);
+        assert!(sent(&mut harness).is_empty(), "{text}");
+        // text that is no number is dropped
+        click_field(&mut harness, role);
+        type_in(&mut harness, role, "x");
+        enter(&mut harness);
+        assert!(sent(&mut harness).is_empty(), "{text}");
     }
 
     // in a form with a Send button the parameter gets the dot
@@ -1078,30 +1153,39 @@ fn typed_integers_are_marked_until_entered() {
         "form",
         vec![named("v", register()), named("on", ParamKind::Bool)],
     )]);
-    harness.get_by_role(field()).focus();
-    harness.run_steps(2);
-    harness.get_by_role(field()).type_text("7");
-    harness.run_steps(2);
+    click_field(&mut harness, TextInput);
+    type_in(&mut harness, TextInput, "7");
     harness.get_by_label("Changed");
     assert!(sent(&mut harness).is_empty());
 }
 
 #[test]
-fn pending_invocations_count_the_seconds_after_the_first() {
+fn pending_invocations() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_PENDING, REQ_CTRL_SAFE, REQ_CTRL_TYPED
+    // verifies REQ_CTRL_VIEW
     let mut harness = harness(vec![action("reset", vec![])]);
-    click(&mut harness, &format!("{PLAY} Run"));
-    assert!(harness.query_by_label("1 s").is_none());
-    // frames of a quarter of a second
-    harness.run_steps(4);
-    harness.get_by_label("1 s");
-}
-
-#[test]
-fn unanswered_invocations_say_how_long_they_wait() {
-    let mut harness = harness(vec![action("reset", vec![])]);
-    click(&mut harness, &format!("{PLAY} Run"));
+    let run = format!("{PLAY} Run");
+    let disabled =
+        |harness: &Harness<'_, State>| harness.get_by_label(&run).accesskit_node().is_disabled();
+    // a double click runs it once; frames are a quarter of a second
+    for _ in 0..2 {
+        harness.get_by_label(&run).click();
+        harness.run_steps(1);
+    }
     assert_eq!(sent(&mut harness).len(), 1);
-    // six seconds in frames of a quarter
+    // the seconds are counted after the first
+    assert!(harness.query_by_label("1 s").is_none());
+    harness.run_steps(2);
+    harness.get_by_label("1 s");
+    assert!(disabled(&harness));
+    click(&mut harness, &run);
+    assert!(sent(&mut harness).is_empty());
+    // once answered it runs again
+    answer(&mut harness, 0, Ok(()));
+    assert!(!disabled(&harness));
+    click(&mut harness, &run);
+    assert_eq!(sent(&mut harness).len(), 1);
+    // unanswered for six seconds it says how long it waits
     for _ in 0..24 {
         let now = harness.ctx.input(|input| input.time);
         harness.state_mut().invoker.update(now);
@@ -1109,129 +1193,13 @@ fn unanswered_invocations_say_how_long_they_wait() {
     }
     harness.get_by_label_contains("s, a late answer still counts");
     // a late answer still counts
-    answer(&mut harness, 0, Err("busy"));
+    answer(&mut harness, 1, Err("busy"));
     harness.get_by_label("Rejected: busy");
 }
 
 #[test]
-fn typed_integers_are_sent_exactly_on_enter() {
-    let mut harness = harness(vec![action("poke", vec![named("v", register())])]);
-    let field = || egui::accesskit::Role::TextInput;
-    harness.get_by_role(field()).focus();
-    harness.run_steps(2);
-    harness.get_by_role(field()).type_text("9007199254740993");
-    harness.run_steps(2);
-    assert!(sent(&mut harness).is_empty());
-    harness.key_press(egui::Key::Enter);
-    harness.run_steps(2);
-    let args = Data::Record(vec![("v".to_owned(), Data::Uint((1 << 53) + 1))]);
-    assert_eq!(sent(&mut harness), [("poke".to_owned(), args)]);
-
-    // text that is no integer is dropped
-    harness.get_by_role(field()).focus();
-    harness.run_steps(2);
-    harness.get_by_role(field()).type_text("x");
-    harness.key_press(egui::Key::Enter);
-    harness.run_steps(2);
-    assert!(sent(&mut harness).is_empty());
-}
-
-#[test]
-fn typed_numbers_are_sent_on_enter_only() {
-    let mut harness = harness(vec![action("ratio", vec![named("r", ratio())])]);
-    harness
-        .get_by_role(egui::accesskit::Role::SpinButton)
-        .click();
-    harness.run_steps(2);
-    // neither clicking the field nor typing sends
-    harness
-        .get_by_role(egui::accesskit::Role::SpinButton)
-        .type_text("125");
-    harness.run_steps(2);
-    assert!(sent(&mut harness).is_empty());
-    harness.key_press(egui::Key::Enter);
-    harness.run_steps(2);
-    let value = |args: &Data| match args {
-        Data::Record(fields) => fields[0].1.clone(),
-        _ => Data::Null,
-    };
-    let sent: Vec<Data> = sent(&mut harness)
-        .iter()
-        .map(|(_, args)| value(args))
-        .collect();
-    assert_eq!(sent, [Data::Float(125.0)]);
-}
-
-#[test]
-fn typed_numbers_left_without_enter_stay_unsent_drafts() {
-    for (kind, role, value) in [
-        (register(), egui::accesskit::Role::TextInput, Data::Uint(12)),
-        (
-            ratio(),
-            egui::accesskit::Role::SpinButton,
-            Data::Float(12.0),
-        ),
-    ] {
-        let mut harness = harness(vec![action("poke", vec![named("v", kind)])]);
-        harness.get_by_role(role).click();
-        harness.run_steps(2);
-        harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
-        harness.get_by_role(role).type_text("12");
-        harness.run_steps(2);
-        // clicking elsewhere, here its name, leaves the field without sending; the name
-        // names the field, so it is found by its text
-        harness
-            .get_by(|node| {
-                node.role() == egui::accesskit::Role::Label
-                    && node.value().as_deref() == Some("poke")
-            })
-            .click();
-        harness.run_steps(2);
-        assert!(!harness.get_by_role(role).is_focused());
-        assert!(sent(&mut harness).is_empty());
-        harness.get_by_label("Changed");
-        harness.get_by_label("Enter to send");
-        harness.run_steps(4);
-        assert!(sent(&mut harness).is_empty());
-        // Enter in the field sends the draft
-        harness.get_by_role(role).click();
-        harness.run_steps(2);
-        harness.key_press(egui::Key::Enter);
-        harness.run_steps(2);
-        let args = Data::Record(vec![("v".to_owned(), value)]);
-        assert_eq!(sent(&mut harness), [("poke".to_owned(), args)]);
-        assert!(harness.query_by_label("Changed").is_none());
-        assert!(harness.query_by_label("Enter to send").is_none());
-        // Enter without a draft sends nothing again
-        harness.get_by_role(role).click();
-        harness.run_steps(2);
-        harness.key_press(egui::Key::Enter);
-        harness.run_steps(2);
-        assert!(sent(&mut harness).is_empty());
-    }
-}
-
-#[test]
-fn a_pending_run_cannot_be_sent_again() {
-    let mut harness = harness(vec![action("reset", vec![])]);
-    let run = format!("{PLAY} Run");
-    // a double click runs it once
-    harness.get_by_label(&run).click();
-    harness.run_steps(1);
-    click(&mut harness, &run);
-    assert_eq!(sent(&mut harness).len(), 1);
-    assert!(harness.get_by_label(&run).accesskit_node().is_disabled());
-    click(&mut harness, &run);
-    assert!(sent(&mut harness).is_empty());
-    // once answered it runs again
-    answer(&mut harness, 0, Ok(()));
-    assert!(!harness.get_by_label(&run).accesskit_node().is_disabled());
-    click(&mut harness, &run);
-    assert_eq!(sent(&mut harness).len(), 1);
-}
-
-#[test]
 fn the_handle_of_a_slider_is_opaque_in_both_themes() {
+    // verifies REQ_CTRL_ACTION, REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE, REQ_CTRL_VIEW
     for theme in [egui::Theme::Light, egui::Theme::Dark] {
         let ctx = egui::Context::default();
         theme::install(&ctx);

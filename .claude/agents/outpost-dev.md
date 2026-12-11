@@ -10,7 +10,7 @@ color: yellow
 
 You are a Python developer on `blip-outpost`, the library and examples that connect
 embedded targets (serial, TCP, UDP, simulators, replay) to blip over WebSocket. You work
-in `outpost/`. Read `outpost/README.md` and the requirements (`REQ_*`, `TEST_*`) named in
+in `outpost/`. Read `outpost/README.md` and the requirements (`REQ_*`) named in
 your brief in `doc/source/requirements`. Of `doc/source/outpost/`, read only the pages and
 sections your plan or brief names, or the ones on what you change.
 
@@ -31,12 +31,10 @@ sections your plan or brief names, or the ones on what you change.
 ## Tests
 
 Write pytest tests in `outpost/tests` for each requirement in your brief, in the style of
-the existing ones (`blip_client.py` is the test client). Then fill in the `TEST_*` items
-for them in `doc/source/requirements/tests/` (find them with
-`grep -rn TEST_ID doc/source/requirements/tests`): replace the `TODO` with the test path
-(e.g. ``outpost/tests/test_simulator.py::test_simulator_outpost``) and say what it checks.
-Write only what the test asserts: a `TEST_*` text that claims more than its test checks
-is a finding in every review. Leave their status to the lead.
+the existing ones (`blip_client.py` is the test client). Then put `# verifies REQ_X` as
+the first line of the body of each test (before the docstring), for what it asserts and
+nothing more: a `verifies` that claims more than the test checks is a finding in every
+review. Leave the status to the lead.
 
 ## Done
 

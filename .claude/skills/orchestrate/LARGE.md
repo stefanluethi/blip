@@ -40,8 +40,6 @@ Split the work by part and decide the order:
   `target`: in a run with seven at once, each cargo call took four times as long.
   A `blip-dev` may run beside `outpost-dev`, `sonde-dev` or a `docs-writer` that is
   told not to run cargo.
-- The test pages in `doc/source/requirements/tests/` are shared: each developer only
-  edits the `TEST_*` items of its own part.
 
 - Build on a branch, in a worktree of its own when other sessions work on blip
   (`git worktree list`, `git status`). A change built in the main checkout while
@@ -58,13 +56,13 @@ The requirements say what to build, not how. When a part's change is larger than
 agent can build (about 1500 lines of code), or several parts depend on each other,
 its specialist first writes a short plan, and fresh specialists build it in slices.
 For anything smaller, spawn the part's specialist once to build it, with the Agreed
-file, the requirement IDs and `TEST_*` items, the chosen design or architecture, the
+file, the requirement IDs, the chosen design or architecture, the
 files you found and what not to touch as its brief.
 
 1. For each part that needs one, spawn its specialist to write the plan, not code, to
    `.claude/specs/<change>-<part>.md`. It reads the code it will change and edits no
    other file.
-2. Read the plan. Check that every requirement and `TEST_*` item in scope is in a
+2. Read the plan. Check that every requirement in scope is in a
    slice, that it decides rather than lists options, and that its slices add up to
    the **Budget** of the Agreed file. A plan more than about half again over it goes
    to the user before the build, with the slices that make the difference. Ask the user only about
@@ -83,7 +81,7 @@ parts (one long output takes minutes, and the prompt cache runs out meanwhile):
 - **Signatures:** new and changed public and cross-module signatures, a line each;
   existing functions to reuse, by file and function.
 - **Slices:** in order, each buildable and checked on its own, about 600 lines of code
-  at most and as few as that allows: the requirement and `TEST_*` IDs, the files, what
+  at most and as few as that allows: the requirement IDs, the files, what
   done looks like, and the expected net lines of code and tests. The workspace builds
   and its tests pass after every slice: a slice that changes a signature also changes
   its callers.
@@ -103,7 +101,7 @@ compile Rust (B). Each brief has:
 - the plan file and the slice to build; the slices before it are done. Do not copy the
   plan into the brief;
 - the log file, `.claude/specs/<change>-log.md`;
-- the requirement IDs it implements and the `TEST_*` items it must fill in;
+- the requirement IDs it implements and its tests verify;
 - what other parts are changing at the same time.
 
 A slice in the middle runs the tests of the crates it touched; the last slice of a

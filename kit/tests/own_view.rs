@@ -4,7 +4,9 @@
 
 use blip_kit::store::actions::Invoker;
 use blip_kit::store::session::Session;
+use blip_kit::store::testing::sample;
 use blip_kit::store::{Datum, MemoryStore, Pick, Trace, from};
+use blip_kit::widgets::testing::harness_builder;
 use blip_kit::widgets::theme;
 use blip_kit::widgets::time::TimeRange;
 use blip_kit::widgets::view::custom;
@@ -60,16 +62,8 @@ fn store() -> MemoryStore {
             unit: "l".to_owned(),
             ..Default::default()
         }),
-        proto::Message::Sample(proto::Sample {
-            timestamp: 1_000_000_000,
-            path: "tank/level".to_owned(),
-            value: proto::Data::Float(42.0),
-        }),
-        proto::Message::Sample(proto::Sample {
-            timestamp: 3_000_000_000,
-            path: "tank/level".to_owned(),
-            value: proto::Data::Float(50.0),
-        }),
+        sample(1_000_000_000, "tank/level", 42.0),
+        sample(3_000_000_000, "tank/level", 50.0),
     ];
     for message in messages {
         session.inbox("target", 0.0).message(&message);
@@ -81,6 +75,7 @@ type Shown = (Dial, Plot, MemoryStore, TimeRange, Invoker);
 
 #[test]
 fn a_view_of_the_application_follows_the_time_of_the_plot_beside_it() {
+    // verifies REQ_LIB_INGEST_PRIVATE, REQ_LIB_REGISTRY, REQ_LIB_WIDGETS_OWN
     let dial: Dial = view::showing(["tank/level"]);
     let plot: Plot = view::showing(["tank/level"]);
     let state = (
@@ -90,17 +85,14 @@ fn a_view_of_the_application_follows_the_time_of_the_plot_beside_it() {
         TimeRange::default(),
         Invoker::default(),
     );
-    let mut harness = egui_kittest::Harness::builder()
-        .with_context_setup(blip_kit::widgets::theme::install)
-        .with_size(egui::vec2(400.0, 300.0))
-        .build_ui_state(
-            |ui, (dial, plot, store, time, invoker): &mut Shown| {
-                time.update(store, ui.input(|input| input.time));
-                dial.view(ui, &mut ViewContext::new(store, time, invoker));
-                plot.view(ui, &mut ViewContext::new(store, time, invoker));
-            },
-            state,
-        );
+    let mut harness = harness_builder(egui::vec2(400.0, 300.0)).build_ui_state(
+        |ui, (dial, plot, store, time, invoker): &mut Shown| {
+            time.update(store, ui.input(|input| input.time));
+            dial.view(ui, &mut ViewContext::new(store, time, invoker));
+            plot.view(ui, &mut ViewContext::new(store, time, invoker));
+        },
+        state,
+    );
     harness.run();
     // live, it shows the newest value
     harness.get_by_label("tank/level: 50 l");
@@ -113,6 +105,7 @@ fn a_view_of_the_application_follows_the_time_of_the_plot_beside_it() {
 
 #[test]
 fn a_registered_view_type_is_kept_by_the_layout() {
+    // verifies REQ_LIB_INGEST_PRIVATE, REQ_LIB_REGISTRY, REQ_LIB_WIDGETS_OWN
     custom::register::<Dial>();
     let dial = ViewType::all()
         .into_iter()
@@ -136,6 +129,7 @@ fn a_registered_view_type_is_kept_by_the_layout() {
 
 #[test]
 fn queries_find_the_samples_at_closest_to_and_within_a_time() {
+    // verifies REQ_LIB_INGEST_PRIVATE, REQ_LIB_REGISTRY, REQ_LIB_WIDGETS_OWN
     let store = store();
     let (one, three) = (1_000_000_000, 3_000_000_000);
     let at = |t, pick| from("tank/level").at(t, pick).of(&store).data;

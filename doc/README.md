@@ -37,11 +37,11 @@ source/
 ├── reference/         wire protocol, outpost command line and API, sonde API,
 │                      file formats
 ├── requirements/      stakeholder (STK_*), system (REQ_*), documentation
-│                      (REQ_DOC_*), architecture elements (ARCH_*), tests
-│                      (TEST_*), traceability tables, authoring guide
+│                      (REQ_DOC_*), architecture elements (ARCH_*),
+│                      traceability tables, authoring guide
 ├── changes.rst        release notes
 ├── diagrams/          draw.io diagrams (*.drawio.svg), both themes in one SVG
-└── screenshots/       screenshots of blip, rendered by `make screenshots`
+└── screenshots/       screenshots of blip, the references of its snapshot suite
 ```
 
 ## Diagrams
@@ -79,25 +79,24 @@ image:
 
 ## Screenshots
 
-The screenshots in `source/screenshots` are rendered by tests of blip with
+The screenshots in `source/screenshots` are the references of the snapshot
+suite of blip, `blip/src/app/screenshots.rs`. It renders them with
 [egui_kittest](https://docs.rs/egui_kittest) and wgpu, from the 30 s recording
 of the simulator `blip/tests/data/demo.blip` and the preset
 `blip/tests/data/demo-presets.json`, in the light (`name.png`) and the dark
-theme (`name-dark.png`):
+theme (`name-dark.png`), and fails when one differs, is gone or is of one
+colour. `./check.sh` and CI run it; after a change to the UI:
 
 ```bash
-make screenshots   # cargo test --release --features screenshots, then optipng
-make screenshots SCREENSHOTS_DIR=/tmp/shots   # elsewhere, the committed ones stay
+doc/shots.sh            # lists the changed, new and gone shots, with a review dir
+doc/shots.sh --update   # makes them the references, then optipng
 ```
 
-They are committed; render them again after a change to the UI. With
-`SCREENSHOTS_DIR` (the test reads `BLIP_SCREENSHOTS_DIR`) they go to another
-directory instead, e.g. to compare them with the committed ones. The tests are
-in `blip/src/app/screenshots.rs`: the window is rendered connected to a
-WebSocket server in the test that sends the recording, on port 3000 if it is
-free (else the connections panel shows another port), the views and panels on
-their own. Times show in UTC. wgpu needs a GPU driver or a software renderer,
-e.g. `vulkan-swrast` (Arch) or `mesa-vulkan-drivers` (Debian, Ubuntu).
+The window is rendered connected to a WebSocket server in the test that sends
+the recording, the views and panels on their own. Times show in UTC. The
+references are rendered with lavapipe, the software renderer of Vulkan, which
+egui_kittest picks when it is installed: `vulkan-swrast` (Arch) or
+`mesa-vulkan-drivers` (Debian, Ubuntu).
 
 Include a screenshot with a figure of class `screenshot`, linked to the
 full-size image; `_static/themed-images.js` shows the dark one in dark mode:

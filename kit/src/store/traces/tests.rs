@@ -1,6 +1,7 @@
 use super::*;
 use crate::store::numbers::DisplayFormat;
 use crate::store::query::engine::sample_of;
+use crate::store::testing::fields;
 use crate::store::{Datum, Sample};
 use proto::Data;
 
@@ -9,15 +10,6 @@ use proto::Data;
 fn written(traces: &Traces, path: &str, row: usize, shape: &[usize], max_len: usize) -> String {
     let value = sample_of(traces, path, row).value;
     value.format(shape, max_len, None, DisplayFormat::Default, None)
-}
-
-fn record(fields: &[(&str, Data)]) -> Data {
-    Data::Record(
-        fields
-            .iter()
-            .map(|(name, value)| (name.to_string(), value.clone()))
-            .collect(),
-    )
 }
 
 fn array(elements: &[f64]) -> Data {
@@ -82,9 +74,10 @@ fn series_know_the_range_of_all_their_values() {
 
 #[test]
 fn records_split_into_field_traces() {
-    let imu = record(&[
+    // verifies REQ_PROTO_RECORD_FIELDS
+    let imu = fields(&[
         ("x", Data::Float(0.5)),
-        ("acc", record(&[("z", Data::Uint(9))])),
+        ("acc", fields(&[("z", Data::Uint(9))])),
     ]);
     let traces = traces(&[("imu", imu)]);
     let paths: Vec<&str> = traces.iter().map(|trace| trace.path).collect();
@@ -98,7 +91,7 @@ fn records_split_into_field_traces() {
 
 #[test]
 fn fields_start_marks_where_record_fields_begin() {
-    let imu = record(&[("acc", record(&[("z", Data::Uint(9))]))]);
+    let imu = fields(&[("acc", fields(&[("z", Data::Uint(9))]))]);
     let traces = traces(&[("sensors/imu", imu), ("v1.2", Data::Float(1.0))]);
     let fields_start = |path| traces.get(path).unwrap().fields_start;
     assert_eq!(fields_start("sensors/imu.acc.z"), Some(11));
@@ -140,11 +133,12 @@ fn late_samples_are_put_in_the_order_of_their_timestamps() {
 
 #[test]
 fn records_keep_the_fields_of_their_first() {
+    // verifies REQ_PROTO_RECORD_FIELDS
     let mut traces = traces(&[
-        ("a", record(&[("b", record(&[("c", Data::Uint(1))]))])),
+        ("a", fields(&[("b", fields(&[("c", Data::Uint(1))]))])),
         (
             "x",
-            record(&[("y", Data::Float(1.0)), ("s", Data::from("on"))]),
+            fields(&[("y", Data::Float(1.0)), ("s", Data::from("on"))]),
         ),
     ]);
     fn append(traces: &mut Traces, timestamp: u64, path: &str, value: Data) {
@@ -155,13 +149,13 @@ fn records_keep_the_fields_of_their_first() {
         });
     }
     // the field of a record has the path `a.b.c`
-    append(&mut traces, 10, "a.b", record(&[("c", Data::Uint(2))]));
+    append(&mut traces, 10, "a.b", fields(&[("c", Data::Uint(2))]));
     // a string does not fit the float field, which is null
-    let text = record(&[("y", Data::from("text")), ("s", Data::from("off"))]);
+    let text = fields(&[("y", Data::from("text")), ("s", Data::from("off"))]);
     append(&mut traces, 11, "x", text);
     // other fields than those of the first record
-    append(&mut traces, 12, "x", record(&[("y", Data::Float(3.0))]));
-    let more = record(&[
+    append(&mut traces, 12, "x", fields(&[("y", Data::Float(3.0))]));
+    let more = fields(&[
         ("y", Data::Float(4.0)),
         ("s", Data::from("on")),
         ("z", Data::Uint(1)),
@@ -225,6 +219,7 @@ fn kinds_change_when_a_trace_turns_out_of_another_kind() {
 
 #[test]
 fn integer_traces_switch_to_float() {
+    // verifies REQ_PROTO_TRACE_TYPE
     let traces = traces(&[
         ("a", Data::Uint(0)),
         ("a", Data::Int(-1)),
@@ -237,6 +232,7 @@ fn integer_traces_switch_to_float() {
 
 #[test]
 fn samples_of_another_kind_are_dropped() {
+    // verifies REQ_PROTO_TRACE_TYPE
     let traces = traces(&[
         ("a", Data::Float(1.0)),
         ("a", Data::from("text")),
@@ -250,9 +246,10 @@ fn samples_of_another_kind_are_dropped() {
 
 #[test]
 fn a_scalar_trace_does_not_turn_into_a_record() {
+    // verifies REQ_PROTO_TRACE_TYPE
     let traces = traces(&[
         ("a", Data::Float(1.0)),
-        ("a", record(&[("x", Data::Float(2.0))])),
+        ("a", fields(&[("x", Data::Float(2.0))])),
     ]);
     assert!(traces.get("a.x").is_none());
     assert!(traces.warned("a"));
@@ -281,7 +278,8 @@ fn null_is_a_gap() {
 
 #[test]
 fn a_null_record_is_a_gap_in_all_fields() {
-    let imu = record(&[("x", Data::Float(1.0)), ("y", Data::Float(2.0))]);
+    // verifies REQ_PROTO_RECORD_FIELDS
+    let imu = fields(&[("x", Data::Float(1.0)), ("y", Data::Float(2.0))]);
     let traces = traces(&[("imu", Data::Null), ("imu", imu), ("imu", Data::Null)]);
     // the trace the leading null created turned into the record
     assert!(traces.get("imu").is_none());
@@ -291,7 +289,7 @@ fn a_null_record_is_a_gap_in_all_fields() {
 
 #[test]
 fn a_null_is_no_gap_in_traces_with_a_dot_in_their_names() {
-    let imu = record(&[("x", Data::Float(1.0))]);
+    let imu = fields(&[("x", Data::Float(1.0))]);
     let traces = traces(&[
         ("v1.2", Data::Float(1.0)),
         ("imu", imu),
@@ -306,6 +304,7 @@ fn a_null_is_no_gap_in_traces_with_a_dot_in_their_names() {
 
 #[test]
 fn arrays_keep_their_shape() {
+    // verifies REQ_PROTO_TRACE_TYPE
     let matrix = |a: f64| Data::Array(vec![array(&[a, 1.0, 2.0]), array(&[3.0, 4.0, 5.0])]);
     let traces = traces(&[
         ("m", Data::Null),
@@ -354,6 +353,7 @@ fn arrays_without_elements_are_kept() {
 
 #[test]
 fn arrays_hold_numbers_or_bools_only() {
+    // verifies REQ_PROTO_TRACE_TYPE
     let traces = traces(&[
         ("a", Data::Array(vec![Data::Uint(1), Data::Null])),
         ("a", Data::Array(vec![Data::Float(0.5), Data::Uint(2)])),
@@ -416,6 +416,7 @@ fn elements_have_the_unit_of_their_array() {
 
 #[test]
 fn metadata_applies_to_fields_and_elements() {
+    // verifies REQ_PROTO_METADATA
     use proto::{ExpectedRange, TraceMetadata};
 
     let with_range = |path: &str, min, max| TraceMetadata {
@@ -458,6 +459,7 @@ fn metadata_applies_to_fields_and_elements() {
 
 #[test]
 fn only_the_metadata_of_a_plain_trace_declares_it_before_data() {
+    // verifies REQ_LIB_STORE_DECLARED
     let mut traces = Traces::default();
     for path in ["imu", "imu.t", "imu.acc[0]", "v"] {
         traces.set_metadata(&proto::TraceMetadata {
@@ -471,8 +473,8 @@ fn only_the_metadata_of_a_plain_trace_declares_it_before_data() {
     };
     // a record is known by the metadata of its fields, an element is no trace
     assert_eq!(paths(&traces), ["imu.t", "v"]);
-    let pos = record(&[("x", Data::Float(1.0))]);
-    let imu = record(&[
+    let pos = fields(&[("x", Data::Float(1.0))]);
+    let imu = fields(&[
         ("t", Data::Float(1.0)),
         ("acc", array(&[1.0, 2.0])),
         ("pos", pos),
@@ -506,7 +508,7 @@ fn a_dropped_text_is_freed_and_its_id_reused() {
 fn drop_before_cuts_every_table_at_one_time() {
     let mut traces = Traces::default();
     for t in 0..10u64 {
-        let record = record(&[
+        let record = fields(&[
             ("a", Data::Int(t as i64)),
             ("s", Data::String(format!("t{}", t % 3))),
         ]);

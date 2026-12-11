@@ -192,6 +192,7 @@ fn messages() -> Vec<Message> {
 
 #[test]
 fn blip_proto_writes_what_the_schema_says() {
+    // verifies REQ_PROTO_ENCODING, REQ_PROTO_SCHEMA
     for message in messages() {
         assert_message(&encode(&message));
     }
@@ -208,6 +209,7 @@ fn blip_proto_writes_what_the_schema_says() {
 
 #[test]
 fn sonde_writes_what_the_schema_says() {
+    // verifies REQ_PROTO_ENCODING, REQ_PROTO_SCHEMA
     let items = items(SONDE);
     check("recording-header", items[0]).unwrap();
     assert!(items.len() > 10);
@@ -219,6 +221,7 @@ fn sonde_writes_what_the_schema_says() {
 
 #[test]
 fn the_outpost_writes_what_the_schema_says() {
+    // verifies REQ_PROTO_ENCODING, REQ_PROTO_SCHEMA
     let items = items(OUTPOST);
     assert!(items.len() > 10);
     for item in items {
@@ -228,6 +231,7 @@ fn the_outpost_writes_what_the_schema_says() {
 
 #[test]
 fn the_old_names_are_legacy_messages() {
+    // verifies REQ_PROTO_ENCODING, REQ_PROTO_SCHEMA
     #[derive(Serialize)]
     struct OldMetadata {
         path: &'static str,
@@ -258,6 +262,7 @@ fn the_old_names_are_legacy_messages() {
 
 #[test]
 fn the_schema_refuses_what_is_no_message() {
+    // verifies REQ_PROTO_ENCODING, REQ_PROTO_SCHEMA
     use serde_cbor_2::value::to_value;
     use std::collections::BTreeMap;
 

@@ -214,6 +214,7 @@ mod tests {
 
     #[test]
     fn layout_survives_save_and_load() {
+        // verifies REQ_LAY_BARE_SAVED, REQ_LIB_LAYOUT_SAVED
         let file = Node::Group(Group {
             name: "Main".to_owned(),
             kind: GroupKind::Vertical,
@@ -242,6 +243,7 @@ mod tests {
 
     #[test]
     fn layouts_survive_json() {
+        // verifies REQ_FILE_PRESETS, REQ_VIS_DIST_SHOW, REQ_VIS_DIST_WHISKERS, REQ_VIS_HIST_SAVED
         let mut views: Vec<Node> = ViewType::BUILT_IN
             .into_iter()
             .enumerate()

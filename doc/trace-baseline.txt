@@ -59,7 +59,6 @@ REQ_FILE_PRESETS: no architecture element satisfies it
 REQ_OUTPOST_RECORD: no architecture element satisfies it
 REQ_OUTPOST_REPLAY: no architecture element satisfies it
 REQ_OUTPOST_SERIAL: no architecture element satisfies it
-REQ_OUTPOST_SERIAL: no test verifies it
 REQ_PERSIST_STATE: satisfies no stakeholder need
 REQ_PLAT_NATIVE: no test verifies it
 REQ_PLAT_NATIVE: satisfies no stakeholder need

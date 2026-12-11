@@ -96,9 +96,10 @@ delivers all that one from `/orchestrate` does:
    `git status`. A change that does not belong to the work on the current branch
    starts from `main` on a branch of its own (`git switch -c <type>/<topic> main`), or
    on `main` when the user says so. Ask when the tree holds other uncommitted work.
-2. **Requirements.** Change the `REQ_*` and `TEST_*` items the change touches, or add
-   them in the style of `doc/source/requirements/authoring.rst`; set their status with
-   `doc/trace.py set`.
+2. **Requirements.** Change the `REQ_*` items the change touches, or add them in the
+   style of `doc/source/requirements/authoring.rst`; set their status with
+   `doc/trace.py set`. Each test names the REQs it checks in a `verifies` comment
+   (see `authoring.rst`).
 3. **Code and tests**, by the rules of this file and `kit/CLAUDE.md`.
 4. **Docs.** The guide or reference page, and an entry in `changes.rst`.
 5. **Screenshots**, when the UI changed: `doc/shots.sh`, look at each shot that differs,
@@ -116,12 +117,15 @@ WASM, the features of `blip-kit` and its example, rustfmt, clippy, the tests, th
 docs, the packaging of the library crates and a Trunk build. Run it before committing Rust
 changes. `./check.sh --fast` stops after the tests: it leaves out the API docs, the
 packaging and the Trunk build, and is the check to run when a change is complete.
+The full run also runs the snapshot suite of the UI (`shots()` in
+`blip/src/app/screenshots.rs`), which renders with lavapipe (`vulkan-swrast` on Arch,
+`mesa-vulkan-drivers` on Debian); `--fast` leaves it out.
 
 - outpost: `cd outpost && uv run pytest`
 - docs: `cd doc && make html` (warnings are errors). It ends with `doc/trace.py`,
-  which fails on a requirement without test, stakeholder need or architecture
-  element, a test case that names a test the code does not have, and a status that
-  runs ahead; `doc/trace-baseline.txt` holds the gaps known today.
+  which fails on an implemented requirement that no `verifies` comment names, one
+  without stakeholder need or architecture element, and a stakeholder need that runs
+  ahead of its requirements; `doc/trace-baseline.txt` holds the gaps known today.
 - status of requirements: `doc/trace.py set <status> <ID>...`, not by hand
 - screenshots in the docs: `doc/shots.sh` renders them into a scratch directory and
   lists the ones that differ from the committed ones; `--update` copies those

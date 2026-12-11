@@ -1,16 +1,16 @@
-//! Renders the screenshots of the documentation, from a fixed recording and preset, in
-//! the light and the dark theme, with wgpu:
+//! The snapshot suite: renders the screenshots of the documentation from a fixed
+//! recording and preset, in the light and the dark theme, with wgpu, and compares each
+//! with its reference in `doc/source/screenshots`, `name.png` and `name-dark.png`, by the
+//! defaults of `egui_kittest`. `./check.sh` and CI run it, `doc/shots.sh` lists and
+//! updates what differs:
 //!
 //! ```text
-//! cd doc && make screenshots
+//! TZ=UTC cargo test --quiet --release --workspace --all-targets --all-features -- --ignored app::screenshots
 //! ```
 //!
-//! which runs `TZ=UTC cargo test -p blip --release --features screenshots -- --ignored
-//! screenshots` (a release build, so that the menu bar does not warn of a debug build). The PNGs go to `doc/source/screenshots`, `name.png` in the light theme
-//! and `name-dark.png` in the dark one. `BLIP_SCREENSHOTS_DIR` (`make screenshots
-//! SCREENSHOTS_DIR=…`) writes them to another directory instead, e.g. to compare them
-//! with the committed ones. The times are shown in UTC, so they do not
-//! depend on the time zone of the machine.
+//! Times show in the local time zone, so the suite asserts `TZ=UTC`. `egui_kittest`
+//! picks a software renderer when it finds one, and the references are rendered with
+//! lavapipe: `vulkan-swrast` on Arch, `mesa-vulkan-drivers` on Debian and Ubuntu.
 //!
 //! The recording `tests/data/demo.blip` is 30 s of the outpost's simulator while a
 //! script invoked some of its actions, the preset `tests/data/demo-presets.json`
@@ -19,17 +19,19 @@
 //! looks for an outpost by default (or another port while an outpost runs there); the
 //! views and panels are rendered on their own.
 
-use super::view::{NO_PLOTS, View, ViewContext, Viewable};
+use super::view::{NO_PLOTS, View, ViewContext};
 use super::*;
-use egui_kittest::Harness;
+use blip_kit::widgets::testing::{ViewState, harness_builder, hover_tooltip, view_ui};
 use egui_kittest::kittest::Queryable;
-use std::net::TcpListener;
-use std::path::PathBuf;
-use std::sync::mpsc;
+use egui_kittest::{Harness, HarnessBuilder, SnapshotOptions, try_image_snapshot_options};
+use model::testing::{FakeTarget, block, frame, hello, record, sample};
+use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 const RECORDING: &[u8] = include_bytes!("../../tests/data/demo.blip");
 const PRESETS: &[u8] = include_bytes!("../../tests/data/demo-presets.json");
+/// Where the references are.
+const REFERENCES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../doc/source/screenshots");
 
 /// Pixels per point of the screenshots, for sharp images on high density screens.
 const PIXELS_PER_POINT: f32 = 2.0;
@@ -40,14 +42,104 @@ const VIEW: egui::Vec2 = egui::vec2(720.0, 380.0);
 /// The messages per second the menu bar shows, about those of the simulator.
 const RATE: f64 = 312.0;
 
-/// `doc/source/screenshots`, or the directory in `BLIP_SCREENSHOTS_DIR`.
-fn output_dir() -> PathBuf {
-    std::env::var_os("BLIP_SCREENSHOTS_DIR")
-        .filter(|dir| !dir.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| {
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../doc/source/screenshots")
-        })
+#[test]
+#[ignore = "needs a software renderer and TZ=UTC, see the module"]
+fn shots() {
+    assert_eq!(
+        std::env::var("TZ").as_deref(),
+        Ok("UTC"),
+        "the shots show times in UTC: run them with TZ=UTC, as ./check.sh and doc/shots.sh do"
+    );
+    let mut shots = Shots::default();
+    window_shots(&mut shots);
+    band_shots(&mut shots);
+    view_shots(&mut shots);
+    layout_shots(&mut shots);
+    panel_shots(&mut shots);
+    connection_shots(&mut shots);
+    memory_shots(&mut shots);
+    state_shots(&mut shots);
+
+    for entry in std::fs::read_dir(REFERENCES).expect("the references can be listed") {
+        let file = entry.expect("a reference").file_name();
+        let file = file.to_string_lossy();
+        // the .new, .diff and .old files of egui_kittest have a second dot
+        if let Some(name) = file.strip_suffix(".png")
+            && !name.contains('.')
+            && !shots.names.contains(name)
+        {
+            shots.failures.push(format!("gone: {file}"));
+        }
+    }
+    assert!(
+        shots.failures.is_empty(),
+        "{} failures, doc/shots.sh shows them:\n{}",
+        shots.failures.len(),
+        shots.failures.join("\n")
+    );
+}
+
+/// The names of the shots checked so far and what failed.
+#[derive(Default)]
+struct Shots {
+    names: HashSet<String>,
+    failures: Vec<String>,
+}
+
+impl Shots {
+    /// Checks the harness in the light and the dark theme against `name.png` and
+    /// `name-dark.png`.
+    fn check<State>(&mut self, harness: &mut Harness<'_, State>, name: &str) {
+        self.check_with(harness, name, render);
+    }
+
+    /// [`Self::check`] with the image that `render` makes of the harness.
+    fn check_with<State>(
+        &mut self,
+        harness: &mut Harness<'_, State>,
+        name: &str,
+        render: impl Fn(&mut Harness<'_, State>) -> image::RgbaImage,
+    ) {
+        // these references were rendered with another driver than lavapipe, which differs
+        // in anti-aliased pixels: up to 469 in a shot, view-heatmap-grid
+        const OTHER_DRIVER: [&str; 6] = [
+            "window",
+            "layout-nested-tabs",
+            "view-distribution-boxes-edges",
+            "view-distribution-box-tooltip",
+            "view-heatmap-grid",
+            "view-heatmap-grid-tooltip",
+        ];
+        let failed = if OTHER_DRIVER.contains(&name) { 500 } else { 0 };
+        let options =
+            (SnapshotOptions::default().output_path(REFERENCES)).max_failed_pixels(failed);
+        for (theme, suffix) in [(egui::Theme::Light, ""), (egui::Theme::Dark, "-dark")] {
+            harness.ctx.set_theme(theme);
+            harness.run_steps(4);
+            let image = render(harness);
+            let name = format!("{name}{suffix}");
+            if image.pixels().all(|pixel| pixel == image.get_pixel(0, 0)) {
+                self.failures.push(format!("blank: {name}.png"));
+            }
+            if let Err(error) = try_image_snapshot_options(&image, &name, &options) {
+                self.failures.push(error.to_string());
+            }
+            self.names.insert(name);
+        }
+    }
+}
+
+fn render<State>(harness: &mut Harness<'_, State>) -> image::RgbaImage {
+    (harness.render()).expect("rendering with wgpu works, see the module")
+}
+
+/// A harness `size` points large, in the theme of blip, rendered with wgpu, in steps of
+/// 1/4 s, as the references were rendered.
+fn builder<State>(size: egui::Vec2) -> HarnessBuilder<State> {
+    harness_builder(size)
+        .with_step_dt(1.0 / 4.0)
+        .with_pixels_per_point(PIXELS_PER_POINT)
+        .wgpu()
 }
 
 /// The messages of the recording, one after another.
@@ -76,35 +168,49 @@ fn send(model: &mut model::MemoryStore, message: &proto::Message) {
     *model = session.store;
 }
 
+/// What a target says about its mode trace: `description` and the labels of the modes.
+fn mode_metadata(description: &str) -> proto::Message {
+    proto::Message::TraceMetadata(proto::TraceMetadata {
+        path: "motor/mode".to_owned(),
+        description: description.to_owned(),
+        labels: [(0, "Idle"), (1, "Ramp"), (2, "Run"), (3, "Fault")]
+            .into_iter()
+            .map(|(number, label)| (number, label.to_owned()))
+            .collect(),
+        ..Default::default()
+    })
+}
+
+/// What a target says about the trace at `path`: its unit, description and expected
+/// range.
+fn metadata(
+    path: &str,
+    unit: &str,
+    description: &str,
+    range: Option<(f64, f64)>,
+) -> proto::Message {
+    proto::Message::TraceMetadata(proto::TraceMetadata {
+        path: path.to_owned(),
+        unit: unit.to_owned(),
+        description: description.to_owned(),
+        range: range.map(|(min, max)| proto::ExpectedRange { min, max }),
+        ..Default::default()
+    })
+}
+
 /// The demo model with what targets say about two traces: the unit, description and
 /// expected range of the motor speed, and the description and labels of a mode trace,
 /// which has a sample every 2 s.
 fn metadata_model() -> model::MemoryStore {
     let mut model = demo_model();
+    let speed = "Speed of the motor shaft, measured by the encoder";
     send(
         &mut model,
-        &proto::Message::TraceMetadata(proto::TraceMetadata {
-            path: "motor.speed_rpm".to_owned(),
-            unit: "rpm".to_owned(),
-            description: "Speed of the motor shaft, measured by the encoder".to_owned(),
-            range: Some(proto::ExpectedRange {
-                min: 0.0,
-                max: 3000.0,
-            }),
-            ..Default::default()
-        }),
+        &metadata("motor.speed_rpm", "rpm", speed, Some((0.0, 3000.0))),
     );
     send(
         &mut model,
-        &proto::Message::TraceMetadata(proto::TraceMetadata {
-            path: "motor/mode".to_owned(),
-            description: "Operating mode of the motor controller".to_owned(),
-            labels: [(0, "Idle"), (1, "Ramp"), (2, "Run"), (3, "Fault")]
-                .into_iter()
-                .map(|(number, label)| (number, label.to_owned()))
-                .collect(),
-            ..Default::default()
-        }),
+        &mode_metadata("Operating mode of the motor controller"),
     );
     let (oldest, newest) = model.time_span().expect("the recording has data");
     let period = 2_000_000_000;
@@ -113,14 +219,14 @@ fn metadata_model() -> model::MemoryStore {
         .collect();
     send(
         &mut model,
-        &proto::Message::Samples(proto::Samples {
-            path: "motor/mode".to_owned(),
+        &proto::Message::Samples(block(
+            "motor/mode",
             values,
-            times: proto::SampleTimes::Period {
+            proto::SampleTimes::Period {
                 timestamp: oldest,
                 period,
             },
-        }),
+        )),
     );
     model
 }
@@ -129,21 +235,10 @@ fn metadata_model() -> model::MemoryStore {
 /// tooltip.
 fn long_description_model() -> model::MemoryStore {
     let mut model = metadata_model();
-    send(
-        &mut model,
-        &proto::Message::TraceMetadata(proto::TraceMetadata {
-            path: "motor/mode".to_owned(),
-            description: "Operating mode of the motor controller: it idles until enabled, \
-                          ramps the speed up to the setpoint, runs there, and drops into \
-                          fault when the current limit trips"
-                .to_owned(),
-            labels: [(0, "Idle"), (1, "Ramp"), (2, "Run"), (3, "Fault")]
-                .into_iter()
-                .map(|(number, label)| (number, label.to_owned()))
-                .collect(),
-            ..Default::default()
-        }),
-    );
+    let description = "Operating mode of the motor controller: it idles until enabled, \
+                       ramps the speed up to the setpoint, runs there, and drops into \
+                       fault when the current limit trips";
+    send(&mut model, &mode_metadata(description));
     model
 }
 
@@ -151,18 +246,10 @@ fn long_description_model() -> model::MemoryStore {
 /// that has no samples.
 fn declared_model() -> model::MemoryStore {
     let mut model = demo_model();
+    let current = "Current of the motor winding";
     send(
         &mut model,
-        &proto::Message::TraceMetadata(proto::TraceMetadata {
-            path: "motor/current".to_owned(),
-            unit: "A".to_owned(),
-            description: "Current of the motor winding".to_owned(),
-            range: Some(proto::ExpectedRange {
-                min: 0.0,
-                max: 10.0,
-            }),
-            ..Default::default()
-        }),
+        &metadata("motor/current", "A", current, Some((0.0, 10.0))),
     );
     model
 }
@@ -170,36 +257,6 @@ fn declared_model() -> model::MemoryStore {
 fn demo_layout() -> layout::Layout {
     let mut presets = presets::read("demo-presets.json", PRESETS).expect("the demo presets read");
     layout::Layout::from_saved(presets.remove(0).layout)
-}
-
-/// Renders the harness in the light and the dark theme, to `name.png` and
-/// `name-dark.png`.
-fn save_both<State>(harness: &mut Harness<'_, State>, name: &str) {
-    save_both_with(harness, name, render);
-}
-
-fn render<State>(harness: &mut Harness<'_, State>) -> image::RgbaImage {
-    (harness.render()).expect("rendering with wgpu works, see doc/README.md")
-}
-
-/// [`save_both`] with the image that `render` makes of the harness.
-fn save_both_with<State>(
-    harness: &mut Harness<'_, State>,
-    name: &str,
-    render: impl Fn(&mut Harness<'_, State>) -> image::RgbaImage,
-) {
-    let dir = output_dir();
-    std::fs::create_dir_all(&dir).expect("the screenshots directory can be created");
-    for (theme, suffix) in [(egui::Theme::Light, ""), (egui::Theme::Dark, "-dark")] {
-        harness.ctx.set_theme(theme);
-        harness.run_steps(4);
-        let image = render(harness);
-        let path = dir.join(format!("{name}{suffix}.png"));
-        // opaque, so without the alpha channel, which makes the files smaller
-        let image = image::DynamicImage::ImageRgba8(image).into_rgb8();
-        image.save(&path).expect("the screenshot can be saved");
-        println!("wrote {}", path.display());
-    }
 }
 
 /// Paints the whole screen in `color`, also where the frame of a harness leaves it
@@ -219,47 +276,25 @@ fn step_until<State>(harness: &mut Harness<'_, State>, what: &str, done: impl Fn
     }
 }
 
-/// Serves one client on `listener`: once `go` arrives, sends it all `messages` in
-/// batches, as an outpost passing on a target's batches would, then reads what it
-/// sends until it disconnects.
-fn serve(listener: TcpListener, messages: Vec<Vec<u8>>, go: mpsc::Receiver<()>) {
-    let (stream, _) = listener.accept().expect("blip connects");
-    let mut socket = tungstenite::accept(stream).expect("a WebSocket handshake");
-    go.recv().ok();
-    for batch in messages.chunks(100) {
-        if socket
-            .send(tungstenite::Message::Binary(batch.concat().into()))
-            .is_err()
-        {
-            return;
-        }
-    }
-    while socket.read().is_ok() {}
-}
-
-#[test]
-#[ignore = "renders the screenshots of the documentation, see the module"]
-fn screenshots_window() {
-    // where blip looks for an outpost by default, or any free port if an outpost is
-    // running there, which then shows in the address
-    let listener = TcpListener::bind("127.0.0.1:3000")
-        .or_else(|_| TcpListener::bind("127.0.0.1:0"))
-        .expect("a port to serve the recording on");
-    let address = format!(
-        "ws://127.0.0.1:{}/ws/outpost",
-        listener.local_addr().expect("a bound port").port()
-    );
+fn window_shots(shots: &mut Shots) {
+    // verifies REQ_APP_SF_CLICK_FILLS, REQ_APP_SF_NO_LINES
+    // verifies REQ_MEM_CHIP
     let messages = messages();
     let total = messages.len();
-    let (go, wait) = mpsc::channel();
-    std::thread::spawn(move || serve(listener, messages, wait));
+    // where blip looks for an outpost by default, or a free port while an outpost holds
+    // it; the window does not show the port. Once `go` sends, the client gets the
+    // messages in batches, as an outpost passing on a target's batches would.
+    let (go, wait) = mpsc::channel::<()>();
+    let wait = Mutex::new(wait);
+    let batches: Vec<Vec<u8>> = messages.chunks(100).map(<[_]>::concat).collect();
+    let send = FakeTarget::frames(&batches, false);
+    let address = FakeTarget::serve("127.0.0.1:3000/ws/outpost", move |socket| {
+        wait.lock().unwrap().recv().ok();
+        send(socket);
+    })
+    .url;
 
-    let mut harness = Harness::builder()
-        .with_context_setup(blip_kit::widgets::theme::install)
-        .with_size(WINDOW)
-        .with_pixels_per_point(PIXELS_PER_POINT)
-        .wgpu()
-        .build_eframe(|cc| App::new(cc, Start::default()));
+    let mut harness = builder(WINDOW).build_eframe(|cc| App::new(cc, Start::default()));
     let app = harness.state_mut();
     app.layout = demo_layout();
     app.connections.set_saved(
@@ -302,98 +337,107 @@ fn screenshots_window() {
         per_second: Some(RATE),
     };
     harness.run_steps(4);
-    save_both(&mut harness, "window");
+    shots.check(&mut harness, "window");
 
     let app = harness.state_mut();
     app.layout.select_named("Sensors");
     app.layout.select_named("Robot");
     harness.run_steps(4);
-    save_both(&mut harness, "window-sensors");
+    shots.check(&mut harness, "window-sensors");
 }
 
-/// What a view on its own is shown with.
-struct ViewShot {
-    model: model::MemoryStore,
-    time: time::TimeRange,
-    invoker: model::actions::Invoker,
-    view: View,
-}
-
-/// Renders the view of `json`, the saved form of a view, on its own, with the last
-/// 20 s of the recording and the cursor 6 s before its end.
-fn view_shot(name: &str, json: &str) {
-    view_shot_of(name, demo_model(), json, None);
-}
-
-/// Renders the view of `json` on its own as [`view_shot`] does, with the last 20 s of
-/// `model`, and the pointer at `hover` if given.
-fn view_shot_of(name: &str, model: model::MemoryStore, json: &str, hover: Option<egui::Pos2>) {
-    view_shot_with(name, model, json, |harness| {
-        if let Some(at) = hover {
-            harness.hover_at(at);
-            // long enough for the tooltip to open
-            harness.run_steps(40);
+/// The menu band with File hovered, pressed and open.
+fn band_shots(shots: &mut Shots) {
+    // verifies REQ_APP_HL_STATES
+    for (name, height) in [
+        ("band-menu-hover", 40.0),
+        ("band-menu-pressed", 40.0),
+        ("band-menu-open", 200.0),
+    ] {
+        // short steps: a press held longer than a click is a drag, which shows no press
+        let builder = builder(egui::vec2(720.0, height)).with_step_dt(1.0 / 60.0);
+        let mut harness = builder.build_ui_state(
+            |ui, app: &mut App| {
+                paint_background(ui, ui.tokens().canvas);
+                // as wide as the screen, as in the app, not within the harness' margin
+                let screen = egui::UiBuilder::new().max_rect(ui.ctx().content_rect());
+                ui.scope_builder(screen, |ui| {
+                    let margin = egui::Margin::symmetric(theme::PADDING as i8, theme::GAP as i8);
+                    let band = egui::Frame::NONE
+                        .fill(ui.tokens().band)
+                        .inner_margin(margin);
+                    band.show(ui, |ui| app.menu_ui(ui));
+                });
+            },
+            App::default(),
+        );
+        harness.run_steps(2);
+        let file = harness.get_by_label("File").rect().center();
+        harness.event(egui::Event::PointerMoved(file));
+        harness.run_steps(2);
+        match name {
+            "band-menu-hover" => {}
+            "band-menu-pressed" => harness.event(egui::Event::PointerButton {
+                pos: file,
+                button: egui::PointerButton::Primary,
+                pressed: true,
+                modifiers: egui::Modifiers::NONE,
+            }),
+            _ => {
+                harness.get_by_label("File").click();
+                harness.run_steps(2);
+                harness.event(egui::Event::PointerGone);
+            }
         }
-    });
+        harness.run_steps(4);
+        shots.check(&mut harness, name);
+    }
 }
 
-/// Renders the view as [`view_shot_of`] does, after `act` acted on the harness.
-fn view_shot_with(
+/// Renders the view of `json`, the saved form of a view, on its own, with the last 20 s
+/// of `model` and the cursor 6 s before its end, after `act` acted on the harness.
+fn view_shot(
+    shots: &mut Shots,
     name: &str,
     model: model::MemoryStore,
     json: &str,
-    act: impl FnOnce(&mut Harness<'_, ViewShot>),
+    act: impl FnOnce(&mut Harness<'_, ViewState<View>>),
 ) {
-    let mut time = time::TimeRange::default();
-    time.fit(&model);
-    let latest = time.latest().expect("the recording has data");
-    time.pan_zoom(latest - 20.0, latest);
-    time.set_cursor(latest - 6.0);
-    let mut invoker = model::actions::Invoker::default();
-    // the actions of the recording, which has no connection names, are connected
-    invoker.connected.insert(String::new());
-    invoker.recording = true;
     let view = serde_json::from_str(json).expect("a view");
-    let shot = ViewShot {
-        model,
-        time,
-        invoker,
-        view,
-    };
+    let mut shot = ViewState::new(view, model);
+    shot.time.fit(&shot.model);
+    let latest = shot.time.latest().expect("the recording has data");
+    shot.time.pan_zoom(latest - 20.0, latest);
+    shot.time.set_cursor(latest - 6.0);
+    // the actions of the recording, which has no connection names, are connected
+    shot.invoker.connected.insert(String::new());
+    shot.invoker.recording = true;
 
-    let mut harness = Harness::builder()
-        .with_context_setup(blip_kit::widgets::theme::install)
-        .with_size(VIEW)
-        .with_pixels_per_point(PIXELS_PER_POINT)
-        .wgpu()
-        .build_ui_state(
-            |ui, shot: &mut ViewShot| {
-                let now = ui.input(|input| input.time);
-                shot.time.update(&shot.model, now);
-                let tokens = ui.tokens();
-                // the canvas behind the card, as in the app
-                paint_background(ui, tokens.canvas);
-                egui::Frame::NONE
-                    .fill(tokens.card)
-                    .corner_radius(4)
-                    .inner_margin(8)
-                    .show(ui, |ui| {
-                        ui.set_min_size(ui.available_size());
-                        let mut context =
-                            ViewContext::new(&shot.model, &mut shot.time, &mut shot.invoker);
-                        shot.view.view(ui, &mut context);
-                    });
-            },
-            shot,
-        );
+    let mut harness = builder(VIEW).build_ui_state(
+        |ui, shot: &mut ViewState<View>| {
+            let tokens = ui.tokens();
+            // the canvas behind the card, as in the app
+            paint_background(ui, tokens.canvas);
+            egui::Frame::NONE
+                .fill(tokens.card)
+                .corner_radius(4)
+                .inner_margin(8)
+                .show(ui, |ui| {
+                    ui.set_min_size(ui.available_size());
+                    view_ui(ui, shot, false);
+                });
+        },
+        shot,
+    );
     harness.run_steps(4);
     act(&mut harness);
-    save_both(&mut harness, name);
+    shots.check(&mut harness, name);
 }
 
-#[test]
-#[ignore = "renders the screenshots of the documentation, see the module"]
-fn screenshots_views() {
+fn view_shots(shots: &mut Shots) {
+    // verifies REQ_LIB_QUERY_VIEWS_SAME, REQ_META_PROPS, REQ_VIS_DIST_BOX, REQ_VIS_DIST_SHOW
+    // verifies REQ_VIS_HIST, REQ_VIS_HIST_MARKERS, REQ_VIS_HIST_ORIENT, REQ_VIS_TOOLTIP
+    // verifies REQ_VIS_HIST_HOVER
     let views = [
         (
             "view-plot",
@@ -445,84 +489,112 @@ fn screenshots_views() {
         ),
     ];
     for (name, json) in views {
-        view_shot(name, json);
+        view_shot(shots, name, demo_model(), json, |_| {});
     }
-    // bands that write the labels a target declares
-    view_shot_of(
-        "view-states-labels",
-        metadata_model(),
-        r#"{"name": "Motor", "kind": {"States": {"traces": ["motor.state", "motor/mode"]}}}"#,
-        None,
-    );
-    // the tooltip over the lower band row: the label, the number faint, and the
-    // description of the trace
-    view_shot_of(
-        "view-states-labels-tooltip",
-        metadata_model(),
-        r#"{"name": "Motor", "kind": {"States": {"traces": ["motor.state", "motor/mode"]}}}"#,
-        Some(egui::pos2(360.0, 270.0)),
-    );
 
-    // the plot of a labelled trace: the tooltip writes the label, the number faint, and
-    // the description wrapped
-    view_shot_of(
-        "view-plot-labels-tooltip",
-        long_description_model(),
-        r#"{"name": "Motor", "kind": {"Plot": {"traces": ["motor.speed_rpm", "motor/mode"]}}}"#,
-        Some(egui::pos2(345.0, 345.0)),
-    );
-    // label cells in the table
-    view_shot_of(
-        "view-table-labels",
-        metadata_model(),
-        r#"{"name": "Values", "kind": {"Table": {"traces": ["motor.speed_rpm", "motor.state", "motor/mode"]}}}"#,
-        None,
-    );
+    let centre = Some(VIEW.to_pos2() * 0.5);
+    let views: [(_, fn() -> model::MemoryStore, _, _); 11] = [
+        // bands that write the labels a target declares
+        (
+            "view-states-labels",
+            metadata_model,
+            r#"{"name": "Motor", "kind": {"States": {"traces": ["motor.state", "motor/mode"]}}}"#,
+            None,
+        ),
+        // the tooltip over the lower band row: the label, the number faint, and the
+        // description of the trace
+        (
+            "view-states-labels-tooltip",
+            metadata_model,
+            r#"{"name": "Motor", "kind": {"States": {"traces": ["motor.state", "motor/mode"]}}}"#,
+            Some(egui::pos2(360.0, 270.0)),
+        ),
+        // the plot of a labelled trace: the tooltip writes the label, the number faint,
+        // and the description wrapped
+        (
+            "view-plot-labels-tooltip",
+            long_description_model,
+            r#"{"name": "Motor", "kind": {"Plot": {"traces": ["motor.speed_rpm", "motor/mode"]}}}"#,
+            Some(egui::pos2(345.0, 345.0)),
+        ),
+        // label cells in the table
+        (
+            "view-table-labels",
+            metadata_model,
+            r#"{"name": "Values", "kind": {"Table": {"traces": ["motor.speed_rpm", "motor.state", "motor/mode"]}}}"#,
+            None,
+        ),
+        // a plot of a declared trace without samples: its legend and its expected range
+        (
+            "view-plot-declared",
+            declared_model,
+            r#"{"name": "Motor", "kind": {"Plot": {"traces": ["motor/current"]}}}"#,
+            None,
+        ),
+        // a table with a declared trace, marked as in the tree
+        (
+            "view-table-declared",
+            declared_model,
+            r#"{"name": "Values", "kind": {"Table": {"traces": ["motor.speed_rpm", "motor.state", "motor/current"]}}}"#,
+            None,
+        ),
+        // boxes of loop timings at their edge cases: many outliers, a long name, no
+        // samples in the window, all samples equal, and a fixed value range that one box
+        // lies beyond and one whisker is cut at
+        (
+            "view-distribution-boxes-edges",
+            timing_model,
+            r#"{"name": "Loop timing", "kind": {"Distribution": {"traces": ["loop/period", "motor/current_controller_integrator_feedback_period_measured", "sensor/sample_period", "timer/fixed_tick", "comms/poll_period", "adc/conversion"], "show": "Boxes", "range": [900.0, 1100.0]}}}"#,
+            None,
+        ),
+        // the tooltip of the middle one of three boxes, under the pointer
+        (
+            "view-distribution-box-tooltip",
+            timing_model,
+            r#"{"name": "Loop timing", "kind": {"Distribution": {"traces": ["adc/conversion", "loop/period", "motor/current_controller_integrator_feedback_period_measured"], "show": "Boxes"}}}"#,
+            centre,
+        ),
+        // the tooltip of a bin at the right edge: as wide as its texts, the names, shares
+        // and counts of each row lined up
+        (
+            "view-distribution-tooltip-edge",
+            demo_model,
+            r#"{"name": "Pose spread", "kind": {"Distribution": {"traces": ["robot/pose.x", "robot/pose.y"]}}}"#,
+            Some(egui::pos2(660.0, 250.0)),
+        ),
+        // the tooltip of a plot and of a heatmap cell, under the pointer
+        (
+            "view-plot-tooltip",
+            demo_model,
+            r#"{"name": "Pose", "kind": {"Plot": {"traces": ["robot/pose.x", "robot/pose.y", "robot/pose.heading"]}}}"#,
+            centre,
+        ),
+        (
+            "view-heatmap-grid-tooltip",
+            demo_model,
+            r#"{"name": "Thermal", "kind": {"Heatmap": {"traces": ["thermal/frame"]}}}"#,
+            centre,
+        ),
+    ];
+    for (name, model, json, hover) in views {
+        view_shot(shots, name, model(), json, |harness| {
+            if let Some(at) = hover {
+                hover_tooltip(harness, at);
+            }
+        });
+    }
 
-    // a plot of a declared trace without samples: its legend and its expected range
-    view_shot_of(
-        "view-plot-declared",
-        declared_model(),
-        r#"{"name": "Motor", "kind": {"Plot": {"traces": ["motor/current"]}}}"#,
-        None,
-    );
-    // a table with a declared trace, marked as in the tree
-    view_shot_of(
-        "view-table-declared",
-        declared_model(),
-        r#"{"name": "Values", "kind": {"Table": {"traces": ["motor.speed_rpm", "motor.state", "motor/current"]}}}"#,
-        None,
-    );
-
-    // boxes of loop timings at their edge cases: many outliers, a long name, no
-    // samples in the window, all samples equal, and a fixed value range that one box
-    // lies beyond and one whisker is cut at
-    view_shot_of(
-        "view-distribution-boxes-edges",
-        timing_model(),
-        r#"{"name": "Loop timing", "kind": {"Distribution": {"traces": ["loop/period", "motor/current_controller_integrator_feedback_period_measured", "sensor/sample_period", "timer/fixed_tick", "comms/poll_period", "adc/conversion"], "show": "Boxes", "range": [900.0, 1100.0]}}}"#,
-        None,
-    );
-    // the tooltip of the middle one of three boxes, under the pointer
-    view_shot_of(
-        "view-distribution-box-tooltip",
-        timing_model(),
-        r#"{"name": "Loop timing", "kind": {"Distribution": {"traces": ["adc/conversion", "loop/period", "motor/current_controller_integrator_feedback_period_measured"], "show": "Boxes"}}}"#,
-        Some(VIEW.to_pos2() * 0.5),
-    );
-    // the tooltip of a plot and of a heatmap cell, under the pointer
-    view_shot_of(
-        "view-plot-tooltip",
-        demo_model(),
-        r#"{"name": "Pose", "kind": {"Plot": {"traces": ["robot/pose.x", "robot/pose.y", "robot/pose.heading"]}}}"#,
-        Some(VIEW.to_pos2() * 0.5),
-    );
-    view_shot_of(
-        "view-heatmap-grid-tooltip",
+    // a grid large enough that its cells, at least 40 points wide, write their values
+    view_shot(
+        shots,
+        "view-heatmap-grid-large",
         demo_model(),
         r#"{"name": "Thermal", "kind": {"Heatmap": {"traces": ["thermal/frame"]}}}"#,
-        Some(VIEW.to_pos2() * 0.5),
+        |harness| {
+            harness.set_size(egui::vec2(720.0, 480.0));
+        },
     );
+
     // the filter of the path column, open, with records at several paths
     let mut model = demo_model();
     let (_, newest) = model.time_span().expect("the recording has data");
@@ -531,15 +603,11 @@ fn screenshots_views() {
         (7, "log/motor/left", 2, "speed limit reached"),
         (4, "log/motor/right", 4, "overcurrent 4.2 A"),
     ] {
-        let record = proto::Message::Log(proto::LogRecord {
-            timestamp: newest - seconds * 1_000_000_000,
-            path: path.to_owned(),
-            level,
-            message: message.to_owned(),
-        });
+        let record = record(newest - seconds * 1_000_000_000, path, level, message);
         send(&mut model, &record);
     }
-    view_shot_with(
+    view_shot(
+        shots,
         "view-logs-path-filter",
         model,
         r#"{"name": "Log", "kind": {"Logs": {}}, "wildcards": [""]}"#,
@@ -551,36 +619,18 @@ fn screenshots_views() {
     );
 }
 
-/// Renders the traces panel of [`declared_model`] with the view `view` of the demo
-/// layout selected and `checked` checked for it besides its own traces.
-fn declared_panel_shot(name: &str, view: &str, checked: &[&str]) {
-    let mut app = App::default();
-    app.state.session.store = declared_model();
-    app.layout = demo_layout();
-    app.layout.select_named(view);
-    let view = app.layout.selected_view_mut().expect("a selected view");
-    let selection = view.selection_mut().expect("the view picks traces");
-    selection
-        .paths
-        .extend(checked.iter().map(|path| path.to_string()));
-    let mut harness = Harness::builder()
-        .with_context_setup(blip_kit::widgets::theme::install)
-        .with_size(egui::vec2(300.0, 640.0))
-        .with_pixels_per_point(PIXELS_PER_POINT)
-        .wgpu()
-        .build_ui_state(
-            |ui, app: &mut App| {
-                paint_background(ui, ui.visuals().panel_fill);
-                app.traces_panel_ui(ui);
-            },
-            app,
-        );
-    harness.run_steps(4);
-    save_both(&mut harness, name);
-}
+/// The paths of the loop timings of [`timing_model`].
+const TIMINGS: [&str; 6] = [
+    "loop/period",
+    "motor/current_controller_integrator_feedback_period_measured",
+    "sensor/sample_period",
+    "timer/fixed_tick",
+    "comms/poll_period",
+    "adc/conversion",
+];
 
 /// A model of 30 s of loop timings in µs at 100 Hz, made up for the edge cases of the
-/// boxes, see [`screenshots_views`].
+/// boxes, see [`view_shots`].
 fn timing_model() -> model::MemoryStore {
     // a fixed sequence of pseudo random numbers in [0, 1), xorshift
     let mut seed = 0x2545_f491_4f6c_dd1d_u64;
@@ -592,15 +642,7 @@ fn timing_model() -> model::MemoryStore {
     };
     // about normal around 0 with a spread of about `sigma`
     let mut normal = move |sigma: f64| (random() + random() + random() - 1.5) * 2.0 * sigma;
-    let mut model = model::MemoryStore::default();
-    let append = |model: &mut model::MemoryStore, path: &str, seconds: f64, value: f64| {
-        model.traces.append(&proto::Sample {
-            timestamp: (seconds * 1.0e9).round() as u64,
-            path: path.to_owned(),
-            value: proto::Data::Float(value),
-        });
-    };
-    for index in 0..3000 {
+    model_at_100_hz(TIMINGS, "µs", |index| {
         let seconds = f64::from(index) * 0.01;
         // jitter with a spike in every tenth sample, early or late
         let spike = if index % 10 == 3 {
@@ -609,54 +651,39 @@ fn timing_model() -> model::MemoryStore {
         } else {
             0.0
         };
-        append(
-            &mut model,
-            "loop/period",
-            seconds,
-            1003.7 + normal(4.0) + spike,
-        );
-        append(
-            &mut model,
-            "motor/current_controller_integrator_feedback_period_measured",
-            seconds,
-            1024.3 + normal(12.0),
-        );
-        // only in the first 5 s, before the shown window
-        if seconds < 5.0 {
-            append(
-                &mut model,
-                "sensor/sample_period",
-                seconds,
-                997.0 + normal(3.0),
-            );
-        }
-        append(&mut model, "timer/fixed_tick", seconds, 987.0);
-        // beyond the value range
-        append(
-            &mut model,
-            "comms/poll_period",
-            seconds,
-            1183.0 + normal(9.0),
-        );
-        // the lower whisker below the value range
-        append(&mut model, "adc/conversion", seconds, 945.6 + normal(30.0));
-    }
-    for path in [
-        "loop/period",
-        "motor/current_controller_integrator_feedback_period_measured",
-        "sensor/sample_period",
-        "timer/fixed_tick",
-        "comms/poll_period",
-        "adc/conversion",
-    ] {
-        send(
-            &mut model,
-            &proto::Message::TraceMetadata(proto::TraceMetadata {
+        // by TIMINGS: the spikes, a long name, only in the first 5 s (before the shown
+        // window), all equal, beyond the value range and the lower whisker below it
+        [
+            Some(1003.7 + normal(4.0) + spike),
+            Some(1024.3 + normal(12.0)),
+            (seconds < 5.0).then(|| 997.0 + normal(3.0)),
+            Some(987.0),
+            Some(1183.0 + normal(9.0)),
+            Some(945.6 + normal(30.0)),
+        ]
+    })
+}
+
+/// A model of 30 s of the traces at `paths` in `unit` at 100 Hz, with the values that
+/// `values` gives for the index of a sample; a trace has no sample where it gives `None`.
+fn model_at_100_hz<const N: usize>(
+    paths: [&str; N],
+    unit: &str,
+    mut values: impl FnMut(u32) -> [Option<f64>; N],
+) -> model::MemoryStore {
+    let mut model = model::MemoryStore::default();
+    for index in 0..3000 {
+        for (path, value) in paths.into_iter().zip(values(index)) {
+            let Some(value) = value else { continue };
+            model.traces.append(&proto::Sample {
+                timestamp: u64::from(index) * 10_000_000,
                 path: path.to_owned(),
-                unit: "µs".to_owned(),
-                ..Default::default()
-            }),
-        );
+                value: proto::Data::Float(value),
+            });
+        }
+    }
+    for path in paths {
+        send(&mut model, &metadata(path, unit, "", None));
     }
     model
 }
@@ -670,9 +697,16 @@ struct LayoutShot {
 }
 
 /// Renders the layout of `json`, the saved form of a layout, `size` large, with the
-/// last 20 s of the recording and the cursor 6 s before its end.
-fn layout_shot(name: &str, size: egui::Vec2, json: &str) {
-    let model = demo_model();
+/// last 20 s of `model` and the cursor 6 s before its end, after `act` acted on the
+/// harness.
+fn layout_shot(
+    shots: &mut Shots,
+    name: &str,
+    size: egui::Vec2,
+    model: model::MemoryStore,
+    json: &str,
+    act: impl FnOnce(&mut Harness<'_, LayoutShot>),
+) {
     let mut time = time::TimeRange::default();
     time.fit(&model);
     let latest = time.latest().expect("the recording has data");
@@ -685,44 +719,176 @@ fn layout_shot(name: &str, size: egui::Vec2, json: &str) {
         invoker: model::actions::Invoker::default(),
         layout: layout::Layout::from_saved(saved),
     };
-    let mut harness = Harness::builder()
-        .with_context_setup(blip_kit::widgets::theme::install)
-        .with_size(size)
-        .with_pixels_per_point(PIXELS_PER_POINT)
-        .wgpu()
-        .build_ui_state(
-            |ui, shot: &mut LayoutShot| {
-                let now = ui.input(|input| input.time);
-                shot.time.update(&shot.model, now);
-                paint_background(ui, ui.tokens().canvas);
-                egui::Frame::NONE
-                    .inner_margin(CENTRE_MARGIN)
-                    .show(ui, |ui| {
-                        let mut context =
-                            ViewContext::new(&shot.model, &mut shot.time, &mut shot.invoker);
-                        shot.layout.ui(ui, &mut context);
-                    });
-            },
-            shot,
-        );
+    let mut harness = builder(size).build_ui_state(
+        |ui, shot: &mut LayoutShot| {
+            let now = ui.input(|input| input.time);
+            shot.time.update(&shot.model, now);
+            paint_background(ui, ui.tokens().canvas);
+            egui::Frame::NONE
+                .inner_margin(CENTRE_MARGIN)
+                .show(ui, |ui| {
+                    let mut context =
+                        ViewContext::new(&shot.model, &mut shot.time, &mut shot.invoker);
+                    shot.layout.ui(ui, &mut context);
+                });
+        },
+        shot,
+    );
     harness.run_steps(4);
-    save_both(&mut harness, name);
+    act(&mut harness);
+    shots.check(&mut harness, name);
 }
 
-#[test]
-#[ignore = "renders the screenshots of the documentation, see the module"]
-fn screenshots_layouts() {
+fn layout_shots(shots: &mut Shots) {
+    // verifies REQ_APP_HL_CHOSEN, REQ_APP_SF_CLICK_FILLS
+    // verifies REQ_APP_SF_NO_LINES, REQ_LAY_CARD, REQ_LAY_NEST
+    // verifies REQ_VIS_DIST_BOX, REQ_VIS_DIST_SHOW, REQ_VIS_HIST, REQ_VIS_HIST_MARKERS
+    // verifies REQ_VIS_HIST_ORIENT, REQ_VIS_LEGEND
+    let size = egui::vec2(1000.0, 380.0);
     // a sideways distribution linked to the plot beside it, view 0, showing its traces,
     // as bars and as boxes
     for (name, show) in [
         ("view-distribution-sideways", "Bars"),
         ("view-distribution-boxes-sideways", "Boxes"),
     ] {
-        layout_shot(name, egui::vec2(1000.0, 380.0), &linked_distribution(show));
+        layout_shot(
+            shots,
+            name,
+            size,
+            demo_model(),
+            &linked_distribution(show),
+            |_| {},
+        );
     }
     // a plot beside a group of two tabs of a view each, which lie in one card with their
-    // tab row
-    layout_shot("layout-nested-tabs", egui::vec2(1000.0, 380.0), NESTED_TABS);
+    // tab row, the plot unselected and selected
+    layout_shot(
+        shots,
+        "layout-nested-tabs",
+        size,
+        demo_model(),
+        NESTED_TABS,
+        |_| {},
+    );
+    let select = |harness: &mut Harness<'_, LayoutShot>| {
+        harness.state_mut().layout.select_named("Acceleration");
+    };
+    layout_shot(
+        shots,
+        "layout-selected",
+        size,
+        demo_model(),
+        NESTED_TABS,
+        select,
+    );
+    // a group of two tabs in the open tab of another, within its padding
+    let size = egui::vec2(720.0, 380.0);
+    layout_shot(
+        shots,
+        "layout-tab-group-in-tab",
+        size,
+        demo_model(),
+        TAB_GROUP_IN_TAB,
+        |_| {},
+    );
+
+    // the view picker of an empty tab under the pointer, as buttons and as icons
+    let heatmap = view::ViewType::Heatmap;
+    for (name, size, label) in [
+        ("layout-picker", size, heatmap.name()),
+        (
+            "layout-picker-icons",
+            egui::vec2(320.0, 180.0),
+            heatmap.icon(),
+        ),
+    ] {
+        let hover = |harness: &mut Harness<'_, LayoutShot>| harness.get_by_label(label).hover();
+        layout_shot(shots, name, size, demo_model(), EMPTY_TAB, hover);
+    }
+
+    // boxes upright and sideways too narrow for the names of their rows, which are cut;
+    // and the title legend of a narrow distribution, which cuts the names
+    let boxes = |orientation| {
+        format!(
+            r#"{{"View": {{"name": "{orientation}", "kind": {{"Distribution": {{"traces": ["{}", "{}"], "show": "Boxes", "orientation": "{orientation}"}}}}}}}}"#,
+            JOINTS[0], JOINTS[1]
+        )
+    };
+    let narrow = format!(
+        r#"{{"Group": {{"name": "Joints", "kind": "Horizontal", "children": [{}, {}]}}}}"#,
+        boxes("Upright"),
+        boxes("Sideways")
+    );
+    let size = egui::vec2(640.0, 240.0);
+    layout_shot(
+        shots,
+        "view-distribution-boxes-narrow",
+        size,
+        joint_model(),
+        &narrow,
+        |_| {},
+    );
+    let legend = format!(
+        r#"{{"Group": {{"name": "Joints", "kind": "Horizontal", "shares": [1.5, 1.0], "children": [
+            {{"View": {{"name": "Errors", "kind": {{"Plot": {{"traces": ["{0}", "{1}"]}}}}}}}},
+            {{"View": {{"name": "Spread", "kind": {{"Distribution": {{"traces": ["{0}", "{1}"]}}}}}}}}
+        ]}}}}"#,
+        JOINTS[0], JOINTS[1]
+    );
+    layout_shot(
+        shots,
+        "view-distribution-legend-cut",
+        size,
+        joint_model(),
+        &legend,
+        |_| {},
+    );
+}
+
+/// The saved form of a layout of the group of tabs "Inner", holding a plot and a log
+/// view, as the open tab of the group of tabs "Outer", in the open tab "Overview".
+const TAB_GROUP_IN_TAB: &str = r#"{"Group": {"name": "Pages", "kind": "Tabs", "active": 0, "children": [
+  {"Group": {"name": "Overview", "kind": "Horizontal", "children": [
+    {"Group": {"name": "Outer", "kind": "Tabs", "active": 0, "children": [
+      {"Group": {"name": "Inner", "kind": "Tabs", "active": 0, "children": [
+        {"Group": {"name": "Speed", "kind": "Vertical", "children": [
+          {"View": {"name": "Motor speed", "kind": {"Plot": {"traces": ["motor.speed_rpm"]}}}}
+        ]}},
+        {"Group": {"name": "Log", "kind": "Vertical", "children": [
+          {"View": {"name": "Log", "kind": {"Logs": {}}, "wildcards": [""]}}
+        ]}}
+      ]}},
+      {"Group": {"name": "Values", "kind": "Vertical", "children": [
+        {"View": {"name": "Values", "kind": {"Table": {"traces": ["motor.speed_rpm"]}}}}
+      ]}}
+    ]}}
+  ]}}
+]}}"#;
+
+/// The saved form of a layout whose open tab is empty.
+const EMPTY_TAB: &str = r#"{"Group": {"name": "Pages", "kind": "Tabs", "active": 0, "children": [
+  {"Group": {"name": "Overview", "kind": "Vertical", "children": []}}
+]}}"#;
+
+/// The paths of the position errors of [`joint_model`], whose names are long.
+const JOINTS: [&str; 2] = [
+    "arm/joint.shoulder_position_error",
+    "arm/joint.elbow_position_error",
+];
+
+/// A model of 30 s of the position errors of two joints in rad at 100 Hz.
+fn joint_model() -> model::MemoryStore {
+    model_at_100_hz(JOINTS, "rad", |index| {
+        // slow triangles with some jitter, without floating point functions that may
+        // differ by platform
+        let triangle =
+            |period: u32| f64::from((index % period).abs_diff(period / 2)) / f64::from(period);
+        let jitter = |prime: u32| f64::from(index * prime % 11) / 11.0;
+        [
+            Some(0.04 * triangle(700) - 0.01 + 0.004 * jitter(37)),
+            Some(0.03 * triangle(1100) - 0.005 + 0.003 * jitter(53)),
+        ]
+    })
 }
 
 /// The saved form of a layout of a group of two tabs, the first holding the plot
@@ -753,81 +919,95 @@ fn linked_distribution(show: &str) -> String {
     )
 }
 
-#[test]
-#[ignore = "renders the screenshots of the documentation, see the module"]
-fn screenshots_panels() {
+/// The traces panel of `app`, `size` large, on the fill of the panels.
+fn traces_harness(app: App, size: egui::Vec2) -> Harness<'static, App> {
+    let mut harness = builder(size).build_ui_state(
+        |ui, app: &mut App| {
+            paint_background(ui, ui.visuals().panel_fill);
+            app.traces_panel_ui(ui);
+        },
+        app,
+    );
+    harness.run_steps(4);
+    harness
+}
+
+/// The bottom panel of `state`, on the fill of the panels.
+fn bottom_harness(state: State) -> Harness<'static, State> {
+    let mut harness = builder(egui::vec2(1200.0, 76.0)).build_ui_state(
+        |ui, state: &mut State| {
+            let now = ui.input(|input| input.time);
+            state.time.update(&state.session.store, now);
+            paint_background(ui, ui.visuals().panel_fill);
+            state.bottom_ui(ui, true);
+        },
+        state,
+    );
+    harness.run_steps(4);
+    harness
+}
+
+fn panel_shots(shots: &mut Shots) {
+    // verifies REQ_META_PROPS, REQ_VIS_DIST_BOX, REQ_VIS_DIST_SHOW
     // the traces panel, choosing the traces of a plot
     let mut app = App::default();
     app.state.session.store = demo_model();
     app.layout = demo_layout();
     app.layout.select_named("Acceleration");
-    let mut harness = Harness::builder()
-        .with_context_setup(blip_kit::widgets::theme::install)
-        .with_size(egui::vec2(300.0, 520.0))
-        .with_pixels_per_point(PIXELS_PER_POINT)
-        .wgpu()
-        .build_ui_state(
-            |ui, app: &mut App| {
-                // the panels are drawn on their own fill
-                paint_background(ui, ui.visuals().panel_fill);
-                app.traces_panel_ui(ui);
-            },
-            app,
-        );
-    harness.run_steps(4);
-    save_both(&mut harness, "panel-traces");
+    let mut harness = traces_harness(app, egui::vec2(300.0, 520.0));
+    shots.check(&mut harness, "panel-traces");
     // the search in what the view can show, with the count of the checked ones it hides
     harness.state_mut().trace_scope = view::trace_selection::Scope::Showable;
     harness.state_mut().trace_search = "gyro".to_owned();
     harness.run_steps(4);
-    save_both(&mut harness, "panel-traces-scope");
+    shots.check(&mut harness, "panel-traces-scope");
     // a search that matches nothing
     harness.state_mut().trace_search = "zzz".to_owned();
     harness.run_steps(4);
-    save_both(&mut harness, "panel-traces-empty");
+    shots.check(&mut harness, "panel-traces-empty");
     // a narrow panel, in Checked
     harness.set_size(egui::vec2(180.0, 520.0));
     harness.state_mut().trace_scope = view::trace_selection::Scope::Checked;
     harness.state_mut().trace_search.clear();
     harness.run_steps(4);
-    save_both(&mut harness, "panel-traces-narrow");
+    shots.check(&mut harness, "panel-traces-narrow");
     // no view selected: a plain list
     harness.set_size(egui::vec2(300.0, 520.0));
     harness.state_mut().layout = demo_layout();
     harness.run_steps(4);
-    save_both(&mut harness, "panel-traces-no-view");
+    shots.check(&mut harness, "panel-traces-no-view");
 
-    // a trace the target declared without samples, and a checked one that is neither
-    // received nor declared
-    declared_panel_shot(
-        "panel-traces-declared",
-        "Acceleration",
-        &["motor/current", "motor/torque"],
-    );
-    // a heatmap can show no declared trace before its samples tell it is an array
-    declared_panel_shot("heatmap-declared", "Thermal camera", &[]);
+    // the traces panel of the declared model with a view selected and more traces
+    // checked for it: a trace the target declared without samples, and one that is
+    // neither received nor declared; a heatmap can show no declared trace before its
+    // samples tell it is an array
+    for (name, view, checked) in [
+        (
+            "panel-traces-declared",
+            "Acceleration",
+            &["motor/current", "motor/torque"][..],
+        ),
+        ("heatmap-declared", "Thermal camera", &[]),
+    ] {
+        let mut app = App::default();
+        app.state.session.store = declared_model();
+        app.layout = demo_layout();
+        app.layout.select_named(view);
+        let view = app.layout.selected_view_mut().expect("a selected view");
+        let selection = view.selection_mut().expect("the view picks traces");
+        selection
+            .paths
+            .extend(checked.iter().map(|path| path.to_string()));
+        shots.check(&mut traces_harness(app, egui::vec2(300.0, 640.0)), name);
+    }
 
     // the bottom panel while recording, live
     let mut state = State::default();
     state.session.store = demo_model();
     state.session.recording = true;
     state.time.update(&state.session.store, 0.0);
-    let mut harness = Harness::builder()
-        .with_context_setup(blip_kit::widgets::theme::install)
-        .with_size(egui::vec2(1200.0, 76.0))
-        .with_pixels_per_point(PIXELS_PER_POINT)
-        .wgpu()
-        .build_ui_state(
-            |ui, state: &mut State| {
-                let now = ui.input(|input| input.time);
-                state.time.update(&state.session.store, now);
-                paint_background(ui, ui.visuals().panel_fill);
-                state.bottom_ui(ui, true);
-            },
-            state,
-        );
-    harness.run_steps(4);
-    save_both(&mut harness, "panel-time");
+    let mut harness = bottom_harness(state);
+    shots.check(&mut harness, "panel-time");
 
     // the timeline zoomed in on the newest 12 s, so that the live window of 20 s goes
     // on beyond its left edge
@@ -852,41 +1032,45 @@ fn screenshots_panels() {
     time::take_wheel(&ctx, input);
     harness.run_steps(4);
     harness.input_mut().events.push(egui::Event::PointerGone);
-    save_both(&mut harness, "panel-time-zoomed");
+    shots.check(&mut harness, "panel-time-zoomed");
 
     // the bottom panel while connected, not recording and without data: Record is
     // inverted, as what arrives is dropped
     let mut state = State::default();
     state.session.invoker.connected.insert(String::new());
-    let mut harness = Harness::builder()
-        .with_context_setup(blip_kit::widgets::theme::install)
-        .with_size(egui::vec2(1200.0, 76.0))
-        .with_pixels_per_point(PIXELS_PER_POINT)
-        .wgpu()
-        .build_ui_state(
-            |ui, state: &mut State| {
-                let now = ui.input(|input| input.time);
-                state.time.update(&state.session.store, now);
-                paint_background(ui, ui.visuals().panel_fill);
-                state.bottom_ui(ui, true);
-            },
-            state,
-        );
-    harness.run_steps(4);
-    save_both(&mut harness, "panel-time-connected");
+    shots.check(&mut bottom_harness(state), "panel-time-connected");
 
-    // the properties of a sideways distribution showing boxes, linked to a plot
-    let mut layout = layout::Layout::from_saved(
-        serde_json::from_str(&linked_distribution("Boxes")).expect("a layout"),
-    );
-    layout.select_named("Speed spread");
-    let model = demo_model();
-    let mut harness = Harness::builder()
-        .with_context_setup(blip_kit::widgets::theme::install)
-        .with_size(egui::vec2(300.0, 560.0))
-        .with_pixels_per_point(PIXELS_PER_POINT)
-        .wgpu()
-        .build_ui_state(
+    // the properties of a sideways distribution showing boxes, linked to a plot; of a
+    // plot of traces the target describes; and of a records table, with the facts a
+    // target declares under a column
+    let plot = r#"{"View": {"name": "Motor", "kind": {"Plot": {"traces": ["motor.speed_rpm", "motor/mode"]}}}}"#;
+    let records = r#"{"View": {"name": "Motor", "kind": {"Table": {"layout": "Records", "traces": ["motor"]}}}}"#;
+    for (name, height, model, json, selected) in [
+        (
+            "panel-properties-distribution",
+            560.0,
+            demo_model(),
+            linked_distribution("Boxes"),
+            "Speed spread",
+        ),
+        (
+            "panel-properties-traces",
+            900.0,
+            metadata_model(),
+            plot.to_owned(),
+            "Motor",
+        ),
+        (
+            "panel-properties-records-facts",
+            420.0,
+            metadata_model(),
+            records.to_owned(),
+            "Motor",
+        ),
+    ] {
+        let mut layout = layout::Layout::from_saved(serde_json::from_str(&json).expect("a layout"));
+        layout.select_named(selected);
+        let mut harness = builder(egui::vec2(300.0, height)).build_ui_state(
             move |ui, layout: &mut layout::Layout| {
                 paint_background(ui, ui.visuals().panel_fill);
                 let connected = Default::default();
@@ -899,120 +1083,37 @@ fn screenshots_panels() {
             },
             layout,
         );
-    harness.run_steps(4);
-    save_both(&mut harness, "panel-properties-distribution");
-
-    // the properties of a plot of traces the target describes
-    let mut layout = layout::Layout::from_saved(
-        serde_json::from_str(
-            r#"{"View": {"name": "Motor", "kind": {"Plot": {"traces": ["motor.speed_rpm", "motor/mode"]}}}}"#,
-        )
-        .expect("a layout"),
-    );
-    layout.select_named("Motor");
-    let model = metadata_model();
-    let mut harness = Harness::builder()
-        .with_context_setup(blip_kit::widgets::theme::install)
-        .with_size(egui::vec2(300.0, 900.0))
-        .with_pixels_per_point(PIXELS_PER_POINT)
-        .wgpu()
-        .build_ui_state(
-            move |ui, layout: &mut layout::Layout| {
-                paint_background(ui, ui.visuals().panel_fill);
-                let connected = Default::default();
-                let context = view::PropertiesContext {
-                    store: &model,
-                    connected: &connected,
-                    plots: &NO_PLOTS,
-                };
-                layout.properties_ui(ui, &context);
-            },
-            layout,
-        );
-    harness.run_steps(4);
-    save_both(&mut harness, "panel-properties-traces");
-
-    // the properties of a records table, with the facts a target declares under a column
-    let mut layout = layout::Layout::from_saved(
-        serde_json::from_str(
-            r#"{"View": {"name": "Motor", "kind": {"Table": {"layout": "Records", "traces": ["motor"]}}}}"#,
-        )
-        .expect("a layout"),
-    );
-    layout.select_named("Motor");
-    let model = metadata_model();
-    let mut harness = Harness::builder()
-        .with_context_setup(blip_kit::widgets::theme::install)
-        .with_size(egui::vec2(300.0, 420.0))
-        .with_pixels_per_point(PIXELS_PER_POINT)
-        .wgpu()
-        .build_ui_state(
-            move |ui, layout: &mut layout::Layout| {
-                paint_background(ui, ui.visuals().panel_fill);
-                let connected = Default::default();
-                let context = view::PropertiesContext {
-                    store: &model,
-                    connected: &connected,
-                    plots: &NO_PLOTS,
-                };
-                layout.properties_ui(ui, &context);
-            },
-            layout,
-        );
-    harness.run_steps(4);
-    save_both(&mut harness, "panel-properties-records-facts");
+        harness.run_steps(4);
+        shots.check(&mut harness, name);
+    }
 
     // the status chip while a connection speaks a newer protocol
     let open: HashSet<String> = ["lab".to_owned()].into();
     let newer = vec!["lab: protocol 2 is newer than blip".to_owned()];
-    let mut harness = Harness::builder()
-        .with_context_setup(blip_kit::widgets::theme::install)
-        .with_size(egui::vec2(260.0, 36.0))
-        .with_pixels_per_point(PIXELS_PER_POINT)
-        .wgpu()
-        .build_ui(move |ui| {
-            paint_background(ui, ui.tokens().band);
-            ui.horizontal_centered(|ui| {
-                let status = connections::Status::Open { problem: true };
-                status_chip(ui, &open, &newer, status, Some(RATE), Shown::default());
-            });
+    let mut harness = builder(egui::vec2(260.0, 36.0)).build_ui(move |ui| {
+        paint_background(ui, ui.tokens().band);
+        ui.horizontal_centered(|ui| {
+            let status = connections::Status::Open { problem: true };
+            status_chip(ui, &open, &newer, status, Some(RATE), Shown::default());
         });
+    });
     harness.run_steps(4);
-    save_both(&mut harness, "chip-connections-newer");
+    shots.check(&mut harness, "chip-connections-newer");
 }
 
-/// Serves one `hello` to the first client on `port`. Returns the address. The port is
-/// fixed so that the screenshot shows the same address on every render.
-fn serve_hello(port: u16, hello: proto::Hello) -> String {
-    let listener = TcpListener::bind(("127.0.0.1", port)).expect("the port is free");
-    let message = serde_cbor_2::to_vec(&proto::Message::Hello(hello)).expect("a Hello");
-    let (go, wait) = mpsc::channel();
-    go.send(()).expect("the server waits");
-    std::thread::spawn(move || serve(listener, vec![message], wait));
-    format!("ws://127.0.0.1:{port}/ws/outpost")
-}
-
-#[test]
-#[ignore = "renders the screenshots of the documentation, see the module"]
-fn screenshots_connections() {
-    let bench = serve_hello(
-        47101,
-        proto::Hello {
-            version: 1,
-            name: Some("rig-7".to_owned()),
-            clock: Some(proto::Clock::Boot),
-            sender: Some("sonde 1.2".to_owned()),
-        },
-    );
-    let lab = serve_hello(
-        47102,
-        proto::Hello {
-            version: 2,
-            name: Some("lab-pc".to_owned()),
-            clock: Some(proto::Clock::Epoch),
-            sender: Some("blip-outpost 0.4".to_owned()),
-        },
-    );
+fn connection_shots(shots: &mut Shots) {
+    // verifies REQ_CONN_HELLO_SHOW
+    // each serves a Hello at once, on a fixed port: the popup shows the address
+    let hello = |port, version, name: &str, clock, sender: &str| {
+        let hello = proto::Message::Hello(proto::Hello {
+            sender: Some(sender.to_owned()),
+            ..hello(version, Some(name), Some(clock))
+        });
+        let address = format!("127.0.0.1:{port}/ws/outpost");
+        FakeTarget::serve(&address, FakeTarget::frames(&[frame(&hello)], false)).url
+    };
+    let bench = hello(47101, 1, "rig-7", proto::Clock::Boot, "sonde 1.2");
+    let lab = hello(47102, 2, "lab-pc", proto::Clock::Epoch, "blip-outpost 0.4");
     let mut connections = connections::Connections::default();
     let mut session = Session::default();
     connections.set_saved(
@@ -1029,23 +1130,18 @@ fn screenshots_connections() {
         .collect(),
         &mut session,
     );
-    let mut harness = Harness::builder()
-        .with_context_setup(blip_kit::widgets::theme::install)
-        .with_size(egui::vec2(330.0, 260.0))
-        .with_pixels_per_point(PIXELS_PER_POINT)
-        .wgpu()
-        .build_ui_state(
-            |ui, (connections, session): &mut (connections::Connections, Session)| {
-                paint_background(ui, ui.tokens().canvas);
-                session.update(0.0);
-                connections.observe(session);
-                egui::Frame::popup(ui.style()).show(ui, |ui| {
-                    ui.set_width(300.0);
-                    connections.ui(ui, session);
-                });
-            },
-            (connections, session),
-        );
+    let mut harness = builder(egui::vec2(330.0, 260.0)).build_ui_state(
+        |ui, (connections, session): &mut (connections::Connections, Session)| {
+            paint_background(ui, ui.tokens().canvas);
+            session.update(0.0);
+            connections.observe(session);
+            egui::Frame::popup(ui.style()).show(ui, |ui| {
+                ui.set_width(300.0);
+                connections.ui(ui, session);
+            });
+        },
+        (connections, session),
+    );
     harness.run_steps(2);
     harness.get_by_label_contains("bench").click();
     harness.run_steps(2);
@@ -1055,85 +1151,71 @@ fn screenshots_connections() {
         connections.newer().len() == 1 && connections.is_connected()
     });
     harness.run_steps(4);
-    save_both(&mut harness, "popup-connections");
+    shots.check(&mut harness, "popup-connections");
 }
 
-#[test]
-#[ignore = "renders the screenshots of the documentation, see the module"]
-fn screenshots_memory() {
-    let small = vec![4 << 20, 8 << 20, 16 << 20];
-    // the sizes of a native build, to see that they fit the popup
-    let native: Vec<u64> = [1, 2, 4, 8, 16].iter().map(|gib| gib << 30).collect();
-    for (samples, open, name, width, limit, sizes) in [
-        (100_000, false, "memory-gauge", 340.0, 8 << 20, &small),
-        (
-            2_000_000,
-            true,
-            "memory-gauge-dropped",
-            340.0,
-            8 << 20,
-            &small,
-        ),
-        (100_000, false, "memory-gauge-narrow", 90.0, 8 << 20, &small),
-        (100_000, true, "memory-gauge-sizes", 340.0, 4 << 30, &native),
+fn memory_shots(shots: &mut Shots) {
+    // a limit and the sizes the popup offers: small ones, and those of a native build,
+    // to see that they fit the popup
+    let small: (u64, Vec<u64>) = (8 << 20, vec![4 << 20, 8 << 20, 16 << 20]);
+    let native = (4 << 30, [1, 2, 4, 8, 16].map(|gib| gib << 30).to_vec());
+    #[derive(PartialEq)]
+    enum Chip {
+        Resting,
+        Hovered,
+        Open,
+    }
+    use Chip::*;
+    for (name, chip, samples, width, (limit, sizes)) in [
+        ("memory-gauge", Resting, 100_000, 340.0, &small),
+        ("memory-gauge-hover", Hovered, 100_000, 340.0, &small),
+        ("memory-gauge-dropped", Open, 2_000_000, 340.0, &small),
+        ("memory-gauge-narrow", Resting, 100_000, 90.0, &small),
+        ("memory-gauge-sizes", Open, 100_000, 340.0, &native),
+        // less than a pixel of the bar in use: no fill
+        ("memory-gauge-empty", Resting, 100_000, 340.0, &native),
     ] {
         let sizes = sizes.clone();
         let mut session = Session::recording_from_start();
-        session.store.set_memory_limit(limit);
+        session.store.set_memory_limit(*limit);
         for i in 0..samples {
             session
                 .inbox("a", 0.0)
-                .message(&proto::Message::Sample(proto::Sample {
-                    timestamp: i * 1_000_000,
-                    path: "rpm".to_owned(),
-                    value: proto::Data::Uint(1),
-                }));
+                .message(&sample(i * 1_000_000, "rpm", proto::Data::Uint(1)));
         }
-        let size = if open {
-            egui::vec2(width, 230.0)
-        } else {
-            egui::vec2(width, 36.0)
+        // room for the popup, and for the hover text below the chip
+        let height = match chip {
+            Resting => 36.0,
+            Hovered => 80.0,
+            Open => 230.0,
         };
-        let mut harness = Harness::builder()
-            .with_context_setup(blip_kit::widgets::theme::install)
-            .with_size(size)
-            .with_pixels_per_point(PIXELS_PER_POINT)
-            .wgpu()
-            .build_ui_state(
-                move |ui, session: &mut Session| {
-                    paint_background(ui, ui.tokens().band);
-                    let layout = egui::Layout::right_to_left(egui::Align::Min);
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(ui.available_width(), 32.0),
-                        layout,
-                        |ui| {
-                            blip_kit::widgets::memory::gauge(ui, &session.store, &sizes);
-                        },
-                    );
-                },
-                session,
-            );
+        let mut harness = builder(egui::vec2(width, height)).build_ui_state(
+            move |ui, session: &mut Session| {
+                paint_background(ui, ui.tokens().band);
+                let layout = egui::Layout::right_to_left(egui::Align::Min);
+                ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 32.0), layout, |ui| {
+                    memory::gauge(ui, &session.store, &sizes);
+                });
+            },
+            session,
+        );
         harness.run_steps(2);
-        if open {
-            harness.get_by_label("Memory").click();
-            harness.event(egui::Event::PointerGone);
+        match chip {
+            Resting => {}
+            Hovered => harness.get_by_label("Memory").hover(),
+            Open => {
+                harness.get_by_label("Memory").click();
+                harness.event(egui::Event::PointerGone);
+            }
         }
         harness.run_steps(4);
-        save_both(&mut harness, name);
+        shots.check(&mut harness, name);
     }
-}
 
-#[test]
-#[ignore = "renders the screenshots of the documentation, see the module"]
-fn screenshots_memory_toast() {
     // a recording larger than the limit, opened: the toast says from when it shows
     let mut recorded = Session::recording_from_start();
     for i in 0..200_000u64 {
-        let sample = proto::Message::Sample(proto::Sample {
-            timestamp: i * 1_000_000,
-            path: "rpm".to_owned(),
-            value: proto::Data::Uint(1),
-        });
+        let sample = sample(i * 1_000_000, "rpm", proto::Data::Uint(1));
         recorded.inbox("a", 0.0).message(&sample);
     }
     let mut app = App::default();
@@ -1143,20 +1225,15 @@ fn screenshots_memory_toast() {
         bytes: recorded.recorder.to_file(),
     };
     app.open_all(file).expect("the recording opens");
-    let mut harness = Harness::builder()
-        .with_context_setup(blip_kit::widgets::theme::install)
-        .with_size(egui::vec2(480.0, 140.0))
-        .with_pixels_per_point(PIXELS_PER_POINT)
-        .wgpu()
-        .build_ui_state(
-            |ui, app: &mut App| {
-                paint_background(ui, ui.visuals().panel_fill);
-                app.toasts.ui(ui.ctx(), ui.max_rect(), None);
-            },
-            app,
-        );
+    let mut harness = builder(egui::vec2(480.0, 140.0)).build_ui_state(
+        |ui, app: &mut App| {
+            paint_background(ui, ui.visuals().panel_fill);
+            app.toasts.ui(ui.ctx(), ui.max_rect(), None);
+        },
+        app,
+    );
     harness.run_steps(4);
-    save_both(&mut harness, "memory-toast");
+    shots.check(&mut harness, "memory-toast");
 }
 
 /// The columns of the state gallery.
@@ -1323,9 +1400,9 @@ fn render_gallery(harness: &mut Harness<'_, Gallery>) -> image::RgbaImage {
     image
 }
 
-#[test]
-#[ignore = "renders the screenshots of the documentation, see the module"]
-fn screenshots_states() {
+fn state_shots(shots: &mut Shots) {
+    // verifies REQ_APP_HL_CHOSEN, REQ_APP_HL_FOCUS, REQ_APP_HL_STATES
+    // verifies REQ_APP_SF_CLICK_FILLS
     let surfaces: [(&str, Surface); 3] = [
         ("canvas", |visuals| visuals.tokens().canvas),
         ("panel", |visuals| visuals.panel_fill),
@@ -1337,12 +1414,7 @@ fn screenshots_states() {
             focus: None,
             rects: Default::default(),
         };
-        let mut harness = Harness::builder()
-            .with_context_setup(theme::install)
-            .with_size(egui::vec2(1080.0, 350.0))
-            .with_pixels_per_point(PIXELS_PER_POINT)
-            .wgpu()
-            .build_ui_state(gallery_ui, gallery);
-        save_both_with(&mut harness, &format!("states-{name}"), render_gallery);
+        let mut harness = builder(egui::vec2(1080.0, 350.0)).build_ui_state(gallery_ui, gallery);
+        shots.check_with(&mut harness, &format!("states-{name}"), render_gallery);
     }
 }

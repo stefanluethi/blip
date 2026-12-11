@@ -9,6 +9,7 @@ import blip_outpost
 
 
 def test_the_app_traces_its_parts_below_their_names():
+    # verifies REQ_OUTPOST_BATCH, REQ_OUTPOST_TRACERS
     outpost = blip_outpost.get_outpost()
     messages: List[dict] = []
     original = outpost._server.broadcast

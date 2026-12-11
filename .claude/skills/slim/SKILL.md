@@ -32,8 +32,8 @@ read their short reports. Do not load modules or diffs into your own context.
    sonde build and ctest). They must pass before anything changes: a clean-up on a red
    tree proves nothing. If the scope touches a path that runs all the time, run the
    baseline as well (`cargo test --release -p blip-kit --test baseline -- --ignored
-   --nocapture`), and if it touches the UI render the screenshots into a scratch
-   directory (`BLIP_SCREENSHOTS_DIR=<dir>`) to compare at the end. Note the results in
+   --nocapture`), and if it touches the UI render the screenshots with `doc/shots.sh`
+   to compare at the end. Note the results in
    the ledger.
 
 ## 1. Survey
@@ -120,9 +120,8 @@ After each batch:
    the lines saved, any change in behaviour). Do not push. Mark the candidates done in
    the ledger with the lines they saved in fact.
 
-When a test batch merges or renames tests, the `TEST_*` items in
-`doc/source/requirements/tests` that name them follow in the same batch, and every
-assertion is kept.
+When a test batch merges tests, the merged test carries the union of the `verifies`
+lines of the tests it replaces, and every assertion is kept.
 
 ## 4. Docs
 

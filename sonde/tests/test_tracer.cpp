@@ -49,6 +49,7 @@ static_assert(constant_grandchild.parent() == &constant_child);
 }  // namespace
 
 TEST_CASE("a tracer sends values and units below its name") {
+    // verifies REQ_SONDE_CLOCK, REQ_SONDE_LOG, REQ_SONDE_TRACER
     CHECK(traced([](sonde::Queue& queue) {
               sonde::Tracer motor{queue, "motor"};
               CHECK(motor.unit("speed", "rpm") == Status::Ok);
@@ -64,6 +65,7 @@ TEST_CASE("a tracer sends values and units below its name") {
 }
 
 TEST_CASE("a tracer without a name sends the paths as they are") {
+    // verifies REQ_SONDE_CLOCK, REQ_SONDE_LOG, REQ_SONDE_TRACER
     CHECK(traced([](sonde::Queue& queue) {
               sonde::Tracer root{queue};
               root.value("cpu_load", 12.5f);
@@ -75,6 +77,7 @@ TEST_CASE("a tracer without a name sends the paths as they are") {
 }
 
 TEST_CASE("a tracer logs at its name, without a component") {
+    // verifies REQ_SONDE_CLOCK, REQ_SONDE_LOG, REQ_SONDE_LOGF, REQ_SONDE_TRACER
     CHECK(traced([](sonde::Queue& queue) {
               sonde::Tracer motor{queue, "motor"};
               motor.log(Level::Trace, "step");
@@ -104,6 +107,7 @@ TEST_CASE("a tracer logs at its name, without a component") {
 }
 
 TEST_CASE("a child is below its parent") {
+    // verifies REQ_SONDE_CLOCK, REQ_SONDE_LOG, REQ_SONDE_TRACER
     CHECK(traced([](sonde::Queue& queue) {
               sonde::Tracer robot{queue, "robot"};
               sonde::Tracer arm{robot, "arm"};
@@ -125,12 +129,14 @@ TEST_CASE("a child is below its parent") {
 }
 
 TEST_CASE("a static child sends with the queue of its parent") {
+    // verifies REQ_SONDE_CLOCK, REQ_SONDE_LOG, REQ_SONDE_STORAGE, REQ_SONDE_TRACER
     CHECK(&constant_grandchild.queue() == &constant_queue);
     CHECK(constant_child.value("bytes", 1u) == Status::Ok);
     CHECK(constant_queue.dropped() == 0);
 }
 
 TEST_CASE("a tracer sends metadata below its name") {
+    // verifies REQ_SONDE_CLOCK, REQ_SONDE_LOG, REQ_SONDE_METADATA, REQ_SONDE_TRACER
     const sonde::Label states[] = {{-1, "fault"}, {0, "off"}, {1, "on"}};
     const sonde::Metadata m{{}, "Drive state", {states, 3}, std::nullopt};
     CHECK(traced([&](sonde::Queue& queue) {
@@ -150,6 +156,7 @@ TEST_CASE("a tracer sends metadata below its name") {
 }
 
 TEST_CASE("a path longer than SONDE_PATH_MAX is dropped as too large") {
+    // verifies REQ_SONDE_CLOCK, REQ_SONDE_LOG, REQ_SONDE_TRACER
     sonde::MemorySink sink;
     sonde::Storage<1024, 1> storage;
     sonde::Queue queue{storage, sink, nullptr};
@@ -171,6 +178,7 @@ TEST_CASE("a path longer than SONDE_PATH_MAX is dropped as too large") {
 }
 
 TEST_CASE("a log of a tracer is at its name and has no component key") {
+    // verifies REQ_SONDE_CLOCK, REQ_SONDE_LOG
     // {"Log": {"timestamp": 3, "path": "log/imu", "level": 3, "message": "hot"}}
     const Bytes expected = test::hex(
         "a1634c6f67"
@@ -190,6 +198,7 @@ TEST_CASE("a log of a tracer is at its name and has no component key") {
 }
 
 TEST_CASE("a tracer sends samples below its name") {
+    // verifies REQ_SONDE_CLOCK, REQ_SONDE_LOG, REQ_SONDE_SAMPLES
     const std::uint16_t raw[3] = {512, 513, 511};
     const std::array<float, 2> values{1.5f, 2.5f};
     const Timestamp times[2] = {{4'000'000}, {4'500'000}};

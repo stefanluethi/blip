@@ -27,6 +27,8 @@ The histogram view.
    axis shall be written in the number format of the traces if all have the
    same one, else in the default format.
 
+   That the screenshots of the histogram views look right is checked by eye.
+
 .. req:: Histogram bins
    :id: REQ_VIS_HIST_BINS
    :status: implemented

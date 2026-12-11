@@ -22,7 +22,7 @@ Where each is met:
 * :need:`REQ_DOC_TROUBLESHOOT` -- :doc:`/help/troubleshooting`.
 * :need:`REQ_DOC_NEXT` -- *Before you begin* and *Next steps* on the guides.
 * :need:`REQ_DOC_CLI_REF` -- :doc:`/reference/outpost-cli`, checked by
-  :need:`TEST_DOC_CLI`.
+  ``outpost/tests/test_docs.py``.
 * :need:`REQ_DOC_API_REF` -- :doc:`/reference/outpost-api` from the
   docstrings, :doc:`/reference/sonde-api` from the headers.
 * :need:`REQ_DOC_FORMATS` -- :doc:`/reference/files` and
@@ -43,7 +43,7 @@ Still open:
 
 * :need:`REQ_DOC_EXAMPLES` -- the Python examples of the outpost guide are
   compiled and the ``minimal`` example it includes is run by
-  :need:`TEST_DOC_EXAMPLES`, but the C++ snippets of the sonde guide are not
+  ``outpost/tests/test_docs.py``, but the C++ snippets of the sonde guide are not
   compiled.
 
 :doc:`/help/limits` gives no measured message rate of blip itself, as it depends

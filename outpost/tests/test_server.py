@@ -55,6 +55,7 @@ async def broadcast_all(server: OutpostServer) -> None:
 
 
 async def test_a_client_that_does_not_read_does_not_block_the_others():
+    # verifies REQ_OUTPOST_QUEUE
     server = await serve(3979, max_queued=MESSAGES)
     try:
         async with connect(3979, max_queue=1) as stalled, connect(3979) as reading:
@@ -74,6 +75,7 @@ async def test_a_client_that_does_not_read_does_not_block_the_others():
 
 
 async def test_messages_go_together_unless_a_client_asks_for_one_per_frame():
+    # verifies REQ_OUTPOST_FRAMES
     from blip_outpost.proto import Message
 
     server = await serve(3977, max_queued=MESSAGES)
@@ -97,6 +99,7 @@ async def test_messages_go_together_unless_a_client_asks_for_one_per_frame():
 
 
 async def test_messages_for_a_client_that_does_not_keep_up_are_dropped(caplog):
+    # verifies REQ_OUTPOST_QUEUE
     caplog.set_level(logging.WARNING, logger="blip_outpost.server")
     server = await serve(3978, max_queued=4)
     try:
@@ -122,6 +125,7 @@ async def test_messages_for_a_client_that_does_not_keep_up_are_dropped(caplog):
 
 
 async def test_the_metadata_of_each_path_is_kept_under_either_name():
+    # verifies REQ_PROTO_NAMES
     server = await serve(3980, max_queued=10)
     frames = [
         cbor2.dumps({"ValueMetadata": {"path": "a", "unit": "V"}}),
@@ -144,6 +148,7 @@ async def test_the_metadata_of_each_path_is_kept_under_either_name():
 
 
 async def test_a_client_gets_the_hello_before_the_cached_messages():
+    # verifies REQ_OUTPOST_HELLO
     own = Message.create_hello(name="x").encode_cbor()
     target_hello = Message.create_hello(name="target", clock="boot").encode_cbor()
     metadata = Message.create_metadata("a", "V").encode_cbor()

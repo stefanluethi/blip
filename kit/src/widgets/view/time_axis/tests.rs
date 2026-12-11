@@ -2,7 +2,7 @@ use super::*;
 use crate::store::MemoryStore;
 use crate::store::testing::append;
 use crate::store::traces::Traces;
-use crate::widgets::view::tests::{double_click, drag};
+use crate::widgets::testing::{click_at, double_click, drag, harness_builder};
 use egui_kittest::Harness;
 
 /// A harness showing a time plot of data from 0 to 40 seconds, its state is the
@@ -24,9 +24,7 @@ fn time_plot_harness_stepping(step: f32) -> Harness<'static, TimeRange> {
     }
     let mut model = MemoryStore::default();
     model.traces = traces;
-    Harness::builder()
-        .with_context_setup(crate::widgets::theme::install)
-        .with_size(egui::vec2(400.0, 200.0))
+    harness_builder(egui::vec2(400.0, 200.0))
         .with_step_dt(step)
         .build_ui_state(
             move |ui, time: &mut TimeRange| {
@@ -38,16 +36,6 @@ fn time_plot_harness_stepping(step: f32) -> Harness<'static, TimeRange> {
         )
 }
 
-/// A click at `at`.
-fn click(harness: &mut Harness<'_, TimeRange>, at: egui::Pos2) {
-    harness.hover_at(at);
-    harness.run();
-    harness.drag_at(at);
-    harness.run();
-    harness.drop_at(at);
-    harness.run();
-}
-
 #[test]
 fn clicking_a_time_plot_sets_the_cursor_which_can_be_dragged() {
     let mut harness = time_plot_harness();
@@ -57,7 +45,7 @@ fn clicking_a_time_plot_sets_the_cursor_which_can_be_dragged() {
 
     // the window from 20 to 40 seconds spans the plot
     let at = egui::pos2(300.0, 100.0);
-    click(&mut harness, at);
+    click_at(&mut harness, at);
     let time = harness.state();
     assert!(!time.is_live());
     let clicked = time.cursor().unwrap();
@@ -84,6 +72,7 @@ fn clicking_a_time_plot_sets_the_cursor_which_can_be_dragged() {
 
 #[test]
 fn a_double_click_leaves_the_time_as_it_was() {
+    // verifies REQ_VIS_CURSOR, REQ_VIS_PLOT_AXES
     // fast enough for double clicks
     let mut harness = time_plot_harness_stepping(1.0 / 60.0);
     harness.run();
@@ -96,7 +85,7 @@ fn a_double_click_leaves_the_time_as_it_was() {
     assert!(!time.cursor_is_set());
 
     // a cursor put somewhere stays there
-    click(&mut harness, egui::pos2(250.0, 100.0));
+    click_at(&mut harness, egui::pos2(250.0, 100.0));
     let cursor = harness.state().cursor();
     let range = harness.state().range();
     assert!(harness.state().cursor_is_set());
@@ -109,6 +98,7 @@ fn a_double_click_leaves_the_time_as_it_was() {
 
 #[test]
 fn a_vertical_drag_pans_no_time() {
+    // verifies REQ_VIS_PLOT_AXES
     let mut harness = time_plot_harness();
     harness.run();
     let range = harness.state().range();
@@ -124,6 +114,7 @@ fn a_vertical_drag_pans_no_time() {
 
 #[test]
 fn time_decimals_follow_the_zoom() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
     assert_eq!(time_decimals(2.0), 0);
     assert_eq!(time_decimals(0.05), 2);
     assert_eq!(time_decimals(0.002), 3);
@@ -132,6 +123,7 @@ fn time_decimals_follow_the_zoom() {
 
 #[test]
 fn scrolling_a_time_plot_zooms_the_window() {
+    // verifies REQ_VIS_PLOT_WHEEL
     let mut harness = time_plot_harness();
     harness.run();
     let window = |harness: &Harness<'_, TimeRange>| {

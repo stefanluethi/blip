@@ -33,6 +33,7 @@ jobs:
           rustup default stable
       - uses: Swatinem/rust-cache@v2
       # builds blip-kit against the packed blip-proto, as crates.io will have it
+      # verifies REQ_LIB_PUBLISH
       - run: cargo publish --dry-run -p blip-proto -p blip-kit
 
   publish:

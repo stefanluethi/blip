@@ -67,12 +67,14 @@ async def connect_blip(port: int, path: str = "/ws/outpost", host: str = "127.0.
 
 @pytest.mark.parametrize("command", ["tcp", "udp", "protobuf", "replay"])
 async def test_each_command_serves_blip_at_the_default_address(command, tmp_path):
+    # verifies REQ_OUTPOST_CLI
     async with running(*arguments(command, tmp_path)):
         await (await connect_blip(3000)).close()
 
 
 @pytest.mark.parametrize("command", ["tcp", "udp", "protobuf", "replay"])
 async def test_the_ws_options_set_where_the_command_serves(command, tmp_path):
+    # verifies REQ_OUTPOST_CLI
     port = free_port()
     options = ["--ws-host", "127.0.0.2", "--ws-port", str(port), "--ws-path", "/ws/test"]
     async with running(*arguments(command, tmp_path), *options):
@@ -85,6 +87,7 @@ async def test_the_ws_options_set_where_the_command_serves(command, tmp_path):
 
 
 async def test_record_writes_what_blip_received_to_a_recording(tmp_path):
+    # verifies REQ_OUTPOST_CLI
     port = free_port()
     copy = tmp_path / "copy.blip"
     async with running(*arguments("replay", tmp_path), "--ws-port", str(port), "--record", str(copy)) as process:
@@ -100,6 +103,7 @@ async def test_record_writes_what_blip_received_to_a_recording(tmp_path):
 
 @pytest.mark.parametrize("sig", [signal.SIGINT, signal.SIGTERM])
 async def test_a_signal_ends_the_command_with_status_0(sig, tmp_path):
+    # verifies REQ_OUTPOST_CLI
     port = free_port()
     async with running(*arguments("tcp", tmp_path), "--ws-port", str(port)) as process:
         await (await connect_blip(port)).close()
@@ -109,6 +113,7 @@ async def test_a_signal_ends_the_command_with_status_0(sig, tmp_path):
 
 @pytest.mark.parametrize("options, debug", [(["-v"], True), ([], False)])
 async def test_dash_v_prints_debug_output(options, debug, tmp_path):
+    # verifies REQ_OUTPOST_CLI
     port = free_port()
     async with running(*arguments("tcp", tmp_path), "--ws-port", str(port), *options) as process:
         await (await connect_blip(port)).close()
@@ -122,6 +127,7 @@ def run_to_the_end(*args: str) -> subprocess.CompletedProcess:
 
 
 def test_a_port_in_use_ends_the_command_with_status_1_and_the_error(tmp_path):
+    # verifies REQ_OUTPOST_CLI
     with socket.socket() as taken:
         taken.bind(("127.0.0.1", 0))
         taken.listen()
@@ -132,6 +138,7 @@ def test_a_port_in_use_ends_the_command_with_status_1_and_the_error(tmp_path):
 
 
 def test_a_schema_that_does_not_load_ends_the_command_with_status_1_and_the_error(tmp_path):
+    # verifies REQ_OUTPOST_CLI
     bad = tmp_path / "bad.proto"
     bad.write_text('syntax = "proto3"; message M { nonsense }\n')
     result = run_to_the_end("protobuf", "ws://127.0.0.1:9/robby", "--proto", str(bad), *UPLINK)
@@ -187,6 +194,7 @@ async def invoke(blip, id: int = 5) -> dict:
 
 
 async def test_proto_include_uplink_and_downlink_bring_the_traces_and_the_actions(schema, tmp_path):
+    # verifies REQ_OUTPOST_PROTOBUF_OPTIONS
     port, target = free_port(), free_port()
     server, _ = target_serving(schema, target)
     async with server, running(*protobuf_options(tmp_path, port, target, "--downlink", "test.link.Down")):
@@ -200,6 +208,7 @@ async def test_proto_include_uplink_and_downlink_bring_the_traces_and_the_action
 
 
 async def test_without_downlink_no_actions_are_offered(schema, tmp_path):
+    # verifies REQ_OUTPOST_PROTOBUF_OPTIONS
     port, target = free_port(), free_port()
     server, _ = target_serving(schema, target)
     async with server, running(*protobuf_options(tmp_path, port, target)):
@@ -210,6 +219,7 @@ async def test_without_downlink_no_actions_are_offered(schema, tmp_path):
 
 
 async def test_timeout_is_the_wait_for_the_answer_to_an_action(schema, tmp_path):
+    # verifies REQ_OUTPOST_PROTOBUF_OPTIONS
     port, target = free_port(), free_port()
     server, _ = target_serving(schema, target, answers=False)
     options = ("--downlink", "test.link.Down", "--timeout", "0.2")
@@ -224,6 +234,7 @@ async def test_timeout_is_the_wait_for_the_answer_to_an_action(schema, tmp_path)
 
 
 async def test_idle_timeout_is_the_silence_after_which_the_target_is_connected_again(schema, tmp_path):
+    # verifies REQ_OUTPOST_PROTOBUF_OPTIONS
     port, target = free_port(), free_port()
     server, connections = target_serving(schema, target, sends=False)
     async with server, running(*protobuf_options(tmp_path, port, target, "--idle-timeout", "0.3")):

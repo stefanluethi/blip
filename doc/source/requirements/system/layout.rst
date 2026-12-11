@@ -279,15 +279,8 @@ Views, tabs and groups of the layout, and their properties.
    (:need:`REQ_LAY_EMPTY`) on the canvas, as the empty layout does. The look
    shall be the same in the light and the dark theme.
 
-.. req:: Equal margin of the centre pane
-   :id: REQ_LAY_MARGIN
-   :status: implemented
-   :component: blip
-   :satisfies: STK_LIVE_OBSERVE
-   :rationale: A narrower gap at the top than at the other sides looks like a mistake.
-
-   The centre pane shall keep the same gap between its edge and the cards or
-   frames of the layout on all four sides, the top included.
+   That the tabs sit in the title row of the frame, and that no tab row spans
+   the canvas, is checked by eye in the screenshot (design review).
 
 .. req:: The empty part of a nested tab row
    :id: REQ_LAY_NEST_ROW

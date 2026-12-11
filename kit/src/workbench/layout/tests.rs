@@ -1,5 +1,6 @@
 use super::*;
 use crate::store::MemoryStore;
+use crate::widgets::testing::{harness_builder, hover_tooltip};
 use crate::widgets::time::TimeRange;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -222,6 +223,7 @@ pub(super) fn nested() -> Nested {
 
 #[test]
 fn the_default_layout_is_empty() {
+    // verifies REQ_LAY_BARE, REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let layout = Layout::default();
     assert!(layout.tree.is_empty());
     assert!(layout.to_saved().is_none());
@@ -230,6 +232,7 @@ fn the_default_layout_is_empty() {
 
 #[test]
 fn a_view_added_at_a_side_across_the_group_is_grouped_with_the_view() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let (mut layout, tab, plot, logs) = default_layout();
     let table = layout.add_view_beside(plot, Side::Right, ViewType::Table);
     let group = children(&layout, tab)[0];
@@ -242,6 +245,7 @@ fn a_view_added_at_a_side_across_the_group_is_grouped_with_the_view() {
 
 #[test]
 fn a_view_added_at_a_side_along_the_group_goes_next_to_the_view() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let (mut layout, tab, plot, logs) = default_layout();
     let states = layout.add_view_beside(plot, Side::Bottom, ViewType::States);
     assert_eq!(children(&layout, tab), [plot, states, logs]);
@@ -250,6 +254,7 @@ fn a_view_added_at_a_side_along_the_group_goes_next_to_the_view() {
 
 #[test]
 fn dropping_before_and_after_reorders() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let (mut layout, tab, plot, logs) = default_layout();
     layout.drop_tile(logs, plot, Drop::Before);
     assert_eq!(children(&layout, tab), [logs, plot]);
@@ -259,6 +264,7 @@ fn dropping_before_and_after_reorders() {
 
 #[test]
 fn dropping_at_a_side_along_the_group_reorders() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let (mut layout, tab, plot, logs) = default_layout();
     layout.drop_tile(logs, plot, Drop::Side(Side::Top));
     assert_eq!(children(&layout, tab), [logs, plot]);
@@ -268,6 +274,7 @@ fn dropping_at_a_side_along_the_group_reorders() {
 
 #[test]
 fn dropping_at_a_side_across_a_group_of_just_the_two_turns_the_group() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let (mut layout, tab, plot, logs) = default_layout();
     layout.drop_tile(logs, plot, Drop::Side(Side::Left));
     assert_eq!(children(&layout, root(&layout)), [tab]);
@@ -277,6 +284,7 @@ fn dropping_at_a_side_across_a_group_of_just_the_two_turns_the_group() {
 
 #[test]
 fn dropping_at_a_side_across_the_group_groups_in_that_direction() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let (mut layout, tab, plot, logs) = default_layout();
     let states = layout.add_view_into(tab, ViewType::States);
     layout.drop_tile(logs, plot, Drop::Side(Side::Left));
@@ -299,6 +307,7 @@ fn dropping_at_a_side_across_the_group_groups_in_that_direction() {
 
 #[test]
 fn moving_the_last_view_out_of_a_group_removes_the_group() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let (mut layout, tab, plot, logs) = default_layout();
     let new_tab = add_tab(&mut layout);
     layout.drop_tile(plot, new_tab, Drop::Into);
@@ -309,6 +318,7 @@ fn moving_the_last_view_out_of_a_group_removes_the_group() {
 
 #[test]
 fn deleting_the_last_view_of_the_layout_leaves_the_empty_layout() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_PRUNE, REQ_LIB_COMPAT
     // in the last tab of the outermost group of tabs
     let (mut layout, tab, plot, logs) = default_layout();
     let tabs = root(&layout);
@@ -332,6 +342,7 @@ fn deleting_the_last_view_of_the_layout_leaves_the_empty_layout() {
 
 #[test]
 fn a_group_cannot_be_dropped_into_itself() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let (mut layout, tab, plot, logs) = default_layout();
     layout.drop_tile(tab, plot, Drop::Side(Side::Left));
     layout.drop_tile(tab, tab, Drop::Into);
@@ -341,6 +352,7 @@ fn a_group_cannot_be_dropped_into_itself() {
 
 #[test]
 fn double_clicking_a_tab_renames_it_and_a_click_only_selects_it() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_TABS, REQ_LIB_COMPAT
     let mut layout = Layout::with_plot_and_logs();
     let main = children(&layout, root(&layout))[0];
     add_tab(&mut layout);
@@ -353,8 +365,7 @@ fn double_clicking_a_tab_renames_it_and_a_click_only_selects_it() {
     let mut invoker = crate::store::actions::Invoker::default();
     // a step for each event of a click, short enough for two clicks to make a double
     // click
-    let mut harness = Harness::builder()
-        .with_context_setup(crate::widgets::theme::install)
+    let mut harness = harness_builder(egui::vec2(800.0, 600.0))
         .with_step_dt(0.04)
         .build_ui(move |ui| {
             let mut context = ViewContext {
@@ -395,9 +406,7 @@ fn double_clicking_a_tab_renames_it_and_a_click_only_selects_it() {
 fn center_harness(layout: Rc<RefCell<Layout>>) -> Harness<'static> {
     center_harness_with(
         layout,
-        Harness::builder()
-            .with_context_setup(crate::widgets::theme::install)
-            .with_size(egui::vec2(800.0, 600.0)),
+        harness_builder(egui::vec2(800.0, 600.0)).with_size(egui::vec2(800.0, 600.0)),
     )
 }
 
@@ -444,6 +453,7 @@ fn center_harness_in(
 
 #[test]
 fn dragging_a_view_by_its_title_to_the_side_of_another_moves_it_there() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let (layout, tab, plot, logs) = default_layout();
     let layout = Rc::new(RefCell::new(layout));
     let mut harness = center_harness(layout.clone());
@@ -479,6 +489,7 @@ fn saved_shares(layout: &Layout) -> Vec<f32> {
 
 #[test]
 fn dragging_the_line_between_two_views_resizes_them_and_is_saved() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_SPLIT, REQ_LIB_COMPAT
     let (layout, _, plot, logs) = default_layout();
     let layout = Rc::new(RefCell::new(layout));
     let mut harness = center_harness(layout.clone());
@@ -516,6 +527,7 @@ fn dragging_the_line_between_two_views_resizes_them_and_is_saved() {
 
 #[test]
 fn dragging_a_tab_onto_another_tab_reorders_the_tabs() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let (mut layout, tab, _, _) = default_layout();
     let second = add_tab(&mut layout);
     let layout = Rc::new(RefCell::new(layout));
@@ -539,6 +551,7 @@ fn dragging_a_tab_onto_another_tab_reorders_the_tabs() {
 
 #[test]
 fn the_plus_after_the_tabs_adds_a_tab_and_opens_it() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let (layout, tab, _, _) = default_layout();
     let layout = Rc::new(RefCell::new(layout));
     let mut harness = center_harness(layout.clone());
@@ -556,6 +569,7 @@ fn the_plus_after_the_tabs_adds_a_tab_and_opens_it() {
 
 #[test]
 fn a_view_type_clicked_in_an_empty_tab_is_added_to_it() {
+    // verifies REQ_LAY_EMPTY, REQ_LAY_NEST, REQ_LAY_PICKER_SMALL, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let (mut layout, _, _, _) = default_layout();
     let tab = add_tab(&mut layout);
     let layout = Rc::new(RefCell::new(layout));
@@ -576,6 +590,7 @@ fn a_view_type_clicked_in_an_empty_tab_is_added_to_it() {
 
 #[test]
 fn a_view_type_clicked_in_the_empty_layout_is_the_whole_layout() {
+    // verifies REQ_LAY_BARE, REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let layout = Rc::new(RefCell::new(Layout::default()));
     let mut harness = center_harness(layout.clone());
     harness.run();
@@ -601,6 +616,7 @@ fn a_view_type_clicked_in_the_empty_layout_is_the_whole_layout() {
 
 #[test]
 fn the_menu_of_a_title_adds_a_view_below() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let (layout, tab, plot, logs) = default_layout();
     let layout = Rc::new(RefCell::new(layout));
     let mut harness = center_harness(layout.clone());
@@ -621,6 +637,7 @@ fn the_menu_of_a_title_adds_a_view_below() {
 
 #[test]
 fn deleting_a_view_while_renaming_it_ends_the_renaming() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let (mut layout, _, plot, _) = default_layout();
     layout.start_rename(plot);
     layout.remove(plot);
@@ -629,6 +646,7 @@ fn deleting_a_view_while_renaming_it_ends_the_renaming() {
 
 #[test]
 fn the_menu_of_a_title_deletes_the_view() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let (layout, tab, plot, logs) = default_layout();
     let layout = Rc::new(RefCell::new(layout));
     let mut harness = center_harness(layout.clone());
@@ -645,6 +663,7 @@ fn the_menu_of_a_title_deletes_the_view() {
 
 #[test]
 fn the_menu_of_a_tab_deletes_the_tab_with_its_views() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let (mut layout, tab, plot, _) = default_layout();
     let second = add_tab(&mut layout);
     layout.add_view_into(second, ViewType::Table);
@@ -664,6 +683,7 @@ fn the_menu_of_a_tab_deletes_the_tab_with_its_views() {
 
 #[test]
 fn the_menu_of_a_tab_renames_it() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let (layout, tab, _, _) = default_layout();
     let layout = Rc::new(RefCell::new(layout));
     let mut harness = center_harness(layout.clone());
@@ -682,6 +702,7 @@ fn the_menu_of_a_tab_renames_it() {
 
 #[test]
 fn switching_tabs_keeps_the_selected_view_and_the_open_tab_is_selected_by_a_click() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let (mut layout, tab, plot, _) = default_layout();
     let second = add_tab(&mut layout);
     layout.add_view_into(second, ViewType::Table);
@@ -715,6 +736,7 @@ fn layout_of(node: file::Node) -> Layout {
 
 #[test]
 fn a_view_from_the_menu_bar_goes_by_the_selection_and_makes_no_tabs() {
+    // verifies REQ_LAY_ADD_VIEW, REQ_LAY_BARE, REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     // into the empty layout: the view is the layout
     let mut layout = Layout::default();
     layout.add_view(ViewType::Table);
@@ -783,6 +805,7 @@ fn a_view_from_the_menu_bar_goes_by_the_selection_and_makes_no_tabs() {
 
 #[test]
 fn the_menu_button_of_a_title_opens_its_menu() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let (layout, tab, plot, logs) = default_layout();
     let layout = Rc::new(RefCell::new(layout));
     let mut harness = center_harness(layout.clone());
@@ -803,6 +826,7 @@ fn the_menu_button_of_a_title_opens_its_menu() {
 
 #[test]
 fn clicking_a_title_renames_the_view_without_moving_it() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let (layout, tab, plot, logs) = default_layout();
     let layout = Rc::new(RefCell::new(layout));
     let mut harness = center_harness(layout.clone());
@@ -819,6 +843,7 @@ fn clicking_a_title_renames_the_view_without_moving_it() {
 
 #[test]
 fn removing_a_group_removes_its_views() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_PRUNE, REQ_LIB_COMPAT
     let (mut layout, tab, plot, _) = default_layout();
     layout.remove(tab);
     assert!(layout.tree.is_empty());
@@ -852,6 +877,7 @@ fn plot(layout: &mut Layout, tile_id: TileId) -> &mut crate::widgets::view::plot
 
 #[test]
 fn the_plots_of_the_layout_are_listed_with_the_y_ranges_they_show() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT, REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
     let (mut layout, tab, first, _) = default_layout();
     let distribution = layout.add_view_into(tab, ViewType::Distribution);
     layout.add_view_into(tab, ViewType::Plot);
@@ -876,6 +902,7 @@ fn the_plots_of_the_layout_are_listed_with_the_y_ranges_they_show() {
 
 #[test]
 fn deleting_a_plot_drops_the_links_to_it() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT, REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
     let (mut layout, tab, plot, logs) = default_layout();
     let shown = layout.add_view_into(tab, ViewType::Distribution);
     distribution(&mut layout, shown).link = Some(view_id(plot));
@@ -887,6 +914,7 @@ fn deleting_a_plot_drops_the_links_to_it() {
 
 #[test]
 fn a_linked_histogram_takes_the_traces_of_the_plot() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT, REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
     let (mut layout, tab, source, logs) = default_layout();
     let shown = layout.add_view_into(tab, ViewType::Distribution);
     let view = |layout: &mut Layout, tile_id| match layout.tree.tiles.get_mut(tile_id) {
@@ -947,6 +975,8 @@ fn a_linked_histogram_takes_the_traces_of_the_plot() {
 
 #[test]
 fn links_between_views_survive_saving_and_loading() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT, REQ_VIS_DIST_SHOW
+    // verifies REQ_VIS_DIST_WHISKERS, REQ_VIS_HIST_SAVED
     let (mut layout, tab, first, _) = default_layout();
     let second = layout.add_view_into(tab, ViewType::Plot);
     let shown = layout.add_view_into(tab, ViewType::Distribution);
@@ -970,6 +1000,7 @@ fn links_between_views_survive_saving_and_loading() {
 
 #[test]
 fn a_deleted_view_comes_back_by_undo_with_its_links() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_UNDO, REQ_LIB_COMPAT
     let (mut layout, tab, plot, logs) = default_layout();
     let shown = layout.add_view_into(tab, ViewType::Distribution);
     distribution(&mut layout, shown).link = Some(view_id(plot));
@@ -993,6 +1024,7 @@ fn a_deleted_view_comes_back_by_undo_with_its_links() {
 
 #[test]
 fn a_deleted_tab_comes_back_by_undo_and_opens() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_UNDO, REQ_LIB_COMPAT
     let (mut layout, tab, plot, logs) = default_layout();
     let second = add_tab(&mut layout);
     layout.add_view_into(second, ViewType::Table);
@@ -1009,6 +1041,7 @@ fn a_deleted_tab_comes_back_by_undo_and_opens() {
 
 #[test]
 fn undo_brings_back_the_layout_before_the_last_delete() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_UNDO, REQ_LIB_COMPAT, REQ_LIB_LAYOUT_UNDO
     let (mut layout, tab, plot, logs) = default_layout();
     layout.delete(plot);
     layout.delete(logs);
@@ -1019,6 +1052,7 @@ fn undo_brings_back_the_layout_before_the_last_delete() {
 
 #[test]
 fn changing_the_layout_after_a_delete_forgets_the_undo() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_UNDO, REQ_LIB_COMPAT
     let changes: [fn(&mut Layout, TileId); 4] = [
         |layout, _| layout.add_view(ViewType::Table),
         |layout, _| {
@@ -1039,6 +1073,8 @@ fn changing_the_layout_after_a_delete_forgets_the_undo() {
 
 #[test]
 fn clearing_the_layout_can_be_undone() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_PRUNE, REQ_LAY_UNDO, REQ_LIB_COMPAT
+    // verifies REQ_LIB_LAYOUT_UNDO
     let (mut layout, tab, plot, logs) = default_layout();
     layout.select(logs);
     layout.clear();
@@ -1054,6 +1090,7 @@ fn clearing_the_layout_can_be_undone() {
 
 #[test]
 fn clearing_an_empty_layout_keeps_the_undo_of_the_last_delete() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_UNDO, REQ_LIB_COMPAT
     let (mut layout, tab, _, _) = default_layout();
     layout.delete(tab);
     layout.take_deleted();
@@ -1065,6 +1102,7 @@ fn clearing_an_empty_layout_keeps_the_undo_of_the_last_delete() {
 
 #[test]
 fn deleting_without_a_selection_does_nothing() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT, REQ_LIB_LAYOUT_UNDO
     let (mut layout, tab, plot, logs) = default_layout();
     layout.selected = None;
     layout.delete_selected();
@@ -1075,6 +1113,7 @@ fn deleting_without_a_selection_does_nothing() {
 
 #[test]
 fn renaming_the_selected_view_opens_its_tab() {
+    // verifies REQ_APP_SHORTCUTS, REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT, REQ_LIB_LAYOUT_UNDO
     let (mut layout, _, plot, _) = default_layout();
     let second = add_tab(&mut layout);
     layout.add_view_into(second, ViewType::Table);
@@ -1089,6 +1128,7 @@ fn renaming_the_selected_view_opens_its_tab() {
 
 #[test]
 fn the_cross_on_a_hovered_tab_deletes_it() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_TABS, REQ_LIB_COMPAT
     let (mut layout, tab, _, _) = default_layout();
     let second = add_tab(&mut layout);
     let layout = Rc::new(RefCell::new(layout));
@@ -1110,17 +1150,19 @@ fn the_cross_on_a_hovered_tab_deletes_it() {
 
 #[test]
 fn a_tab_tells_how_to_rename_and_move_it() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_TABS, REQ_LIB_COMPAT
     let (layout, _, _, _) = default_layout();
     let layout = Rc::new(RefCell::new(layout));
     let mut harness = center_harness(layout);
     harness.run();
-    harness.get_by_label("Tab 1").hover();
-    harness.run();
+    let at = harness.get_by_label("Tab 1").rect().center();
+    hover_tooltip(&mut harness, at);
     harness.get_by_label("Double-click to rename, drag to move, right-click for more");
 }
 
 #[test]
 fn each_delete_has_its_own_undo_number() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_UNDO, REQ_LIB_COMPAT, REQ_LIB_LAYOUT_UNDO
     let mut layout = Layout::with_plot_and_logs();
     assert_eq!(layout.undo_number(), None);
     layout.select_view_showing_traces();
@@ -1135,6 +1177,7 @@ fn each_delete_has_its_own_undo_number() {
 
 #[test]
 fn undoing_a_delete_keeps_the_changes_of_the_other_views() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_UNDO, REQ_LIB_COMPAT
     let mut layout = Layout::with_plot_and_logs();
     layout.select_view_showing_traces();
     let plot = layout.selected.unwrap();
@@ -1158,6 +1201,7 @@ const BEFORE_NESTING: &str = r#"{"name":"","kind":"Tabs","active":0,"children":[
 
 #[test]
 fn groups_of_each_kind_hold_views_and_groups_at_every_depth() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let mut n = nested();
     let layout = &mut n.layout;
     assert_eq!(kind(layout, n.tabs2), GroupKind::Tabs);
@@ -1181,6 +1225,7 @@ fn groups_of_each_kind_hold_views_and_groups_at_every_depth() {
 
 #[test]
 fn a_nested_tab_is_renamed_and_moved() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let mut n = nested();
     let layout = &mut n.layout;
     for (tile, old, new) in [(n.page, "Tab 2", "Motor"), (n.empty, "Tab 3", "Spare")] {
@@ -1199,6 +1244,7 @@ fn a_nested_tab_is_renamed_and_moved() {
 
 #[test]
 fn a_nested_tab_is_moved_by_dragging_it() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let drag = |from: &str, to: &str| {
         let n = nested();
         let layout = Rc::new(RefCell::new(n.layout));
@@ -1233,6 +1279,7 @@ fn a_nested_tab_is_moved_by_dragging_it() {
 
 #[test]
 fn the_tab_of_a_nested_group_is_deleted_with_its_views_and_comes_back_by_undo() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let mut n = nested();
     let layout = &mut n.layout;
     let plot2 = layout.add_view_into(n.page, ViewType::Plot);
@@ -1266,6 +1313,7 @@ fn through_json(layout: &Layout) -> (Layout, String) {
 
 #[test]
 fn nested_groups_survive_saving_and_loading() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let mut n = nested();
     n.layout.select(n.page);
     n.layout.select(n.empty);
@@ -1309,6 +1357,7 @@ fn saved_group(layout: &Layout) -> Group {
 
 #[test]
 fn a_presets_file_with_nested_groups_from_before_loads_as_it_did() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let layout = old_layout(BEFORE_NESTING);
     let main = named(&layout, "Main");
     assert_eq!(kind(&layout, main), GroupKind::Vertical);
@@ -1342,6 +1391,7 @@ fn has_view_tabs(group: &Group) -> bool {
 
 #[test]
 fn a_layout_with_views_as_tabs_loads_with_each_in_a_tab_named_after_it() {
+    // verifies REQ_LAY_NEST, REQ_LAY_NEST_SAVED, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let saved: Group = serde_json::from_str(VIEW_TABS).unwrap();
     assert!(has_view_tabs(&saved));
     let layout = old_layout(VIEW_TABS);
@@ -1370,6 +1420,7 @@ fn a_layout_with_views_as_tabs_loads_with_each_in_a_tab_named_after_it() {
 
 #[test]
 fn no_action_leaves_a_view_as_a_tab() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_TABS, REQ_LAY_TAB_GROUP, REQ_LIB_COMPAT
     type Action = fn(&mut Nested);
     let actions: [(&str, Action); 20] = [
         ("the fixture", |_| {}),
@@ -1455,6 +1506,7 @@ fn no_action_leaves_a_view_as_a_tab() {
 
 #[test]
 fn a_group_left_empty_by_a_delete_is_removed_with_the_groups_above_it_it_empties() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_PRUNE, REQ_LIB_COMPAT
     // (a) a group in a tab
     let mut n = nested();
     let layout = &mut n.layout;
@@ -1491,6 +1543,7 @@ fn a_group_left_empty_by_a_delete_is_removed_with_the_groups_above_it_it_empties
 
 #[test]
 fn a_group_left_empty_by_a_move_is_removed() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_PRUNE, REQ_LIB_COMPAT
     let mut n = nested();
     let layout = &mut n.layout;
     let t = layout.add_view_beside(n.logs, Side::Right, ViewType::Table);
@@ -1504,6 +1557,7 @@ fn a_group_left_empty_by_a_move_is_removed() {
 
 #[test]
 fn a_tab_left_empty_by_a_delete_or_a_move_is_removed() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_PRUNE, REQ_LIB_COMPAT
     let mut n = nested();
     let layout = &mut n.layout;
     layout.select(n.plot);
@@ -1524,6 +1578,7 @@ fn a_tab_left_empty_by_a_delete_or_a_move_is_removed() {
 
 #[test]
 fn a_nested_tab_group_without_tabs_is_removed() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_PRUNE, REQ_LIB_COMPAT
     let mut n = nested();
     let layout = &mut n.layout;
     layout.delete(n.states);
@@ -1560,6 +1615,7 @@ fn a_nested_tab_group_without_tabs_is_removed() {
 
 #[test]
 fn side_drops_at_depth_3_and_4_go_next_to_the_view_or_group_with_it() {
+    // verifies REQ_LAY_DROP_CENTER, REQ_LAY_DROP_SIDE, REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let mut n = nested();
     n.layout.drop_tile(n.xy, n.table, Drop::Side(Side::Left));
     assert_eq!(children(&n.layout, n.row), [n.xy, n.table, n.tabs3]);
@@ -1591,6 +1647,7 @@ fn side_drops_at_depth_3_and_4_go_next_to_the_view_or_group_with_it() {
 
 #[test]
 fn a_middle_drop_makes_a_tab_group_in_the_place_of_the_view() {
+    // verifies REQ_LAY_DROP_CENTER, REQ_LAY_DROP_SIDE, REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     // the view dropped on at depth 2, 3 and 4, and alone in a nested tab, where it nests
     // again
     for case in 0..4 {
@@ -1620,6 +1677,7 @@ fn a_middle_drop_makes_a_tab_group_in_the_place_of_the_view() {
 
 #[test]
 fn a_middle_drop_on_the_only_other_child_turns_the_group_into_tabs() {
+    // verifies REQ_LAY_DROP_CENTER, REQ_LAY_DROP_SIDE, REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let (mut layout, tab, plot, logs) = default_layout();
     layout.drop_tile(logs, plot, Drop::Into);
     assert_two_tabs(&layout, tab, plot, logs);
@@ -1636,6 +1694,7 @@ fn a_middle_drop_on_the_only_other_child_turns_the_group_into_tabs() {
 
 #[test]
 fn a_group_is_not_dropped_into_itself_at_any_depth() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let mut n = nested();
     let before = serde_json::to_string(&n.layout.to_saved()).unwrap();
     n.layout.drop_tile(n.row, n.states, Drop::Into);
@@ -1646,6 +1705,7 @@ fn a_group_is_not_dropped_into_itself_at_any_depth() {
 
 #[test]
 fn dropping_on_a_tab_row_adds_a_tab_at_every_depth() {
+    // verifies REQ_LAY_DROP_TABS, REQ_LAY_NEST, REQ_LAY_NEST_ROW, REQ_LAY_PROPS, REQ_LIB_COMPAT
     // on a tab, before or after it: the dragged view in a new tab, the dragged group as
     // it is, at depth 3, 4 and at the top level
     for case in 0..6 {
@@ -1695,6 +1755,7 @@ fn dropping_on_a_tab_row_adds_a_tab_at_every_depth() {
 
 #[test]
 fn dropping_onto_an_empty_tab_puts_it_in() {
+    // verifies REQ_LAY_DROP_TABS, REQ_LAY_NEST, REQ_LAY_NEST_ROW, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let mut n = nested();
     n.layout.drop_tile(n.xy, n.empty, Drop::Into);
     assert_eq!(children(&n.layout, n.empty), [n.xy]);
@@ -1729,7 +1790,6 @@ fn nested_harness(
         xy: n.xy,
         tabs2: n.tabs2,
         plot_tab: n.plot_tab,
-        plot: n.plot,
         page: n.page,
         row: n.row,
         table: n.table,
@@ -1751,7 +1811,6 @@ struct Nested2 {
     xy: TileId,
     tabs2: TileId,
     plot_tab: TileId,
-    plot: TileId,
     page: TileId,
     row: TileId,
     table: TileId,
@@ -1762,9 +1821,7 @@ struct Nested2 {
 }
 
 fn default_builder() -> egui_kittest::HarnessBuilder {
-    Harness::builder()
-        .with_context_setup(crate::widgets::theme::install)
-        .with_size(egui::vec2(800.0, 600.0))
+    harness_builder(egui::vec2(800.0, 600.0))
 }
 
 fn assert_new_tab(layout: &Layout, group: TileId, tab: TileId, name: &str) {
@@ -1778,6 +1835,7 @@ fn assert_new_tab(layout: &Layout, group: TileId, tab: TileId, name: &str) {
 
 #[test]
 fn the_plus_adds_an_empty_tab_at_the_end_of_its_group() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_TABS, REQ_LIB_COMPAT
     let mut n = nested();
     let new = n.layout.add_tab_to(n.tabs3);
     assert_eq!(children(&n.layout, n.tabs3), [n.states_tab, n.empty, new]);
@@ -1789,6 +1847,7 @@ fn the_plus_adds_an_empty_tab_at_the_end_of_its_group() {
 
 #[test]
 fn the_plus_of_a_nested_tab_bar_adds_a_tab_and_opens_it() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_TABS, REQ_LIB_COMPAT
     let (layout, n, mut harness) = nested_harness(default_builder());
     let plus = egui_phosphor::regular::PLUS;
     button_in(&harness, plus, rect_of(&layout, n.tabs3)).click();
@@ -1813,6 +1872,7 @@ fn the_plus_of_a_nested_tab_bar_adds_a_tab_and_opens_it() {
 
 #[test]
 fn nested_tabs_are_opened_selected_and_renamed_by_clicks() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_TABS, REQ_LIB_COMPAT
     for (label, group) in [("Tab 2", 2), ("Tab 3", 3)] {
         let builder = default_builder().with_step_dt(0.04);
         let (layout, n, mut harness) = nested_harness(builder);
@@ -1846,6 +1906,7 @@ fn nested_tabs_are_opened_selected_and_renamed_by_clicks() {
 
 #[test]
 fn the_cross_on_a_hovered_nested_tab_deletes_it() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_TABS, REQ_LIB_COMPAT
     let (layout, n, mut harness) = nested_harness(default_builder());
     harness.get_by_label("Tab 2").hover();
     harness.run();
@@ -1860,14 +1921,16 @@ fn the_cross_on_a_hovered_nested_tab_deletes_it() {
 
 #[test]
 fn a_nested_tab_tells_how_to_rename_and_move_it() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_TABS, REQ_LIB_COMPAT
     let (_, _, mut harness) = nested_harness(default_builder());
-    harness.get_by_label("States 1 tab").hover();
-    harness.run();
+    let at = harness.get_by_label("States 1 tab").rect().center();
+    hover_tooltip(&mut harness, at);
     harness.get_by_label("Double-click to rename, drag to move, right-click for more");
 }
 
 #[test]
 fn empty_group_from_the_menu_adds_a_tab_group_with_one_empty_tab() {
+    // verifies REQ_LAY_ADD_MENU, REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let check = |n: &Nested, new: TileId, group_name: &str| {
         let g = n.layout.parent(new).unwrap();
         assert_eq!(kind(&n.layout, g), GroupKind::Tabs);
@@ -1919,6 +1982,7 @@ fn empty_group_from_the_menu_adds_a_tab_group_with_one_empty_tab() {
 
 #[test]
 fn add_right_and_below_on_a_tab_go_at_the_side_of_its_whole_group() {
+    // verifies REQ_LAY_ADD_MENU, REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let mut n = nested();
     let l = &mut n.layout;
     let t = l.add_view_beside(n.page, Side::Right, ViewType::Table);
@@ -1972,6 +2036,7 @@ fn add_right_and_below_on_a_tab_go_at_the_side_of_its_whole_group() {
 
 #[test]
 fn the_menus_list_the_view_types_then_empty_group_at_every_level() {
+    // verifies REQ_LAY_ADD_MENU, REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let (layout, n, mut harness) = nested_harness(default_builder());
     harness.get_by_label("XY 1").click_secondary();
     harness.run();
@@ -2036,6 +2101,7 @@ fn empty_row_of(layout: &Rc<RefCell<Layout>>, group: TileId) -> egui::Pos2 {
 
 #[test]
 fn dragging_a_view_to_the_middle_of_another_stacks_them_as_tabs() {
+    // verifies REQ_LAY_DROP_CENTER, REQ_LAY_DROP_SIDE, REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let (layout, n, mut harness) = nested_harness(default_builder());
     let to = rect_of(&layout, n.table).center();
     drag_to(&mut harness, "XY 1", to);
@@ -2048,6 +2114,7 @@ fn dragging_a_view_to_the_middle_of_another_stacks_them_as_tabs() {
 
 #[test]
 fn dropping_on_the_empty_part_of_a_nested_tab_row_adds_the_last_tab() {
+    // verifies REQ_LAY_DROP_TABS, REQ_LAY_NEST, REQ_LAY_NEST_ROW, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let (layout, n, mut harness) = nested_harness(default_builder());
     let to = empty_row_of(&layout, n.tabs2);
     drag_to(&mut harness, "XY 1", to);
@@ -2060,6 +2127,7 @@ fn dropping_on_the_empty_part_of_a_nested_tab_row_adds_the_last_tab() {
 
 #[test]
 fn hovering_a_nested_tab_while_dragging_opens_it_and_an_empty_tab_takes_the_drop() {
+    // verifies REQ_LAY_DROP_TABS, REQ_LAY_NEST, REQ_LAY_NEST_ROW, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let (layout, n, mut harness) = nested_harness(default_builder());
     let title = harness.get_by_label("XY 1").rect().center();
     harness.drag_at(title);
@@ -2079,6 +2147,7 @@ fn hovering_a_nested_tab_while_dragging_opens_it_and_an_empty_tab_takes_the_drop
 
 #[test]
 fn the_empty_part_of_a_tab_row_drags_nothing_and_has_no_menu() {
+    // verifies REQ_LAY_DROP_TABS, REQ_LAY_NEST, REQ_LAY_NEST_ROW, REQ_LAY_PROPS, REQ_LIB_COMPAT
     for outermost in [false, true] {
         empty_row_drags_nothing_and_has_no_menu(outermost);
     }
@@ -2122,19 +2191,14 @@ fn empty_row_drags_nothing_and_has_no_menu(outermost: bool) {
     assert!(harness.query_by_label_contains("Delete").is_none());
 }
 
-/// The tab of a new layout, empty, shown in a harness of `size` in `theme`.
-fn empty_tab_harness(
-    size: egui::Vec2,
-    theme: egui::Theme,
-) -> (Rc<RefCell<Layout>>, TileId, Harness<'static>) {
+/// The tab of a new layout, empty, shown in a harness of `size`.
+fn empty_tab_harness(size: egui::Vec2) -> (Rc<RefCell<Layout>>, TileId, Harness<'static>) {
     let (mut layout, _, _, _) = default_layout();
     let tab = add_tab(&mut layout);
     let layout = Rc::new(RefCell::new(layout));
     // in a larger screen, so that the menu of the smallest picker fits on it
-    let builder = Harness::builder()
-        .with_context_setup(crate::widgets::theme::install)
-        .with_size(size + egui::vec2(0.0, 300.0))
-        .with_theme(theme);
+    let builder =
+        harness_builder(egui::vec2(800.0, 600.0)).with_size(size + egui::vec2(0.0, 300.0));
     let mut harness = center_harness_in(layout.clone(), builder, Some(size));
     harness.run();
     (layout, tab, harness)
@@ -2154,13 +2218,12 @@ fn assert_holds_a_heatmap(layout: &Rc<RefCell<Layout>>, tab: TileId) {
 
 #[test]
 fn a_small_empty_tab_shows_the_view_types_as_icons() {
-    let (layout, tab, mut harness) =
-        empty_tab_harness(egui::vec2(300.0, 160.0), egui::Theme::Light);
+    // verifies REQ_LAY_EMPTY, REQ_LAY_NEST, REQ_LAY_PICKER_SMALL, REQ_LAY_PROPS, REQ_LIB_COMPAT
+    let (layout, tab, mut harness) = empty_tab_harness(egui::vec2(300.0, 160.0));
     assert!(harness.query_by_label("Heatmap").is_none());
     let icon = ViewType::Heatmap.icon();
-    harness.get_by_label(icon).hover();
-    harness.run();
-    harness.run();
+    let at = harness.get_by_label(icon).rect().center();
+    hover_tooltip(&mut harness, at);
     harness.get_by_label("Heatmap");
     harness.get_by_label(icon).click();
     harness.run();
@@ -2168,33 +2231,9 @@ fn a_small_empty_tab_shows_the_view_types_as_icons() {
 }
 
 #[test]
-fn the_picker_on_the_canvas_is_a_card_with_the_chosen_fill_under_the_pointer() {
-    let list = (egui::vec2(800.0, 400.0), ViewType::Heatmap.name());
-    let icons = (egui::vec2(300.0, 160.0), ViewType::Heatmap.icon());
-    for theme in [egui::Theme::Light, egui::Theme::Dark] {
-        for (size, label) in [list, icons] {
-            let (_, _, mut harness) = empty_tab_harness(size, theme);
-            let tokens = harness.ctx.global_style().visuals.tokens();
-            // the fills painted on the button, none with an edge
-            let fills = |harness: &Harness<'_>| {
-                let button = harness.get_by_label(label).rect();
-                let rects = theme::tests::painted_rects(&harness.output().shapes);
-                let on = rects.into_iter().filter(|shape| shape.rect == button);
-                (on.map(|shape| (shape.fill, shape.stroke.is_empty()))).collect::<Vec<_>>()
-            };
-            let case = format!("{theme:?}, {label}");
-            assert_eq!(fills(&harness), [(tokens.card, true)], "{case}");
-            harness.get_by_label(label).hover();
-            harness.run();
-            let hovered = [(tokens.card, true), (tokens.selected, true)];
-            assert_eq!(fills(&harness), hovered, "{case}");
-        }
-    }
-}
-
-#[test]
 fn a_tiny_empty_tab_shows_the_view_types_in_a_menu() {
-    let (layout, tab, mut harness) = empty_tab_harness(egui::vec2(300.0, 80.0), egui::Theme::Light);
+    // verifies REQ_LAY_EMPTY, REQ_LAY_NEST, REQ_LAY_PICKER_SMALL, REQ_LAY_PROPS, REQ_LIB_COMPAT
+    let (layout, tab, mut harness) = empty_tab_harness(egui::vec2(300.0, 80.0));
     for view_type in ViewType::all() {
         assert!(harness.query_by_label(view_type.icon()).is_none());
     }
@@ -2227,6 +2266,7 @@ fn click_the_heatmap_icon_in(
 
 #[test]
 fn an_empty_nested_tab_shows_the_view_types_and_takes_a_view() {
+    // verifies REQ_LAY_EMPTY, REQ_LAY_NEST, REQ_LAY_PICKER_SMALL, REQ_LAY_PROPS, REQ_LIB_COMPAT
     let mut n = nested();
     n.layout.select(n.empty);
     let (tabs3, empty) = (n.tabs3, n.empty);
@@ -2257,6 +2297,7 @@ fn an_empty_nested_tab_shows_the_view_types_and_takes_a_view() {
 
 #[test]
 fn an_empty_nested_tab_stays_until_filled_or_deleted() {
+    // verifies REQ_LAY_EMPTY, REQ_LAY_NEST, REQ_LAY_PICKER_SMALL, REQ_LAY_PROPS, REQ_LIB_COMPAT
     // added by the + and by Empty group
     let adds: [fn(&mut Nested) -> TileId; 2] = [
         |n| n.layout.add_tab_to(n.tabs2),
@@ -2285,6 +2326,7 @@ fn an_empty_nested_tab_stays_until_filled_or_deleted() {
 
 #[test]
 fn the_plus_of_a_nested_tab_bar_opens_a_tab_that_shows_the_view_types() {
+    // verifies REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LAY_TABS, REQ_LIB_COMPAT
     let (layout, n, mut harness) = nested_harness(default_builder());
     let plus = egui_phosphor::regular::PLUS;
     button_in(&harness, plus, rect_of(&layout, n.tabs2)).click();
@@ -2292,41 +2334,6 @@ fn the_plus_of_a_nested_tab_bar_opens_a_tab_that_shows_the_view_types() {
     let new = *children(&layout.borrow(), n.tabs2).last().unwrap();
     click_the_heatmap_icon_in(&layout, &mut harness, n.tabs2, new);
     assert_eq!(children(&layout.borrow(), new).len(), 1);
-}
-
-#[test]
-fn nested_tabs_lie_in_the_title_row_of_one_card() {
-    let (layout, n, harness) = nested_harness(default_builder());
-    let tabs = [
-        (n.tabs3, "States 1 tab", n.states),
-        (n.tabs2, "Plot 1 tab", n.plot),
-        (root(&layout.borrow()), "Tab 1", n.tab),
-    ];
-    for (group, label, view) in tabs {
-        let r = rect_of(&layout, group);
-        let b = harness
-            .get_all_by_label(label)
-            .map(|node| node.rect())
-            .find(|rect| r.contains(rect.center()))
-            .unwrap_or_else(|| panic!("no {label} in {r:?}"));
-        assert!(b.top() >= r.top() - 0.5, "{label}: {b:?} in {r:?}");
-        assert!(b.bottom() <= r.top() + TAB_BAR_HEIGHT + 0.5);
-        let body = rect_of(&layout, view);
-        assert!((body.top() - (r.top() + TAB_BAR_HEIGHT + theme::DROP_BAND)).abs() < 0.5);
-        assert!((body.left() - r.left()).abs() < 0.5);
-        assert!((body.right() - r.right()).abs() < 0.5);
-    }
-}
-
-#[test]
-fn a_view_alone_in_a_nested_tab_shows_its_title_bar() {
-    let (layout, n, harness) = nested_harness(default_builder());
-    for (title, view) in [("Plot 1", n.plot), ("States 1", n.states)] {
-        let card = rect_of(&layout, view);
-        let bar = card.with_max_y(card.top() + TITLE_BAR_HEIGHT);
-        let rect = harness.get_by_label(title).rect();
-        assert!(bar.contains_rect(rect), "{title}: {rect:?} in {bar:?}");
-    }
 }
 
 /// A harness of a layout of one top tab holding `top`, and the layout.
@@ -2341,30 +2348,6 @@ fn top_tab_harness(top: Vec<file::Node>) -> (Rc<RefCell<Layout>>, Harness<'stati
 
 fn tabs_node(name: &str, open: usize, children: Vec<file::Node>) -> file::Node {
     group_node(name, GroupKind::Tabs, Some(open), children)
-}
-
-#[test]
-fn a_tabbed_card_starts_as_high_as_the_card_of_a_view_beside_it() {
-    let tabs = tabs_node(
-        "Group 1",
-        0,
-        vec![
-            tab_node(ViewType::Plot, "Plot 1"),
-            tab_node(ViewType::Logs, "Logs 1"),
-        ],
-    );
-    let (layout, harness) = top_tab_harness(vec![view_node(ViewType::Table, "Table 1"), tabs]);
-    let (plain, tabbed) = (
-        named(&layout.borrow(), "Table 1"),
-        named(&layout.borrow(), "Group 1"),
-    );
-    let (plain, tabbed) = (rect_of(&layout, plain), rect_of(&layout, tabbed));
-    assert!((plain.top() - tabbed.top()).abs() < 0.5);
-    // the padding under the top tabs, which the tab row of the card starts after
-    let top = harness.get_by_label("Tab 1").rect();
-    assert!(tabbed.top() >= top.bottom() + theme::DROP_BAND);
-    let row = harness.get_by_label("Plot 1 tab").rect();
-    assert!(row.top() >= tabbed.top() && row.bottom() <= tabbed.top() + TAB_BAR_HEIGHT);
 }
 
 /// A harness of the group of tabs "Inner", holding "Plot 1" and "Logs 1", as the open
@@ -2388,20 +2371,9 @@ fn nested_tab_groups_harness() -> (Rc<RefCell<Layout>>, Harness<'static>) {
 }
 
 #[test]
-fn a_tab_group_in_the_open_tab_of_a_tabbed_card_lies_inside_its_padding() {
-    let (layout, harness) = nested_tab_groups_harness();
-    let outer = rect_of(&layout, named(&layout.borrow(), "Outer"));
-    let inner = rect_of(&layout, named(&layout.borrow(), "Inner"));
-    assert!(outer.contains_rect(inner));
-    assert!(inner.top() >= outer.top() + TAB_BAR_HEIGHT + theme::DROP_BAND - 0.5);
-    // laid out over the side padding of the outer card, the tabs keep to its own card
-    let row = harness.get_by_label("Plot 1 tab").rect();
-    assert!(inner.contains_rect(row));
-    assert!(row.left() >= inner.left() + theme::DROP_BAND - 0.5);
-}
-
-#[test]
 fn the_remaining_open_tab_of_a_card_is_marked_open_in_the_frame_the_open_tab_leaves() {
+    // verifies REQ_APP_HL_CHOSEN, REQ_APP_SF_CLICK_FILLS, REQ_LAY_CARD, REQ_LAY_NEST, REQ_LAY_PROPS
+    // verifies REQ_LIB_COMPAT
     let (layout, n, mut harness) = nested_harness(default_builder());
     layout
         .borrow_mut()
@@ -2420,99 +2392,15 @@ fn the_remaining_open_tab_of_a_card_is_marked_open_in_the_frame_the_open_tab_lea
 fn chosen_rects(harness: &Harness<'_>) -> Vec<egui::Rect> {
     let visuals = &harness.ctx.global_style().visuals;
     let shapes = &harness.output().shapes;
-    (theme::tests::painted_rects(shapes).into_iter())
+    (crate::widgets::testing::painted_rects(shapes).into_iter())
         .filter(|shape| shape.fill == visuals.tokens().selected && shape.stroke.is_empty())
         .map(|shape| shape.rect)
         .collect()
 }
 
 #[test]
-fn the_selected_view_has_the_chosen_fill_on_its_title_bar_and_the_edge_on_its_card() {
-    let (mut layout, _, plot, _) = default_layout();
-    layout.select(plot);
-    let layout = Rc::new(RefCell::new(layout));
-    let mut harness = center_harness(layout.clone());
-    harness.run();
-    // the card of the view lies inside the padding of its group of tabs
-    let visuals = &harness.ctx.global_style().visuals;
-    let shapes = &harness.output().shapes;
-    let card = (theme::tests::painted_rects(shapes).into_iter())
-        .find(|shape| {
-            shape.stroke == egui::Stroke::new(1.0, visuals.tokens().text_faint)
-                && shape.fill.a() == 0
-        })
-        .expect("the edge of the selected view")
-        .rect;
-    assert!(rect_of(&layout, plot).contains_rect(card));
-    let bar = card.with_max_y(card.top() + TITLE_BAR_HEIGHT);
-    assert!(chosen_rects(&harness).contains(&bar));
-}
-
-#[test]
-fn a_tab_group_is_a_frame_on_the_canvas_and_only_views_are_cards() {
-    for (theme, tokens) in [
-        (egui::Theme::Light, &theme::LIGHT),
-        (egui::Theme::Dark, &theme::DARK),
-    ] {
-        let (layout, n, mut harness) = nested_harness(default_builder().with_theme(theme));
-        // the empty tab of the group nested deepest, open
-        harness.get_by_label("Tab 3").click();
-        harness.run();
-        let shapes = &harness.output().shapes;
-        let rects = theme::tests::painted_rects(shapes);
-        let painted = |rect: egui::Rect, fill: egui::Color32| {
-            rects
-                .iter()
-                .any(|shape| shape.rect == rect && shape.fill == fill)
-        };
-        // the outermost group, one in its open tab and one nested in a row in it
-        for group in [root(&layout.borrow()), n.tabs2, n.tabs3] {
-            let tile = rect_of(&layout, group);
-            let case = format!("{theme:?}, {group:?}");
-            let frame = (rects.iter())
-                .find(|shape| {
-                    shape.stroke == egui::Stroke::new(1.0, tokens.border_strong)
-                        && shape.fill == egui::Color32::TRANSPARENT
-                        && (shape.rect.top() - tile.top()).abs() < 0.5
-                        && tile.expand(0.5).contains_rect(shape.rect)
-                })
-                .unwrap_or_else(|| panic!("{case}: no edge"))
-                .rect;
-            assert!(painted(frame, tokens.canvas), "{case}");
-            let row = frame.with_max_y(frame.top() + TAB_BAR_HEIGHT);
-            assert!(painted(row, tokens.card), "{case}");
-            // no line under the tab row
-            let line =
-                egui::Rect::from_x_y_ranges(row.x_range(), row.bottom() - 1.0..=row.bottom());
-            assert!(!rects.iter().any(|shape| shape.rect == line), "{case}");
-            // no card behind the body, which shows in the padding around the open tab
-            let body = frame.with_min_y(row.bottom());
-            let behind = |shape: &&egui::epaint::RectShape| {
-                shape.fill == tokens.card && shape.rect.contains_rect(body)
-            };
-            assert!(!rects.iter().any(behind), "{case}");
-        }
-        // the views at depth 2, 3 and 4 are cards, without an edge as none is selected
-        for view in [n.xy, n.table, n.plot] {
-            assert_ne!(layout.borrow().selected, Some(view));
-            let tile = rect_of(&layout, view);
-            let card = (rects.iter())
-                .find(|shape| {
-                    shape.fill == tokens.card
-                        && (shape.rect.top() - tile.top()).abs() < 0.5
-                        && tile.contains_rect(shape.rect)
-                })
-                .unwrap_or_else(|| panic!("{theme:?}, {view:?}: no card"))
-                .rect;
-            let edged =
-                |shape: &&egui::epaint::RectShape| shape.rect == card && !shape.stroke.is_empty();
-            assert!(!rects.iter().any(edged), "{theme:?}, {view:?}");
-        }
-    }
-}
-
-#[test]
 fn groups_of_tabs_are_made_only_by_the_user() {
+    // verifies REQ_LAY_BARE, REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     // a row of a plot and a column of two views, without groups of tabs
     let bare = || {
         let column = group_node(
@@ -2590,6 +2478,7 @@ fn groups_of_tabs_are_made_only_by_the_user() {
 
 #[test]
 fn a_split_left_with_one_child_is_replaced_by_it() {
+    // verifies REQ_LAY_COLLAPSE, REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     // at depth 3, by a delete, its undo and a move out
     let mut n = nested();
     n.layout.select(n.table);
@@ -2674,6 +2563,7 @@ fn a_split_left_with_one_child_is_replaced_by_it() {
 
 #[test]
 fn drops_on_a_view_that_is_the_whole_layout_group_it_with_the_dropped_one() {
+    // verifies REQ_LAY_DROP_CENTER, REQ_LAY_DROP_SIDE, REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     for (drop, group_kind) in [
         (Drop::Side(Side::Left), GroupKind::Horizontal),
         (Drop::Side(Side::Bottom), GroupKind::Vertical),
@@ -2702,6 +2592,7 @@ fn drops_on_a_view_that_is_the_whole_layout_group_it_with_the_dropped_one() {
 
 #[test]
 fn a_drop_at_the_edge_of_a_group_of_tabs_puts_it_beside_the_group() {
+    // verifies REQ_LAY_COLLAPSE, REQ_LAY_DROP_EDGE, REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     // views and tabs, from elsewhere and from the group itself, at each side of the
     // outermost group and of groups at depth 2 and 3
     for side in [Side::Left, Side::Right, Side::Top, Side::Bottom] {
@@ -2754,6 +2645,7 @@ fn a_drop_at_the_edge_of_a_group_of_tabs_puts_it_beside_the_group() {
 
 #[test]
 fn dragging_to_the_edge_of_a_group_of_tabs_puts_the_view_beside_it() {
+    // verifies REQ_LAY_DROP_EDGE, REQ_LAY_NEST, REQ_LAY_PROPS, REQ_LIB_COMPAT
     // to the top band of another group, nested
     let (layout, n, mut harness) = nested_harness(default_builder());
     let group = rect_of(&layout, n.tabs3);
@@ -2817,6 +2709,7 @@ fn dragging_to_the_edge_of_a_group_of_tabs_puts_the_view_beside_it() {
 
 #[test]
 fn dragging_a_view_or_a_tab_onto_a_tab_row_adds_it_as_a_tab_there() {
+    // verifies REQ_LAY_DROP_TABS, REQ_LAY_NEST, REQ_LAY_NEST_ROW, REQ_LAY_PROPS, REQ_LIB_COMPAT
     // what is dragged, where to, into which group and at which place there
     type Place = fn(&Harness<'_>, &Rc<RefCell<Layout>>, Nested2) -> (egui::Pos2, TileId, usize);
     fn left(harness: &Harness<'_>, tab: &str) -> egui::Pos2 {

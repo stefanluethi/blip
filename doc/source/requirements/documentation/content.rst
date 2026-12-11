@@ -210,3 +210,6 @@ Examples
    ``--recording`` of blip open what the server collected. The feature ``mcp``,
    the triggers and the server's place among the parts of the library shall be
    described for the developer of an application.
+
+   That the walkthrough works against ``outpost/examples/simulator.py``, and
+   that the guide gives the advice on HTTP, is checked by hand.

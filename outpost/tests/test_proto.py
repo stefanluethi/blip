@@ -17,6 +17,7 @@ from blip_outpost.tracer import LogLevel, blip_level
 
 
 def test_values_and_metadata_are_sent_as_sample_and_trace_metadata():
+    # verifies REQ_PROTO_NAMES
     sample = cbor2.dumps({"Sample": {"timestamp": 5, "path": "speed", "value": 1500}})
     assert Message.create_value("speed", 1500, 5).encode_cbor() == sample
     assert encode_value(5, "speed", 1500) == sample
@@ -29,6 +30,7 @@ def test_values_and_metadata_are_sent_as_sample_and_trace_metadata():
 
 
 def test_prefixes_tell_the_messages_apart():
+    # verifies REQ_PROTO_NAMES
     sample = Message.create_value("speed", 1500, 5).encode_cbor()
     old = cbor2.dumps({"Value": {"timestamp": 5, "path": "speed", "value": 1500}})
     assert sample.startswith(SAMPLE_PREFIX) and not sample.startswith(OLD_SAMPLE_PREFIX)
@@ -49,6 +51,7 @@ def test_metadata_path():
 
 
 def test_log_levels_are_those_of_the_protocol():
+    # verifies REQ_PROTO_NAMES
     assert [int(level) for level in LogLevel] == [0, 1, 2, 3, 4]
     assert [level.name for level in LogLevel] == ["TRACE", "DEBUG", "INFO", "WARN", "ERROR"]
     assert blip_level(0) == LogLevel.TRACE

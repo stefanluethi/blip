@@ -45,6 +45,9 @@ are on :doc:`ingest`.
    ``blip-kit`` shall use ``blip-proto`` and none of them shall depend on
    ``blip`` or on ``blip-mcp``.
 
+   The packages and their dependencies are checked by review of the manifests,
+   with ``cargo metadata``.
+
 .. req:: Wire types in blip-proto
    :id: REQ_LIB_PROTO_CRATE
    :status: implemented
@@ -120,6 +123,9 @@ are on :doc:`ingest`.
    ``websocket`` and not ``mcp``, and shall hold no views,
    store or protocol logic of its own.
 
+   It is checked by review of ``blip/src`` and ``blip/Cargo.toml``, with no
+   automated test.
+
 .. req:: No change for the blip user
    :id: REQ_LIB_NO_CHANGE
    :status: implemented
@@ -131,6 +137,9 @@ are on :doc:`ingest`.
 
    blip shall behave and look as before the restructuring of the library, in
    each phase of it.
+
+   The screenshots of the documentation are compared by hand with those from
+   before the change.
 
 .. req:: Presets and recordings keep loading
    :id: REQ_LIB_COMPAT
@@ -189,6 +198,9 @@ are on :doc:`ingest`.
    own process, without a WebSocket connection or an outpost, with the traces,
    logs and actions of that source shown as those of any other, though its
    data never was CBOR or the blip protocol.
+
+   That the simulated source of ``kit/examples/dashboard.rs`` makes typed calls
+   only is checked by review.
 
 .. req:: Session
    :id: REQ_LIB_SESSION
@@ -274,6 +286,10 @@ are on :doc:`ingest`.
    recording, single samples and blocks of samples, and the frame time of a plot
    with tens of millions of samples shall stay within 10 % of what they were
    before the typed entry.
+
+   The rate of taking in samples and the frame time of a plot are measured by
+   hand with ``kit/tests/baseline.rs`` (ignored), on one machine before and
+   after a change.
 
 .. req:: InfluxDB store
    :id: REQ_LIB_STORE_INFLUX
@@ -376,3 +392,6 @@ are on :doc:`ingest`.
    semantic versioning, with the metadata and documentation crates.io shows,
    and the publishing of each shall pass a dry run in the continuous
    integration.
+
+   The first release, 1.0.0, was published by hand: crates.io trusts a
+   workflow only for a crate that exists.

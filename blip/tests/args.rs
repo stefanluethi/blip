@@ -6,6 +6,7 @@ use std::process::Command;
 
 #[test]
 fn bad_options_are_told_before_the_window() {
+    // verifies REQ_APP_ARGS_ERRORS
     let dir = std::env::temp_dir();
     let presets_file = dir.join(format!("blip-args-{}.json", std::process::id()));
     let recording_file = dir.join(format!("blip-args-{}.blip", std::process::id()));

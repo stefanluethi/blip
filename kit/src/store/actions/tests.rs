@@ -1,6 +1,6 @@
 use super::*;
 use crate::store::MemoryStore;
-use crate::store::testing::receive_unrecorded;
+use crate::store::testing::{action, hello, receive_unrecorded, sample};
 
 fn args(rpm: u64) -> Args {
     vec![("rpm".to_owned(), Data::Uint(rpm))]
@@ -25,18 +25,6 @@ fn answer(id: u32, result: Result<(), &str>) -> ActionResult {
     }
 }
 
-fn descriptor(path: &str, readback: Option<&str>) -> ActionDescriptor {
-    ActionDescriptor {
-        path: path.to_owned(),
-        description: String::new(),
-        params: vec![],
-        readback: readback.map(str::to_owned),
-        confirm: false,
-        enabled: true,
-        disabled_reason: None,
-    }
-}
-
 /// The action at `path` of the connection without a name.
 fn unnamed(path: &str) -> ActionId {
     ActionId::new("", path)
@@ -46,15 +34,15 @@ fn unnamed(path: &str) -> ActionId {
 /// "enable", while not recording.
 fn model(samples: u64) -> MemoryStore {
     let mut model = MemoryStore::default();
-    model
-        .actions
-        .set("", vec![descriptor("enable", Some("on"))]);
+    model.actions.set(
+        "",
+        vec![ActionDescriptor {
+            readback: Some("on".to_owned()),
+            ..action("enable", vec![])
+        }],
+    );
     for timestamp in 0..samples {
-        let value = proto::Message::Sample(proto::Sample {
-            timestamp,
-            path: "on".to_owned(),
-            value: Data::Bool(true),
-        });
+        let value = sample(timestamp, "on", Data::Bool(true));
         receive_unrecorded(&mut model, "", &value);
     }
     model
@@ -149,15 +137,24 @@ fn answers_count_only_from_the_connection_of_the_invocation() {
 #[test]
 fn actions_are_kept_per_connection_with_their_paths() {
     let mut actions = Actions::default();
-    actions.set("a", vec![descriptor("speed", Some("rpm"))]);
     actions.set(
-        "b",
-        vec![descriptor("speed", None), descriptor("park", None)],
+        "a",
+        vec![ActionDescriptor {
+            readback: Some("rpm".to_owned()),
+            ..action("speed", vec![])
+        }],
     );
+    actions.set("b", vec![action("speed", vec![]), action("park", vec![])]);
     // announcing again replaces the actions of the connection in their place
     actions.set(
         "a",
-        vec![descriptor("speed", Some("rpm")), descriptor("stop", None)],
+        vec![
+            ActionDescriptor {
+                readback: Some("rpm".to_owned()),
+                ..action("speed", vec![])
+            },
+            action("stop", vec![]),
+        ],
     );
     assert_eq!(
         actions.paths().collect::<Vec<_>>(),
@@ -294,13 +291,8 @@ fn resetting_keeps_the_inputs() {
 
 #[test]
 fn readbacks_follow_after_another_clock_dropped_the_data() {
-    let sample = |timestamp| {
-        proto::Message::Sample(proto::Sample {
-            timestamp,
-            path: "on".to_owned(),
-            value: Data::Bool(true),
-        })
-    };
+    // verifies REQ_CONN_TIMELINE
+    let sample = |timestamp| sample(timestamp, "on", Data::Bool(true));
     let mut model = model(3);
     let mut invoker = Invoker::default();
     let enable = unnamed("enable");
@@ -308,12 +300,7 @@ fn readbacks_follow_after_another_clock_dropped_the_data() {
     invoker.receive("", &answer(0, Ok(())), 0.1, &model);
     assert!(!invoker.follows_readback(&enable, model.readback_samples(Some("on"))));
     // an epoch clock of another source drops the data timed since boot
-    let hello = proto::Message::Hello(proto::Hello {
-        version: 1,
-        name: None,
-        clock: Some(proto::Clock::Epoch),
-        sender: None,
-    });
+    let hello = proto::Message::Hello(hello(1, None, Some(proto::Clock::Epoch)));
     receive_unrecorded(&mut model, "b", &hello);
     assert_eq!(model.readback_samples(Some("on")), 3);
     receive_unrecorded(&mut model, "", &sample(1_700_000_000_000_000_000));

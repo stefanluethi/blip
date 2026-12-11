@@ -1,27 +1,155 @@
-//! Helpers of the tests of the store and the views: samples into [`Traces`], typed
-//! messages into a [`MemoryStore`], with the same inputs and answer as the byte entry of
-//! the parser gives, and a store that records what it is given and asked.
+//! Helpers of the tests of the store, the views and the applications: the messages of
+//! the protocol, and a WebSocket server in place of an outpost or a target. For the
+//! tests of the library only: samples into `Traces`, typed messages into a
+//! `MemoryStore`, with the same inputs and answer as the byte entry of the parser
+//! gives, and a store that records what it is given and asked.
 
 use crate::proto;
 
-use super::actions::Actions;
-use super::ingest::Ingest;
-use super::logs::Logs;
-use super::numbers::Labels;
-use super::protocol::Parser;
-use super::said::Said;
-use super::source::{Inbox, Source};
-use super::time_base::TimeBase;
-use super::traces::Traces;
+#[cfg(test)]
 use super::{
     Agg, Answer, Every, Input, Level, Loaded, MemoryStore, Pick, Query, Select, Store, Times,
-    Trace, said,
+    Trace, actions::Actions, ingest::Ingest, logs::Logs, numbers::Labels, protocol::Parser, said,
+    said::Said, source::Inbox, source::Source, time_base::TimeBase, traces::Traces,
 };
-use std::cell::RefCell;
-use std::collections::VecDeque;
-use std::rc::Rc;
+#[cfg(test)]
+use std::{cell::RefCell, collections::VecDeque, rc::Rc};
+#[cfg(not(target_arch = "wasm32"))]
+use std::{
+    net::{TcpListener, TcpStream},
+    sync::Arc,
+    sync::atomic::{AtomicUsize, Ordering},
+};
+#[cfg(not(target_arch = "wasm32"))]
+use tungstenite::WebSocket;
+
+/// A sample of `value` at `path` and `t`.
+pub fn sample(t: u64, path: &str, value: impl Into<proto::Data>) -> proto::Message {
+    proto::Message::Sample(proto::Sample {
+        timestamp: t,
+        path: path.to_owned(),
+        value: value.into(),
+    })
+}
+
+/// A log record of `text` at `path`, `t` and `level`.
+pub fn record(t: u64, path: &str, level: u8, text: &str) -> proto::Message {
+    proto::Message::Log(proto::LogRecord {
+        timestamp: t,
+        path: path.to_owned(),
+        level,
+        message: text.to_owned(),
+    })
+}
+
+/// A record value of the named `fields`.
+pub fn fields(fields: &[(&str, proto::Data)]) -> proto::Data {
+    let fields = fields
+        .iter()
+        .map(|(name, value)| ((*name).to_owned(), value.clone()));
+    proto::Data::Record(fields.collect())
+}
+
+/// A Hello of protocol `version`, without a sender.
+pub fn hello(version: u32, name: Option<&str>, clock: Option<proto::Clock>) -> proto::Hello {
+    proto::Hello {
+        version,
+        name: name.map(str::to_owned),
+        clock,
+        sender: None,
+    }
+}
+
+/// An enabled action at `path` that takes `params`, without a readback or a question.
+pub fn action(path: &str, params: Vec<proto::Param>) -> proto::ActionDescriptor {
+    proto::ActionDescriptor {
+        path: path.to_owned(),
+        description: String::new(),
+        params,
+        readback: None,
+        confirm: false,
+        enabled: true,
+        disabled_reason: None,
+    }
+}
+
+/// The frame of `message`, as an outpost sends it.
+pub fn frame(message: &proto::Message) -> Vec<u8> {
+    serde_cbor_2::to_vec(message).unwrap()
+}
+
+/// A block of `values` at `path` and `times`.
+pub fn block(path: &str, values: Vec<proto::Data>, times: proto::SampleTimes) -> proto::Samples {
+    proto::Samples {
+        path: path.to_owned(),
+        values,
+        times,
+    }
+}
+
+/// A WebSocket server in place of an outpost or a target.
+#[cfg(not(target_arch = "wasm32"))]
+pub struct FakeTarget {
+    /// The address to connect to.
+    pub url: String,
+    /// The number of clients that connected.
+    pub clients: Arc<AtomicUsize>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl FakeTarget {
+    /// Serves at `address`, `host:port/path`, or at a free local port while that port is
+    /// taken (port 0 always takes a free one). Runs `client` for each client that
+    /// connects, on a thread of its own.
+    pub fn serve(
+        address: &str,
+        client: impl Fn(&mut WebSocket<TcpStream>) + Send + Sync + 'static,
+    ) -> Self {
+        let (host, path) = address.split_once('/').expect("an address with a path");
+        let listener = TcpListener::bind(host)
+            .or_else(|_| TcpListener::bind("127.0.0.1:0"))
+            .unwrap();
+        let url = format!("ws://{}/{path}", listener.local_addr().unwrap());
+        let clients = Arc::<AtomicUsize>::default();
+        let (counted, client) = (clients.clone(), Arc::new(client));
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                counted.fetch_add(1, Ordering::SeqCst);
+                let client = client.clone();
+                std::thread::spawn(move || {
+                    if let Ok(mut socket) = tungstenite::accept(stream) {
+                        client(&mut socket);
+                    }
+                });
+            }
+        });
+        FakeTarget { url, clients }
+    }
+
+    /// A client that is sent `frames`, each as one binary message, then the close of the
+    /// socket if `close`, and that is read until it leaves.
+    pub fn frames(
+        frames: &[Vec<u8>],
+        close: bool,
+    ) -> impl Fn(&mut WebSocket<TcpStream>) + Send + Sync + 'static {
+        let frames = frames.to_vec();
+        move |socket| {
+            for frame in &frames {
+                let message = tungstenite::Message::Binary(frame.clone().into());
+                if socket.send(message).is_err() {
+                    return;
+                }
+            }
+            if close {
+                socket.close(None).unwrap();
+            }
+            while socket.read().is_ok() {}
+        }
+    }
+}
 
 /// Appends a sample of `value` at `path` and `timestamp` to `traces`.
+#[cfg(test)]
 pub(crate) fn append(traces: &mut Traces, timestamp: u64, path: &str, value: proto::Data) {
     traces.append(&proto::Sample {
         timestamp,
@@ -32,6 +160,7 @@ pub(crate) fn append(traces: &mut Traces, timestamp: u64, path: &str, value: pro
 
 /// The `q` quantile of the ascending `sorted` as numpy's default: linear between the
 /// values around `(n − 1)·q`, worked out directly to check the store against.
+#[cfg(test)]
 pub(crate) fn quantile(sorted: &[f64], q: f64) -> f64 {
     let at = (sorted.len() - 1) as f64 * q;
     let below = at.floor() as usize;
@@ -43,6 +172,7 @@ pub(crate) fn quantile(sorted: &[f64], q: f64) -> f64 {
 }
 
 /// Hands `message`, received from `source`, to `store` as recording.
+#[cfg(test)]
 pub(crate) fn receive(
     store: &mut MemoryStore,
     source: &str,
@@ -52,6 +182,7 @@ pub(crate) fn receive(
 }
 
 /// Hands `message` to `store` as while not recording: the samples are dropped.
+#[cfg(test)]
 pub(crate) fn receive_unrecorded(
     store: &mut MemoryStore,
     source: &str,
@@ -60,6 +191,7 @@ pub(crate) fn receive_unrecorded(
     apply(store, source, message, false)
 }
 
+#[cfg(test)]
 fn apply(
     store: &mut MemoryStore,
     source: &str,
@@ -83,6 +215,7 @@ fn apply(
 }
 
 /// What a [`Scripted`] source hands to its inbox.
+#[cfg(test)]
 pub(crate) enum Told {
     Opened,
     Frame(Vec<u8>),
@@ -92,6 +225,7 @@ pub(crate) enum Told {
 }
 
 /// A source made in the test: tells what is queued for it and keeps what it was sent.
+#[cfg(test)]
 #[derive(Default, Clone)]
 pub(crate) struct Scripted {
     events: Rc<RefCell<VecDeque<Told>>>,
@@ -99,12 +233,14 @@ pub(crate) struct Scripted {
     pub(crate) closed: Rc<RefCell<bool>>,
 }
 
+#[cfg(test)]
 impl Scripted {
     pub(crate) fn tell(&self, event: Told) {
         self.events.borrow_mut().push_back(event);
     }
 }
 
+#[cfg(test)]
 impl Source for Scripted {
     fn poll(&mut self, inbox: &mut Inbox<'_>) {
         while let Some(told) = self.events.borrow_mut().pop_front() {
@@ -127,27 +263,8 @@ impl Source for Scripted {
     }
 }
 
-/// Serves one WebSocket client on a free local port: sends `frame` as one binary
-/// message, then closes the socket if `close`. Returns the address.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn serve(frame: Vec<u8>, close: bool) -> String {
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = format!("ws://{}/ws", listener.local_addr().unwrap());
-    std::thread::spawn(move || {
-        let (stream, _) = listener.accept().unwrap();
-        let mut socket = tungstenite::accept(stream).unwrap();
-        socket
-            .send(tungstenite::Message::Binary(frame.into()))
-            .unwrap();
-        if close {
-            socket.close(None).unwrap();
-        }
-        while socket.read().is_ok() {}
-    });
-    address
-}
-
 /// What a [`Recorded`] store was given, as owned values.
+#[cfg(test)]
 #[derive(Debug, PartialEq)]
 pub(crate) enum Got {
     Sample {
@@ -192,6 +309,7 @@ pub(crate) enum Got {
 /// A store that is not the in-memory one: it keeps what it is given as owned values and
 /// forwards everything to a [`MemoryStore`], as the store of an application would, and
 /// notes the queries it is asked.
+#[cfg(test)]
 #[derive(Default)]
 pub(crate) struct Recorded {
     pub(crate) got: Vec<Got>,
@@ -200,6 +318,7 @@ pub(crate) struct Recorded {
 }
 
 /// What a [`Recorded`] store was asked for.
+#[cfg(test)]
 #[derive(Debug, PartialEq)]
 pub(crate) enum Asked {
     Buckets((u64, u64), Every, Vec<Agg>),
@@ -208,6 +327,7 @@ pub(crate) enum Asked {
     Other,
 }
 
+#[cfg(test)]
 impl Ingest for Recorded {
     fn ingest(&mut self, source: &str, input: Input<'_>) {
         let source_name = source.to_owned();
@@ -285,6 +405,7 @@ impl Ingest for Recorded {
     }
 }
 
+#[cfg(test)]
 impl Store for Recorded {
     fn paths_version(&self) -> crate::store::Version {
         self.memory.paths_version()

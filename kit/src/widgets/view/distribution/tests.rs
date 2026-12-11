@@ -1,9 +1,10 @@
 use super::*;
 use crate::store::MemoryStore;
-use crate::store::actions::Invoker;
 use crate::store::query::aggregate::count;
+use crate::widgets::testing::{
+    ViewState, double_click, drag, harness_builder, hover_tooltip, view_harness, view_ui,
+};
 use crate::widgets::view::stats::Stats;
-use crate::widgets::view::tests::{double_click, drag};
 use crate::widgets::view::tooltip::{self, Header, Label, Row, Tone, TraceName, Value};
 use crate::widgets::view::{NO_PLOTS, PlotInfo, ViewType};
 use egui_kittest::Harness;
@@ -137,6 +138,7 @@ fn long_hold() -> MemoryStore {
 
 #[test]
 fn counts_add_up_to_the_samples_of_the_shown_window() {
+    // verifies REQ_VIS_HIST, REQ_VIS_HIST_EMPTY
     let mut model = with_nulls();
     let distribution = distribution_of(&["a"]);
     let mut time = live(&model);
@@ -167,6 +169,7 @@ fn counts_add_up_to_the_samples_of_the_shown_window() {
 
 #[test]
 fn traces_share_one_set_of_bins_and_nulls_are_not_counted() {
+    // verifies REQ_VIS_HIST, REQ_VIS_HIST_EMPTY
     let mut model = MemoryStore::default();
     append(&mut model, "a", (0.0, 0.5), &floats((0..40).map(f64::from)));
     let mut b = floats((0..40).map(|i| f64::from(i) + 7.5));
@@ -185,6 +188,7 @@ fn traces_share_one_set_of_bins_and_nulls_are_not_counted() {
 
 #[test]
 fn numbers_and_elements_of_small_arrays_are_checked_but_not_bools_or_strings() {
+    // verifies REQ_VIS_HIST, REQ_VIS_HIST_EMPTY
     let mut model = MemoryStore::default();
     let array = |len: usize, value: Data| Data::Array(vec![value; len]);
     for (path, value) in [
@@ -207,65 +211,12 @@ fn numbers_and_elements_of_small_arrays_are_checked_but_not_bools_or_strings() {
     }
 }
 
-struct State {
-    distribution: Distribution,
-    model: MemoryStore,
-    time: TimeRange,
-    invoker: Invoker,
-    plots: Plots,
-    titled: bool,
-    formats: Formats,
-}
-
-impl State {
-    fn new(distribution: Distribution, model: MemoryStore) -> Self {
-        Self {
-            distribution,
-            model,
-            time: TimeRange::default(),
-            invoker: Invoker::default(),
-            plots: Plots::default(),
-            titled: false,
-            formats: Formats::default(),
-        }
-    }
-}
-
-/// A harness showing the distribution of `state`, or its title row with `title`.
-fn harness(state: State, title: bool) -> Harness<'static, State> {
-    sized_harness(state, title, egui::vec2(400.0, 300.0))
-}
-
-/// A harness of `size` showing the distribution of `state`, or its title row with
-/// `title`.
-fn sized_harness(state: State, title: bool, size: egui::Vec2) -> Harness<'static, State> {
-    Harness::builder()
-        .with_context_setup(crate::widgets::theme::install)
-        .with_size(size)
-        // fast enough for double clicks
-        .with_step_dt(1.0 / 60.0)
-        .with_max_steps(60)
-        .build_ui_state(
-            move |ui, state: &mut State| {
-                state
-                    .time
-                    .update(&state.model, ui.input(|input| input.time));
-                let mut context = ViewContext {
-                    store: &state.model,
-                    time: &mut state.time,
-                    invoker: &mut state.invoker,
-                    formats: &state.formats,
-                    titled: state.titled,
-                    plots: &state.plots,
-                };
-                if title {
-                    ui.horizontal(|ui| state.distribution.title_ui(ui, &mut context));
-                } else {
-                    state.distribution.view(ui, &mut context);
-                }
-            },
-            state,
-        )
+/// A harness showing the distribution of `state`, with the plots and formats set in it.
+fn harness_of(state: ViewState<Distribution>) -> Harness<'static, ViewState<Distribution>> {
+    harness_builder(egui::vec2(400.0, 300.0)).build_ui_state(
+        |ui, state: &mut ViewState<Distribution>| view_ui(ui, state, false),
+        state,
+    )
 }
 
 /// A model of the traces `x` and `y` in `x_unit` and `y_unit`.
@@ -298,9 +249,15 @@ fn pose(x_unit: &str, y_unit: &str) -> MemoryStore {
 
 #[test]
 fn the_legend_names_the_traces_in_the_title_row_or_in_a_corner() {
+    // verifies REQ_VIS_HIST, REQ_VIS_HIST_EMPTY, REQ_VIS_LEGEND
     let distribution = distribution_of(&["pose.x", "pose.y"]);
     // in the title row, with the unit both share and without values
-    let mut harness = harness(State::new(distribution.clone(), pose("m", "m")), true);
+    let mut harness = view_harness(
+        distribution.clone(),
+        pose("m", "m"),
+        egui::vec2(400.0, 300.0),
+        true,
+    );
     harness.run();
     harness.get_by_label("x");
     harness.get_by_label("y");
@@ -311,24 +268,43 @@ fn the_legend_names_the_traces_in_the_title_row_or_in_a_corner() {
             .count(),
         3
     );
-    let mut harness = self::harness(State::new(distribution.clone(), pose("m", "rad")), true);
+    let mut harness = view_harness(
+        distribution.clone(),
+        pose("m", "rad"),
+        egui::vec2(400.0, 300.0),
+        true,
+    );
     harness.run();
     assert!(harness.query_by_label("m").is_none());
 
     // in a corner without a title row, painted only, so that a click on it cannot hide
     // a trace; not in the view with one
-    let mut harness = self::harness(State::new(distribution.clone(), pose("m", "m")), false);
+    let mut harness = view_harness(
+        distribution.clone(),
+        pose("m", "m"),
+        egui::vec2(400.0, 300.0),
+        false,
+    );
     harness.run();
     assert!(harness.query_by_label("x").is_none());
-    let mut state = State::new(distribution, pose("m", "m"));
-    state.titled = true;
-    let mut harness = self::harness(state, false);
+    let mut harness = harness_builder(egui::vec2(400.0, 300.0)).build_ui_state(
+        |ui, state: &mut ViewState<Distribution>| {
+            state
+                .time
+                .update(&state.model, ui.input(|input| input.time));
+            let mut context = ViewContext::new(&state.model, &mut state.time, &mut state.invoker);
+            context.titled = true;
+            state.view.view(ui, &mut context);
+        },
+        ViewState::new(distribution, pose("m", "m")),
+    );
     harness.run();
     assert!(harness.query_by_label("x").is_none());
 }
 
 #[test]
 fn values_are_written_in_the_format_the_traces_share() {
+    // verifies REQ_VIS_HIST, REQ_VIS_HIST_EMPTY
     let mut formats = Formats::default();
     formats.set("a", DisplayFormat::Hex);
     formats.set("b", DisplayFormat::Hex);
@@ -344,6 +320,7 @@ fn values_are_written_in_the_format_the_traces_share() {
 
 #[test]
 fn bins_show_the_unit_only_if_all_traces_share_one() {
+    // verifies REQ_VIS_HIST, REQ_VIS_HIST_EMPTY, REQ_VIS_HIST_HOVER
     let counted = Counted {
         bins: Bins {
             start: 0.0,
@@ -369,8 +346,11 @@ fn bins_show_the_unit_only_if_all_traces_share_one() {
 
 #[test]
 fn without_traces_or_samples_the_view_says_so() {
-    let mut harness = harness(
-        State::new(Distribution::default(), MemoryStore::default()),
+    // verifies REQ_VIS_EMPTY, REQ_VIS_HIST, REQ_VIS_HIST_EMPTY
+    let mut harness = view_harness(
+        Distribution::default(),
+        MemoryStore::default(),
+        egui::vec2(400.0, 300.0),
         false,
     );
     harness.run();
@@ -380,14 +360,20 @@ fn without_traces_or_samples_the_view_says_so() {
     let mut model = MemoryStore::default();
     append(&mut model, "a", (0.0, 1.0), &floats([1.0, 2.0]));
     append(&mut model, "a", (2.0, 1.0), &vec![Data::Null; 30]);
-    let mut harness = self::harness(State::new(distribution_of(&["a"]), model), false);
+    let mut harness = view_harness(
+        distribution_of(&["a"]),
+        model,
+        egui::vec2(400.0, 300.0),
+        false,
+    );
     harness.run();
     harness.get_by_label(NO_SAMPLES);
-    assert!(harness.state().distribution.last.is_none());
+    assert!(harness.state().view.last.is_none());
 }
 
 #[test]
 fn samples_of_one_value_are_one_bar_centred_on_it() {
+    // verifies REQ_VIS_HIST, REQ_VIS_HIST_EMPTY
     let mut model = MemoryStore::default();
     append(&mut model, "t", (0.0, 1.0), &floats([23.4; 30]));
     append(&mut model, "n", (0.0, 1.0), &vec![Data::Int(5); 30]);
@@ -405,10 +391,72 @@ fn samples_of_one_value_are_one_bar_centred_on_it() {
 }
 
 #[test]
-fn automatic_bins_number_about_the_square_root_of_the_samples() {
-    let distribution = Distribution::default();
+fn bins() {
+    // verifies REQ_LIB_QUERY_AGGREGATES, REQ_LIB_QUERY_BOXES, REQ_LIB_QUERY_HISTOGRAM
+    // verifies REQ_VIS_HIST_BINS
+    let auto = Distribution::default;
+    let number = Distribution {
+        bins: BinMode::Number,
+        bin_count: 7,
+        ..Distribution::default()
+    };
+    let width = |bin_width| Distribution {
+        bins: BinMode::Width,
+        bin_width,
+        ..Distribution::default()
+    };
+    let check = |bins: Bins, data: (f64, f64), fixed: bool, expected| {
+        assert_eq!((bins.start, bins.width, bins.count), expected, "{data:?}");
+        // a value at the end of a fixed range is in the last bin
+        if fixed {
+            assert_eq!(bins.index(data.1), bins.count - 1, "{data:?}");
+        }
+    };
+    // the range of the data, whether it is fixed, the samples, the narrowest width and
+    // whether the values are integers; the start, width and count of automatic bins
+    for (data, fixed, samples, narrowest, integers, expected) in [
+        // few and many samples
+        ((0.0, 1.0), false, 1, 0.0, false, (0.0, 0.1, 11)),
+        ((0.0, 1.0), false, 100_000_000, 0.0, false, (0.0, 0.02, 51)),
+        // at least a few points wide, and integers at least 1 wide
+        ((0.0, 1.0), false, 1_000_000, 0.04, false, (0.0, 0.05, 21)),
+        ((0.0, 5.0), false, 1000, 0.0, true, (-0.5, 1.0, 6)),
+        // without a width before, the nearest round one: for 400 samples, 20 bins, the
+        // step between 0.1 and 0.2 lies at a span of 3
+        ((0.0, 2.9), false, 400, 0.0, false, (0.0, 0.1, 30)),
+        ((0.0, 3.1), false, 400, 0.0, false, (0.0, 0.2, 16)),
+        // whole widths over integers are centred on them, 5 where it is as the only value
+        ((5.0, 6.0), false, 100, 0.0, true, (4.5, 1.0, 2)),
+        ((5.0, 5.0), false, 100, 0.0, true, (4.5, 1.0, 1)),
+        ((0.0, 10.0), true, 10_000, 0.0, true, (-0.5, 1.0, 11)),
+    ] {
+        let bins = auto().make_bins(data, fixed, samples, narrowest, integers);
+        check(bins, data, fixed, expected);
+    }
+    // a fixed number or width of bins is kept, also past the narrowest width
+    for (distribution, data, fixed, integers, expected) in [
+        (number, (1.0, 8.0), false, false, (1.0, 1.0, 7)),
+        (width(0.25), (1.1, 3.0), false, false, (1.0, 0.25, 9)),
+        (width(0.25), (1.0, 3.0), true, false, (1.0, 0.25, 8)),
+        // whole widths over integers are centred on them, no integer on an edge
+        (width(2.0), (3.0, 9.0), false, true, (1.5, 2.0, 4)),
+        // floats and widths below 1 are not
+        (width(2.0), (3.0, 9.0), false, false, (2.0, 2.0, 4)),
+        (width(0.5), (3.2, 9.0), false, true, (3.0, 0.5, 13)),
+    ] {
+        let bins = distribution.make_bins(data, fixed, 1000, 0.5, integers);
+        check(bins, data, fixed, expected);
+    }
+    // no integer on an edge, two in each bin
+    let bins = width(2.0).make_bins((3.0, 9.0), false, 100, 0.0, true);
+    assert_eq!(
+        [3.0, 4.0, 5.0, 9.0].map(|value| bins.index(value)),
+        [0, 1, 1, 3]
+    );
+
+    // automatic bins number about the square root of the samples
     for samples in [4, 100, 400, 10_000, 1_000_000] {
-        let bins = distribution.make_bins((0.0, 1.0), false, samples, 0.0, false);
+        let bins = auto().make_bins((0.0, 1.0), false, samples, 0.0, false);
         let target = (samples as f64).sqrt().clamp(MIN_AUTO_BINS, MAX_AUTO_BINS);
         let count = bins.count as f64;
         assert!(
@@ -417,27 +465,39 @@ fn automatic_bins_number_about_the_square_root_of_the_samples() {
         );
         assert!(is_round(bins.width), "{bins:?}");
     }
-    // few and many samples
-    let few = distribution.make_bins((0.0, 1.0), false, 1, 0.0, false);
-    assert_eq!(few.width, 0.1);
-    let many = distribution.make_bins((0.0, 1.0), false, 100_000_000, 0.0, false);
-    assert_eq!(many.width, 0.02);
-    // at least a few points wide, and integers at least 1 wide
-    let wide = distribution.make_bins((0.0, 1.0), false, 1_000_000, 0.04, false);
-    assert_eq!(wide.width, 0.05);
-    let integers = distribution.make_bins((0.0, 5.0), false, 1000, 0.0, true);
-    assert_eq!((integers.width, integers.count), (1.0, 6));
-}
+    // bin edges are multiples of the width and stay as the window moves
+    let first = auto().make_bins((0.13, 2.73), false, 400, 0.0, false);
+    for step in 0..20 {
+        let low = 0.13 + f64::from(step) * 0.07;
+        let bins = auto().make_bins((low, low + 2.6), false, 400, 0.0, false);
+        assert_eq!(bins.width, first.width);
+        let multiple = bins.start / bins.width;
+        assert!((multiple - multiple.round()).abs() < 1.0e-9, "{bins:?}");
+        assert!(bins.start <= low && bins.edge(bins.count) > low + 2.6);
+    }
 
-#[test]
-fn the_automatic_width_changes_only_clearly_past_a_step() {
-    // 400 samples, 20 bins: the step between 0.1 and 0.2 lies at a span of 3
-    let mut distribution = Distribution::default();
-    let bins = |distribution: &Distribution, span: f64| {
-        distribution.make_bins((0.0, span), false, 400, 0.0, false)
+    // the automatic width changes only clearly past a step: around it, it stays;
+    // clearly past it, it changes, and stays when it goes back a little
+    let mut distribution = auto();
+    let bins = |distribution: &Distribution, span: f64, narrowest: f64| {
+        distribution.make_bins((0.0, span), false, 400, narrowest, false)
     };
-    let shown = |distribution: &mut Distribution, span: f64| {
-        let bins = bins(distribution, span);
+    for (span, expected) in [
+        (2.9, 0.1),
+        (3.1, 0.1),
+        (2.95, 0.1),
+        (3.3, 0.1),
+        (3.5, 0.1),
+        (2.9, 0.1),
+        (3.5, 0.1),
+        (3.7, 0.2),
+        (2.9, 0.2),
+        (2.6, 0.2),
+        (3.2, 0.2),
+        (2.4, 0.1),
+    ] {
+        let bins = bins(&distribution, span, 0.0);
+        assert_eq!(bins.width, expected, "{span}");
         distribution.last = Some(Box::new(Last {
             data: (0.0, span),
             values: (0.0, span),
@@ -446,80 +506,15 @@ fn the_automatic_width_changes_only_clearly_past_a_step() {
             rows: None,
             names: vec![],
         }));
-        bins.width
-    };
-    // without a width before, the nearest round one
-    assert_eq!(bins(&distribution, 2.9).width, 0.1);
-    assert_eq!(bins(&distribution, 3.1).width, 0.2);
-    // around the step, the width stays
-    assert_eq!(shown(&mut distribution, 2.9), 0.1);
-    for span in [3.1, 2.95, 3.3, 3.5, 2.9, 3.5] {
-        assert_eq!(shown(&mut distribution, span), 0.1, "{span}");
     }
-    // clearly past it, it changes, and stays when it goes back a little
-    assert_eq!(shown(&mut distribution, 3.7), 0.2);
-    for span in [2.9, 2.6, 3.2] {
-        assert_eq!(shown(&mut distribution, span), 0.2, "{span}");
-    }
-    assert_eq!(shown(&mut distribution, 2.4), 0.1);
     // a width that is not round, e.g. of a fixed number of bins, is not kept
     distribution.last.as_mut().unwrap().bins.width = 0.13;
-    assert_eq!(bins(&distribution, 2.6).width, 0.1);
+    assert_eq!(bins(&distribution, 2.6, 0.0).width, 0.1);
     // nor one too narrow
     distribution.last.as_mut().unwrap().bins.width = 0.1;
-    let wide = distribution.make_bins((0.0, 3.2), false, 400, 0.15, false);
-    assert_eq!(wide.width, 0.2);
-}
+    assert_eq!(bins(&distribution, 3.2, 0.15).width, 0.2);
 
-#[test]
-fn the_value_axis_fits_the_values_with_a_margin() {
-    assert_eq!(fitted_values(None, Some((0.0, 10.0)), None), (-0.5, 10.5));
-    assert_eq!(
-        fitted_values(None, Some((0.0, 10.0)), Some((2.0, 3.0))),
-        (2.0, 3.0)
-    );
-    assert_eq!(fitted_values(None, None, None), (0.0, 1.0));
-}
-
-#[test]
-fn bin_edges_are_multiples_of_the_width_and_stay_as_the_window_moves() {
-    let distribution = Distribution::default();
-    let first = distribution.make_bins((0.13, 2.73), false, 400, 0.0, false);
-    for step in 0..20 {
-        let low = 0.13 + f64::from(step) * 0.07;
-        let bins = distribution.make_bins((low, low + 2.6), false, 400, 0.0, false);
-        assert_eq!(bins.width, first.width);
-        let multiple = bins.start / bins.width;
-        assert!((multiple - multiple.round()).abs() < 1.0e-9, "{bins:?}");
-        assert!(bins.start <= low && bins.edge(bins.count) > low + 2.6);
-    }
-}
-
-#[test]
-fn a_fixed_number_or_width_of_bins_is_kept() {
-    let number = Distribution {
-        bins: BinMode::Number,
-        bin_count: 7,
-        ..Distribution::default()
-    };
-    let bins = number.make_bins((1.0, 8.0), false, 1000, 0.5, false);
-    assert_eq!(bins.count, 7);
-    assert_eq!((bins.start, bins.edge(7)), (1.0, 8.0));
-    let width = Distribution {
-        bins: BinMode::Width,
-        bin_width: 0.25,
-        ..Distribution::default()
-    };
-    let bins = width.make_bins((1.1, 3.0), false, 1000, 0.5, false);
-    assert_eq!((bins.start, bins.width, bins.count), (1.0, 0.25, 9));
-    // a value at the end of a fixed range is in the last bin
-    let bins = width.make_bins((1.0, 3.0), true, 1000, 0.5, false);
-    assert_eq!(bins.count, 8);
-    assert_eq!(bins.index(3.0), 7);
-}
-
-#[test]
-fn samples_outside_a_fixed_range_are_counted_below_and_above_it() {
+    // samples outside a fixed range are counted below and above it
     let bins = Bins {
         start: 2.0,
         width: 1.0,
@@ -534,7 +529,19 @@ fn samples_outside_a_fixed_range_are_counted_below_and_above_it() {
 }
 
 #[test]
+fn the_value_axis_fits_the_values_with_a_margin() {
+    // verifies REQ_VIS_HIST_BINS
+    assert_eq!(fitted_values(None, Some((0.0, 10.0)), None), (-0.5, 10.5));
+    assert_eq!(
+        fitted_values(None, Some((0.0, 10.0)), Some((2.0, 3.0))),
+        (2.0, 3.0)
+    );
+    assert_eq!(fitted_values(None, None, None), (0.0, 1.0));
+}
+
+#[test]
 fn the_counts_axis_fits_the_tallest_bin_in_view() {
+    // verifies REQ_VIS_HIST_COUNTS
     let counted = Counted {
         bins: Bins {
             start: 0.0,
@@ -576,6 +583,7 @@ fn the_counts_axis_fits_the_tallest_bin_in_view() {
 
 #[test]
 fn the_log_counts_axis_marks_powers_of_ten_from_below_one_sample() {
+    // verifies REQ_VIS_HIST_COUNTS
     // one sample of 1000 is 0.1 %, half a decade above the floor
     let axis = CountAxis::new(CountScale::Log, 100.0, 0.1, 200.0, 0.0);
     assert_eq!(axis.floor, -1.5);
@@ -632,6 +640,7 @@ fn the_log_counts_axis_marks_powers_of_ten_from_below_one_sample() {
 
 #[test]
 fn the_tooltip_shows_the_share_and_the_count_of_each_trace() {
+    // verifies REQ_VIS_HIST_HOVER
     let counted = two_traces();
     let bin = |index| bin_of(&counted, index, None);
     let [first, second] = [&counted.traces[0], &counted.traces[1]];
@@ -674,6 +683,7 @@ fn the_tooltip_of_a_bin_has_its_range_and_a_row_per_trace() {
 
 #[test]
 fn the_bin_tooltip_describes_the_trace_only_with_one() {
+    // verifies REQ_META_TOOLTIP
     let counted = Counted {
         bins: Bins {
             start: 0.0,
@@ -699,6 +709,8 @@ fn the_bin_tooltip_describes_the_trace_only_with_one() {
 
 #[test]
 fn mean_and_sigma_count_each_binned_sample_once() {
+    // verifies REQ_LIB_QUERY_AGGREGATES, REQ_LIB_QUERY_BOXES, REQ_LIB_QUERY_HISTOGRAM
+    // verifies REQ_VIS_HIST_MARKERS
     assert_eq!(Distribution::default().markers, Markers::Off);
     let bins = Bins {
         start: 0.0,
@@ -724,6 +736,7 @@ fn mean_and_sigma_count_each_binned_sample_once() {
 
 #[test]
 fn markers_are_a_dot_or_a_dot_and_a_whisker_in_a_row_per_trace() {
+    // verifies REQ_VIS_HIST_MARKERS
     let mut model = MemoryStore::default();
     append(&mut model, "a", (0.0, 1.0), &floats([1.0, 2.0, 3.0, 4.0]));
     append(&mut model, "b", (0.0, 1.0), &floats([5.0; 4]));
@@ -750,6 +763,7 @@ fn markers_are_a_dot_or_a_dot_and_a_whisker_in_a_row_per_trace() {
 
 #[test]
 fn upright_values_run_along_x_and_sideways_along_y() {
+    // verifies REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
     let mut distribution = Distribution::default();
     assert_eq!(distribution.orientation, Orientation::Upright);
     assert_eq!(distribution.axis_side, AxisSide::Left);
@@ -781,6 +795,7 @@ fn plots(y_range: (f64, f64)) -> Plots {
 
 #[test]
 fn a_linked_histogram_bins_the_y_range_of_the_plot_in_either_orientation() {
+    // verifies REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
     let model = ramp();
     let time = live(&model);
     let mut distribution = Distribution {
@@ -829,21 +844,18 @@ fn a_linked_histogram_bins_the_y_range_of_the_plot_in_either_orientation() {
 /// A harness showing the properties of `distribution` in a layout with `plots`.
 fn properties_harness(distribution: Distribution, plots: Plots) -> Harness<'static, Distribution> {
     let model = MemoryStore::default();
-    Harness::builder()
-        .with_context_setup(crate::widgets::theme::install)
-        .with_size(egui::vec2(300.0, 600.0))
-        .build_ui_state(
-            move |ui, distribution: &mut Distribution| {
-                let connected = Default::default();
-                let context = PropertiesContext {
-                    store: &model,
-                    connected: &connected,
-                    plots: &plots,
-                };
-                distribution.properties_ui(ui, &context);
-            },
-            distribution,
-        )
+    harness_builder(egui::vec2(300.0, 600.0)).build_ui_state(
+        move |ui, distribution: &mut Distribution| {
+            let connected = Default::default();
+            let context = PropertiesContext {
+                store: &model,
+                connected: &connected,
+                plots: &plots,
+            };
+            distribution.properties_ui(ui, &context);
+        },
+        distribution,
+    )
 }
 
 /// How many text fields of the properties in `harness` are greyed.
@@ -855,6 +867,7 @@ fn greyed_fields(harness: &Harness<'_, Distribution>) -> usize {
 
 #[test]
 fn the_link_is_chosen_in_either_orientation_and_greys_the_range() {
+    // verifies REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
     let link = |name: &'static str| {
         move |node: &egui_kittest::kittest::AccessKitNode<'_>| {
             node.role() == egui::accesskit::Role::ComboBox
@@ -895,92 +908,34 @@ fn the_link_is_chosen_in_either_orientation_and_greys_the_range() {
 }
 
 /// A harness showing a distribution of `pose.x` in m and `pose.y` in rad.
-fn pose_harness() -> Harness<'static, State> {
-    let state = State::new(distribution_of(&["pose.x", "pose.y"]), pose("m", "m"));
-    let mut harness = harness(state, false);
+fn pose_harness() -> Harness<'static, ViewState<Distribution>> {
+    let distribution = distribution_of(&["pose.x", "pose.y"]);
+    let mut harness = view_harness(
+        distribution,
+        pose("m", "m"),
+        egui::vec2(400.0, 300.0),
+        false,
+    );
     harness.run();
     harness
 }
 
 /// The rect of the tooltip shown in `harness`.
-fn tooltip_rect(harness: &Harness<'_, State>) -> egui::Rect {
+fn tooltip_rect(harness: &Harness<'_, ViewState<Distribution>>) -> egui::Rect {
     tooltip::shown_rect(&harness.ctx).expect("a tooltip")
 }
 
 #[test]
-fn the_tooltip_is_as_wide_as_its_texts_wherever_it_opens() {
-    let state = State::new(distribution_of(&["pose.x", "pose.y"]), pose("m", "m"));
-    let mut harness = sized_harness(state, false, egui::vec2(1000.0, 600.0));
-    harness.run();
-    for x in [150.0, 400.0, 650.0] {
-        // away, so that the tooltip opens anew
-        harness.hover_at(egui::pos2(999.0, 599.0));
-        harness.run();
-        harness.hover_at(egui::pos2(x, 200.0));
-        harness.run_steps(40);
-        let tooltip = tooltip_rect(&harness);
-        let texts = (harness.get_all_by_label_contains(" of "))
-            .map(|node| node.rect())
-            .reduce(|a, b| a.union(b))
-            .expect("the counts");
-        // the counts end at the tooltip's margin
-        assert!(
-            tooltip.right() - texts.right() < 16.0,
-            "the counts end at {}, the tooltip at {}",
-            texts.right(),
-            tooltip.right()
-        );
-        assert!(tooltip.width() < 250.0, "{} wide", tooltip.width());
-    }
-}
-
-#[test]
-fn the_names_shares_and_counts_of_a_row_of_the_tooltip_line_up() {
-    let mut harness = pose_harness();
-    harness.hover_at(egui::pos2(150.0, 150.0));
-    harness.run_steps(40);
-    let tooltip = tooltip_rect(&harness);
-    let rects = |text: &str, exact: bool| -> Vec<egui::Rect> {
-        let nodes: Vec<_> = if exact {
-            harness.get_all_by_label(text).collect()
-        } else {
-            harness.get_all_by_label_contains(text).collect()
-        };
-        let mut rects: Vec<egui::Rect> = (nodes.into_iter())
-            .map(|node| node.rect())
-            .filter(|rect| tooltip.contains_rect(*rect))
-            .collect();
-        rects.sort_by(|a, b| a.top().total_cmp(&b.top()));
-        rects
-    };
-    let names = [rects("x", true), rects("y", true)].concat();
-    let (shares, counts) = (rects(" %", false), rects(" of ", false));
-    assert_eq!((names.len(), shares.len(), counts.len()), (2, 2, 2));
-    for ((name, share), count) in names.iter().zip(&shares).zip(&counts) {
-        for value in [share, count] {
-            let off = (value.center().y - name.center().y).abs();
-            assert!(
-                off < 0.5,
-                "a value is {off} off its name in {name:?} {value:?}"
-            );
-        }
-        // the share ends where the widest share ends, the count where the widest
-        assert_eq!(share.right(), shares[0].right().max(shares[1].right()));
-        assert_eq!(count.right(), counts[0].right().max(counts[1].right()));
-    }
-}
-
-#[test]
 fn hovering_a_bin_shows_its_range_and_the_shares_and_counts_of_the_traces() {
+    // verifies REQ_VIS_HIST_HOVER
     let mut harness = pose_harness();
     let at = egui::pos2(150.0, 150.0);
-    harness.hover_at(at);
-    harness.run_steps(40);
+    hover_tooltip(&mut harness, at);
     let state = harness.state();
-    let Some(Hovered::Bin(index)) = state.distribution.hovered else {
+    let Some(Hovered::Bin(index)) = state.view.hovered else {
         panic!("no bin under the pointer");
     };
-    let bins = last_of(&state.distribution).bins;
+    let bins = last_of(&state.view).bins;
     let range = format!(
         "{} to {} m",
         write_value(bins.edge(index), bins.width, DisplayFormat::Default),
@@ -996,29 +951,30 @@ fn hovering_a_bin_shows_its_range_and_the_shares_and_counts_of_the_traces() {
 
     harness.hover_at(egui::pos2(399.0, 299.0));
     harness.run();
-    assert_eq!(harness.state().distribution.hovered, None);
+    assert_eq!(harness.state().view.hovered, None);
 }
 
 #[test]
 fn the_wheel_zooms_and_a_drag_pans_the_values_without_binning_anew() {
+    // verifies REQ_VIS_HIST_HOVER
     for orientation in [Orientation::Upright, Orientation::Sideways] {
         let mut harness = pose_harness();
-        harness.state_mut().distribution.orientation = orientation;
+        harness.state_mut().view.orientation = orientation;
         harness.run();
         let state = harness.state();
         let (range, cursor) = (state.time.range(), state.time.cursor());
-        let last = last_of(&state.distribution);
+        let last = last_of(&state.view);
         let (low, high) = last.values;
-        assert!(state.distribution.value_view.is_none());
+        assert!(state.view.value_view.is_none());
 
         super::super::scroll_wheel(&mut harness, egui::pos2(200.0, 150.0), 100.0);
         let state = harness.state();
-        let (zoomed_low, zoomed_high) = state.distribution.value_view.unwrap();
+        let (zoomed_low, zoomed_high) = state.view.value_view.unwrap();
         assert!(zoomed_high - zoomed_low < (high - low) * 0.9);
-        assert_eq!(last_of(&state.distribution).bins, last.bins);
+        assert_eq!(last_of(&state.view).bins, last.bins);
         assert_eq!((state.time.range(), state.time.cursor()), (range, cursor));
         // the counts axis fits the tallest bin in view
-        let top = state.distribution.share_top.unwrap();
+        let top = state.view.share_top.unwrap();
         assert!(top > 0.0 && top <= 100.0);
 
         // towards the lower values, a little across them
@@ -1029,22 +985,23 @@ fn the_wheel_zooms_and_a_drag_pans_the_values_without_binning_anew() {
             egui::pos2(150.0, 150.0) + to,
         );
         let state = harness.state();
-        let (panned_low, panned_high) = state.distribution.value_view.unwrap();
+        let (panned_low, panned_high) = state.view.value_view.unwrap();
         assert!(panned_low < zoomed_low);
         assert!(((panned_high - panned_low) - (zoomed_high - zoomed_low)).abs() < 1.0e-6);
-        assert_eq!(last_of(&state.distribution).bins, last.bins);
+        assert_eq!(last_of(&state.view).bins, last.bins);
         assert_eq!((state.time.range(), state.time.cursor()), (range, cursor));
 
         double_click(&mut harness, egui::pos2(200.0, 150.0));
         let state = harness.state();
-        assert!(state.distribution.value_view.is_none());
-        assert_eq!(last_of(&state.distribution).values, (low, high));
+        assert!(state.view.value_view.is_none());
+        assert_eq!(last_of(&state.view).values, (low, high));
         assert_eq!((state.time.range(), state.time.cursor()), (range, cursor));
     }
 }
 
 #[test]
 fn settings_are_saved_with_defaults_for_those_missing() {
+    // verifies REQ_VIS_DIST_SHOW, REQ_VIS_DIST_WHISKERS, REQ_VIS_HIST_SAVED
     let distribution: Distribution = serde_json::from_str(r#"{"traces": ["a"]}"#).unwrap();
     assert_eq!(distribution.bins, BinMode::Auto);
     assert_eq!(distribution.bin_count, 20);
@@ -1074,49 +1031,8 @@ fn settings_are_saved_with_defaults_for_those_missing() {
 }
 
 #[test]
-fn bins_of_whole_widths_over_integers_are_centred_on_them() {
-    let auto = Distribution::default();
-    let bins = auto.make_bins((5.0, 6.0), false, 100, 0.0, true);
-    assert_eq!((bins.start, bins.width, bins.count), (4.5, 1.0, 2));
-    // the bar of 5 is where it was as the only value
-    let single = auto.make_bins((5.0, 5.0), false, 100, 0.0, true);
-    assert_eq!((single.start, single.width), (4.5, 1.0));
-    let width = Distribution {
-        bins: BinMode::Width,
-        bin_width: 2.0,
-        ..Distribution::default()
-    };
-    // no integer on an edge, two in each bin
-    let bins = width.make_bins((3.0, 9.0), false, 100, 0.0, true);
-    assert_eq!((bins.start, bins.edge(bins.count)), (1.5, 9.5));
-    assert_eq!(
-        (bins.index(3.0), bins.index(4.0), bins.index(5.0)),
-        (0, 1, 1)
-    );
-    assert_eq!(bins.index(9.0), 3);
-    // floats and widths below 1 are not
-    assert_eq!(
-        width.make_bins((3.0, 9.0), false, 100, 0.0, false).start,
-        2.0
-    );
-    let narrow = Distribution {
-        bin_width: 0.5,
-        ..width
-    };
-    assert_eq!(
-        narrow.make_bins((3.2, 9.0), false, 100, 0.0, true).start,
-        3.0
-    );
-    // a fixed range of integers keeps its last value in the last bin
-    let bins = Distribution::default().make_bins((0.0, 10.0), true, 10_000, 0.0, true);
-    assert_eq!(
-        (bins.start, bins.edge(bins.count), bins.index(10.0)),
-        (-0.5, 10.5, 10)
-    );
-}
-
-#[test]
 fn infinite_samples_are_counted_beyond_the_bins_also_without_a_fixed_range() {
+    // verifies REQ_VIS_HIST_BINS
     let mut model = MemoryStore::default();
     let mut values = floats([1.0, 2.0, 3.0, f64::INFINITY, f64::NEG_INFINITY]);
     values.push(Data::Float(f64::INFINITY));
@@ -1131,6 +1047,7 @@ fn infinite_samples_are_counted_beyond_the_bins_also_without_a_fixed_range() {
 
 #[test]
 fn a_link_to_a_plot_without_a_range_yet_turns_off_the_own_range_and_zoom() {
+    // verifies REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
     let model = ramp();
     let distribution = Distribution {
         orientation: Orientation::Sideways,
@@ -1147,12 +1064,12 @@ fn a_link_to_a_plot_without_a_range_yet_turns_off_the_own_range_and_zoom() {
     let counting = distribution.counting(&model, &time, &plots, 500.0);
     assert!(counting.following);
     assert_eq!(counting.fixed, None);
-    let mut state = State::new(distribution.clone(), model);
+    let mut state = ViewState::new(distribution.clone(), model);
     state.plots = plots.clone();
-    let mut harness = harness(state, false);
+    let mut harness = harness_of(state);
     harness.run();
     super::super::scroll_wheel(&mut harness, egui::pos2(200.0, 150.0), 100.0);
-    assert_eq!(harness.state().distribution.value_view, None);
+    assert_eq!(harness.state().view.value_view, None);
     // greyed in the properties
     let mut properties = properties_harness(distribution, plots);
     properties.run();
@@ -1163,6 +1080,7 @@ fn a_link_to_a_plot_without_a_range_yet_turns_off_the_own_range_and_zoom() {
 
 #[test]
 fn the_room_beyond_the_bars_holds_the_markers_and_the_outside_counts() {
+    // verifies REQ_VIS_HIST_COUNTS
     let room = Room {
         orientation: Orientation::Upright,
         markers: 23.0,
@@ -1205,6 +1123,7 @@ fn the_room_beyond_the_bars_holds_the_markers_and_the_outside_counts() {
 
 #[test]
 fn outlines_run_over_the_bins_that_are_not_empty() {
+    // verifies REQ_VIS_HIST, REQ_VIS_HIST_EMPTY
     let bins = Bins {
         start: 0.0,
         width: 1.0,
@@ -1232,64 +1151,23 @@ fn outlines_run_over_the_bins_that_are_not_empty() {
 }
 
 #[test]
-fn the_title_legend_cuts_the_names_and_keeps_the_unit() {
-    let mut model = MemoryStore::default();
-    for path in [
-        "robot/shoulder.position_error",
-        "robot/elbow.position_error",
-    ] {
-        append(&mut model, path, (0.0, 1.0), &floats([1.0]));
-        model.traces.set_metadata(&proto::TraceMetadata {
-            path: path.into(),
-            unit: "rad".into(),
-            ..Default::default()
-        });
-    }
-    let distribution = distribution_of(&[
-        "robot/shoulder.position_error",
-        "robot/elbow.position_error",
-    ]);
-    let mut harness = Harness::builder()
-        .with_context_setup(crate::widgets::theme::install)
-        .with_size(egui::vec2(180.0, 30.0))
-        .build_ui_state(
-            |ui, state: &mut State| {
-                let mut context = ViewContext {
-                    store: &state.model,
-                    time: &mut state.time,
-                    invoker: &mut state.invoker,
-                    formats: &state.formats,
-                    titled: true,
-                    plots: &state.plots,
-                };
-                ui.horizontal(|ui| state.distribution.title_ui(ui, &mut context));
-            },
-            State::new(distribution, model),
-        );
-    harness.run();
-    let unit = harness.get_by_label("rad").rect();
-    assert!(unit.right() <= 180.0, "{unit:?}");
-    // the first name is cut off before the unit, the second one is left out
-    let labels: Vec<egui::Rect> = (harness.get_all_by_role(egui::accesskit::Role::Label))
-        .map(|node| node.rect())
-        .collect();
-    assert_eq!(labels.len(), 2, "{labels:?}");
-    let first = labels[0];
-    assert!(first.right() <= unit.left(), "{first:?} {unit:?}");
-}
-
-#[test]
 fn the_value_axis_of_a_sideways_histogram_is_on_the_side_chosen() {
+    // verifies REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
     for (side, on_left) in [(AxisSide::Left, true), (AxisSide::Right, false)] {
         let distribution = Distribution {
             orientation: Orientation::Sideways,
             axis_side: side,
             ..distribution_of(&["pose.x"])
         };
-        let mut harness = harness(State::new(distribution, pose("m", "m")), false);
+        let mut harness = view_harness(
+            distribution,
+            pose("m", "m"),
+            egui::vec2(400.0, 300.0),
+            false,
+        );
         harness.run();
         harness.run();
-        let frame = last_of(&harness.state().distribution).frame;
+        let frame = last_of(&harness.state().view).frame;
         let (left, right) = (frame.left(), 400.0 - frame.right());
         assert_eq!(left > right, on_left, "{side:?} {frame:?}");
         assert!(
@@ -1301,6 +1179,7 @@ fn the_value_axis_of_a_sideways_histogram_is_on_the_side_chosen() {
 
 #[test]
 fn plots_of_the_same_name_are_told_apart_by_a_number() {
+    // verifies REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
     let plot = |id, name: &str| PlotInfo {
         id: ViewId(id),
         name: name.to_owned(),
@@ -1312,6 +1191,7 @@ fn plots_of_the_same_name_are_told_apart_by_a_number() {
 
 #[test]
 fn infinite_samples_alone_show_their_counts_on_empty_axes() {
+    // verifies REQ_VIS_HIST, REQ_VIS_HIST_EMPTY
     let mut model = MemoryStore::default();
     let values = floats([f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY]);
     append(&mut model, "a", (0.0, 1.0), &values);
@@ -1320,7 +1200,7 @@ fn infinite_samples_alone_show_their_counts_on_empty_axes() {
     let counting = distribution.counting(&model, &time, &NO_PLOTS, 500.0);
     assert!(counting.counted.is_none());
     assert_eq!(counting.outside, (1, 2));
-    let mut harness = harness(State::new(distribution, model), false);
+    let mut harness = view_harness(distribution, model, egui::vec2(400.0, 300.0), false);
     harness.run();
     assert!(harness.query_by_label(NO_SAMPLES).is_none());
 }
@@ -1348,6 +1228,7 @@ fn boxes_of(
 
 #[test]
 fn boxes_count_each_sample_once_over_the_shown_window() {
+    // verifies REQ_VIS_DIST_BOX_EMPTY, REQ_VIS_DIST_STATS, REQ_VIS_DIST_WHISKERS
     let mut model = with_nulls();
     let mut distribution = Distribution {
         show: Show::Boxes,
@@ -1393,6 +1274,8 @@ fn boxes_count_each_sample_once_over_the_shown_window() {
 
 #[test]
 fn the_form_is_bars_by_default_and_boxes_give_each_trace_a_row() {
+    // verifies REQ_VIS_DIST_BOX, REQ_VIS_DIST_BOX_EMPTY, REQ_VIS_DIST_PROPS, REQ_VIS_DIST_SHOW
+    // verifies REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
     assert_eq!(Distribution::default().show, Show::Bars);
     for orientation in Orientation::ALL {
         let distribution = Distribution {
@@ -1400,10 +1283,15 @@ fn the_form_is_bars_by_default_and_boxes_give_each_trace_a_row() {
             orientation,
             ..distribution_of(&["pose.x", "pose.y"])
         };
-        let mut harness = harness(State::new(distribution, pose("m", "m")), false);
+        let mut harness = view_harness(
+            distribution,
+            pose("m", "m"),
+            egui::vec2(400.0, 300.0),
+            false,
+        );
         harness.run();
         let state = harness.state();
-        let last = last_of(&state.distribution);
+        let last = last_of(&state.view);
         let rows = last.rows.unwrap();
         let across = match orientation {
             Orientation::Upright => last.frame.height(),
@@ -1427,100 +1315,44 @@ fn the_form_is_bars_by_default_and_boxes_give_each_trace_a_row() {
         }
         assert_eq!(last.names, ["x", "y"]);
         // no bins or counts
-        assert_eq!(state.distribution.share_top, None);
-    }
-}
-
-#[test]
-fn the_names_of_the_rows_are_cut_at_a_third_of_the_view() {
-    let paths = [
-        "arm/joint.shoulder_position_error",
-        "arm/joint.elbow_position_error",
-    ];
-    let model = || {
-        let mut model = MemoryStore::default();
-        for path in paths {
-            append(
-                &mut model,
-                path,
-                (0.0, 0.1),
-                &floats((0..50).map(f64::from)),
-            );
-        }
-        model
-    };
-    for orientation in Orientation::ALL {
-        let distribution = Distribution {
-            show: Show::Boxes,
-            orientation,
-            ..distribution_of(&paths)
-        };
-        let state = State::new(distribution, model());
-        let mut harness = sized_harness(state, false, egui::vec2(300.0, 200.0));
-        harness.run();
-        let last = last_of(&harness.state().distribution);
-        let full = ["elbow_position_error", "shoulder_position_error"];
-        for (name, full) in last.names.iter().zip(full) {
-            assert!(name.ends_with('…'), "{name}");
-            assert!(full.starts_with(name.trim_end_matches('…')), "{name}");
-        }
-        let font = egui::FontId::proportional(13.0);
-        let widths: Vec<f32> = (last.names.iter())
-            .map(|name| {
-                harness.ctx.fonts_mut(|fonts| {
-                    let galley = fonts.layout_no_wrap(
-                        name.clone(),
-                        font.clone(),
-                        egui::Color32::PLACEHOLDER,
-                    );
-                    galley.size().x
-                })
-            })
-            .collect();
-        assert!(widths.iter().all(|&width| width <= 100.0), "{widths:?}");
-        if orientation == Orientation::Upright {
-            // the names take at most a third of the view
-            assert!(last.frame.left() <= 300.0 / 3.0 + 8.0, "{:?}", last.frame);
-        } else {
-            // and fit their columns
-            let column = last.frame.width() / 2.0;
-            assert!(widths.iter().all(|&width| width < column), "{widths:?}");
-        }
+        assert_eq!(state.view.share_top, None);
     }
 }
 
 #[test]
 fn both_puts_a_box_per_trace_in_the_strip_of_the_markers() {
+    // verifies REQ_VIS_DIST_BOX, REQ_VIS_DIST_BOX_EMPTY, REQ_VIS_DIST_PROPS, REQ_VIS_DIST_SHOW
+    // verifies REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
     let distribution = Distribution {
         show: Show::Both,
         markers: Markers::MeanSigma,
         ..distribution_of(&["pose.x", "pose.y"])
     };
-    let mut harness = harness(State::new(distribution, pose("m", "m")), false);
+    let mut harness = view_harness(
+        distribution,
+        pose("m", "m"),
+        egui::vec2(400.0, 300.0),
+        false,
+    );
     harness.run();
     let state = harness.state();
-    let last = last_of(&state.distribution);
+    let last = last_of(&state.view);
     let rows = last.rows.unwrap();
     assert_eq!((rows.count, rows.length()), (2, 14.0));
     assert_eq!(rows.style.thickness, 10.0);
     assert_eq!(rows.centre(0), last.frame.top() + MARKER_INSET + 7.0);
     // the boxes take the place of the markers, above the bars
     let model = &state.model;
-    let counting = state
-        .distribution
-        .counting(model, &state.time, &NO_PLOTS, 1000.0);
+    let counting = state.view.counting(model, &state.time, &NO_PLOTS, 1000.0);
     let counted = counting.counted.as_ref().unwrap();
-    assert!(
-        state
-            .distribution
-            .markers(&counting.shown, counted)
-            .is_empty()
-    );
-    assert!(state.distribution.share_top.is_some());
+    assert!(state.view.markers(&counting.shown, counted).is_empty());
+    assert!(state.view.share_top.is_some());
 }
 
 #[test]
 fn a_trace_without_samples_keeps_its_row() {
+    // verifies REQ_VIS_DIST_BOX, REQ_VIS_DIST_BOX_EMPTY, REQ_VIS_DIST_PROPS, REQ_VIS_DIST_SHOW
+    // verifies REQ_VIS_DIST_STATS, REQ_VIS_DIST_WHISKERS, REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
     let model = || {
         let mut model = MemoryStore::default();
         append(&mut model, "a", (0.0, 1.0), &floats((0..40).map(f64::from)));
@@ -1532,25 +1364,21 @@ fn a_trace_without_samples_keeps_its_row() {
             show,
             ..distribution_of(&["a", "b"])
         };
-        let mut harness = harness(State::new(distribution, model()), false);
+        let mut harness = view_harness(distribution, model(), egui::vec2(400.0, 300.0), false);
         harness.run();
-        let last = last_of(&harness.state().distribution);
+        let last = last_of(&harness.state().view);
         let rows = last.rows.unwrap();
         assert_eq!(rows.count, 2, "{show:?}");
         let state = harness.state();
         let ctx = egui::Context::default();
-        let boxes = boxes_of(
-            &ctx,
-            &state.distribution,
-            &state.model,
-            &state.time,
-            &NO_PLOTS,
-        );
+        let boxes = boxes_of(&ctx, &state.view, &state.model, &state.time, &NO_PLOTS);
         assert!(boxes[0].is_some() && boxes[1].is_none(), "{show:?}");
         // its tooltip says so
-        harness.hover_at(egui::pos2(last.frame.center().x, rows.centre(1)));
-        harness.run_steps(40);
-        assert_eq!(harness.state().distribution.hovered, Some(Hovered::Row(1)));
+        hover_tooltip(
+            &mut harness,
+            egui::pos2(last.frame.center().x, rows.centre(1)),
+        );
+        assert_eq!(harness.state().view.hovered, Some(Hovered::Row(1)));
         harness.get_by_label(boxes::NO_SAMPLES);
         assert!(harness.query_by_label("Median").is_none());
     }
@@ -1558,6 +1386,8 @@ fn a_trace_without_samples_keeps_its_row() {
 
 #[test]
 fn the_properties_hide_the_rows_that_do_not_apply_to_the_form() {
+    // verifies REQ_VIS_DIST_BOX, REQ_VIS_DIST_BOX_EMPTY, REQ_VIS_DIST_PROPS, REQ_VIS_DIST_SHOW
+    // verifies REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
     let mut harness = properties_harness(
         Distribution {
             bins: BinMode::Width,
@@ -1625,6 +1455,8 @@ fn the_properties_hide_the_rows_that_do_not_apply_to_the_form() {
 
 #[test]
 fn a_linked_view_follows_the_plot_in_all_forms() {
+    // verifies REQ_VIS_DIST_BOX, REQ_VIS_DIST_BOX_EMPTY, REQ_VIS_DIST_PROPS, REQ_VIS_DIST_SHOW
+    // verifies REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
     for show in Show::ALL {
         for orientation in Orientation::ALL {
             let distribution = Distribution {
@@ -1634,12 +1466,13 @@ fn a_linked_view_follows_the_plot_in_all_forms() {
                 value_view: Some((0.0, 10.0)),
                 ..distribution_of(&["a"])
             };
-            let mut state = State::new(distribution, ramp());
+            let mut state = ViewState::new(distribution, ramp());
             state.plots = plots((100.0, 150.0));
-            let mut harness = harness(state, false);
+            let mut harness = harness_of(state);
             harness.run();
-            let values =
-                |harness: &Harness<'_, State>| last_of(&harness.state().distribution).values;
+            let values = |harness: &Harness<'_, ViewState<Distribution>>| {
+                last_of(&harness.state().view).values
+            };
             assert_eq!(values(&harness), (100.0, 150.0), "{show:?} {orientation:?}");
             drag(
                 &mut harness,
@@ -1656,7 +1489,10 @@ fn a_linked_view_follows_the_plot_in_all_forms() {
 }
 
 /// The rects of the labels `texts` in the tooltip of `harness`, in their order.
-fn tooltip_rects(harness: &Harness<'_, State>, texts: &[&str]) -> Vec<egui::Rect> {
+fn tooltip_rects(
+    harness: &Harness<'_, ViewState<Distribution>>,
+    texts: &[&str],
+) -> Vec<egui::Rect> {
     let tooltip = tooltip_rect(harness);
     (texts.iter())
         .map(|text| {
@@ -1670,27 +1506,27 @@ fn tooltip_rects(harness: &Harness<'_, State>, texts: &[&str]) -> Vec<egui::Rect
 
 #[test]
 fn hovering_a_row_lights_it_and_shows_the_box_of_the_trace() {
+    // verifies REQ_VIS_DIST_BOX_HOVER
     for orientation in Orientation::ALL {
         let distribution = Distribution {
             show: Show::Boxes,
             orientation,
             ..distribution_of(&["pose.x", "pose.y"])
         };
-        let mut state = State::new(distribution, pose("m", "m"));
+        let mut state = ViewState::new(distribution, pose("m", "m"));
         state.formats.set("pose.x", DisplayFormat::Scientific);
-        let mut harness = harness(state, false);
+        let mut harness = harness_of(state);
         harness.run();
-        let last = last_of(&harness.state().distribution);
+        let last = last_of(&harness.state().view);
         let rows = last.rows.unwrap();
         // anywhere in the row, also away from the box
         let at = match orientation {
             Orientation::Upright => egui::pos2(last.frame.left() + 2.0, rows.centre(0) + 10.0),
             Orientation::Sideways => egui::pos2(rows.centre(0) + 10.0, last.frame.top() + 2.0),
         };
-        harness.hover_at(at);
-        harness.run_steps(40);
+        hover_tooltip(&mut harness, at);
         assert_eq!(
-            harness.state().distribution.hovered,
+            harness.state().view.hovered,
             Some(Hovered::Row(0)),
             "{orientation:?}"
         );
@@ -1715,7 +1551,7 @@ fn hovering_a_row_lights_it_and_shows_the_box_of_the_trace() {
         // the trace and its values in its number format with its unit, right aligned
         tooltip_rects(&harness, &["x"]);
         let state = harness.state();
-        let (ctx, distribution) = (egui::Context::default(), &state.distribution);
+        let (ctx, distribution) = (egui::Context::default(), &state.view);
         let stats = boxes_of(&ctx, distribution, &state.model, &state.time, &NO_PLOTS)[0]
             .clone()
             .unwrap();
@@ -1745,6 +1581,7 @@ fn hovering_a_row_lights_it_and_shows_the_box_of_the_trace() {
 
 #[test]
 fn min_max_whiskers_leave_out_their_rows_and_percentiles_are_named() {
+    // verifies REQ_VIS_DIST_BOX_HOVER
     for (whiskers, low, high) in [
         (Whiskers::MinMax, None, None),
         (Whiskers::P5, Some("5 %"), Some("95 %")),
@@ -1755,12 +1592,19 @@ fn min_max_whiskers_leave_out_their_rows_and_percentiles_are_named() {
             whiskers,
             ..distribution_of(&["pose.x", "pose.y"])
         };
-        let mut harness = harness(State::new(distribution, pose("m", "m")), false);
+        let mut harness = view_harness(
+            distribution,
+            pose("m", "m"),
+            egui::vec2(400.0, 300.0),
+            false,
+        );
         harness.run();
-        let last = last_of(&harness.state().distribution);
+        let last = last_of(&harness.state().view);
         let rows = last.rows.unwrap();
-        harness.hover_at(egui::pos2(last.frame.center().x, rows.centre(1)));
-        harness.run_steps(40);
+        hover_tooltip(
+            &mut harness,
+            egui::pos2(last.frame.center().x, rows.centre(1)),
+        );
         tooltip_rects(&harness, &["y", "Min", "Q1", "Median", "Mean", "Q3", "Max"]);
         for name in ["Low whisker", "High whisker"] {
             assert!(harness.query_by_label(name).is_none(), "{whiskers:?}");
@@ -1779,17 +1623,25 @@ fn min_max_whiskers_leave_out_their_rows_and_percentiles_are_named() {
 
 #[test]
 fn hovering_the_strip_of_both_shows_a_box_and_below_it_a_bin() {
+    // verifies REQ_VIS_DIST_BOX_HOVER
     let distribution = Distribution {
         show: Show::Both,
         ..distribution_of(&["pose.x", "pose.y"])
     };
-    let mut harness = harness(State::new(distribution, pose("m", "m")), false);
+    let mut harness = view_harness(
+        distribution,
+        pose("m", "m"),
+        egui::vec2(400.0, 300.0),
+        false,
+    );
     harness.run();
-    let last = last_of(&harness.state().distribution);
+    let last = last_of(&harness.state().view);
     let rows = last.rows.unwrap();
-    harness.hover_at(egui::pos2(last.frame.center().x, rows.centre(1)));
-    harness.run_steps(40);
-    assert_eq!(harness.state().distribution.hovered, Some(Hovered::Row(1)));
+    hover_tooltip(
+        &mut harness,
+        egui::pos2(last.frame.center().x, rows.centre(1)),
+    );
+    assert_eq!(harness.state().view.hovered, Some(Hovered::Row(1)));
     harness.get_by_label("Median");
     harness.hover_at(egui::pos2(
         last.frame.center().x,
@@ -1797,13 +1649,14 @@ fn hovering_the_strip_of_both_shows_a_box_and_below_it_a_bin() {
     ));
     harness.run_steps(4);
     assert!(matches!(
-        harness.state().distribution.hovered,
+        harness.state().view.hovered,
         Some(Hovered::Bin(_))
     ));
 }
 
 #[test]
 fn show_and_whiskers_are_saved_and_old_histograms_load_as_bars() {
+    // verifies REQ_VIS_DIST_SHOW, REQ_VIS_DIST_WHISKERS, REQ_VIS_HIST_SAVED
     // a view saved by the name it had before it showed boxes
     let old = r#"{"name": "Spread", "kind": {"Histogram": {"traces": ["a"], "markers": "Mean"}}}"#;
     let view: crate::widgets::view::View = serde_json::from_str(old).unwrap();
@@ -1830,6 +1683,7 @@ fn orientation_picks_and_swaps() {
 
 #[test]
 fn distributions_saved_with_a_fixed_or_no_range_load_to_the_same_bins() {
+    // verifies REQ_VIS_RANGE
     let fixed: Distribution =
         serde_json::from_str(r#"{"traces": ["a"], "range": [900.0, 1100.0]}"#).unwrap();
     assert_eq!(fixed.range, Ends::fixed((900.0, 1100.0)));
@@ -1849,6 +1703,7 @@ fn distributions_saved_with_a_fixed_or_no_range_load_to_the_same_bins() {
 
 #[test]
 fn each_end_of_the_range_is_set_alone_and_wrong_ends_are_left_out() {
+    // verifies REQ_VIS_RANGE
     let model = MemoryStore::default();
     let mut distribution = distribution_of(&["a"]);
     distribution.range.min = Some(1.5);
@@ -1866,6 +1721,7 @@ fn each_end_of_the_range_is_set_alone_and_wrong_ends_are_left_out() {
 
 #[test]
 fn a_bin_width_too_small_is_marked_with_the_one_in_use() {
+    // verifies REQ_VIS_HIST_BINS
     assert!(widened(0.001, 0.01));
     assert!(!widened(0.5, 0.5));
     assert_eq!(

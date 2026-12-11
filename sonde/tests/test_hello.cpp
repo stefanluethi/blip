@@ -42,6 +42,7 @@ Bytes first_item(const Hello& hello) {
 }  // namespace
 
 TEST_CASE("a queue with a Hello sends it before its first message") {
+    // verifies REQ_SONDE_HELLO
     sonde::MemorySink sink;
     sonde::Storage<256, 1> storage;
     sonde::Queue queue{storage, sink, nullptr, Hello{"bench", TimeBase::Boot}};
@@ -57,6 +58,7 @@ TEST_CASE("a queue with a Hello sends it before its first message") {
 }
 
 TEST_CASE("a queue without a Hello sends the default one") {
+    // verifies REQ_SONDE_HELLO
     Bytes expected = test::default_hello();
     expected = concat(expected, test::value_prefix());
     expected.push_back(0x01);
@@ -80,6 +82,7 @@ TEST_CASE("a queue without a Hello sends the default one") {
 }
 
 TEST_CASE("a Hello leaves out an empty name and an unknown clock") {
+    // verifies REQ_SONDE_HELLO
     CHECK(first_item(Hello{}) == test::default_hello());
     CHECK(first_item(Hello{"app", TimeBase::Epoch}) ==
           hex("a16548656c6c6fa46776657273696f6e01646e616d656361707065636c6f636b6565706f6368"
@@ -90,6 +93,7 @@ TEST_CASE("a Hello leaves out an empty name and an unknown clock") {
 }
 
 TEST_CASE("a Hello goes before a message of any kind") {
+    // verifies REQ_SONDE_HELLO
     sonde::MemorySink sink;
     sonde::Storage<256, 1> storage;
     sonde::Queue queue{storage, sink, nullptr, Hello{"bench", TimeBase::Boot}};
@@ -104,6 +108,7 @@ TEST_CASE("a Hello goes before a message of any kind") {
 }
 
 TEST_CASE("a consumer takes the Hello first") {
+    // verifies REQ_SONDE_HELLO
     sonde::Storage<256, 2> storage;
     sonde::Queue queue{storage, nullptr, Hello{"bench", TimeBase::Boot}};
     queue.log(sonde::Level::Info, "x");
@@ -117,6 +122,7 @@ TEST_CASE("a consumer takes the Hello first") {
 }
 
 TEST_CASE("a Hello larger than a batch is dropped once") {
+    // verifies REQ_SONDE_HELLO
     sonde::Storage<34, 2> storage;
     sonde::Queue queue{storage, nullptr, Hello{"bench", TimeBase::Boot}};
     CHECK(queue.value("a", 1u) == Status::Ok);
@@ -138,6 +144,7 @@ TEST_CASE("a Hello larger than a batch is dropped once") {
 }
 
 TEST_CASE("the version of sonde is the one of its CMake project") {
+    // verifies REQ_SONDE_HELLO
     CHECK(std::string{SONDE_VERSION} == SONDE_CMAKE_VERSION);
 }
 

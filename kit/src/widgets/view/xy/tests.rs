@@ -1,7 +1,7 @@
 use super::*;
 use crate::store::MemoryStore;
 use crate::store::testing::append;
-use crate::widgets::view::tests::{ViewState, view_harness};
+use crate::widgets::testing::{ViewState, hover_tooltip, view_harness};
 use proto::Data;
 
 fn xy_of(paths: &[&str]) -> Xy {
@@ -26,6 +26,7 @@ fn line(x: &str, y: &str) -> (String, String) {
 
 #[test]
 fn the_first_trace_is_the_x_trace_unless_siblings_pair_up() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
     let xy = xy_of(&["a", "b", "c"]);
     assert_eq!(lines_of(&xy), [line("a", "b"), line("a", "c")]);
 
@@ -48,6 +49,7 @@ fn the_first_trace_is_the_x_trace_unless_siblings_pair_up() {
 
 #[test]
 fn newly_shown_traces_keep_the_axes_of_the_others() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
     let mut xy = xy_of(&["a", "b"]);
     // a y trace whose sibling x is already an x trace
     for path in ["c", "p.x", "p.y"] {
@@ -71,6 +73,7 @@ fn newly_shown_traces_keep_the_axes_of_the_others() {
 
 #[test]
 fn a_y_trace_checked_before_its_x_sibling_pairs_up_with_it() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
     let mut xy = xy_of(&["pose.y"]);
     assert_eq!(xy.xs, ["pose.y".to_owned()].into());
     xy.traces.insert("pose.x".to_owned());
@@ -96,6 +99,7 @@ fn a_y_trace_checked_before_its_x_sibling_pairs_up_with_it() {
 
 #[test]
 fn showing_an_array_keeps_the_axes_of_the_traces() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP, REQ_VIS_XY_ARRAYS
     let mut xy = xy_of(&["p.x", "p.y", "rpm"]);
     make_x(&mut xy, "rpm");
     xy.against.insert("p.y".to_owned(), "rpm".to_owned());
@@ -116,6 +120,7 @@ fn showing_an_array_keeps_the_axes_of_the_traces() {
 
 #[test]
 fn the_colours_follow_the_axes_before_the_view_assigns_them() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
     let mut xy = xy_of(&["a"]);
     xy.traces.extend(["b".to_owned(), "c".to_owned()]);
     assert_eq!(xy.colored_paths(&MemoryStore::default()), ["b", "c"]);
@@ -124,6 +129,7 @@ fn the_colours_follow_the_axes_before_the_view_assigns_them() {
 
 #[test]
 fn y_traces_of_a_gone_x_trace_move_to_another_one() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
     let mut xy = xy_of(&["a", "b", "p.x", "p.y"]);
     make_x(&mut xy, "a");
     xy.against.insert("b".to_owned(), "p.x".to_owned());
@@ -145,6 +151,7 @@ fn make_x(xy: &mut Xy, path: &str) {
 
 #[test]
 fn a_curve_takes_the_x_trace_chosen_or_swaps_with_the_trace_chosen() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP, REQ_VIS_XY_PROPS
     let store = MemoryStore::default();
     let mut xy = xy_of(&["a", "b", "c"]);
     assert_eq!(lines_of(&xy), [line("a", "b"), line("a", "c")]);
@@ -180,6 +187,7 @@ fn a_curve_takes_the_x_trace_chosen_or_swaps_with_the_trace_chosen() {
 
 #[test]
 fn a_y_trace_chosen_swaps_with_the_y_trace_of_the_curve() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP, REQ_VIS_XY_PROPS
     let mut xy = xy_of(&["a", "b", "c"]);
     make_x(&mut xy, "c");
     xy.against.insert("b".to_owned(), "c".to_owned());
@@ -195,6 +203,7 @@ fn a_y_trace_chosen_swaps_with_the_y_trace_of_the_curve() {
 
 #[test]
 fn lines_are_named_after_the_parent_they_share() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
     assert_eq!(
         line_names(&[
             ("one/pose.x", "one/pose.y"),
@@ -212,6 +221,7 @@ fn lines_are_named_after_the_parent_they_share() {
 
 #[test]
 fn the_trail_fades_towards_the_oldest_step() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP, REQ_VIS_XY_TRAIL
     assert_eq!(trail_opacity(0.0, 0, 8), 1.0);
     assert_eq!(trail_opacity(0.85, 7, 8), 1.0);
     assert!((trail_opacity(1.0, 0, 4) - 0.25).abs() < 1.0e-6);
@@ -231,6 +241,7 @@ fn unit_transform() -> egui_plot::PlotTransform {
 
 #[test]
 fn trail_steps_join_and_end_where_the_pattern_repeats() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP, REQ_VIS_XY_TRAIL
     let transform = unit_transform();
     let points: Vec<[f64; 2]> = (0..8).map(|i| [f64::from(i) * 3.0, 0.0]).collect();
 
@@ -259,6 +270,7 @@ fn trail_steps_join_and_end_where_the_pattern_repeats() {
 
 #[test]
 fn a_gap_starts_the_pattern_and_a_pending_step_again() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP, REQ_VIS_XY_TRAIL
     let transform = unit_transform();
     let points = [
         [0.0, 0.0],
@@ -278,6 +290,7 @@ fn a_gap_starts_the_pattern_and_a_pending_step_again() {
 
 #[test]
 fn a_point_joined_to_one_step_is_not_drawn_again_as_a_dot() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP, REQ_VIS_XY_TRAIL
     // joined only before the step at 2 starts, lone at 4, joined only after 6
     let points = [0.0, 1.0, 2.0, f64::NAN, 4.0, f64::NAN, 6.0, 7.0].map(|x| [x, 0.0]);
     let lines = trail_lines(&points, 4, None, &unit_transform());
@@ -294,6 +307,7 @@ fn a_point_joined_to_one_step_is_not_drawn_again_as_a_dot() {
 
 #[test]
 fn layouts_without_the_new_properties_fade_as_before() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP, REQ_VIS_XY_TRAIL
     let xy: Xy = serde_json::from_str(r#"{"traces": ["a", "b"]}"#).unwrap();
     assert_eq!(xy.fade, DEFAULT_FADE);
     assert_eq!(xy.points, ShowPoints::Auto);
@@ -317,6 +331,8 @@ fn xy_harness(xy: Xy) -> egui_kittest::Harness<'static, ViewState<Xy>> {
 
 #[test]
 fn a_single_array_is_plotted_over_its_indices() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_EMPTY, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
+    // verifies REQ_VIS_XY_ARRAYS
     use egui_kittest::kittest::Queryable;
 
     let xy = Xy {
@@ -352,6 +368,7 @@ fn a_single_array_is_plotted_over_its_indices() {
 
 #[test]
 fn axis_label_names_a_single_trace() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
     assert_eq!(axis_label(&["x"], Some("m")), "x [m]");
     assert_eq!(axis_label(&["x", "y"], Some("m")), "[m]");
     assert_eq!(axis_label(&["x"], None), "x");
@@ -360,6 +377,7 @@ fn axis_label_names_a_single_trace() {
 
 #[test]
 fn the_tooltips_of_points_and_elements() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
     use super::super::tooltip::{Header, Label, Row, TraceName, Value};
     use crate::store::numbers::Number::{Float, Int, Null};
     let mut model = MemoryStore::default();
@@ -414,6 +432,8 @@ fn the_tooltips_of_points_and_elements() {
 
 #[test]
 fn the_tooltips_of_points_and_elements_describe_the_trace() {
+    // verifies REQ_META_LABELS, REQ_META_TOOLTIP, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER
+    // verifies REQ_VIS_TOOLTIP
     use super::super::tooltip::{Footer, Value};
     use crate::store::numbers::Number::Float;
     let mut model = MemoryStore::default();
@@ -448,6 +468,7 @@ fn the_tooltips_of_points_and_elements_describe_the_trace() {
 
 #[test]
 fn hovering_a_point_shows_the_trace_and_its_x_and_y() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
     use egui_kittest::kittest::Queryable;
 
     let mut model = MemoryStore::default();
@@ -477,8 +498,7 @@ fn hovering_a_point_shows_the_trace_and_its_x_and_y() {
     };
     let mut harness = view_harness(xy, model, egui::vec2(400.0, 300.0), false);
     harness.run();
-    harness.hover_at(egui::pos2(200.0, 150.0));
-    harness.run_steps(40);
+    hover_tooltip(&mut harness, egui::pos2(200.0, 150.0));
     let texts: Vec<String> = super::super::tooltip::shown_texts(&harness)
         .into_iter()
         .map(|(text, _)| text)
@@ -496,6 +516,7 @@ fn hovering_a_point_shows_the_trace_and_its_x_and_y() {
 
 #[test]
 fn hovering_arrays_shows_the_element_under_the_pointer() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP, REQ_VIS_XY_ARRAYS
     use egui_kittest::kittest::Queryable;
 
     let xy = Xy {
@@ -504,8 +525,7 @@ fn hovering_arrays_shows_the_element_under_the_pointer() {
     };
     let mut harness = xy_harness(xy);
     harness.run();
-    harness.hover_at(egui::pos2(200.0, 150.0));
-    harness.run_steps(40);
+    hover_tooltip(&mut harness, egui::pos2(200.0, 150.0));
     let texts: Vec<String> = super::super::tooltip::shown_texts(&harness)
         .into_iter()
         .map(|(text, _)| text)
@@ -524,6 +544,7 @@ fn hovering_arrays_shows_the_element_under_the_pointer() {
 
 #[test]
 fn the_axes_fit_the_declared_ranges_with_expected() {
+    // verifies REQ_META_FIT_XY, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP
     let mut model = MemoryStore::default();
     for (timestamp, x, y, z) in [(1, 0.0, 2.0, 1.0), (2, 0.5, 3.0, 12.0)] {
         for (path, value) in [("x", x), ("y", y), ("z", z)] {
@@ -558,6 +579,8 @@ fn the_axes_fit_the_declared_ranges_with_expected() {
 
 #[test]
 fn xy_plots_saved_before_the_new_properties_load_to_the_same_picture() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_RANGE, REQ_VIS_TOOLTIP
+    // verifies REQ_VIS_XY_PROPS
     let old: Xy =
         serde_json::from_str(r#"{"traces": ["p.x", "p.y"], "equal_axes": true}"#).unwrap();
     // the legend stays at the top right, the axes fit, the lines keep their width
@@ -587,6 +610,8 @@ fn xy_plots_saved_before_the_new_properties_load_to_the_same_picture() {
 
 #[test]
 fn an_axis_is_set_only_by_ends_in_order() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_RANGE, REQ_VIS_TOOLTIP
+    // verifies REQ_VIS_XY_PROPS
     let fitted = Some((0.0, 10.0));
     assert_eq!(Ends::default().pinned(fitted), None);
     let min = Ends {
@@ -600,6 +625,8 @@ fn an_axis_is_set_only_by_ends_in_order() {
 
 #[test]
 fn the_legend_goes_to_a_corner_without_a_title_row() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_LEGEND, REQ_VIS_TOOLTIP
+    // verifies REQ_VIS_XY_PROPS
     assert_eq!(LegendPlacement::Title.corner(true), None);
     let corner = LegendPlacement::Title.corner(false);
     assert_eq!(corner, Some(egui_plot::Corner::RightTop));
@@ -667,6 +694,7 @@ fn painted_curve(harness: &egui_kittest::Harness<'_, ViewState<Xy>>, index: usiz
 
 #[test]
 fn equal_axes_give_a_unit_the_same_length_on_both() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP, REQ_VIS_XY_EQUAL
     assert!(!Xy::default().equal_axes);
     for equal_axes in [false, true] {
         let xy = Xy {
@@ -697,6 +725,7 @@ fn equal_axes_give_a_unit_the_same_length_on_both() {
 
 #[test]
 fn points_are_marked_as_chosen_and_always_without_a_line() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP, REQ_VIS_XY_LINES
     // the points, the line style of a, the number of points, whether they are marked
     let rows = [
         (ShowPoints::Always, LineStyle::Solid, 100, true),
@@ -727,6 +756,7 @@ fn points_are_marked_as_chosen_and_always_without_a_line() {
 
 #[test]
 fn a_line_style_is_drawn_for_its_curve_only() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP, REQ_VIS_XY_LINES
     let mut xy = Xy {
         traces: ["a.x", "a.y", "b.x", "b.y"].map(str::to_owned).into(),
         fade: 0.0,
@@ -741,6 +771,7 @@ fn a_line_style_is_drawn_for_its_curve_only() {
 
 #[test]
 fn fade_is_disabled_while_arrays_are_shown() {
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_TOOLTIP, REQ_VIS_XY_ARRAYS
     use crate::widgets::view::tests::properties_harness;
     use crate::widgets::view::{Plots, View, ViewKind};
     use egui_kittest::kittest::{NodeT, Queryable};

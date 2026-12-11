@@ -23,6 +23,7 @@ fn box_of(values: &[f64], whiskers: Whiskers) -> BoxStats {
 
 #[test]
 fn quartiles_interpolate_between_the_samples_as_numpy() {
+    // verifies REQ_VIS_DIST_BOX_EMPTY, REQ_VIS_DIST_STATS, REQ_VIS_DIST_WHISKERS
     // np.percentile([1, 2, 3, 4], [25, 50, 75]) is 1.75, 2.5, 3.25
     let stats = box_of(&[4.0, 1.0, 3.0, 2.0], Whiskers::Iqr);
     assert_eq!((stats.q1, stats.median, stats.q3), (1.75, 2.5, 3.25));
@@ -55,6 +56,8 @@ fn quartiles_interpolate_between_the_samples_as_numpy() {
 
 #[test]
 fn whiskers_end_at_the_fences_the_percentiles_or_the_extremes() {
+    // verifies REQ_LIB_QUERY_AGGREGATES, REQ_LIB_QUERY_BOXES, REQ_LIB_QUERY_HISTOGRAM
+    // verifies REQ_VIS_DIST_BOX_EMPTY, REQ_VIS_DIST_STATS, REQ_VIS_DIST_WHISKERS
     let mut values: Vec<f64> = (1..=20).map(f64::from).collect();
     values.extend([-50.0, 100.0]);
     // 1.5×IQR: the furthest samples within 1.5 box lengths of the box
@@ -91,6 +94,7 @@ fn whiskers_end_at_the_fences_the_percentiles_or_the_extremes() {
 
 #[test]
 fn nulls_infinite_samples_and_equal_values() {
+    // verifies REQ_VIS_DIST_BOX_EMPTY, REQ_VIS_DIST_STATS, REQ_VIS_DIST_WHISKERS
     // nulls, NaN in the samples, and infinite samples are not in the box
     let stats = box_of(
         &[f64::NAN, 1.0, f64::INFINITY, 3.0, f64::NEG_INFINITY, 2.0],
@@ -116,6 +120,7 @@ fn nulls_infinite_samples_and_equal_values() {
 
 #[test]
 fn a_box_wholly_beyond_the_value_axis_points_to_its_edge() {
+    // verifies REQ_VIS_DIST_BOX_EMPTY, REQ_VIS_DIST_STATS, REQ_VIS_DIST_WHISKERS
     let stats = box_of(&[10.0, 11.0, 12.0, 13.0], Whiskers::Iqr);
     assert_eq!(beyond(&stats, (0.0, 5.0)), Some(true));
     assert_eq!(beyond(&stats, (20.0, 30.0)), Some(false));
@@ -126,6 +131,8 @@ fn a_box_wholly_beyond_the_value_axis_points_to_its_edge() {
 
 #[test]
 fn a_box_is_40_percent_of_its_row_at_most_24_pt() {
+    // verifies REQ_VIS_DIST_BOX, REQ_VIS_DIST_BOX_EMPTY, REQ_VIS_DIST_PROPS, REQ_VIS_DIST_SHOW
+    // verifies REQ_VIS_HIST_LINK, REQ_VIS_HIST_ORIENT
     let frame =
         |height: f32| egui::Rect::from_min_size(egui::pos2(10.0, 20.0), egui::vec2(300.0, height));
     for (height, count, thickness) in [(200.0, 4, 20.0), (300.0, 1, 24.0), (60.0, 6, 6.0)] {
@@ -159,6 +166,7 @@ fn a_box_is_40_percent_of_its_row_at_most_24_pt() {
 
 #[test]
 fn the_tooltip_lists_the_values_in_the_order_drawn() {
+    // verifies REQ_VIS_DIST_BOX_HOVER
     let stats = box_of(&[1.0, 2.0, 3.0, 4.0, 5.0, 30.0], Whiskers::Iqr);
     let names = |whiskers, orientation| -> Vec<&str> {
         (tooltip_rows(&stats, whiskers, orientation).into_iter())
@@ -216,6 +224,7 @@ fn tip<'a>(
 
 #[test]
 fn the_tooltip_of_a_box_describes_the_trace() {
+    // verifies REQ_META_TOOLTIP
     let footer = tip(None, Whiskers::Iqr, Some("Pose x"))
         .footer
         .expect("a footer");

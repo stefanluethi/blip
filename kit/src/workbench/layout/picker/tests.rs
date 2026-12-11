@@ -2,6 +2,7 @@ use super::*;
 
 #[test]
 fn the_view_types_shrink_to_icons_then_to_a_menu() {
+    // verifies REQ_LAY_EMPTY, REQ_LAY_PICKER_SMALL
     let form = |w: f32, h: f32| picker_form(egui::vec2(w, h), 8);
     assert_eq!(form(216.0, 356.0), PickerForm::List);
     assert_eq!(form(800.0, 196.0), PickerForm::List);

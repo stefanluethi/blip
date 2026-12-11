@@ -1,6 +1,7 @@
 use super::*;
 use crate::store::protocol::Parser;
 use crate::store::said::Said;
+use crate::store::testing::{fields, frame, sample};
 use crate::store::value::{Value, record};
 use proto::Data;
 
@@ -8,24 +9,15 @@ fn row(values: &[f64]) -> Data {
     Data::Array(values.iter().map(|&v| Data::Float(v)).collect())
 }
 
-fn fields(fields: Vec<(&str, Data)>) -> Data {
-    Data::Record(
-        fields
-            .into_iter()
-            .map(|(name, value)| (name.to_owned(), value))
-            .collect(),
-    )
-}
-
 /// The values of `values_are_flattened_into_their_leaves` and `arrays_keep_their_shape`
 /// in `protocol/tests.rs`.
 fn cases() -> Vec<Data> {
     vec![
-        fields(vec![
+        fields(&[
             ("x", Data::Float(0.5)),
             (
                 "acc",
-                fields(vec![("z", Data::Int(-3)), ("ok", Data::Bool(true))]),
+                fields(&[("z", Data::Int(-3)), ("ok", Data::Bool(true))]),
             ),
             ("name", Data::from("on")),
             ("gone", Data::Null),
@@ -37,11 +29,11 @@ fn cases() -> Vec<Data> {
         Data::Array(vec![row(&[1.0]), row(&[1.0, 2.0])]),
         Data::Array(vec![Data::from("a")]),
         Data::Array(vec![Data::Null, row(&[1.0])]),
-        fields(vec![
+        fields(&[
             ("a", Data::Array(vec![Data::from("a")])),
             ("b", Data::Uint(1)),
         ]),
-        Data::Array(vec![fields(vec![("a", Data::Uint(1))])]),
+        Data::Array(vec![fields(&[("a", Data::Uint(1))])]),
         Data::Array(vec![row(&[1.0]), Data::Array(vec![row(&[1.0])])]),
     ]
 }
@@ -49,12 +41,7 @@ fn cases() -> Vec<Data> {
 #[test]
 fn typed_values_flatten_as_parsed_ones() {
     for data in cases() {
-        let bytes = serde_cbor_2::to_vec(&proto::Message::Sample(proto::Sample {
-            timestamp: 1,
-            path: "p".to_owned(),
-            value: data.clone(),
-        }))
-        .unwrap();
+        let bytes = frame(&sample(1, "p", data.clone()));
         let (mut from_bytes, mut from_data) = (Flat::default(), Flat::default());
         let mut parsed = 0;
         Parser::default().item(&bytes, true, |said| {
@@ -75,6 +62,7 @@ fn typed_values_flatten_as_parsed_ones() {
 
 #[test]
 fn a_record_with_a_repeated_field_is_invalid() {
+    // verifies REQ_PROTO_RECORD_FIELDS
     let mut value = Value::default();
     value.set(record(|r| {
         r.field("x", 1u64);

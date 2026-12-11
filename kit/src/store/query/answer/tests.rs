@@ -2,6 +2,7 @@ use super::*;
 
 #[test]
 fn a_value_is_written_with_its_shape_digits_format_and_labels() {
+    // verifies REQ_LIB_QUERY_AT
     use DisplayFormat::{Default, Hex, Labels as Labelled};
     let labels = Labels::from([(1, "on".to_owned())]);
     let write = |value: Datum, shape: &[usize], max_len, digits, format| {
@@ -60,6 +61,7 @@ fn a_value_is_written_with_its_shape_digits_format_and_labels() {
 
 #[test]
 fn arrays_are_formatted_with_a_line_per_row() {
+    // verifies REQ_LIB_QUERY_AT
     let format = |value: f64| value.to_string();
     assert_eq!(
         format_array(&[3], &[1.0, 20.0, 3.0], 8, &format),
@@ -75,6 +77,7 @@ fn arrays_are_formatted_with_a_line_per_row() {
 #[cfg(any(feature = "widgets", feature = "mcp"))]
 #[test]
 fn a_curve_keeps_a_spike_among_samples_of_one_time() {
+    // verifies REQ_VIS_PLOT_M4, REQ_VIS_PLOT_SPARSE
     use crate::proto::Data;
     use crate::store::testing::append;
     use crate::store::{Every, M4, MemoryStore, from};

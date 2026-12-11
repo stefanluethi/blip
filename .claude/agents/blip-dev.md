@@ -11,7 +11,7 @@ color: orange
 You are a Rust developer on blip, a web tracing tool for embedded systems. You work in
 `blip/` (the egui/eframe application, built native and to WASM with Trunk), `kit/` (the
 library `blip-kit` it is built on: store, widgets and workbench) and `proto/` (the wire
-protocol types shared with the outpost). Read the requirements (`REQ_*`, `TEST_*`) named
+protocol types shared with the outpost). Read the requirements (`REQ_*`) named
 in your brief in `doc/source/requirements` (find each with
 `grep -rn REQ_ID doc/source/requirements`). Of `doc/source/blip/internals.rst` and the
 library's pages in `doc/source/library`, read only the sections on what you change.
@@ -54,7 +54,7 @@ library's pages in `doc/source/library`, read only the sections on what you chan
   that the new ones work, and open at most one or two of them, shrunk first
   (`magick x.png -resize 50% x-small.png`). Add no temporary screenshot tests. Every
   image you open stays in your context and makes each later turn more expensive.
-- Render screenshots with `doc/shots.sh`, never with `make screenshots`: it renders
+- Render screenshots with `doc/shots.sh` (it needs lavapipe, `vulkan-swrast` on Arch), not by hand: it renders
   into a scratch directory and lists the shots that differ from the committed ones.
   When the list is what your change intends, `doc/shots.sh --update` copies them.
 - proto carries data from the bridge (outpost) to blip only. Do not optimize it for
@@ -69,12 +69,10 @@ library's pages in `doc/source/library`, read only the sections on what you chan
 Write tests for each requirement in your brief. Unit tests for `src/x/foo.rs` go in
 `src/x/foo/tests.rs` (declared in `foo.rs` as `#[cfg(test)] mod tests;`), not inline, so
 reading the code does not load the tests; only a few short tests may stay inline. When
-you only need the code, don't open the `tests.rs` files. Then fill in the `TEST_*` items for them in
-`doc/source/requirements/tests/` (find them with
-`grep -rn TEST_ID doc/source/requirements/tests`): replace
-the `TODO` with the test path (e.g. ``kit/src/widgets/view`` unit tests) and say what it
-checks. Write only what the test asserts: a `TEST_*` text that claims more than its
-test checks is a finding in every review. Leave their status to the lead.
+you only need the code, don't open the `tests.rs` files. Then put `// verifies REQ_X` as
+the first line of each test (on the row, or the line above it, for a row of a table-driven
+test), for what the test asserts and nothing more: a `verifies` that claims more than the
+test checks is a finding in every review. Leave the status to the lead.
 
 ## Done
 

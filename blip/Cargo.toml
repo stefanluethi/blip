@@ -9,9 +9,9 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-# Renders the screenshots of the documentation with wgpu, see src/app/screenshots.rs
-# and `make screenshots` in doc/.
-screenshots = ["egui_kittest/wgpu", "egui_kittest/eframe"]
+# The snapshot suite: renders the screenshots of the documentation with wgpu and
+# compares them with the references, see src/app/screenshots.rs and doc/shots.sh.
+screenshots = ["egui_kittest/wgpu", "egui_kittest/eframe", "egui_kittest/snapshot"]
 
 [dependencies]
 blip-kit = { workspace = true, features = ["workbench"] }

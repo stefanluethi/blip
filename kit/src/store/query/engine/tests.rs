@@ -176,6 +176,8 @@ fn buckets(
 
 #[test]
 fn buckets_hold_what_a_plain_pass_over_the_samples_gives() {
+    // verifies REQ_LIB_QUERY_BUCKETS, REQ_LIB_QUERY_FILL, REQ_LIB_QUERY_SELECTORS
+    // verifies REQ_MEM_BLOCKS_SUMMARIES
     let (store, a, v, w) = traces();
     let lane = |model: &Model, lane: usize| -> Model {
         model
@@ -250,6 +252,7 @@ fn moments(weighted: &[(f64, f64)]) -> [f64; 3] {
 
 #[test]
 fn means_and_histograms_hold_what_a_plain_pass_over_the_samples_gives() {
+    // verifies REQ_LIB_QUERY_AGGREGATES, REQ_LIB_QUERY_BOXES, REQ_LIB_QUERY_HISTOGRAM
     let (mut store, a, v, w) = traces();
     // a constant trace, whose spread is 0
     let c: Model = (0..2000u64)
@@ -441,6 +444,7 @@ fn means_and_histograms_hold_what_a_plain_pass_over_the_samples_gives() {
 
 #[test]
 fn buckets_of_texts_count_them_and_no_range_or_step_has_no_answer() {
+    // verifies REQ_LIB_QUERY_BUCKETS, REQ_LIB_QUERY_FILL, REQ_LIB_QUERY_SELECTORS
     let mut store = MemoryStore::default();
     for (time, text) in [(10, Some("on")), (20, None), (30, Some("off"))] {
         let value = text.map_or(Data::Null, |text| Data::String(text.into()));
@@ -460,6 +464,7 @@ fn buckets_of_texts_count_them_and_no_range_or_step_has_no_answer() {
 
 #[test]
 fn the_sample_at_a_time_is_picked_as_it_is() {
+    // verifies REQ_LIB_QUERY_AT
     let mut store = MemoryStore::default();
     let number = |value: Option<f64>| value.map_or(Data::Null, Data::Float);
     let array = |values: [Option<f64>; 2]| Data::Array(values.map(number).to_vec());
@@ -532,6 +537,7 @@ fn the_sample_at_a_time_is_picked_as_it_is() {
 
 #[test]
 fn raw_samples_come_as_they_are_and_go_on_each_once() {
+    // verifies REQ_LIB_QUERY_RAW
     let mut store = MemoryStore::default();
     let times = [10, 20, 20, 20, 30, 40, 50];
     let value = |k: usize| (k != 4).then_some(k as f64);
@@ -568,6 +574,7 @@ fn raw_samples_come_as_they_are_and_go_on_each_once() {
 
 #[test]
 fn runs_hold_a_value_until_it_changes_narrow_ones_merge_and_a_limit_stops_them() {
+    // verifies REQ_LIB_QUERY_RUNS, REQ_VIS_STATES_NARROW
     let times = [0, 10, 20, 30, 33, 90, 91, 92, 100, 102];
     let keys = [0, 0, 1, 2, 1, 0, 1, 0, 1, 0].map(|key| (key < 2).then_some(key));
     // a text, a bool and an integer, alike
@@ -644,6 +651,7 @@ fn runs_hold_a_value_until_it_changes_narrow_ones_merge_and_a_limit_stops_them()
 
 #[test]
 fn a_join_pairs_y_with_x_current_then_and_keeps_every_nth_with_the_newest() {
+    // verifies REQ_LIB_QUERY_JOIN, REQ_VIS_XY_THIN
     let mut store = MemoryStore::default();
     let samples = [
         (1, "y", Data::Float(10.0)),
@@ -711,6 +719,7 @@ fn a_join_pairs_y_with_x_current_then_and_keeps_every_nth_with_the_newest() {
 
 #[test]
 fn quantiles_are_those_of_the_sorted_finite_values() {
+    // verifies REQ_LIB_QUERY_QUANTILES
     let (mut store, a, _, _) = traces();
     // `a` has nulls, an infinite value, late samples and a drop
     let mut traces: Vec<(String, Vec<(u64, f64)>)> = vec![(
@@ -776,6 +785,7 @@ fn quantiles_are_those_of_the_sorted_finite_values() {
 
 #[test]
 fn the_first_match_from_the_start_of_the_range_on_is_found() {
+    // verifies REQ_LIB_QUERY_FIND
     use crate::store::triggers::{Edge, State};
     let mut store = MemoryStore::default();
     let text = |text: &str| Data::String(text.into());
@@ -890,6 +900,7 @@ fn kth(path: &str, k: u64) -> (Data, Datum) {
 
 #[test]
 fn blocks_answer_as_a_plain_model_after_drops_and_late_samples() {
+    // verifies REQ_MEM_BLOCKS_SAME
     const PATHS: [&str; 4] = ["f", "i", "s", "v"];
     let mut models: Vec<Vec<Sample>> = vec![Vec::new(); PATHS.len()];
     let late = |models: &mut Vec<Vec<Sample>>, k: u64, time: u64| {

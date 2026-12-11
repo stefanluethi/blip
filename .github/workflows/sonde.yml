@@ -37,8 +37,10 @@ jobs:
             flags: ""
     steps:
       - uses: actions/checkout@v7
+      # verifies REQ_SONDE_BUILD
       - name: Configure
         run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DSONDE_WERROR=ON ${{ matrix.flags }}
+      # verifies REQ_SONDE_TARGET
       - name: Build
         run: cmake --build build --config Debug --parallel
       - name: Test
@@ -68,5 +70,6 @@ jobs:
         run: >-
           cmake -S . -B build -DCMAKE_BUILD_TYPE=MinSizeRel -DSONDE_WERROR=ON
           -DSONDE_BUILD_EXAMPLES=ON ${{ matrix.flags }}
+      # verifies REQ_SONDE_TARGET
       - name: Build
         run: cmake --build build --parallel

@@ -53,9 +53,10 @@ workbench = [
     "dep:web-sys",
 ]
 # Helpers for the tests of applications built on the library, e.g. selecting a view by
-# its name. Not for use outside tests, and not covered by semver: may change in any
+# its name, the messages of the protocol, a fake target to connect to and a harness of
+# the widgets. Not for use outside tests, and not covered by semver: may change in any
 # release.
-test-util = []
+test-util = ["widgets", "dep:tungstenite", "dep:egui_kittest"]
 
 [dependencies]
 proto.workspace = true
@@ -101,6 +102,8 @@ hyper = { version = "1", features = ["server", "http1"], optional = true }
 hyper-util = { version = "0.1", features = ["tokio", "service"], optional = true }
 http-body-util = { version = "0.1", optional = true }
 schemars = { version = "1", optional = true }
+tungstenite = { version = "0.30.0", optional = true } # test-util: the fake target
+egui_kittest = { version = "0.38.0", optional = true } # test-util: the widget harness
 
 # workbench, Linux: rfd loads libwayland when it runs, as eframe does, so the crate builds
 # without the libwayland development files (and on docs.rs)
@@ -170,4 +173,4 @@ required-features = ["widgets"]
 # a view type of an application, on its own and in the layout of the workbench
 [[test]]
 name = "own_view"
-required-features = ["workbench"]
+required-features = ["workbench", "test-util"]

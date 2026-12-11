@@ -29,6 +29,7 @@ fn frame(i: u64) -> Vec<u8> {
 #[test]
 #[ignore = "a measurement, run on its own"]
 fn ingest_rate() {
+    // verifies REQ_LIB_STORE_MEMORY, REQ_MEM_BLOCKS_SPEED, REQ_MEM_SPEED, REQ_VIS_LIVE_RUNS
     const COUNT: u64 = 2_000_000;
     let frames: Vec<_> = (0..COUNT).map(frame).collect();
     let mut session = Session::recording_from_start();
@@ -47,6 +48,7 @@ fn ingest_rate() {
 #[test]
 #[ignore = "a measurement, run on its own"]
 fn ingest_typed() {
+    // verifies REQ_LIB_STORE_MEMORY, REQ_MEM_BLOCKS_SPEED, REQ_MEM_SPEED
     const COUNT: u64 = 2_000_000;
     let mut session = Session::recording_from_start();
     let start = Instant::now();
@@ -67,6 +69,7 @@ fn ingest_typed() {
 #[test]
 #[ignore = "a measurement, run on its own"]
 fn ingest_unrecorded() {
+    // verifies REQ_LIB_STORE_MEMORY, REQ_MEM_BLOCKS_SPEED, REQ_MEM_SPEED
     const COUNT: u64 = 2_000_000;
     let frames: Vec<_> = (0..COUNT).map(frame).collect();
     let mut session = Session::default();
@@ -149,6 +152,7 @@ fn ingest_blocks_of(what: &str, frames: &[Vec<u8>], samples: u64, limit: u64) ->
 #[test]
 #[ignore = "a measurement, run on its own"]
 fn ingest_blocks() {
+    // verifies REQ_LIB_STORE_MEMORY, REQ_MEM_BLOCKS_SPEED, REQ_MEM_SPEED
     let floats: Vec<_> = (0..20_000).map(floats_block).collect();
     ingest_blocks_of("floats", &floats, 2_000_000, u64::MAX);
     let records: Vec<_> = (0..10_000).map(records_block).collect();
@@ -160,6 +164,7 @@ fn ingest_blocks() {
 #[test]
 #[ignore = "a measurement, run on its own"]
 fn ingest_trimming() {
+    // verifies REQ_MEM_BLOCKS_SPEED, REQ_MEM_SPEED
     let frames: Vec<_> = (0..2_000_000).map(frame).collect();
     let floats: Vec<_> = (0..20_000).map(floats_block).collect();
     for (what, frames) in [("frames", &frames), ("floats", &floats)] {
@@ -248,6 +253,7 @@ fn view_of<V: serde::de::DeserializeOwned>(json: serde_json::Value) -> V {
 #[test]
 #[ignore = "a measurement, run on its own"]
 fn plot_frame_time() {
+    // verifies REQ_LIB_STORE_MEMORY, REQ_MEM_BLOCKS_SPEED, REQ_MEM_SPEED, REQ_VIS_LIVE_RUNS
     let plot: Plot = view_of(serde_json::json!({ "traces": ["a"] }));
     frame_time("plot", plot, 10_000_000, 0);
 }

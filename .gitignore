@@ -34,3 +34,4 @@ _build/
 # Design studies are working files for a choice; blip-ideas.html is the base of their style
 design/*.html
 !design/blip-ideas.html
+doc/source/requirements/verification.txt

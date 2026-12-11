@@ -4,6 +4,8 @@
 
     trace.py                    check all needs; `make html` runs this
     trace.py table ID...        what tests and traces each requirement, for a review
+    trace.py tests              write source/requirements/verification.txt: the tests
+                                of each requirement, from the `verifies` comments
     trace.py set STATUS ID...   set the status in the rst files; the stakeholder needs
                                 of the requirements follow
 
@@ -30,49 +32,63 @@ def load() -> dict:
     return data["versions"][data["current_version"]]["needs"]
 
 
-def code_names() -> set[str]:
-    """The names of the functions in the Rust and Python code."""
-    found = subprocess.run(
-        ["git", "grep", "--untracked", "-hoE", r"\b(fn|def) +\w+", "--", "*.rs", "*.py"],
-        cwd=DOC.parent, capture_output=True, text=True, check=True,
+HIT = r"(//|#) verifies REQ_"
+DEF = re.compile(r"\b(?:fn|def) +(\w+)|TEST_CASE\(\s*\"([^\"]*)\"")
+
+
+def tests() -> dict[str, list[str]]:
+    """The tests of each requirement, from the `verifies` comments in the code: the
+    name is the nearest definition above the comment, `path:line` in a script."""
+    hits = subprocess.run(
+        ["git", "grep", "-n", "--untracked", "-E", HIT, "--", "*.rs", "*.py", "*.cpp", "*.sh",
+         "*.yml", "*Makefile", ":!doc/trace.py"],
+        cwd=DOC.parent, capture_output=True, text=True,
     ).stdout
-    return {line.split()[-1] for line in found.splitlines()}
+    lines: dict[str, list[str]] = {}
+    found: dict[str, list[str]] = {}
+    for hit in hits.splitlines():
+        path, no, text = hit.split(":", 2)
+        name = f"{path}:{no}"
+        if path.endswith((".rs", ".py", ".cpp")):
+            if path not in lines:
+                lines[path] = (DOC.parent / path).read_text().splitlines()
+            for line in reversed(lines[path][: int(no)]):
+                if m := DEF.search(line):
+                    name = f"{path}::{m[1] or m[2]}"
+                    break
+        for req in re.findall(r"REQ_[A-Z0-9_]+", text):
+            if name not in found.setdefault(req, []):
+                found[req].append(name)
+    return found
 
 
-def named_tests(need: dict) -> list[str]:
-    """The test functions a test case names: ``path::name``, or a bare name of four
-    words or more (shorter ones are tokens and fields)."""
-    names = []
-    for literal in re.findall(r"``([^`]+)``", need["content"]):
-        name = literal.rsplit("::", 1)[-1]
-        if re.fullmatch(r"[a-z]\w*", name) and ("::" in literal or name.count("_") >= 3):
-            names.append(name)
-    return names
+def write_verification() -> int:
+    """The `needextend` of each requirement, a test to a line (docutils limits the length
+    of a line); sphinx-needs splits a list on `,;|`, so those leave the names."""
+    out = DOC / "source/requirements/verification.txt"
+    sep = ",\n      "
+    out.write_text("".join(
+        f".. needextend:: {req}\n   :tests: {sep.join(re.sub('[,;|]', ' ', n) for n in names)}\n\n"
+        for req, names in sorted(tests().items())))
+    return 0
 
 
 def findings(needs: dict) -> list[str]:
     in_arch = {i for n in needs.values() if n["type"] == "arch" for i in n["satisfies"]}
-    names = code_names()
+    verified = tests()
     out = []
     for i, n in sorted(needs.items()):
-        if n["status"] == "rejected":
+        if n["type"] == "req" and n["status"] == "rejected":
+            out += [f"{i}: is rejected, {t} still verifies it" for t in verified.get(i, [])]
+        elif n["status"] == "rejected":
             continue
-        if n["type"] == "req":
-            tests = [needs[t] for t in n["verifies_back"]]
-            if not tests:
+        elif n["type"] == "req":
+            if n["status"] in DONE and i not in verified:
                 out.append(f"{i}: no test verifies it")
             if not any(s.startswith("STK_") for s in n["satisfies"]):
                 out.append(f"{i}: satisfies no stakeholder need")
             if i not in in_arch:
                 out.append(f"{i}: no architecture element satisfies it")
-            if n["status"] in DONE:
-                out += [f"{i}: is {n['status']}, its test {t['id']} is {t['status']}"
-                        for t in tests if t["status"] not in DONE]
-        elif n["type"] == "test":
-            if n["status"] != "draft" and "TODO" in n["content"]:
-                out.append(f"{i}: is {n['status']} and still has a TODO")
-            out += [f"{i}: names the test {name}, which is not in the code"
-                    for name in named_tests(n) if name not in names]
         elif n["type"] == "stk" and n["status"] in DONE:
             out += [f"{i}: is {n['status']}, its requirement {r} is {needs[r]['status']}"
                     for r in n["satisfies_back"] if needs[r]["status"] not in DONE + ("rejected",)]
@@ -92,19 +108,14 @@ def check(needs: dict) -> int:
 
 def table(needs: dict, ids: list[str]) -> int:
     in_arch = {i: n["id"] for n in needs.values() if n["type"] == "arch" for i in n["satisfies"]}
-    names = code_names()
-    print("| Requirement | Status | Tests | Named tests in the code | STK | ARCH |")
-    print("|---|---|---|---|---|---|")
+    verified = tests()
+    print("| Requirement | Status | Tests | STK | ARCH |")
+    print("|---|---|---|---|---|")
     for i in ids:
         n = needs[i]
-        tests = [needs[t] for t in n["verifies_back"]]
-        named = [name for t in tests for name in named_tests(t)]
-        missing = [name for name in named if name not in names]
-        todo = any("TODO" in t["content"] for t in tests)
+        names = verified.get(i, [])
         print(f"| {i} | {n['status']} "
-              f"| {', '.join(t['id'] + ' ' + t['status'] for t in tests) or 'none'} "
-              f"| {len(named) - len(missing)} of {len(named)}"
-              f"{', missing ' + ', '.join(missing) if missing else ''}{', TODO left' if todo else ''} "
+              f"| {len(names)}{': ' + ', '.join(names) if 0 < len(names) <= 3 else ''} "
               f"| {', '.join(s for s in n['satisfies'] if s.startswith('STK_')) or 'none'} "
               f"| {in_arch.get(i, 'none')} |")
     return 0
@@ -153,6 +164,8 @@ def set_status(needs: dict, new: str, ids: list[str]) -> int:
 
 
 def main(args: list[str]) -> int:
+    if args == ["tests"]:
+        return write_verification()
     needs = load()
     if not args:
         return check(needs)

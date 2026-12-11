@@ -756,7 +756,8 @@ impl Ingest for MemoryStore {
     }
 }
 
-#[cfg(test)]
-pub(crate) mod testing;
+#[cfg(any(test, feature = "test-util"))]
+#[doc(hidden)]
+pub mod testing;
 #[cfg(test)]
 mod tests;

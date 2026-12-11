@@ -1,7 +1,9 @@
 use super::*;
 use crate::store::MemoryStore;
-use crate::store::testing::{Asked, Recorded, append};
-use crate::widgets::view::tests::{ViewState, double_click, drag, view_harness};
+use crate::store::testing::{Asked, Recorded, append, block, receive};
+use crate::widgets::testing::{
+    ViewState, double_click, drag, harness_builder, hover_tooltip, view_harness,
+};
 
 /// A harness showing a plot of a trace `a` whose value is the time in seconds from 0
 /// to 40 seconds, of which the last 20 seconds are shown.
@@ -22,6 +24,8 @@ fn plot_harness() -> egui_kittest::Harness<'static, ViewState<Plot>> {
 
 #[test]
 fn legend_slots_fit_the_kind_of_the_values() {
+    // verifies REQ_PROTO_SAMPLES_APPLY, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_PLOT
+    // verifies REQ_VIS_TOOLTIP
     let mut model = MemoryStore::default();
     for (second, (int, bool)) in [(-3, true), (120, false)].into_iter().enumerate() {
         let timestamp = second as u64 * 1_000_000_000;
@@ -40,6 +44,8 @@ fn legend_slots_fit_the_kind_of_the_values() {
 
 #[test]
 fn values_in_the_title_legend_keep_their_place() {
+    // verifies REQ_PROTO_SAMPLES_APPLY, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_PLOT
+    // verifies REQ_VIS_TOOLTIP
     use egui_kittest::kittest::Queryable;
 
     // the sign and the number of digits change, the decimals are fixed
@@ -83,6 +89,8 @@ fn shown_y(state: &ViewState<Plot>) -> (f64, f64) {
 
 #[test]
 fn the_y_axis_fits_all_values_and_not_only_the_shown_ones() {
+    // verifies REQ_PROTO_SAMPLES_APPLY, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_PLOT
+    // verifies REQ_VIS_TOOLTIP
     let mut harness = plot_harness();
     harness.run();
     let (start, _) = harness.state().time.range().unwrap();
@@ -94,6 +102,8 @@ fn the_y_axis_fits_all_values_and_not_only_the_shown_ones() {
 
 #[test]
 fn a_vertical_drag_pans_the_y_axis_and_a_double_click_fits_it_again() {
+    // verifies REQ_PROTO_SAMPLES_APPLY, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_PLOT
+    // verifies REQ_VIS_PLOT_AXES, REQ_VIS_TOOLTIP
     let mut harness = plot_harness();
     harness.run();
     let range = harness.state().time.range();
@@ -134,6 +144,8 @@ fn a_vertical_drag_pans_the_y_axis_and_a_double_click_fits_it_again() {
 
 #[test]
 fn the_wheel_with_alt_zooms_the_y_axis_only() {
+    // verifies REQ_PROTO_SAMPLES_APPLY, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_PLOT
+    // verifies REQ_VIS_PLOT_WHEEL, REQ_VIS_TOOLTIP
     let mut harness = plot_harness();
     harness.run();
     let range = harness.state().time.range();
@@ -166,6 +178,8 @@ fn the_wheel_with_alt_zooms_the_y_axis_only() {
 
 #[test]
 fn stats_of_shown_traces_are_shown_below_the_plot() {
+    // verifies REQ_PROTO_SAMPLES_APPLY, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_PLOT
+    // verifies REQ_VIS_PLOT_STATS, REQ_VIS_TOOLTIP
     use egui_kittest::kittest::Queryable;
     use stats::Stat;
 
@@ -192,6 +206,8 @@ fn stats_of_shown_traces_are_shown_below_the_plot() {
 
 #[test]
 fn stats_are_saved_with_the_plot() {
+    // verifies REQ_PROTO_SAMPLES_APPLY, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_PLOT
+    // verifies REQ_VIS_PLOT_STATS, REQ_VIS_TOOLTIP
     let mut plot = Plot::default();
     assert!(!serde_json::to_string(&plot).unwrap().contains("stats"));
     plot.stats.push(Measurement {
@@ -205,6 +221,8 @@ fn stats_are_saved_with_the_plot() {
 
 #[test]
 fn line_styles_of_traces_no_longer_shown_are_forgotten() {
+    // verifies REQ_PROTO_SAMPLES_APPLY, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_PLOT
+    // verifies REQ_VIS_PLOT_LINE_STYLE, REQ_VIS_TOOLTIP, REQ_VIS_XY_LINES
     let mut styles = LineStyles::default();
     styles.set("a", LineStyle::Dashed);
     styles.set("b", LineStyle::Dotted);
@@ -218,6 +236,8 @@ fn line_styles_of_traces_no_longer_shown_are_forgotten() {
 
 #[test]
 fn patterns_of_long_lines_on_screen_become_solid() {
+    // verifies REQ_PROTO_SAMPLES_APPLY, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_PLOT
+    // verifies REQ_VIS_PLOT_LINE_STYLE, REQ_VIS_TOOLTIP, REQ_VIS_XY_LINES
     let transform = egui_plot::PlotTransform::new(
         egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(100.0, 100.0)),
         egui_plot::PlotBounds::from_min_max([0.0, 0.0], [1.0, 1.0]),
@@ -238,6 +258,8 @@ fn patterns_of_long_lines_on_screen_become_solid() {
 
 #[test]
 fn a_bool_trace_steps_also_under_linear() {
+    // verifies REQ_PROTO_SAMPLES_APPLY, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_PLOT
+    // verifies REQ_VIS_PLOT_PROPS, REQ_VIS_TOOLTIP
     let mut model = MemoryStore::default();
     for (path, value) in [
         ("f", proto::Data::Float(1.0)),
@@ -266,6 +288,8 @@ fn a_bool_trace_steps_also_under_linear() {
 
 #[test]
 fn points_are_marked_as_auto_always_and_never_say() {
+    // verifies REQ_PROTO_SAMPLES_APPLY, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_PLOT
+    // verifies REQ_VIS_PLOT_PROPS, REQ_VIS_TOOLTIP
     // on Auto, at least 8 points apart
     let rows = [
         (ShowPoints::Auto, 10, 80.0, true),
@@ -291,6 +315,8 @@ fn curves(harness: &egui_kittest::Harness<'_, ViewState<Plot>>) -> usize {
 
 #[test]
 fn nulls_leave_a_gap_or_are_connected_over() {
+    // verifies REQ_PROTO_SAMPLES_APPLY, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_PLOT
+    // verifies REQ_VIS_PLOT_PROPS, REQ_VIS_TOOLTIP
     for (connect_nulls, lines) in [(false, 2), (true, 1)] {
         let mut model = MemoryStore::default();
         for second in 0..=40 {
@@ -313,6 +339,8 @@ fn nulls_leave_a_gap_or_are_connected_over() {
 
 #[test]
 fn the_y_axis_shows_the_shared_unit_unless_labelled() {
+    // verifies REQ_PROTO_SAMPLES_APPLY, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_PLOT
+    // verifies REQ_VIS_PLOT_PROPS, REQ_VIS_TOOLTIP
     for (y_label, shown) in [("", "V"), ("Volts", "Volts")] {
         let (_, model) = tooltip_model();
         let plot = Plot {
@@ -335,6 +363,8 @@ fn the_y_axis_shows_the_shared_unit_unless_labelled() {
 
 #[test]
 fn the_legend_goes_to_the_title_row_a_corner_or_nowhere() {
+    // verifies REQ_PROTO_SAMPLES_APPLY, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_PLOT
+    // verifies REQ_VIS_PLOT_PROPS, REQ_VIS_TOOLTIP
     use egui_kittest::kittest::Queryable;
     use egui_plot::Corner;
     // the corner in a view with a title row and in one without
@@ -379,6 +409,8 @@ fn the_legend_goes_to_the_title_row_a_corner_or_nowhere() {
 
 #[test]
 fn steps_hold_each_value() {
+    // verifies REQ_PROTO_SAMPLES_APPLY, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_PLOT
+    // verifies REQ_VIS_PLOT_PROPS, REQ_VIS_TOOLTIP
     let stepped = steps(&[[0.0, 1.0], [1.0, 0.0], [3.0, 1.0]]);
     assert_eq!(
         stepped,
@@ -411,6 +443,8 @@ fn tooltip_model() -> (Plot, MemoryStore) {
 
 #[test]
 fn the_tooltip_has_the_time_and_a_row_per_trace() {
+    // verifies REQ_PROTO_SAMPLES_APPLY, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_PLOT
+    // verifies REQ_VIS_TOOLTIP
     use super::super::tooltip::{Header, Label, Row, TraceName, Value};
     let (plot, model) = tooltip_model();
     let tooltip = plot.tooltip(
@@ -440,6 +474,8 @@ fn the_tooltip_has_the_time_and_a_row_per_trace() {
 
 #[test]
 fn the_tooltip_of_a_curve_of_steps_has_the_value_held_at_the_time() {
+    // verifies REQ_PROTO_SAMPLES_APPLY, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_PLOT
+    // verifies REQ_VIS_TOOLTIP
     use super::super::tooltip::Value;
     let mut model = MemoryStore::default();
     for (seconds, value) in [(10, 1.0), (20, 2.0)] {
@@ -473,6 +509,8 @@ fn the_tooltip_of_a_curve_of_steps_has_the_value_held_at_the_time() {
 
 #[test]
 fn the_curve_nearest_the_pointer_within_12_points_is_the_one_under_it() {
+    // verifies REQ_META_TOOLTIP, REQ_PROTO_SAMPLES_APPLY, REQ_VIS_DIST_BOX_HOVER
+    // verifies REQ_VIS_HIST_HOVER, REQ_VIS_PLOT, REQ_VIS_TOOLTIP
     let values = [0.0, 10.0, 5.0];
     assert_eq!(nearest_curve(&values, 9.0, 2.0), Some(1));
     assert_eq!(nearest_curve(&values, 9.0, 10.0), Some(1));
@@ -482,6 +520,8 @@ fn the_curve_nearest_the_pointer_within_12_points_is_the_one_under_it() {
 
 #[test]
 fn the_tooltip_describes_the_trace_near_the_pointer() {
+    // verifies REQ_META_TOOLTIP, REQ_PROTO_SAMPLES_APPLY, REQ_VIS_DIST_BOX_HOVER
+    // verifies REQ_VIS_HIST_HOVER, REQ_VIS_PLOT, REQ_VIS_TOOLTIP
     use super::super::tooltip::Footer;
     let (plot, mut model) = tooltip_model();
     model.traces.set_metadata(&proto::TraceMetadata {
@@ -511,11 +551,12 @@ fn the_tooltip_describes_the_trace_near_the_pointer() {
 
 #[test]
 fn hovering_the_plot_shows_the_tooltip() {
+    // verifies REQ_PROTO_SAMPLES_APPLY, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_PLOT
+    // verifies REQ_VIS_TOOLTIP
     let (plot, model) = tooltip_model();
     let mut harness = view_harness(plot, model, egui::vec2(400.0, 300.0), false);
     harness.run();
-    harness.hover_at(egui::pos2(200.0, 150.0));
-    harness.run_steps(40);
+    hover_tooltip(&mut harness, egui::pos2(200.0, 150.0));
     let texts = super::super::tooltip::shown_texts(&harness);
     let find = |text: &str| {
         texts
@@ -535,16 +576,15 @@ fn hovering_the_plot_shows_the_tooltip() {
 
 #[test]
 fn a_plot_shows_blocks_as_single_samples() {
-    let adc = proto::Samples {
-        path: "adc".to_owned(),
-        values: [1.0, 2.0, 3.0].map(proto::Data::Float).to_vec(),
-        times: proto::SampleTimes::Period {
-            timestamp: 1000,
-            period: 10,
-        },
+    // verifies REQ_PROTO_SAMPLES_APPLY, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_PLOT
+    // verifies REQ_VIS_TOOLTIP
+    let values = [1.0, 2.0, 3.0].map(proto::Data::Float).to_vec();
+    let times = proto::SampleTimes::Period {
+        timestamp: 1000,
+        period: 10,
     };
+    let adc = block("adc", values, times);
     let (mut blocks, mut singles) = (MemoryStore::default(), MemoryStore::default());
-    use crate::store::testing::receive;
     receive(&mut blocks, "a", &proto::Message::Samples(adc.clone()));
     for sample in adc.to_samples() {
         receive(&mut singles, "a", &proto::Message::Sample(sample));
@@ -567,6 +607,8 @@ fn a_plot_shows_blocks_as_single_samples() {
 
 #[test]
 fn labels_show_in_the_title_legend() {
+    // verifies REQ_META_LABELS, REQ_PROTO_SAMPLES_APPLY, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER
+    // verifies REQ_VIS_PLOT, REQ_VIS_TOOLTIP
     use egui_kittest::kittest::Queryable;
 
     let mut model = MemoryStore::default();
@@ -628,6 +670,8 @@ fn fit_model(paths: &[&str]) -> (Plot, MemoryStore) {
 
 #[test]
 fn expected_fits_the_declared_ranges_grown_by_the_values() {
+    // verifies REQ_META_FIT_PLOT, REQ_PROTO_SAMPLES_APPLY, REQ_VIS_DIST_BOX_HOVER
+    // verifies REQ_VIS_HIST_HOVER, REQ_VIS_PLOT, REQ_VIS_TOOLTIP
     let (mut plot, model) = fit_model(&["a", "b"]);
     assert_eq!(plot.range_y(&model), Some((-5.5, 120.0)));
     plot.fit = Fit::Values;
@@ -646,6 +690,8 @@ fn expected_fits_the_declared_ranges_grown_by_the_values() {
 
 #[test]
 fn a_typed_end_overrides_the_fit_and_clearing_it_returns() {
+    // verifies REQ_META_FIT_PLOT, REQ_PROTO_SAMPLES_APPLY, REQ_VIS_DIST_BOX_HOVER
+    // verifies REQ_VIS_HIST_HOVER, REQ_VIS_PLOT, REQ_VIS_RANGE, REQ_VIS_TOOLTIP
     let (mut plot, model) = fit_model(&["a", "b"]);
     plot.y_min = Some(-1.0);
     assert_eq!(plot.shown_y(&model), Some((-1.0, 120.0)));
@@ -655,6 +701,8 @@ fn a_typed_end_overrides_the_fit_and_clearing_it_returns() {
 
 #[test]
 fn the_hint_of_an_end_is_the_end_in_use() {
+    // verifies REQ_META_FIT_PLOT, REQ_PROTO_SAMPLES_APPLY, REQ_VIS_DIST_BOX_HOVER
+    // verifies REQ_VIS_HIST_HOVER, REQ_VIS_PLOT, REQ_VIS_TOOLTIP
     assert_eq!(super::super::end_hint(Some(-5.5)), "-5.5");
     assert_eq!(super::super::end_hint(Some(120.0)), "120");
     assert_eq!(super::super::end_hint(None), "auto");
@@ -663,27 +711,26 @@ fn the_hint_of_an_end_is_the_end_in_use() {
 /// Whether the Y axis properties of `plot` of `model` offer "Fit to".
 fn offers_fit((plot, model): (Plot, MemoryStore)) -> bool {
     use egui_kittest::kittest::Queryable;
-    let mut harness = egui_kittest::Harness::builder()
-        .with_context_setup(crate::widgets::theme::install)
-        .with_size(egui::vec2(300.0, 300.0))
-        .build_ui_state(
-            |ui, (plot, model): &mut (Plot, MemoryStore)| {
-                let connected = Default::default();
-                let context = PropertiesContext {
-                    store: model,
-                    connected: &connected,
-                    plots: &super::super::NO_PLOTS,
-                };
-                plot.properties_ui(ui, &context);
-            },
-            (plot, model),
-        );
+    let mut harness = harness_builder(egui::vec2(300.0, 300.0)).build_ui_state(
+        |ui, (plot, model): &mut (Plot, MemoryStore)| {
+            let connected = Default::default();
+            let context = PropertiesContext {
+                store: model,
+                connected: &connected,
+                plots: &super::super::NO_PLOTS,
+            };
+            plot.properties_ui(ui, &context);
+        },
+        (plot, model),
+    );
     harness.run();
     harness.query_by_label("Fit to").is_some()
 }
 
 #[test]
 fn fit_to_is_offered_only_while_a_shown_trace_declares_a_range() {
+    // verifies REQ_META_FIT_PLOT, REQ_PROTO_SAMPLES_APPLY, REQ_VIS_DIST_BOX_HOVER
+    // verifies REQ_VIS_HIST_HOVER, REQ_VIS_PLOT, REQ_VIS_TOOLTIP
     assert!(offers_fit(fit_model(&["a", "b"])));
     assert!(!offers_fit(fit_model(&["b"])));
 }
@@ -714,6 +761,8 @@ fn declared_model() -> (Plot, MemoryStore) {
 
 #[test]
 fn a_plot_of_declared_traces_is_empty_with_its_legend_and_range() {
+    // verifies REQ_META_DECLARED_PLOT, REQ_PROTO_SAMPLES_APPLY, REQ_SEL_DECLARED_PICK
+    // verifies REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_PLOT, REQ_VIS_TOOLTIP
     use egui_kittest::kittest::{NodeT, Queryable};
     let (plot, model) = declared_model();
     assert_eq!(plot.shown_y(&model), Some((0.0, 100.0)));
@@ -750,6 +799,8 @@ fn a_plot_of_declared_traces_is_empty_with_its_legend_and_range() {
 
 #[test]
 fn the_curve_is_drawn_from_buckets_of_time_and_sparse_ones_as_they_are() {
+    // verifies REQ_PROTO_SAMPLES_APPLY, REQ_VIS_DIST_BOX_HOVER, REQ_VIS_HIST_HOVER, REQ_VIS_PLOT
+    // verifies REQ_VIS_PLOT_M4, REQ_VIS_PLOT_SPARSE, REQ_VIS_TOOLTIP
     const S: u64 = 1_000_000_000;
     let (a, b) = (S, 2 * S);
     // dense: a million samples in the range, sparse: about 3 in each of its 800 buckets

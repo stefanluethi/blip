@@ -124,16 +124,15 @@ part and report what the others need, so check that the others followed:
 ## 3. Requirements coverage
 
 The **Tested** and **Traced** columns come from the table of section 4
-(`doc/trace.py table`): it lists the tests, their status, whether the tests they name
-are in the code, and the `STK_*` and `ARCH_*` links. Do not look these up by hand.
+(`doc/trace.py table`): it lists the tests that name each requirement in a `verifies`
+comment, and the `STK_*` and `ARCH_*` links. Do not look these up by hand.
 Spend your turns on what it cannot see: whether the code does what the requirement
 says, and whether each test checks it. For every `REQ_*` in scope, check and record:
 
 - **Implemented**: the code does all that the requirement says, and nothing in the
   change contradicts it. Name the files and functions.
-- **Tested**: at least one `TEST_*` with `:verifies:` for it. Its body names a real test
-  (no `TODO` left), that test exists, and it checks what the requirement says, not just
-  that the code runs.
+- **Tested**: at least one test with a `verifies` comment for it (`trace.py table`), and
+  it checks what the requirement says, not just that the code runs.
 - **Traced**: the requirement `:satisfies:` a `STK_*`, an `ARCH_*` lists it in
   `:satisfies:`, and IDs match the format in `authoring.rst`.
 - **Documented**: the guides, internals and reference pages describe the new behaviour,

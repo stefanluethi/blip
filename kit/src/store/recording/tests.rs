@@ -1,12 +1,9 @@
 use super::*;
+use crate::store::testing::{action, block, frame, record, sample};
 
-fn frame(timestamp: u64) -> Vec<u8> {
-    serde_cbor_2::to_vec(&proto::Message::Sample(proto::Sample {
-        timestamp,
-        path: "a".to_owned(),
-        value: proto::Data::Uint(timestamp),
-    }))
-    .unwrap()
+/// The frame of a sample at "a" and `timestamp`.
+fn sample_frame(timestamp: u64) -> Vec<u8> {
+    frame(&sample(timestamp, "a", timestamp))
 }
 
 fn read(file: &[u8]) -> (Vec<Vec<u8>>, Result<Loaded, String>) {
@@ -30,8 +27,9 @@ fn read_sourced(file: &[u8]) -> (Sourced, Result<Loaded, String>) {
 
 #[test]
 fn recordings_survive_saving_and_loading() {
+    // verifies REQ_FILE_CONTAINER, REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
     let mut recording = Recorder::default();
-    let sent = [frame(1), frame(2), frame(1 << 40)];
+    let sent = [sample_frame(1), sample_frame(2), sample_frame(1 << 40)];
     for frame in &sent {
         recording.push("", frame);
     }
@@ -52,13 +50,14 @@ fn recordings_survive_saving_and_loading() {
 
 #[test]
 fn long_recordings_are_compressed_while_recording_and_read_whole() {
+    // verifies REQ_FILE_CONTAINER, REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
     let mut recording = Recorder::default();
     let mut sent = vec![];
     let mut timestamp = 0;
     // several chunks, the source changing across their ends
     while sent.len() * 30 < 3 * CHUNK {
         let source = ["a", "b"][sent.len() / 50_000 % 2];
-        let frame = frame(timestamp);
+        let frame = sample_frame(timestamp);
         recording.push(source, &frame);
         sent.push((source.to_owned(), frame));
         timestamp += 1_000_003;
@@ -75,11 +74,12 @@ fn long_recordings_are_compressed_while_recording_and_read_whole() {
 
 #[test]
 fn a_file_read_in_parts_reads_as_whole() {
+    // verifies REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
     let mut recording = Recorder::default();
     let mut sent = vec![];
     while sent.len() * 30 < 4 * READ_CHUNK {
         let source = ["a", "b"][sent.len() / 3000 % 2];
-        let frame = frame(sent.len() as u64 * 1_000_003);
+        let frame = sample_frame(sent.len() as u64 * 1_000_003);
         recording.push(source, &frame);
         sent.push((source.to_owned(), frame));
     }
@@ -111,30 +111,32 @@ fn a_file_read_in_parts_reads_as_whole() {
 
 #[test]
 fn the_sources_of_the_frames_are_recorded() {
+    // verifies REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
     let mut recording = Recorder::default();
-    recording.push("", &frame(0));
-    recording.push("a", &frame(1));
-    recording.push("a", &frame(2));
-    recording.push("b", &frame(3));
-    recording.push("", &frame(4));
+    recording.push("", &sample_frame(0));
+    recording.push("a", &sample_frame(1));
+    recording.push("a", &sample_frame(2));
+    recording.push("b", &sample_frame(3));
+    recording.push("", &sample_frame(4));
     assert_eq!(recording.messages(), 5);
     let (frames, loaded) = read_sourced(&recording.to_file());
     let sources: Vec<&str> = frames.iter().map(|(source, _)| source.as_str()).collect();
     assert_eq!(sources, ["", "a", "a", "b", ""]);
-    assert_eq!(frames[3].1, frame(3));
+    assert_eq!(frames[3].1, sample_frame(3));
     assert_eq!(loaded.unwrap().messages, 5);
 }
 
 #[test]
 fn uncompressed_and_appended_files_are_read() {
+    // verifies REQ_FILE_CONTAINER, REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
     let mut file = serde_cbor_2::to_vec(&Header {
         format: FORMAT.to_owned(),
         version: 1,
     })
     .unwrap();
-    file.extend(frame(1));
+    file.extend(sample_frame(1));
     assert!(is_recording(&file));
-    assert_eq!(read(&file).0, [frame(1)]);
+    assert_eq!(read(&file).0, [sample_frame(1)]);
 
     // a header in a gzip member and each frame in one of its own, as the outpost
     // appends them
@@ -144,15 +146,16 @@ fn uncompressed_and_appended_files_are_read() {
         encoder.finish().unwrap()
     };
     let mut members = gzip(&file);
-    members.extend(gzip(&frame(2)));
-    assert_eq!(read(&members).0, [frame(1), frame(2)]);
+    members.extend(gzip(&sample_frame(2)));
+    assert_eq!(read(&members).0, [sample_frame(1), sample_frame(2)]);
 }
 
 #[test]
 fn a_cut_off_file_loads_up_to_the_cut() {
+    // verifies REQ_FILE_CONTAINER, REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
     let mut recording = Recorder::default();
     for timestamp in 0..1000 {
-        recording.push("", &frame(timestamp));
+        recording.push("", &sample_frame(timestamp));
     }
     let file = recording.to_file();
     let (frames, loaded) = read(&file[..file.len() / 2]);
@@ -160,13 +163,14 @@ fn a_cut_off_file_loads_up_to_the_cut() {
     assert!(loaded.problem.is_some());
     assert!(loaded.messages > 0 && loaded.messages < 1000);
     assert_eq!(frames.len(), loaded.messages);
-    assert_eq!(frames[0], frame(0));
+    assert_eq!(frames[0], sample_frame(0));
 }
 
 #[test]
 fn a_damaged_length_ends_the_file_without_reading_all_of_it() {
+    // verifies REQ_FILE_CONTAINER, REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
     let mut recording = Recorder::default();
-    recording.push("", &frame(1));
+    recording.push("", &sample_frame(1));
     // a byte string claiming 2^40 bytes
     recording.push("", &[0x5b, 0, 0, 1, 0, 0, 0, 0, 0]);
     let mut bytes = recording.to_file();
@@ -200,6 +204,7 @@ fn outpost_file() -> Vec<u8> {
 
 #[test]
 fn reads_recordings_of_the_python_outpost() {
+    // verifies REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
     let file = outpost_file();
     let (frames, loaded) = read(&file);
     assert_eq!(loaded.unwrap().problem, None);
@@ -209,29 +214,18 @@ fn reads_recordings_of_the_python_outpost() {
         .collect();
     assert_eq!(
         messages[1],
-        proto::Message::Sample(proto::Sample {
-            timestamp: 1,
-            path: "speed".to_owned(),
-            value: proto::Data::Uint((1 << 53) + 1),
-        })
+        sample(1, "speed", proto::Data::Uint((1 << 53) + 1))
     );
     assert!(
         matches!(&messages[0], proto::Message::TraceMetadata(metadata) if metadata.unit == "rpm")
     );
     // a record of the time logs had a component, which is ignored
-    assert_eq!(
-        messages[2],
-        proto::Message::Log(proto::LogRecord {
-            timestamp: 2,
-            path: String::new(),
-            level: 2,
-            message: "hi".to_owned(),
-        })
-    );
+    assert_eq!(messages[2], record(2, "", 2, "hi"));
 }
 
 #[test]
 fn recordings_are_written_as_version_3() {
+    // verifies REQ_FILE_VERSION, REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
     let file = Recorder::default().to_file();
     let mut plain = vec![];
     MultiGzDecoder::new(Cursor::new(file))
@@ -239,14 +233,15 @@ fn recordings_are_written_as_version_3() {
         .unwrap();
     assert_eq!(read_header(&plain).unwrap().0.version, 3);
     let mut recording = Recorder::default();
-    recording.push("a", &frame(1));
+    recording.push("a", &sample_frame(1));
     let (frames, loaded) = read_sourced(&recording.to_file());
     assert_eq!(loaded.unwrap().problem, None);
-    assert_eq!(frames, [("a".to_owned(), frame(1))]);
+    assert_eq!(frames, [("a".to_owned(), sample_frame(1))]);
 }
 
 #[test]
 fn recordings_of_versions_1_to_3_are_read() {
+    // verifies REQ_FILE_VERSION, REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
     let encode = |message: proto::Message| serde_cbor_2::to_vec(&message).unwrap();
     let metadata = encode(proto::Message::TraceMetadata(proto::TraceMetadata {
         path: "a".to_owned(),
@@ -257,11 +252,11 @@ fn recordings_of_versions_1_to_3_are_read() {
         version: 1,
         ..Default::default()
     }));
-    let block = encode(proto::Message::Samples(proto::Samples {
-        path: "b".to_owned(),
-        values: vec![proto::Data::Uint(1), proto::Data::Uint(2)],
-        times: proto::SampleTimes::Each(vec![1, 2]),
-    }));
+    let block = encode(proto::Message::Samples(block(
+        "b",
+        vec![proto::Data::Uint(1), proto::Data::Uint(2)],
+        proto::SampleTimes::Each(vec![1, 2]),
+    )));
     // the version 1 names of a sample and of the metadata
     #[derive(serde::Serialize)]
     enum Old {
@@ -293,7 +288,7 @@ fn recordings_of_versions_1_to_3_are_read() {
         (2, file(2, &[&text, &old_value, &old_metadata]), 0),
         (
             3,
-            file(3, &[&text, &hello, &frame(1), &block, &metadata]),
+            file(3, &[&text, &hello, &sample_frame(1), &block, &metadata]),
             2,
         ),
     ];
@@ -315,9 +310,10 @@ fn recordings_of_versions_1_to_3_are_read() {
 
 #[test]
 fn other_files_are_no_recordings() {
+    // verifies REQ_FILE_VERSION, REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
     assert!(!is_recording(b"{\"version\": 3}"));
     assert!(read(b"{\"version\": 3}").1.is_err());
-    assert!(read(&frame(1)).1.is_err());
+    assert!(read(&sample_frame(1)).1.is_err());
     let newer = serde_cbor_2::to_vec(&Header {
         format: FORMAT.to_owned(),
         version: VERSION + 1,
@@ -328,6 +324,7 @@ fn other_files_are_no_recordings() {
 
 #[test]
 fn read_header_finds_the_header() {
+    // verifies REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
     let header = |format: &str| {
         serde_cbor_2::to_vec(&Header {
             format: format.to_owned(),
@@ -404,6 +401,7 @@ fn digest_of(file: &[u8]) -> (usize, Vec<String>) {
 
 #[test]
 fn kept_recordings_show_the_same_data() {
+    // verifies REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
     let demo = include_bytes!("../../../../blip/tests/data/demo.blip").to_vec();
     let sonde = include_bytes!("../../../../sonde/tests/data/recording.blip").to_vec();
     // the demo without its version 1 header, as a file of version 2 with a source
@@ -510,6 +508,7 @@ fn float_bits(item: &[u8]) -> Vec<u64> {
 
 #[test]
 fn a_recording_is_not_longer_than_the_messages_it_was_made_from() {
+    // verifies REQ_FILE_SHORTEST, REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
     // the half precision float of 21.0 in the shortest form
     let mut shortest = sample_f64(21.0);
     shortest.truncate(33);
@@ -560,22 +559,17 @@ fn a_recording_is_not_longer_than_the_messages_it_was_made_from() {
     }
 
     // what serde wrote is recorded as it is
-    let serde_sample = serde_cbor_2::to_vec(&proto::Message::Sample(proto::Sample {
-        timestamp: 1,
-        path: "a".to_owned(),
-        value: proto::Data::Float(0.1),
-    }))
-    .unwrap();
-    let serde_block = serde_cbor_2::to_vec(&proto::Message::Samples(proto::Samples {
-        path: "adc/ch0".to_owned(),
-        values: (0..100)
+    let serde_sample = frame(&sample(1, "a", 0.1));
+    let serde_block = serde_cbor_2::to_vec(&proto::Message::Samples(block(
+        "adc/ch0",
+        (0..100)
             .map(|k| proto::Data::Float(f64::from(k) * 0.5))
             .collect(),
-        times: proto::SampleTimes::Period {
+        proto::SampleTimes::Period {
             timestamp: 1_000_000_000,
             period: 1_000_000,
         },
-    }))
+    )))
     .unwrap();
     for item in [serde_sample, serde_block] {
         assert_eq!(recorded(&item), item);
@@ -584,6 +578,8 @@ fn a_recording_is_not_longer_than_the_messages_it_was_made_from() {
 
 #[test]
 fn unreadable_messages_are_recorded_as_they_are() {
+    // verifies REQ_FILE_REENCODE, REQ_FILE_UNREADABLE, REQ_LIB_COMPAT, REQ_PROTO_LOG
+    // verifies REQ_PROTO_NAMES
     let mut future = vec![0xa1, 0x66];
     future.extend_from_slice(b"Future");
     future.push(0x01);
@@ -604,11 +600,6 @@ fn unreadable_messages_are_recorded_as_they_are() {
     assert_eq!(recording.messages(), 1);
 }
 
-/// The serde bytes of `message`.
-fn bytes_of(message: &proto::Message) -> Vec<u8> {
-    serde_cbor_2::to_vec(message).unwrap()
-}
-
 /// Opens `file` into a store and returns the recorder and what was found.
 fn opened(file: &[u8]) -> (Recorder, Loaded) {
     let mut store = crate::store::MemoryStore::default();
@@ -619,7 +610,8 @@ fn opened(file: &[u8]) -> (Recorder, Loaded) {
 
 #[test]
 fn an_opened_recording_is_saved_as_it_was_opened() {
-    let metadata = bytes_of(&proto::Message::TraceMetadata(proto::TraceMetadata {
+    // verifies REQ_FILE_REOPEN, REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
+    let metadata = frame(&proto::Message::TraceMetadata(proto::TraceMetadata {
         path: "a".to_owned(),
         unit: "rpm".to_owned(),
         ..Default::default()
@@ -681,6 +673,7 @@ fn an_opened_recording_is_saved_as_it_was_opened() {
 
 #[test]
 fn a_recording_after_opening_starts_with_the_descriptions_of_the_file() {
+    // verifies REQ_FILE_REOPEN, REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
     let sonde = include_bytes!("../../../../sonde/tests/data/recording.blip").to_vec();
     // the descriptions of the file in the order they first arrived, each the latest
     let mut expected: Vec<(String, proto::Message)> = vec![];
@@ -719,7 +712,7 @@ fn a_recording_after_opening_starts_with_the_descriptions_of_the_file() {
     assert_eq!(expected.len(), 4);
     let expected: Vec<_> = expected
         .iter()
-        .map(|(source, message)| (source.clone(), bytes_of(message)))
+        .map(|(source, message)| (source.clone(), frame(message)))
         .collect();
     assert_eq!(read, expected);
     assert!(read.iter().all(|(source, _)| source.is_empty()));
@@ -727,6 +720,7 @@ fn a_recording_after_opening_starts_with_the_descriptions_of_the_file() {
 
 #[test]
 fn a_recording_that_starts_later_begins_with_the_latest_descriptions() {
+    // verifies REQ_LIB_COMPAT, REQ_PROTO_LOG, REQ_PROTO_NAMES
     let hello = |name: &str| {
         proto::Message::Hello(proto::Hello {
             version: 1,
@@ -741,24 +735,12 @@ fn a_recording_that_starts_later_begins_with_the_latest_descriptions() {
             ..Default::default()
         })
     };
-    let actions = proto::Message::Actions(vec![proto::ActionDescriptor {
-        path: "set".to_owned(),
-        description: String::new(),
-        params: vec![],
-        readback: None,
-        confirm: false,
-        enabled: true,
-        disabled_reason: None,
-    }]);
-    let sample = proto::Message::Sample(proto::Sample {
-        timestamp: 1,
-        path: "rpm".to_owned(),
-        value: proto::Data::Uint(1),
-    });
+    let actions = proto::Message::Actions(vec![action("set", vec![])]);
+    let sample = sample(1, "rpm", proto::Data::Uint(1));
     let mut recorder = Recorder::default();
     let mut parser = Parser::default();
     let mut feed = |recorder: &mut Recorder, source: &str, message: &proto::Message| {
-        parser.item(&bytes_of(message), true, |said| {
+        parser.item(&frame(message), true, |said| {
             recorder.record(source, &said, false);
         });
     };
@@ -775,9 +757,9 @@ fn a_recording_that_starts_later_begins_with_the_latest_descriptions() {
     assert_eq!(
         read,
         vec![
-            ("a".to_owned(), bytes_of(&hello("two"))),
-            ("a".to_owned(), bytes_of(&metadata("1/min"))),
-            ("b".to_owned(), bytes_of(&actions)),
+            ("a".to_owned(), frame(&hello("two"))),
+            ("a".to_owned(), frame(&metadata("1/min"))),
+            ("b".to_owned(), frame(&actions)),
         ]
     );
 }

@@ -1,6 +1,6 @@
 use super::*;
 use crate::store::session::Session;
-use crate::store::testing::{Scripted, Told};
+use crate::store::testing::{FakeTarget, Scripted, Told, action, frame, sample};
 use crate::store::{MemoryStore, Times};
 use serde_json::json;
 
@@ -55,18 +55,6 @@ fn server() -> Server {
     Server::new("test", "0")
 }
 
-fn descriptor(path: &str) -> proto::ActionDescriptor {
-    proto::ActionDescriptor {
-        path: path.to_owned(),
-        description: String::new(),
-        params: vec![],
-        readback: None,
-        confirm: false,
-        enabled: true,
-        disabled_reason: None,
-    }
-}
-
 /// The notes of an answer.
 fn notes(answer: &Value) -> Vec<&str> {
     answer["notes"]
@@ -77,16 +65,13 @@ fn notes(answer: &Value) -> Vec<&str> {
 
 #[test]
 fn the_server_answers_through_the_session_of_a_loop() {
+    // verifies REQ_LIB_MCP, REQ_LIB_SESSION
     let mut server = server();
     let mut session = Session::default();
     let source = Scripted::default();
     session.add_source("sim", source.clone());
     source.tell(Told::Opened);
-    source.tell(Told::Message(proto::Message::Sample(proto::Sample {
-        timestamp: 1,
-        path: "x".to_owned(),
-        value: proto::Data::Float(1.0),
-    })));
+    source.tell(Told::Message(sample(1, "x", proto::Data::Float(1.0))));
     for turn in 0..3 {
         session.update(f64::from(turn));
         let status = ask(
@@ -117,6 +102,8 @@ fn the_server_answers_through_the_session_of_a_loop() {
 
 #[test]
 fn answers_stay_small_whatever_the_data() {
+    // verifies REQ_LIB_MCP_READ_AGGS, REQ_LIB_MCP_READ_BUCKETS, REQ_LIB_MCP_READ_LIMITS
+    // verifies REQ_LIB_MCP_SMALL
     let mut lengths = vec![];
     for scale in [1_u64, 10] {
         let mut server = server();
@@ -183,6 +170,7 @@ fn answers_stay_small_whatever_the_data() {
 
 #[test]
 fn times_are_seconds_since_the_origin_and_errors_say_what_is_wrong() {
+    // verifies REQ_LIB_MCP_ERRORS, REQ_LIB_MCP_TIME
     let origin = 1_700_000_000_123_456_789;
     let mut server = server();
     let mut session = Session::recording_from_start();
@@ -214,6 +202,7 @@ fn times_are_seconds_since_the_origin_and_errors_say_what_is_wrong() {
 
 #[test]
 fn status_tells_the_session() {
+    // verifies REQ_LIB_MCP_CONNECT, REQ_LIB_MCP_LIST, REQ_LIB_MCP_STATUS
     let mut server = server();
     let mut session = Session::default();
     assert_eq!(
@@ -233,6 +222,7 @@ fn status_tells_the_session() {
 
 #[test]
 fn list_gives_kinds_prefixes_and_pages() {
+    // verifies REQ_LIB_MCP_CONNECT, REQ_LIB_MCP_LIST, REQ_LIB_MCP_STATUS
     let mut server = server();
     let mut session = Session::recording_from_start();
     let mut inbox = session.inbox("sim", 0.0);
@@ -263,13 +253,13 @@ fn list_gives_kinds_prefixes_and_pages() {
             default: None,
         }],
         readback: Some("a.x".to_owned()),
-        ..descriptor("motor/speed")
+        ..action("motor/speed", vec![])
     };
     inbox.actions(&[
         speed,
         proto::ActionDescriptor {
             confirm: true,
-            ..descriptor("reboot")
+            ..action("reboot", vec![])
         },
     ]);
 
@@ -324,6 +314,7 @@ fn list_gives_kinds_prefixes_and_pages() {
 
 #[test]
 fn the_tools_list_and_read_a_declared_trace() {
+    // verifies REQ_LIB_MCP_LIST, REQ_LIB_MCP_READ_TRACE
     let mut server = server();
     let mut session = Session::recording_from_start();
     let mut inbox = session.inbox("sim", 0.0);
@@ -379,6 +370,8 @@ fn the_tools_list_and_read_a_declared_trace() {
 
 #[test]
 fn read_trace_thins_reads_changes_and_values() {
+    // verifies REQ_LIB_MCP_READ_AGGS, REQ_LIB_MCP_READ_BUCKETS, REQ_LIB_MCP_READ_LIMITS
+    // verifies REQ_LIB_MCP_READ_LOGS, REQ_LIB_MCP_READ_TRACE
     let mut server = server();
     let mut session = Session::recording_from_start();
     let mut inbox = session.inbox("sim", 0.0);
@@ -486,6 +479,7 @@ fn assert_close(actual: &Value, expected: &Value) {
 
 #[test]
 fn read_trace_answers_with_buckets() {
+    // verifies REQ_LIB_MCP_READ_AGGS, REQ_LIB_MCP_READ_BUCKETS, REQ_LIB_MCP_READ_LIMITS
     let mut server = server();
     let mut session = Session::recording_from_start();
     let mut inbox = session.inbox("sim", 0.0);
@@ -498,15 +492,6 @@ fn read_trace_answers_with_buckets() {
         period: MS,
     };
     inbox.samples("x", period, (0..10_000).map(|_| 0.0));
-    // count, min, max and mean of the samples `rows` of `v` in a pass over them
-    let pass = |t: f64, rows: std::ops::Range<usize>| {
-        let at = |row: usize| json!([seconds[row], values[row]]);
-        let min = (rows.clone()).reduce(|a, b| if values[b] < values[a] { b } else { a });
-        let max = (rows.clone()).reduce(|a, b| if values[b] > values[a] { b } else { a });
-        let sum: f64 = values[rows.clone()].iter().sum();
-        json!({"t": t, "count": rows.len(), "min": at(min.unwrap()), "max": at(max.unwrap()),
-            "mean": sum / rows.len() as f64})
-    };
     let mut trace = |args| ask(&mut server, &mut session, 0.0, "read_trace", args);
 
     let v = |mut args: Value| {
@@ -515,54 +500,46 @@ fn read_trace_answers_with_buckets() {
         args["to"] = json!(3.5);
         args
     };
-    let empty = json!({"t": 2.0, "count": null, "min": null, "max": null, "mean": null});
-    let previous = json!({"t": 2.0, "count": 0, "min": [1.5, 6.0], "max": [1.5, 6.0], "mean": 6.0});
-    let by_second = [pass(0.0, 0..2), pass(1.0, 2..4), pass(3.0, 4..6)];
-    let filled = |fill: &Value| {
-        let mut buckets = by_second.to_vec();
-        buckets.insert(2, fill.clone());
-        buckets
-    };
+    // the cut and the empty buckets as the answer gives them, each bucket as its time and
+    // count; what a bucket holds is the query's (`query::engine` tests)
+    let thirds = json!([[0.0, 2], [1.0, 2], [3.0, 2]]);
     let rows = [
-        (json!({"every_s": 1}), Some(1.0), by_second.to_vec()),
-        (
-            json!({"every_s": 1, "fill": "none"}),
-            Some(1.0),
-            by_second.to_vec(),
-        ),
+        (json!({"every_s": 1}), json!(1.0), thirds.clone()),
+        (json!({"every_s": 1, "fill": "none"}), json!(1.0), thirds),
         (
             json!({"every_s": 1, "fill": "null"}),
-            Some(1.0),
-            filled(&empty),
+            json!(1.0),
+            json!([[0.0, 2], [1.0, 2], [2.0, null], [3.0, 2]]),
         ),
         (
             json!({"every_s": 1, "fill": "previous"}),
-            Some(1.0),
-            filled(&previous),
+            json!(1.0),
+            json!([[0.0, 2], [1.0, 2], [2.0, 0], [3.0, 2]]),
         ),
         (
             json!({"buckets": 2}),
-            Some(1.750_000_000_5),
-            vec![pass(0.0, 0..4), pass(1.75, 4..6)],
+            json!(1.750_000_000_5),
+            json!([[0.0, 4], [1.75, 2]]),
         ),
-        // neither cut: the whole range, with the default aggregates
-        (json!({"fill": "null"}), None, vec![pass(0.0, 0..6)]),
-        (
-            json!({"aggregates": ["count", "min", "max", "mean"]}),
-            None,
-            vec![pass(0.0, 0..6)],
-        ),
+        // neither cut: the whole range
+        (json!({"fill": "null"}), Value::Null, json!([[0.0, 6]])),
     ];
     for (args, every_s, buckets) in rows {
         let answer = trace(v(args.clone())).unwrap();
-        let mut expected = json!({"path": "v", "samples": 6, "buckets": buckets});
-        if let Some(every_s) = every_s {
-            expected["every_s"] = json!(every_s);
-        }
-        assert_close(&answer, &expected);
+        let cuts: Vec<Value> = (answer["buckets"].as_array().unwrap().iter())
+            .map(|bucket| json!([bucket["t"], bucket["count"]]))
+            .collect();
+        let got = json!([answer["samples"], answer["every_s"], cuts]);
+        assert_close(&got, &json!([6, every_s, buckets]));
     }
+    // the default aggregates
+    assert_eq!(
+        trace(v(json!({"fill": "null"}))),
+        trace(v(json!({"aggregates": ["count", "min", "max", "mean"]})))
+    );
 
-    // every aggregate of the whole range: by count, and by the time a value holds
+    // the answer and every aggregate of the whole range: by count, and by the time a
+    // value holds
     let names = [
         "count",
         "first",
@@ -587,7 +564,10 @@ fn read_trace_answers_with_buckets() {
         "stddev_time": (square_time - mean_time * mean_time).sqrt(),
         // numpy's: 3 + 0.5 · (4 − 3) and 4 + 0.95 · (6 − 4)
         "p50": 3.5, "p99": 5.9});
-    assert_close(&all["buckets"], &json!([expected]));
+    assert_close(
+        &all,
+        &json!({"path": "v", "samples": 6, "buckets": [expected]}),
+    );
 
     // the smallest step of at most 1000 buckets, from the origin and later in the data
     let x = |mut args: Value| {
@@ -634,6 +614,7 @@ fn read_trace_answers_with_buckets() {
 
 #[test]
 fn read_logs_filters_and_pages() {
+    // verifies REQ_LIB_MCP_READ_LOGS, REQ_LIB_MCP_READ_TRACE
     let mut server = server();
     let mut session = Session::recording_from_start();
     let mut inbox = session.inbox("sim", 0.0);
@@ -691,6 +672,7 @@ fn read_logs_filters_and_pages() {
 
 #[test]
 fn read_logs_pages_through_records_of_one_time() {
+    // verifies REQ_LIB_MCP_READ_LOGS, REQ_LIB_MCP_READ_TRACE
     let mut server = server();
     let mut session = Session::recording_from_start();
     let mut inbox = session.inbox("sim", 0.0);
@@ -706,6 +688,7 @@ fn read_logs_pages_through_records_of_one_time() {
 
 #[test]
 fn reads_say_that_nothing_is_recorded() {
+    // verifies REQ_LIB_MCP_NEEDS_RECORDING
     let mut server = server();
     let mut session: Session<MemoryStore> = Session::default();
     let source = Scripted::default();
@@ -761,12 +744,13 @@ fn temp(name: &str) -> std::path::PathBuf {
 
 #[test]
 fn connect_answers_once_open_or_with_the_failure() {
-    let sample = proto::Message::Sample(proto::Sample {
-        timestamp: 1,
-        path: "x".to_owned(),
-        value: proto::Data::Float(1.0),
-    });
-    let address = crate::store::testing::serve(serde_cbor_2::to_vec(&sample).unwrap(), false);
+    // verifies REQ_LIB_MCP_CONNECT, REQ_LIB_MCP_LIST, REQ_LIB_MCP_STATUS
+    let sample = sample(1, "x", proto::Data::Float(1.0));
+    let address = FakeTarget::serve(
+        "127.0.0.1:0/ws",
+        FakeTarget::frames(&[frame(&sample)], false),
+    )
+    .url;
     let mut server = server();
     let mut session: Session = Session::default();
     let start_time = std::time::Instant::now();
@@ -815,6 +799,7 @@ fn connect_answers_once_open_or_with_the_failure() {
 
 #[test]
 fn connect_to_a_closed_port_fails() {
+    // verifies REQ_LIB_MCP_CONNECT, REQ_LIB_MCP_LIST, REQ_LIB_MCP_STATUS
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let address = format!("ws://{}/ws", listener.local_addr().unwrap());
     drop(listener);
@@ -850,6 +835,7 @@ fn param(name: &str) -> proto::Param {
 
 #[test]
 fn invoke_sends_and_tells_the_outcome() {
+    // verifies REQ_LIB_MCP_INVOKE
     let mut server = server();
     let (mut session, sim) = connected("sim", true);
     let sim2 = Scripted::default();
@@ -858,7 +844,7 @@ fn invoke_sends_and_tells_the_outcome() {
     session.update(0.0);
     let action = |path: &str| proto::ActionDescriptor {
         description: path.to_owned(),
-        ..descriptor(path)
+        ..action(path, vec![])
     };
     session.inbox("sim", 0.0).actions(&[
         proto::ActionDescriptor {
@@ -973,9 +959,12 @@ fn invoke_sends_and_tells_the_outcome() {
 
 #[test]
 fn invoke_and_wait_need_a_recording() {
+    // verifies REQ_LIB_MCP_NEEDS_RECORDING
     let mut server = server();
     let (mut session, source) = connected("sim", false);
-    session.inbox("sim", 0.0).actions(&[descriptor("reboot")]);
+    session
+        .inbox("sim", 0.0)
+        .actions(&[action("reboot", vec![])]);
     for (tool, args) in [
         ("invoke", json!({"action": "reboot"})),
         (
@@ -992,6 +981,7 @@ fn invoke_and_wait_need_a_recording() {
 
 #[test]
 fn wait_answers_hits_and_timeouts() {
+    // verifies REQ_LIB_MCP_PENDING, REQ_LIB_MCP_WAIT
     let mut server = server();
     let mut session = Session::recording_from_start();
     let wait =
@@ -1101,6 +1091,7 @@ fn a_log_wait_window_merges_the_records_of_all_paths() {
 
 #[test]
 fn a_pending_wait_ends_when_recording_stops() {
+    // verifies REQ_LIB_MCP_NEEDS_RECORDING
     let mut server = server();
     let mut session = Session::recording_from_start();
     let args = json!({"condition": {"log": {"pattern": "never"}}, "timeout_s": 100});
@@ -1113,6 +1104,7 @@ fn a_pending_wait_ends_when_recording_stops() {
 
 #[test]
 fn a_pending_wait_blocks_no_call_and_is_dropped_when_cancelled() {
+    // verifies REQ_LIB_MCP_PENDING, REQ_LIB_MCP_WAIT
     let mut server = server();
     let mut session = Session::recording_from_start();
     session.inbox("sim", 0.0).sample(0, "x", 0.0);
@@ -1128,6 +1120,7 @@ fn a_pending_wait_blocks_no_call_and_is_dropped_when_cancelled() {
 
 #[test]
 fn record_and_open_recording() {
+    // verifies REQ_LIB_MCP_OPEN, REQ_LIB_MCP_RECORD, REQ_MEM_MCP
     let mut server = server();
     let (mut session, source) = connected("sim", false);
     session.inbox("old", 0.0).sample(0, "old", 1.0);
@@ -1219,6 +1212,7 @@ fn record_and_open_recording() {
 
 #[test]
 fn write_layout_writes_the_preset_with_the_connections() {
+    // verifies REQ_LIB_MCP_LAYOUT
     let mut server = server();
     let (mut session, _) = connected("sim", false);
     let path = temp("layout.json");

@@ -2,9 +2,11 @@ use super::*;
 use crate::store::MemoryStore;
 use crate::store::testing::append;
 use crate::store::traces::Samples;
+use crate::widgets::testing::harness_builder;
 
 #[test]
 fn collapsed_branches_hide_their_rows() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_TABLE_COLUMNS, REQ_VIS_TABLE_ROWS
     let traces = [
         Trace::leaked("motor.speed", Some(5), Samples::Empty(0)),
         Trace::leaked("motor.state", Some(5), Samples::Empty(0)),
@@ -28,6 +30,7 @@ fn collapsed_branches_hide_their_rows() {
 
 #[test]
 fn records_have_a_column_per_field_in_the_chosen_order() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_TABLE_COLUMNS, REQ_VIS_TABLE_COLUMNS
     let mut model = MemoryStore::default();
     for (path, fields) in [("dev/a", ["temp", "volt"]), ("dev/b", ["temp", "fw"])] {
         append(
@@ -84,6 +87,7 @@ fn records_have_a_column_per_field_in_the_chosen_order() {
 
 #[test]
 fn columns_move_before_or_after_the_one_dropped_on() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_TABLE_COLUMNS, REQ_VIS_TABLE_COLUMNS
     let columns = ["a", "b", "c", "d"];
     assert_eq!(moved(&columns, 0, 2), ["b", "c", "a", "d"]);
     assert_eq!(moved(&columns, 3, 1), ["a", "d", "b", "c"]);
@@ -91,6 +95,7 @@ fn columns_move_before_or_after_the_one_dropped_on() {
 
 #[test]
 fn columns_are_hidden_and_formatted_in_the_properties() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_TABLE_COLUMNS, REQ_META_PROPS, REQ_VIS_TABLE_COLUMNS
     use egui_kittest::kittest::Queryable;
 
     let mut model = MemoryStore::default();
@@ -116,15 +121,12 @@ fn columns_are_hidden_and_formatted_in_the_properties() {
         traces: BTreeSet::from(["dev/a".to_owned()]),
         ..Table::default()
     };
-    let mut harness = egui_kittest::Harness::builder()
-        .with_context_setup(crate::widgets::theme::install)
-        .with_size(egui::vec2(300.0, 300.0))
-        .build_ui_state(
-            move |ui, (table, formats): &mut (Table, Formats)| {
-                table.columns_ui(ui, &model, formats);
-            },
-            (table, Formats::default()),
-        );
+    let mut harness = harness_builder(egui::vec2(300.0, 300.0)).build_ui_state(
+        move |ui, (table, formats): &mut (Table, Formats)| {
+            table.columns_ui(ui, &model, formats);
+        },
+        (table, Formats::default()),
+    );
     harness.run();
     // the range the target declares shows under the column
     harness.get_by_label("Expected -10 to 85");
@@ -146,6 +148,7 @@ fn columns_are_hidden_and_formatted_in_the_properties() {
 
 #[test]
 fn traces_are_listed_by_path_or_name_without_empty_ones() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_TABLE_COLUMNS, REQ_VIS_TABLE_ROWS
     let mut model = MemoryStore::default();
     for (seconds, path) in [(1, "cpu"), (1, "left/speed"), (3, "right/speed")] {
         append(
@@ -182,6 +185,7 @@ fn traces_are_listed_by_path_or_name_without_empty_ones() {
 
 #[test]
 fn labelled_cells_write_the_label_until_the_default_is_chosen() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_TABLE_COLUMNS, REQ_META_LABELS
     use crate::store::numbers::DisplayFormat;
     use egui_kittest::kittest::Queryable;
 
@@ -196,15 +200,12 @@ fn labelled_cells_write_the_label_until_the_default_is_chosen() {
         traces: BTreeSet::from(["m".to_owned()]),
         ..Table::default()
     };
-    let mut harness = egui_kittest::Harness::builder()
-        .with_context_setup(crate::widgets::theme::install)
-        .with_size(egui::vec2(300.0, 200.0))
-        .build_ui_state(
-            move |ui, (table, formats): &mut (Table, Formats)| {
-                table.show_table(ui, &model, formats, Some(0), &mut Invoker::default());
-            },
-            (table, Formats::default()),
-        );
+    let mut harness = harness_builder(egui::vec2(300.0, 200.0)).build_ui_state(
+        move |ui, (table, formats): &mut (Table, Formats)| {
+            table.show_table(ui, &model, formats, Some(0), &mut Invoker::default());
+        },
+        (table, Formats::default()),
+    );
     harness.run();
     harness.get_by_label("Idle");
     harness
@@ -218,6 +219,7 @@ fn labelled_cells_write_the_label_until_the_default_is_chosen() {
 
 #[test]
 fn a_sample_has_the_unit_of_its_trace_unless_it_is_null() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_TABLE_COLUMNS
     use proto::Data;
     let mut model = MemoryStore::default();
     let samples = [
@@ -248,6 +250,7 @@ fn a_sample_has_the_unit_of_its_trace_unless_it_is_null() {
 
 #[test]
 fn a_column_of_the_application_invokes_an_action_for_its_row() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_TABLE_COLUMNS
     use egui_kittest::kittest::Queryable as _;
     let mut model = MemoryStore::default();
     for path in ["pump/a", "pump/b"] {
@@ -260,15 +263,12 @@ fn a_column_of_the_application_invokes_an_action_for_its_row() {
                 cell.invoke("sim", "reset", args);
             }
         });
-    let mut harness = egui_kittest::Harness::builder()
-        .with_context_setup(crate::widgets::theme::install)
-        .with_size(egui::vec2(500.0, 200.0))
-        .build_ui_state(
-            move |ui, (table, invoker): &mut (Table, Invoker)| {
-                table.show_table(ui, &model, &Formats::default(), Some(0), invoker);
-            },
-            (table, Invoker::default()),
-        );
+    let mut harness = harness_builder(egui::vec2(500.0, 200.0)).build_ui_state(
+        move |ui, (table, invoker): &mut (Table, Invoker)| {
+            table.show_table(ui, &model, &Formats::default(), Some(0), invoker);
+        },
+        (table, Invoker::default()),
+    );
     harness.run();
     // the column has its title and a cell for each trace
     harness.get_by_label("Reset");
@@ -290,6 +290,7 @@ fn a_column_of_the_application_invokes_an_action_for_its_row() {
 
 #[test]
 fn the_columns_of_the_application_are_not_saved() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_TABLE_COLUMNS
     let table = Table::default().column("Reset", |_, _| {});
     let saved = serde_json::to_value(&table).expect("a saved table");
     assert!(saved.get("custom").is_none());
@@ -298,7 +299,8 @@ fn the_columns_of_the_application_are_not_saved() {
 
 #[test]
 fn the_name_of_a_declared_trace_says_it_has_no_samples_yet() {
-    use crate::widgets::view::tests::view_harness;
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_TABLE_COLUMNS, REQ_META_HOVER, REQ_SEL_DECLARED_ROW
+    use crate::widgets::testing::view_harness;
     use egui_kittest::kittest::Queryable;
     let mut model = MemoryStore::default();
     model.traces.set_metadata(&proto::TraceMetadata {
@@ -323,9 +325,8 @@ fn the_name_of_a_declared_trace_says_it_has_no_samples_yet() {
             .query_by_label(egui_phosphor::regular::HASH)
             .is_none()
     );
-    harness.get_by_label("volt").hover();
-    // the tooltip waits for the pointer to rest
-    harness.run_steps(40);
+    let at = harness.get_by_label("volt").rect().center();
+    crate::widgets::testing::hover_tooltip(&mut harness, at);
     assert!(
         harness
             .query_by_label("volt\nNo samples yet\nSupply")
@@ -335,24 +336,23 @@ fn the_name_of_a_declared_trace_says_it_has_no_samples_yet() {
 
 #[test]
 fn ctrl_c_copies_the_row_under_the_pointer() {
+    // verifies REQ_LIB_ACTIONS, REQ_LIB_TABLE_COLUMNS, REQ_VIS_HEATMAP, REQ_VIS_STATES
+    // verifies REQ_VIS_TABLE, REQ_VIS_XY
     use egui_kittest::kittest::Queryable as _;
     let mut model = MemoryStore::default();
     for path in ["pump/a", "pump/b"] {
         append(&mut model.traces, 0, path, proto::Data::Uint(1));
     }
     let mut table = crate::widgets::view::showing::<Table>(["pump/a", "pump/b"]);
-    let mut harness = egui_kittest::Harness::builder()
-        .with_context_setup(crate::widgets::theme::install)
-        .with_size(egui::vec2(500.0, 200.0))
-        .build_ui(move |ui| {
-            table.show_table(
-                ui,
-                &model,
-                &Formats::default(),
-                Some(0),
-                &mut Invoker::default(),
-            );
-        });
+    let mut harness = harness_builder(egui::vec2(500.0, 200.0)).build_ui(move |ui| {
+        table.show_table(
+            ui,
+            &model,
+            &Formats::default(),
+            Some(0),
+            &mut Invoker::default(),
+        );
+    });
     harness.run();
     harness.get_by_label("b").hover();
     harness.run();

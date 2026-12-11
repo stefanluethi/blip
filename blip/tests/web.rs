@@ -4,6 +4,7 @@ use blip_kit::widgets::theme::{DARK, LIGHT};
 
 #[test]
 fn the_page_takes_the_colours_of_the_theme() {
+    // verifies REQ_APP_SF_SCALE
     let read = |file| std::fs::read_to_string(format!("{}/{file}", env!("CARGO_MANIFEST_DIR")));
     let (index, manifest) = (
         read("index.html").unwrap(),

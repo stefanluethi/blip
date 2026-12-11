@@ -33,6 +33,7 @@ def write(path, frames: list[bytes]) -> None:
 
 
 def test_recordings_are_a_header_and_the_frames(tmp_path):
+    # verifies REQ_FILE_VERSION, REQ_OUTPOST_RECORD, REQ_OUTPOST_REPLAY
     path = tmp_path / "test.blip"
     write(path, frames())
 
@@ -42,6 +43,7 @@ def test_recordings_are_a_header_and_the_frames(tmp_path):
 
 
 def test_a_cut_off_recording_is_read_up_to_the_cut(tmp_path):
+    # verifies REQ_FILE_VERSION, REQ_OUTPOST_RECORD, REQ_OUTPOST_REPLAY
     path = tmp_path / "test.blip"
     many = frames() * 500
     write(path, many)
@@ -54,6 +56,7 @@ def test_a_cut_off_recording_is_read_up_to_the_cut(tmp_path):
 
 
 def test_uncompressed_recordings_are_read(tmp_path):
+    # verifies REQ_FILE_VERSION, REQ_OUTPOST_RECORD, REQ_OUTPOST_REPLAY
     path = tmp_path / "test.blip"
     path.write_bytes(cbor2.dumps({"format": FORMAT, "version": VERSION}) + b"".join(frames()))
     assert list(read_frames(path)) == frames()
@@ -61,6 +64,7 @@ def test_uncompressed_recordings_are_read(tmp_path):
 
 @pytest.mark.parametrize("version", [2, 3])
 def test_the_connection_names_of_recordings_by_blip_are_skipped(tmp_path, version):
+    # verifies REQ_FILE_VERSION, REQ_OUTPOST_RECORD, REQ_OUTPOST_REPLAY
     path = tmp_path / "test.blip"
     a, b, c, d = frames()
     items = [a, cbor2.dumps("robby"), b, c, cbor2.dumps(""), d]
@@ -69,6 +73,7 @@ def test_the_connection_names_of_recordings_by_blip_are_skipped(tmp_path, versio
 
 
 def test_the_outpost_writes_version_3_without_connection_names(tmp_path):
+    # verifies REQ_FILE_VERSION, REQ_OUTPOST_RECORD, REQ_OUTPOST_REPLAY
     path = tmp_path / "test.blip"
     write(path, frames())
     assert VERSION == 3
@@ -84,6 +89,7 @@ def test_the_outpost_writes_version_3_without_connection_names(tmp_path):
 @pytest.mark.parametrize("compressed", [True, False])
 @pytest.mark.parametrize("version", [1, 2, 3])
 def test_versions_1_to_3_are_read(tmp_path, version, compressed):
+    # verifies REQ_FILE_VERSION, REQ_OUTPOST_RECORD, REQ_OUTPOST_REPLAY
     path = tmp_path / "test.blip"
     items = frames()
     if version >= 2:
@@ -94,6 +100,7 @@ def test_versions_1_to_3_are_read(tmp_path, version, compressed):
 
 
 def test_a_newer_version_is_refused(tmp_path):
+    # verifies REQ_FILE_VERSION, REQ_OUTPOST_RECORD, REQ_OUTPOST_REPLAY
     path = tmp_path / "test.blip"
     path.write_bytes(cbor2.dumps({"format": FORMAT, "version": 4}))
     with pytest.raises(ValueError, match="reads up to 3"):
@@ -117,6 +124,7 @@ NEW_FRAMES = [cbor2.dumps(m) for m in [
 
 @pytest.mark.parametrize("version, port", [(1, 3958), (2, 3959), (3, 3960)])
 async def test_the_messages_of_every_version_are_replayed_unchanged(tmp_path, version, port):
+    # verifies REQ_FILE_VERSION, REQ_OUTPOST_RECORD, REQ_OUTPOST_REPLAY
     expected = OLD_FRAMES if version == 1 else NEW_FRAMES
     original = tmp_path / "original.blip"
     copy = tmp_path / "copy.blip"
@@ -141,6 +149,7 @@ async def test_the_messages_of_every_version_are_replayed_unchanged(tmp_path, ve
 
 
 def test_messages_have_timestamps_except_metadata():
+    # verifies REQ_FILE_VERSION, REQ_OUTPOST_RECORD, REQ_OUTPOST_REPLAY
     assert [timestamp(frame) for frame in frames()] == [None, 1_000_000, 2_000_000, 3_000_000]
     period = Message.create_samples("adc", [1, 2], timestamp_ns=2_000_000, period_ns=1000).encode_cbor()
     listed = Message.create_samples("adc", [1, 2], timestamps_ns=[3_000_000, 3_001_000]).encode_cbor()
@@ -150,6 +159,7 @@ def test_messages_have_timestamps_except_metadata():
 
 
 async def test_replay_sends_and_records_the_frames_unchanged(tmp_path):
+    # verifies REQ_FILE_VERSION, REQ_OUTPOST_RECORD, REQ_OUTPOST_REPLAY
     original = tmp_path / "original.blip"
     copy = tmp_path / "copy.blip"
     write(original, frames())
@@ -184,6 +194,7 @@ def decoded(frame: bytes) -> dict:
 
 
 def test_recordings_of_sonde_are_read():
+    # verifies REQ_FILE_VERSION, REQ_OUTPOST_RECORD, REQ_OUTPOST_REPLAY
     read = list(read_frames(SONDE_RECORDING))
     messages = [decoded(frame) for frame in read]
     assert {"TraceMetadata": {"path": "motor/speed", "unit": "rpm"}} in messages

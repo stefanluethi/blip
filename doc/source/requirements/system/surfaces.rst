@@ -54,48 +54,9 @@ centre canvas and the view cards. The tokens are those of the theme of
    popups, in the light and the dark theme, and rest, hover, chosen, pressed
    and disabled shall stay distinct from one another.
 
-.. req:: What is typed into keeps its frame
-   :id: REQ_APP_SF_FIELD_FRAME
-   :status: implemented
-   :component: blip-kit
-   :satisfies: STK_LIVE_OBSERVE
-   :rationale: Fields are the one control that keeps a line: it tells a field from a button, which in the light theme differ by 1.04:1 in fill.
-
-   Text fields and search fields shall keep their frame and their sunk fill on
-   every surface they appear on, and a frame drawn for a button or a combo box
-   shall not leak to them: a field shall be told from a button by its frame.
-
-.. req:: Checkboxes are filled boxes
-   :id: REQ_APP_SF_CHECKBOX
-   :status: implemented
-   :component: blip-kit
-   :satisfies: STK_LIVE_OBSERVE
-
-   An empty checkbox shall be a grey filled box without an edge, a little
-   stronger under the pointer, and a checked one shall show its tick on that
-   box. It shall show on the panel, the card and in popups, in the light and
-   the dark theme.
-
-.. req:: An open menu of the band
-   :id: REQ_APP_SF_BAND_OPEN
-   :status: implemented
-   :component: blip
-   :satisfies: STK_LIVE_OBSERVE
-
-   On the menu band, a menu entry whose menu is open shall be filled
-   ``selected`` and have no edge, while a hovered entry is filled ``hover``,
-   as on every other surface: the band has no hover of its own.
-
-.. req:: The view picker under the pointer
-   :id: REQ_APP_SF_PICKER_HOVER
-   :status: implemented
-   :component: blip-kit
-   :satisfies: STK_LIVE_OBSERVE
-
-   The view picker that is shown on the canvas, in its list and its icon form,
-   shall be filled ``card`` at rest and ``selected`` under the pointer, without
-   an edge, so the button under the pointer differs from the others and from
-   the canvas.
+   That the controls stay recognisable on each surface, and the disabled
+   state, are checked by eye in the screenshots in both themes (design
+   review).
 
 .. req:: Areas are told apart by their fills
    :id: REQ_APP_SF_EDGES
@@ -110,27 +71,9 @@ centre canvas and the view cards. The tokens are those of the theme of
    the two alone: their contrast shall be at least 1.12:1, in the light and the
    dark theme. This shall hold with the side panes open and with them closed.
 
-.. req:: Menu band
-   :id: REQ_APP_SF_BAND
-   :status: implemented
-   :component: blip
-   :satisfies: STK_LIVE_OBSERVE
-
-   The top bar with the menus shall be filled ``band``, darker than the canvas,
-   and shall have no line under it. Its menu entries shall show hover and
-   pressed as :need:`REQ_APP_HL_STATES` says for the band.
-
-.. req:: Bottom bar
-   :id: REQ_APP_SF_BOTTOM
-   :status: implemented
-   :component: blip, blip-kit
-   :satisfies: STK_LIVE_OBSERVE
-   :rationale: The panes and the bottom bar frame the centre as one surface.
-
-   The bottom bar with the timeline shall be filled ``panel``, as the side
-   panes, not ``band``. There shall be no line between the bottom bar and a
-   side pane or the centre. The track of the timeline shall stay filled ``canvas``, and its ruler and ticks
-   shall stay as they are.
+   That the areas are told apart without the lines, also with the side panes
+   closed, is checked by eye in the screenshots in both themes (design
+   review).
 
 .. req:: Lines that go
    :id: REQ_APP_SF_NO_LINES
@@ -143,21 +86,8 @@ centre canvas and the view cards. The tokens are those of the theme of
    frame around each plot, where the axes and the grid end it, or a line between
    the sections of the properties.
 
-.. req:: Lines that stay
-   :id: REQ_APP_SF_LINES_STAY
-   :status: implemented
-   :component: blip, blip-kit
-   :satisfies: STK_LIVE_OBSERVE
-
-   blip shall keep these lines: the frames of the tab groups, the outermost one
-   included (:need:`REQ_LAY_CARD`); the frames of text and search fields
-   (:need:`REQ_APP_SF_FIELD_FRAME`); the edges of popups; the edge of the
-   selected view (:need:`REQ_APP_HL_CHOSEN`); the separators in menus and tooltips; the rows
-   of tables; the grid of a plot; the thumb and the ticks of the ruler of the
-   timeline; and the ring of the keyboard focus (:need:`REQ_APP_HL_FOCUS`).
-   The frames of buttons and of the other controls of
-   :need:`REQ_APP_SF_CLICK_FILLS` and the edge of the open tab are not among
-   them.
+   The screenshots of the documentation, rendered again in both themes, are
+   checked by eye in the design review.
 
 .. req:: Text contrast on every surface
    :id: REQ_APP_SF_TEXT

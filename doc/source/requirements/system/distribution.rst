@@ -24,6 +24,9 @@ The distribution view and its boxes.
    zoom, pan and fit by double click, units, number formats and the legend in
    the title row shall apply to all forms.
 
+   That the screenshots of the distribution views look right is checked by
+   eye.
+
 .. req:: Distribution box
    :id: REQ_VIS_DIST_BOX
    :status: implemented

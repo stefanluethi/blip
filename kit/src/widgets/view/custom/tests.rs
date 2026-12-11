@@ -58,6 +58,7 @@ fn gauge_type() -> ViewType {
 
 #[test]
 fn a_registered_type_is_offered_after_those_of_the_library() {
+    // verifies REQ_LIB_REGISTRY
     let gauge = gauge_type();
     let all = ViewType::all();
     assert_eq!(all[..ViewType::BUILT_IN.len()], ViewType::BUILT_IN);
@@ -70,6 +71,7 @@ fn a_registered_type_is_offered_after_those_of_the_library() {
 
 #[test]
 fn registering_twice_or_under_a_name_of_the_library_changes_nothing() {
+    // verifies REQ_LIB_REGISTRY
     gauge_type();
     register::<Gauge>();
     register::<Plot>();
@@ -80,6 +82,7 @@ fn registering_twice_or_under_a_name_of_the_library_changes_nothing() {
 
 #[test]
 fn a_view_of_a_registered_type_is_saved_and_loaded_with_its_state() {
+    // verifies REQ_LIB_REGISTRY
     let mut view = View::new(gauge_type(), "Tank".to_owned());
     let (traces, _) = view.kind.viewable().selection().expect("a selection");
     traces.insert("tank/level".to_owned());
@@ -103,6 +106,7 @@ fn a_view_of_a_registered_type_is_saved_and_loaded_with_its_state() {
 
 #[test]
 fn a_view_of_a_type_that_is_not_registered_is_kept_as_saved() {
+    // verifies REQ_LIB_REGISTRY
     let saved = serde_json::json!({
         "name": "Elsewhere",
         "kind": {"Custom": {"type": "Not here", "state": {"speed": 3}}},
@@ -117,6 +121,7 @@ fn a_view_of_a_type_that_is_not_registered_is_kept_as_saved() {
 
 #[test]
 fn a_view_of_a_registered_type_with_a_damaged_state_is_refused() {
+    // verifies REQ_LIB_REGISTRY
     gauge_type();
     let saved = serde_json::json!({
         "name": "Tank",
@@ -127,6 +132,7 @@ fn a_view_of_a_registered_type_with_a_damaged_state_is_refused() {
 
 #[test]
 fn views_of_the_library_are_saved_as_before() {
+    // verifies REQ_LIB_REGISTRY
     let view = View::new(ViewType::Table, "Table".to_owned());
     let saved = serde_json::to_value(&view).expect("a saved view");
     assert!(saved["kind"].get("Table").is_some());
