@@ -303,6 +303,9 @@ fn heatmaps_saved_with_a_fixed_or_no_range_load_to_the_same_scale() {
             ..auto
         };
         assert_eq!(auto.shown_range(), (0.0, 100.0));
+        auto.fit = Fit::Values;
+        assert_eq!(auto.shown_range(), (3.0, 7.0));
+        auto.fit = Fit::Expected;
         auto.expected = None;
         assert_eq!(auto.shown_range(), (3.0, 7.0));
         // the line at the cursor time as before: solid, every element marked

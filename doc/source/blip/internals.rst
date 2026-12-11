@@ -761,11 +761,11 @@ Trace metadata in the views
   not below max).
 * **Fit.** ``Fit`` (``Expected`` or ``Values``) is saved in ``Plot`` and
   ``Xy``, default ``Expected``, so older layouts get it. The row *Fit to* shows
-  only while a shown trace declares a range. ``Plot::range_y`` takes the union
-  of the declared ranges and the values of the traces without one, with the
-  usual margin, values beyond the declared range growing it; ``Xy::axis_ranges``
-  does the same for both axes. The heatmap's Auto colour scale is the declared
-  range of its array.
+  only while a shown trace declares a range. ``plotting::fitted_range`` takes the
+  union of the declared ranges and the values of the traces without one, with
+  the usual margin, values beyond the declared range growing it; the plot uses it
+  for its y axis, XY for both axes, and the heatmap for its Auto colour scale,
+  which is the declared range of its array.
 
 Undoing a delete
 ~~~~~~~~~~~~~~~~
