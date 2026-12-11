@@ -490,7 +490,7 @@ impl App {
             });
 
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let open = self.connections.open_names();
+                let open = self.state.session.open_sources();
                 let newer = self.connections.newer();
                 let status = self.connections.status();
                 let shown = Shown {

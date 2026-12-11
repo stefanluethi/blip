@@ -238,6 +238,8 @@ blip-kit
      keeps a string for a key, e.g.
      ``Presets::load(|key| storage.get_string(key))``. The kept keys and strings
      are as before.
+   * Breaking: ``Connections::open_names`` is gone; ``Session::open_sources``
+     gives the names of the open connections.
    * The plot curve keeps first, lowest, highest and last value of points of one
      time, and drops a point only when its time and value equal the one before.
 

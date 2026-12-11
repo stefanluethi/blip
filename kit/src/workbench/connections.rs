@@ -357,15 +357,6 @@ impl Connections {
         }
     }
 
-    /// The names of the open connections, the sources whose actions can be invoked.
-    pub fn open_names(&self) -> HashSet<String> {
-        self.sockets
-            .iter()
-            .filter(|socket| socket.open)
-            .map(|socket| socket.name.clone())
-            .collect()
-    }
-
     /// Whether a connection is open.
     pub fn is_connected(&self) -> bool {
         self.sockets.iter().any(|socket| socket.open)
