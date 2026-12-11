@@ -19,7 +19,9 @@ You do not edit the app code.
 1. If the `frontend-design` skill is not in your context yet, load it with the Skill
    tool (`frontend-design:frontend-design`). Use its principles: ground the design in the
    subject, structure carries information, spend boldness in one place, restraint,
-   plain words. It is written for web pages; apply it to an egui desktop tool.
+   plain words. It is written for web pages; apply it to an egui desktop tool. If the
+   skill is not available (it is off by default, see `CLAUDE.md`), go on from
+   `design/DESIGN.md` and say so in your report.
 2. Read `design/DESIGN.md`. It is the brief and it wins over the skill: blip already has
    its look (Control Room), so you design within it and do not invent a new identity.
    Do not bring back anything under "Rejected on purpose".

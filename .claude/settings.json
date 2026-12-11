@@ -46,5 +46,31 @@
   },
   "enabledPlugins": {
     "blip-lsp@blip-tools": true
+  },
+  "permissions": {
+    "deny": [
+      "mcp__Claude_Browser__*",
+      "mcp__claude-in-chrome__*",
+      "mcp__claude-artifacts__*",
+      "mcp__visualize__*",
+      "mcp__easel__*",
+      "mcp__scheduled-tasks__*"
+    ]
+  },
+  "disableClaudeAiConnectors": true,
+  "skillOverrides": {
+    "dataviz": "user-invocable-only",
+    "claude-api": "user-invocable-only",
+    "code-review": "user-invocable-only",
+    "security-review": "user-invocable-only",
+    "ship-local": "user-invocable-only",
+    "steward": "user-invocable-only",
+    "loop": "user-invocable-only",
+    "schedule": "user-invocable-only",
+    "init": "user-invocable-only",
+    "claude-approvals": "user-invocable-only",
+    "plugin-authoring": "user-invocable-only",
+    "keybindings-help": "user-invocable-only",
+    "fewer-permission-prompts": "user-invocable-only"
   }
 }

@@ -17,7 +17,8 @@ Build and run in release mode only (see `CLAUDE.md`).
 1. If the `frontend-design` skill is not in your context yet, load it with the Skill
    tool (`frontend-design:frontend-design`). Use its restraint and self-critique parts
    and its section on words as your checklist. It is written for web pages; apply it to
-   an egui desktop tool.
+   an egui desktop tool. If the skill is not available (it is off by default, see
+   `CLAUDE.md`), go on from `design/DESIGN.md` and say so in your report.
 2. Read `design/DESIGN.md`. It is the brief and it wins over the skill: do not ask for a
    new identity, and flag anything that brings back a choice under "Rejected on purpose".
 3. Read the requirements in your brief and the change with `git status` and `git diff`.
