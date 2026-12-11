@@ -6,7 +6,7 @@ use super::blocks::{Blocks, Count, share};
 use super::flatten::{Flat, Leaf};
 #[cfg(test)]
 use super::numbers::Number;
-use super::numbers::{BLOCK, Labels, NumberKind, Numbers, count_groups, cut};
+use super::numbers::{Labels, NumberKind, Numbers};
 use super::query::{Trace, TraceKind};
 use std::collections::{BTreeMap, HashMap};
 
@@ -17,9 +17,6 @@ const MAX_LATE: usize = 1 << 16;
 
 /// The value of a string trace that is null.
 const NULL_TEXT: u32 = u32::MAX;
-
-/// The id of a group of rows of a string trace with different texts.
-const MIXED: u32 = u32::MAX - 1;
 
 /// The samples of a trace declared by metadata that has none yet: its kind is not known.
 static DECLARED: Samples = Samples::Empty(0);
@@ -45,11 +42,6 @@ pub(crate) struct Strings {
     free: Vec<u32>,
     /// What the texts held cost, see [`Self::text_bytes`].
     bytes: u64,
-    /// The id that all rows of a group of [`BLOCK`] rows have, else [`MIXED`], from the
-    /// group of the first row on, so that a query passes over a group of one text.
-    same: Blocks<u32>,
-    /// The number of rows dropped from the front.
-    first_row: usize,
 }
 
 impl Strings {
@@ -89,48 +81,6 @@ impl Strings {
             },
         };
         self.ids.push([id]);
-        self.add_to_group(self.ids.len() - 1);
-    }
-
-    /// The group of `row` among the groups held.
-    fn group_of(&self, row: usize) -> usize {
-        (self.first_row + row) / BLOCK - self.first_row / BLOCK
-    }
-
-    /// Adds the id of `row`, the last or the next one of the groups, to its group.
-    fn add_to_group(&mut self, row: usize) {
-        let (group, id) = (self.group_of(row), self.ids[row]);
-        if group == self.same.len() {
-            self.same.push([id]);
-        }
-        let same = &mut self.same.row_mut(group)[0];
-        // the first row of a group starts it, also anew after a late sample
-        if (self.first_row + row).is_multiple_of(BLOCK) {
-            *same = id;
-        } else if *same != id {
-            *same = MIXED;
-        }
-    }
-
-    /// Moves the last sample to `row`, after the samples before it.
-    fn move_last_to(&mut self, row: usize) {
-        self.ids.rotate_tail(row);
-        // from `row` on: the rows before it are the same, and their group had one id
-        // only if they had it
-        for row in row..self.ids.len() {
-            self.add_to_group(row);
-        }
-    }
-
-    /// The rows of `rows` that tell where the text changes: a whole group whose samples
-    /// all have one text or are all null by its first row only.
-    pub(crate) fn telling(&self, rows: std::ops::Range<usize>) -> impl Iterator<Item = usize> {
-        cut(self.first_row, rows).flat_map(|(mut piece, whole)| {
-            if whole && self.same[self.group_of(piece.start)] != MIXED {
-                piece.end = piece.start + 1;
-            }
-            piece
-        })
     }
 
     /// Drops the first `rows` samples, and the texts that no sample has then.
@@ -149,9 +99,6 @@ impl Strings {
             }
         }
         self.ids.drop_front(rows);
-        let first_group = self.first_row / BLOCK;
-        self.first_row += rows;
-        self.same.drop_front(self.first_row / BLOCK - first_group);
     }
 
     /// What the texts held cost: twice their bytes, as `known` has them too, and a
@@ -319,10 +266,7 @@ impl Samples {
             Self::Strings(strings) => {
                 let len = strings.ids.len();
                 let texts = share(strings.bytes, len.saturating_sub(dropped_rows), len);
-                let rows = (strings.first_row, len, dropped_rows);
-                let count =
-                    (strings.ids.count(dropped_rows)).plus(count_groups(&strings.same, rows));
-                count.plus(Count {
+                (strings.ids.count(dropped_rows)).plus(Count {
                     heap: texts,
                     next: texts,
                     ..Count::NONE
@@ -339,30 +283,17 @@ impl Samples {
         }
     }
 
-    /// Moves the last sample to `index`, after the samples before it, with `times` of
-    /// all moved already.
-    fn move_last_to(&mut self, index: usize, times: &Blocks<u64>) {
+    /// Moves the last sample to `index`, after the samples before it.
+    fn move_last_to(&mut self, index: usize) {
         match self {
             Self::Empty(_) => {}
             Self::Numbers(numbers)
             | Self::Arrays {
                 elements: numbers, ..
             } => {
-                numbers.move_last_row_to(index, times);
+                numbers.move_last_row_to(index);
             }
-            Self::Strings(strings) => strings.move_last_to(index),
-        }
-    }
-
-    /// Adds how long the sample before the last held, by `times` of all, see
-    /// [`Numbers::hold`].
-    fn hold(&mut self, times: &Blocks<u64>) {
-        if let Self::Numbers(numbers)
-        | Self::Arrays {
-            elements: numbers, ..
-        } = self
-        {
-            numbers.hold(times);
+            Self::Strings(strings) => strings.ids.rotate_tail(index),
         }
     }
 
@@ -827,15 +758,6 @@ impl Traces {
     /// Counts the blocks of all traces and lets each table take the rows up to its next
     /// new block.
     pub(crate) fn recount(&mut self) -> Count {
-        for column in &mut self.columns {
-            if let Samples::Numbers(numbers)
-            | Samples::Arrays {
-                elements: numbers, ..
-            } = &mut column.samples
-            {
-                numbers.keep_digests();
-            }
-        }
         let mut total = Count::NONE;
         for index in 0..self.tables.len() {
             let count = self.table_count(&self.tables[index], None);
@@ -979,11 +901,7 @@ impl Traces {
         if at + 1 < table.timestamps.len() {
             table.timestamps.rotate_tail(at);
             for &id in &table.columns {
-                self.columns[id].samples.move_last_to(at, &table.timestamps);
-            }
-        } else {
-            for &id in &table.columns {
-                self.columns[id].samples.hold(&table.timestamps);
+                self.columns[id].samples.move_last_to(at);
             }
         }
         self.span = Some(self.span.map_or((timestamp, timestamp), |(first, last)| {

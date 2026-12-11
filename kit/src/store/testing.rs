@@ -30,6 +30,18 @@ pub(crate) fn append(traces: &mut Traces, timestamp: u64, path: &str, value: pro
     });
 }
 
+/// The `q` quantile of the ascending `sorted` as numpy's default: linear between the
+/// values around `(n − 1)·q`, worked out directly to check the store against.
+pub(crate) fn quantile(sorted: &[f64], q: f64) -> f64 {
+    let at = (sorted.len() - 1) as f64 * q;
+    let below = at.floor() as usize;
+    let fraction = at - below as f64;
+    if fraction == 0.0 {
+        return sorted[below];
+    }
+    sorted[below] + fraction * (sorted[below + 1] - sorted[below])
+}
+
 /// Hands `message`, received from `source`, to `store` as recording.
 pub(crate) fn receive(
     store: &mut MemoryStore,
@@ -270,9 +282,6 @@ impl Ingest for Recorded {
     }
     fn take_notices(&mut self) -> Vec<(Level, String)> {
         self.memory.take_notices()
-    }
-    fn tidy(&mut self) {
-        self.memory.tidy();
     }
 }
 

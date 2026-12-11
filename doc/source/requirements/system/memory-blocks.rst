@@ -55,14 +55,15 @@ before and after.
    :component: blip-kit
    :priority: medium
    :satisfies: STK_LIVE_OBSERVE
-   :rationale: The stats of a trace of tens of millions of samples, shown while it
-      runs, would otherwise cost a pass over all of them for each frame.
+   :rationale: The count, the smallest and the greatest of a trace of tens of
+      millions of samples, shown while it runs, would otherwise cost a pass over all
+      of them for each frame.
 
    The in-memory store shall keep a summary of each group of rows of a trace, with
-   which the count, the first and last, the smallest and greatest with their times,
-   the mean, the root mean square and the standard deviation of a long range
-   (:need:`REQ_LIB_QUERY_AGGREGATES`) are answered from the groups the range
-   covers wholly, with the samples at its ends only, so that their cost grows with
+   which the count, the gaps, and the smallest and greatest sample with their times
+   of a long range (:need:`REQ_LIB_QUERY_SELECTORS`) are answered from the groups
+   the range covers wholly, with the samples at its ends and the one group that
+   holds each of the smallest and the greatest only, so that their cost grows with
    the number of groups and not with the number of samples. A late sample or a drop
    of data shall update the summaries it touches.
 
@@ -79,7 +80,9 @@ before and after.
    queries and the blocks: the rate at which it takes in samples, while recording
    and while not recording, and the time that the queries of the views take, such
    as the frame of a plot of tens of millions of samples. The one exception is
-   the frame of a plot while samples arrive, which may be up to a third slower:
-   the exact first, lowest, highest and last sample of two buckets per pixel
-   cost reads that the plot of before, one bucket per pixel by rows, did not
-   need.
+   the frame of a plot, which may take up to three times as long, while samples
+   arrive and while they do not: the exact first, lowest, highest and last
+   sample of two buckets per pixel cost reads that the plot of before, one
+   bucket per pixel by rows, did not need, and the groups hold no time of their
+   min and max, so the plot scans the group that holds one. A frame of a plot
+   of tens of millions of samples stays within about 2 ms.

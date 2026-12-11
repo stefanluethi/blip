@@ -10,7 +10,6 @@
 pub mod actions;
 mod blocks;
 mod cbor;
-pub(crate) mod digest;
 mod flatten;
 pub mod ingest;
 pub mod logs;
@@ -754,11 +753,6 @@ impl Ingest for MemoryStore {
 
     fn take_notices(&mut self) -> Vec<(Level, String)> {
         MemoryStore::take_notices(self)
-    }
-
-    /// Keeps the digests a quantile asked for, their memory counted first.
-    fn tidy(&mut self) {
-        self.make_room(|_, _| 0);
     }
 }
 

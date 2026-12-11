@@ -63,7 +63,7 @@ pub struct BoxStats {
 impl BoxStats {
     /// The box of the samples at `path` of `store` in `range` with `whiskers`, each
     /// counted once, without nulls and infinite values, which a box cannot show; `None`
-    /// without values. The quartiles and percentiles are estimates; the outliers merge
+    /// without values. The quartiles and percentiles are exact; the outliers merge
     /// where they lie closer than `resolution`.
     pub fn of(
         store: &dyn Store,

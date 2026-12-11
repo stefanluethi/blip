@@ -2,7 +2,6 @@
 //! once an integer above `i64::MAX` arrives, and switches to `f64` with the first float.
 
 use super::blocks::{Blocks, Count};
-use super::digest::{CHUNK, CHUNK_DELTA, Chunks, DELTA, Digest};
 use super::query::aggregate::Sums;
 use std::fmt;
 use std::ops::Range;
@@ -275,84 +274,36 @@ const NULL_BITS: u64 = 0x7ff8_0000_0000_0b1b;
 
 /// Rows of a column summarized in one group, so that a query over many rows reads
 /// their summaries instead of each value.
-pub(crate) const BLOCK: usize = 256;
+const BLOCK: usize = 256;
 
 /// What a group of [`BLOCK`] rows of a lane holds, so that a query over many rows reads
-/// the groups instead of each value: the lowest and highest finite value and where they
-/// are, and how many are not finite, e.g. null, which a plot shows as a gap. With its
-/// [`Moments`] it also gives the mean and the variance by count and by time.
+/// the groups instead of each value: the lowest and highest finite value, and how many
+/// are not finite, e.g. null, which a plot shows as a gap.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Summary {
-    pub(crate) min: f64,
-    pub(crate) max: f64,
-    /// The nanoseconds the finite values held until the next row, the weight of the
-    /// moments by time.
-    held: f64,
-    /// The first finite value, which keeps the sums of squares precise for values far
-    /// from zero: as an `f32`, as any value near the others does.
-    shift: f32,
-    /// Where the first lowest and highest value are in their group, kept for the
-    /// summary of a group only.
-    pub(crate) min_at: u8,
-    pub(crate) max_at: u8,
+struct Summary {
+    min: f64,
+    max: f64,
     /// The values that are not finite, at most `u16::MAX`.
-    pub(crate) gaps: u16,
+    gaps: u16,
 }
-
-/// The sums of the finite values of a group less the shift of its [`Summary`] and of
-/// their squares, by count and weighted by the time each held. Kept apart from the
-/// summaries, which a plot reads alone.
-type Moments = [f64; 4];
-
-// 128 of each fill a block: 64 bytes per 2 KiB of values
-const _: () = assert!(size_of::<Summary>() == 32 && size_of::<Moments>() == 32);
 
 impl Summary {
     const NONE: Summary = Summary {
         min: f64::INFINITY,
         max: f64::NEG_INFINITY,
-        held: 0.0,
-        shift: 0.0,
-        min_at: 0,
-        max_at: 0,
         gaps: 0,
     };
 
-    /// Adds `value` of the row `at` in its group, with its `moments`.
-    fn add(&mut self, moments: &mut Moments, value: f64, at: usize) {
-        if value.is_finite() && !self.has_values() {
-            self.shift = value.clamp(f32::MIN.into(), f32::MAX.into()) as f32;
-        }
-        self.bound(value, at);
-        if value.is_finite() {
-            let value = value - f64::from(self.shift);
-            moments[0] += value;
-            moments[1] += value * value;
-        }
-    }
-
-    /// Adds `value` of the row `at` to the lowest, highest and gaps only.
-    fn bound(&mut self, value: f64, at: usize) {
+    fn add(&mut self, value: f64) {
         if !value.is_finite() {
             self.gaps = self.gaps.saturating_add(1);
             return;
         }
         if value < self.min {
-            (self.min, self.min_at) = (value, at as u8);
+            self.min = value;
         }
         if value > self.max {
-            (self.max, self.max_at) = (value, at as u8);
-        }
-    }
-
-    /// Adds the nanoseconds `held` that `value` of a row of the group held, with its
-    /// `moments`.
-    fn hold(&mut self, moments: &mut Moments, value: f64, held: u64) {
-        if value.is_finite() {
-            let (value, held) = (value - f64::from(self.shift), held as f64);
-            self.held += held;
-            moments[2] += value * held;
-            moments[3] += value * value * held;
+            self.max = value;
         }
     }
 
@@ -363,69 +314,30 @@ impl Summary {
         self.gaps = self.gaps.saturating_add(other.gaps);
     }
 
-    /// The sums of the finite values of a whole group with its `moments`, by count and
-    /// by the time they held.
-    fn sums(&self, &[values, squares, held_values, held_squares]: &Moments) -> [Sums; 2] {
-        let shift = self.has_values().then_some(f64::from(self.shift));
-        let by_count = Sums {
-            shift,
-            weight: (BLOCK - usize::from(self.gaps)) as f64,
-            values,
-            squares,
-        };
-        let by_time = Sums {
-            shift,
-            weight: self.held,
-            values: held_values,
-            squares: held_squares,
-        };
-        [by_count, by_time]
-    }
-
     /// Whether a finite value was added.
-    pub fn has_values(&self) -> bool {
+    fn has_values(&self) -> bool {
         self.min <= self.max
     }
 }
 
-/// The rows of the groups of `size` rows, e.g. [`BLOCK`], that `rows` cover in whole, of
-/// a column whose first row is the `first_row`th of all, and the first of those groups
-/// among the groups held.
-fn whole(first_row: usize, rows: Range<usize>, size: usize) -> (Range<usize>, usize) {
-    let start = match (first_row + rows.start) % size {
+/// The rows of the groups of [`BLOCK`] rows that `rows` cover in whole, of a column
+/// whose first row is the `first_row`th of all, and the first of those groups among
+/// the groups held.
+fn whole(first_row: usize, rows: Range<usize>) -> (Range<usize>, usize) {
+    let start = match (first_row + rows.start) % BLOCK {
         0 => rows.start,
-        into => (rows.start + size - into).min(rows.end),
+        into => (rows.start + BLOCK - into).min(rows.end),
     };
-    let end = start + (rows.end - start) / size * size;
-    let group = (first_row + start) / size - first_row / size;
+    let end = start + (rows.end - start) / BLOCK * BLOCK;
+    let group = (first_row + start) / BLOCK - first_row / BLOCK;
     (start..end, group)
-}
-
-/// `rows` of a column whose first row is the `first_row`th of all in pieces, none
-/// empty: the rows before the groups they cover in whole, each of those groups, and
-/// the rows after; with whether the piece is a whole group.
-pub(crate) fn cut(
-    first_row: usize,
-    rows: Range<usize>,
-) -> impl DoubleEndedIterator<Item = (Range<usize>, bool)> {
-    let (whole, _) = whole(first_row, rows.clone(), BLOCK);
-    let groups = (whole.clone().step_by(BLOCK)).map(|start| (start..start + BLOCK, true));
-    std::iter::once((rows.start..whole.start, false))
-        .chain(groups)
-        .chain(std::iter::once((whole.end..rows.end, false)))
-        .filter(|(piece, _)| !piece.is_empty())
-}
-
-/// The chunks of digests that hold some of the absolute `rows`.
-fn chunks(rows: Range<usize>) -> usize {
-    rows.end.div_ceil(CHUNK).saturating_sub(rows.start / CHUNK)
 }
 
 /// What the blocks of `groups` count, of a column of `rows` from the `first_row`th of
 /// all with `dropped_rows` more dropped: the rows before a new block takes the rows
 /// left in the group under way, then those of the groups with room.
-pub(crate) fn count_groups<T: Copy>(
-    groups: &Blocks<T>,
+fn count_groups(
+    groups: &Blocks<Summary>,
     (first_row, rows, dropped_rows): (usize, usize, usize),
 ) -> Count {
     let dropped = (first_row + dropped_rows) / BLOCK - first_row / BLOCK;
@@ -518,10 +430,6 @@ pub(crate) struct Numbers {
     /// The summary of each [`BLOCK`] of rows, a row of one per lane, from the group of
     /// the first row on: the one of the first row also holds the rows dropped.
     groups: Blocks<Summary>,
-    /// The moments of each group, beside its summary.
-    moments: Blocks<Moments>,
-    /// The digests of the chunks, a slot per lane.
-    digests: Chunks,
 }
 
 impl Default for Numbers {
@@ -541,8 +449,6 @@ impl Numbers {
             lanes,
             extents: vec![Summary::NONE; lanes],
             groups: Blocks::new(lanes),
-            moments: Blocks::new(lanes),
-            digests: Chunks::default(),
         }
     }
 
@@ -638,135 +544,58 @@ impl Numbers {
         self.groups.at(self.group_of(row), lane)
     }
 
-    /// `rows` in pieces, see [`cut`], each whole group with its summary in `lane`.
-    pub(crate) fn pieces(
+    /// `rows` in pieces, none empty: the rows before the groups they cover in whole,
+    /// each of those groups with its summary in `lane`, and the rows after.
+    fn pieces(
         &self,
         lane: usize,
         rows: Range<usize>,
     ) -> impl DoubleEndedIterator<Item = (Range<usize>, Option<&Summary>)> {
-        cut(self.first_row, rows).map(move |(piece, whole)| {
-            let summary = whole.then(|| self.summary(piece.start, lane));
-            (piece, summary)
-        })
-    }
-
-    /// The sums by count of the finite values of the whole group of `row` in `lane`.
-    pub(crate) fn counted(&self, row: usize, lane: usize) -> Sums {
-        let group = self.group_of(row);
-        let [counted, _] = self
-            .groups
-            .at(group, lane)
-            .sums(self.moments.at(group, lane));
-        counted
-    }
-
-    /// Whether the rows of the whole group of `row` hold one value in each of `lanes`,
-    /// by their summaries, which do not tell exact integers apart.
-    pub(crate) fn uniform(&self, row: usize, mut lanes: Range<usize>) -> bool {
-        matches!(self.exact, Exact::None)
-            && lanes.all(|lane| {
-                let summary = self.summary(row, lane);
-                summary.gaps == 0 && summary.min == summary.max
-            })
+        let (whole, _) = whole(self.first_row, rows.clone());
+        let groups = (whole.clone().step_by(BLOCK))
+            .map(move |start| (start..start + BLOCK, Some(self.summary(start, lane))));
+        std::iter::once((rows.start..whole.start, None))
+            .chain(groups)
+            .chain(std::iter::once((whole.end..rows.end, None)))
+            .filter(|(piece, _)| !piece.is_empty())
     }
 
     /// The finite values of `rows` in `lane`, the others, and the rows of the lowest
     /// and highest, the first of equal ones. The groups of rows they cover in whole are
-    /// read from their summaries; the rows at the edges value by value, and only where
-    /// the summary of their group holds a gap or may beat those of the whole groups.
-    pub(crate) fn fold(&self, lane: usize, rows: std::ops::Range<usize>) -> Fold {
+    /// read from their summaries, the rows at the edges value by value; the row of the
+    /// lowest and of the highest is sought in the one piece that holds it.
+    pub(crate) fn fold(&self, lane: usize, rows: Range<usize>) -> Fold {
         let mut fold = Fold::NONE;
-        // the rows the lowest and highest are in; none to search, at the row, where a
-        // summary knows the row
+        // the first pieces that hold the lowest and the highest
         let (mut min_in, mut max_in) = (0..0, 0..0);
-        let (whole, first_group) = whole(self.first_row, rows.clone(), BLOCK);
+        let mut add = |(min, max, gaps): (f64, f64, usize), piece: Range<usize>| {
+            fold.count += piece.len() - gaps;
+            fold.gaps += gaps;
+            if min < fold.min.0 {
+                (fold.min.0, min_in) = (min, piece.clone());
+            }
+            if max > fold.max.0 {
+                (fold.max.0, max_in) = (max, piece);
+            }
+        };
+        let (whole, first_group) = whole(self.first_row, rows.clone());
+        add(
+            self.edge(lane, rows.start..whole.start),
+            rows.start..whole.start,
+        );
         let mut row = whole.start;
         let groups = self
             .groups
             .lane(first_group..first_group + whole.len() / BLOCK, lane);
-        groups.for_each(|block| {
-            fold.count += BLOCK - usize::from(block.gaps);
-            fold.gaps += usize::from(block.gaps);
-            if block.min < fold.min.0 {
-                let at = row + usize::from(block.min_at);
-                (fold.min.0, min_in) = (block.min, at..at);
-            }
-            if block.max > fold.max.0 {
-                let at = row + usize::from(block.max_at);
-                (fold.max.0, max_in) = (block.max, at..at);
-            }
+        groups.for_each(|group| {
+            add((group.min, group.max, group.gaps.into()), row..row + BLOCK);
             row += BLOCK;
         });
-        for (edge, earlier) in [
-            (rows.start..whole.start, true),
-            (whole.end..rows.end, false),
-        ] {
-            if edge.is_empty() {
-                continue;
-            }
-            // the edge before the blocks wins a tie with them
-            let lower = |value: f64| {
-                value < fold.min.0 || earlier && value == fold.min.0 && value.is_finite()
-            };
-            let higher = |value: f64| {
-                value > fold.max.0 || earlier && value == fold.max.0 && value.is_finite()
-            };
-            let of_block = self.summary(edge.start, lane);
-            // the group's first lowest and highest are the edge's where they lie in it
-            let group = (self.first_row + edge.start) / BLOCK * BLOCK;
-            let in_edge = |at: u8| {
-                let row = (group + usize::from(at)).checked_sub(self.first_row);
-                row.is_some_and(|row| edge.contains(&row))
-            };
-            let (min_in_edge, max_in_edge) = (in_edge(of_block.min_at), in_edge(of_block.max_at));
-            let finite = of_block.gaps == 0;
-            let read = !finite
-                || lower(of_block.min) && !min_in_edge
-                || higher(of_block.max) && !max_in_edge;
-            let (min, max, gaps) = match (read, self.lanes) {
-                (false, _) => (
-                    if min_in_edge {
-                        of_block.min
-                    } else {
-                        f64::INFINITY
-                    },
-                    if max_in_edge {
-                        of_block.max
-                    } else {
-                        f64::NEG_INFINITY
-                    },
-                    0,
-                ),
-                // a group lies in one block of values
-                (true, 1) => extremes(self.values.items(edge.clone()), finite),
-                (true, _) => {
-                    // the values of the lane side by side, fewer than a group
-                    let mut values = [0.0; BLOCK];
-                    let lane = values.iter_mut().zip(self.lane(lane, edge.clone()));
-                    lane.for_each(|(slot, value)| *slot = value);
-                    extremes(&values[..edge.len()], finite)
-                }
-            };
-            fold.count += edge.len() - gaps;
-            fold.gaps += gaps;
-            let place = |value: f64, (of, at): (f64, u8)| {
-                let row = (group + usize::from(at)).checked_sub(self.first_row);
-                match row.filter(|row| value == of && edge.contains(row)) {
-                    Some(row) => (of, row..row),
-                    None => (value, edge.clone()),
-                }
-            };
-            if lower(min) {
-                (fold.min.0, min_in) = place(min, (of_block.min, of_block.min_at));
-            }
-            if higher(max) {
-                (fold.max.0, max_in) = place(max, (of_block.max, of_block.max_at));
-            }
-        }
+        add(self.edge(lane, whole.end..rows.end), whole.end..rows.end);
         // with the value as its row holds it, e.g. -0.0 where 0.0 was the lowest
         let first = |of: f64, rows: Range<usize>| {
             let found = match self.lanes {
-                // an edge lies in one block of values
+                // a piece lies in one block of values
                 1 => (self.values.items(rows.clone()).iter()).position(|&value| value == of),
                 _ => self.lane(lane, rows.clone()).position(|value| value == of),
             };
@@ -776,6 +605,26 @@ impl Numbers {
         fold.min = first(fold.min.0, min_in);
         fold.max = first(fold.max.0, max_in);
         fold
+    }
+
+    /// The lowest and highest finite value of `rows` in `lane`, which lie in one group,
+    /// and how many are not finite.
+    fn edge(&self, lane: usize, rows: Range<usize>) -> (f64, f64, usize) {
+        if rows.is_empty() {
+            return (f64::INFINITY, f64::NEG_INFINITY, 0);
+        }
+        let finite = self.summary(rows.start, lane).gaps == 0;
+        match self.lanes {
+            // a group lies in one block of values
+            1 => extremes(self.values.items(rows), finite),
+            _ => {
+                // the values of the lane side by side, fewer than a group
+                let mut values = [0.0; BLOCK];
+                let lane = values.iter_mut().zip(self.lane(lane, rows.clone()));
+                lane.for_each(|(slot, value)| *slot = value);
+                extremes(&values[..rows.len()], finite)
+            }
+        }
     }
 
     /// The first finite value of `rows` in `lane` with its row, or the last one if
@@ -803,9 +652,7 @@ impl Numbers {
     }
 
     /// The sums of the finite values of `rows` in `lane` by count and by the time each
-    /// held until the next row, at most until `stop`; the newest holds none. The groups
-    /// `rows` cover in whole with the row after them are read from their summaries, the
-    /// rows at the edges value by value.
+    /// held until the next row, at most until `stop`; the newest holds none.
     pub(crate) fn sums(
         &self,
         times: &Blocks<u64>,
@@ -813,34 +660,7 @@ impl Numbers {
         rows: Range<usize>,
         stop: u64,
     ) -> [Sums; 2] {
-        let mut sums = [Sums::default(); 2];
-        // a group holds until the row after it, which the summary does not limit
-        let (whole, group) = whole(self.first_row, rows.start..rows.end - 1, BLOCK);
-        self.add_sums(times, lane, rows.start..whole.start, stop, &mut sums);
-        let groups = group..group + whole.len() / BLOCK;
-        let lanes = self.lanes;
-        (self.groups.beside(&self.moments, groups)).for_each(|(summaries, moments)| {
-            let moments = moments[lane..].iter().step_by(lanes);
-            for (summary, moments) in summaries[lane..].iter().step_by(lanes).zip(moments) {
-                for (sums, of_group) in sums.iter_mut().zip(summary.sums(moments)) {
-                    sums.merge(of_group);
-                }
-            }
-        });
-        self.add_sums(times, lane, whole.end..rows.end, stop, &mut sums);
-        sums
-    }
-
-    /// Adds the finite values of `rows` in `lane` to the sums by count and by the time
-    /// each held, as [`Numbers::sums`].
-    fn add_sums(
-        &self,
-        times: &Blocks<u64>,
-        lane: usize,
-        rows: Range<usize>,
-        stop: u64,
-        [by_count, by_time]: &mut [Sums; 2],
-    ) {
+        let [mut by_count, mut by_time] = [Sums::default(); 2];
         let next = times.get(rows.end).copied().unwrap_or(0);
         let mut hold = |(time, value): (u64, f64), next: u64| {
             by_time.add(value, next.min(stop).saturating_sub(time) as f64);
@@ -859,40 +679,7 @@ impl Numbers {
         if let Some(held) = holds {
             hold(held, next);
         }
-    }
-
-    /// The digest of the finite values of `rows` in `lane`: of the chunks they cover in
-    /// whole by the digests kept of them, built when first asked for, and of the other
-    /// rows value by value. Asks for the digests to be kept, see [`Chunks`].
-    pub(crate) fn digest(&self, lane: usize, rows: Range<usize>) -> Digest {
-        let finite = |rows| {
-            self.lane(lane, rows)
-                .filter(|value: &f64| value.is_finite())
-        };
-        let (whole, first) = match self.digests.ask() {
-            true => whole(self.first_row, rows.clone(), CHUNK),
-            false => (rows.end..rows.end, 0),
-        };
-        let chunks = (whole.clone().step_by(CHUNK).enumerate()).map(|(index, start)| {
-            let slot = (first + index) * self.lanes + lane;
-            let build = || Digest::of(CHUNK_DELTA, [], finite(start..start + CHUNK));
-            self.digests.get(slot, build)
-        });
-        let edges = finite(rows.start..whole.start).chain(finite(whole.end..rows.end));
-        Digest::of(DELTA, chunks, edges)
-    }
-
-    /// Whether the digest of each chunk and lane is built, `None` while not kept.
-    #[cfg(test)]
-    pub(crate) fn built_digests(&self) -> Option<Vec<bool>> {
-        self.digests.built()
-    }
-
-    /// Keeps the digests of the chunks if a query asked for them, before the memory is
-    /// counted, which then holds them.
-    pub(crate) fn keep_digests(&mut self) {
-        let chunks = chunks(self.first_row..self.first_row + self.rows());
-        self.digests.keep(chunks * self.lanes);
+        [by_count, by_time]
     }
 
     /// Appends `rows` rows of nulls.
@@ -988,60 +775,30 @@ impl Numbers {
     }
 
     /// Moves the last row to `row`, after the rows before it, e.g. a sample that
-    /// arrived late, with `times` of all rows moved already.
-    pub fn move_last_row_to(&mut self, row: usize, times: &Blocks<u64>) {
+    /// arrived late.
+    pub fn move_last_row_to(&mut self, row: usize) {
         self.values.rotate_tail(row);
         match &mut self.exact {
             Exact::None => {}
             Exact::Int(exact) => exact.rotate_tail(row),
             Exact::Uint(exact) => exact.rotate_tail(row),
         }
-        // the rows of the chunk of `row` and those after moved
-        let chunk = (self.first_row + row) / CHUNK - self.first_row / CHUNK;
-        (self.digests).drop_front(0, chunk * self.lanes..usize::MAX);
-        // from the group of the row before, which now holds until the row moved
-        let first_group = (self.first_row + row.saturating_sub(1)) / BLOCK;
+        // from the group of the row
+        let first_group = (self.first_row + row) / BLOCK;
         for group in first_group - self.first_row / BLOCK..self.groups.len() {
             self.groups.row_mut(group).fill(Summary::NONE);
-            self.moments.row_mut(group).fill(Moments::default());
         }
         // the dropped rows of the first group are gone
         let start = (first_group * BLOCK).max(self.first_row) - self.first_row;
         for row in start..self.rows() {
             self.add_to_groups(self.first_row + row);
-            if row > start {
-                self.add_held(row, times);
-            }
-        }
-    }
-
-    /// Adds the time the row before the last held until the last, by `times` of all
-    /// rows, to its summaries.
-    pub(crate) fn hold(&mut self, times: &Blocks<u64>) {
-        if let Some(last) = self.rows().checked_sub(1) {
-            self.add_held(last, times);
-        }
-    }
-
-    /// Adds the time the row before `row` held until it, by `times` of all rows, to the
-    /// summaries of its group.
-    fn add_held(&mut self, row: usize, times: &Blocks<u64>) {
-        let Some(before) = row.checked_sub(1) else {
-            return;
-        };
-        let held = times[row] - times[before];
-        let group = self.group_of(before);
-        let summaries = self.groups.row_mut(group).iter_mut();
-        let moments = summaries.zip(self.moments.row_mut(group));
-        for ((summary, moments), value) in moments.zip(self.values.row(before)) {
-            summary.hold(moments, *value, held);
         }
     }
 
     /// Drops the first `rows` rows. The groups they empty are dropped, the others read
     /// only the rows that are left.
     pub(crate) fn drop_front(&mut self, rows: usize) {
-        let (first_group, first_chunk) = (self.first_row / BLOCK, self.first_row / CHUNK);
+        let first_group = self.first_row / BLOCK;
         self.values.drop_front(rows);
         match &mut self.exact {
             Exact::None => {}
@@ -1050,21 +807,13 @@ impl Numbers {
         }
         self.first_row += rows;
         (self.groups).drop_front(self.first_row / BLOCK - first_group);
-        (self.moments).drop_front(self.first_row / BLOCK - first_group);
-        // a chunk partly dropped is read by its rows
-        let dropped = (self.first_row / CHUNK - first_chunk) * self.lanes;
-        let partly = match self.first_row % CHUNK {
-            0 => 0..0,
-            _ => 0..self.lanes,
-        };
-        self.digests.drop_front(dropped, partly);
         // the extents of the groups that start at a row left, and of the rows before them
         let aligned = self.first_row.next_multiple_of(BLOCK);
         let loose = (aligned - self.first_row).min(self.rows());
         self.extents.fill(Summary::NONE);
         for row in 0..loose {
             for (extent, value) in self.extents.iter_mut().zip(self.values.row(row)) {
-                extent.bound(*value, 0);
+                extent.add(*value);
             }
         }
         for group in usize::from(aligned != self.first_row)..self.groups.len() {
@@ -1083,15 +832,7 @@ impl Numbers {
             Exact::Uint(exact) => count = count.plus(exact.count(dropped_rows)),
         }
         let rows = (self.first_row, self.rows(), dropped_rows);
-        let end = self.first_row + self.rows();
-        let kept = chunks(self.first_row + dropped_rows..end) * self.lanes;
-        let next = match end % CHUNK {
-            0 => self.lanes,
-            _ => 0,
-        };
-        (count.plus(count_groups(&self.groups, rows)))
-            .plus(count_groups(&self.moments, rows))
-            .plus(self.digests.count(kept, next))
+        count.plus(count_groups(&self.groups, rows))
     }
 
     /// Adds the values of the absolute `row`, the last row or the next one of the
@@ -1100,18 +841,12 @@ impl Numbers {
         let group = row / BLOCK - self.first_row / BLOCK;
         if self.groups.len() <= group {
             (self.groups).push(std::iter::repeat_n(Summary::NONE, self.lanes));
-            (self.moments).push(std::iter::repeat_n(Moments::default(), self.lanes));
         }
-        let chunks = chunks(self.first_row..row + 1);
-        self.digests.hold(chunks * self.lanes);
         let values = self.values.row(row - self.first_row);
-        let summaries = self.groups.row_mut(group).iter_mut();
-        let summaries = summaries
-            .zip(self.moments.row_mut(group))
-            .zip(&mut self.extents);
-        for (value, ((summary, moments), total)) in values.iter().zip(summaries) {
-            summary.add(moments, *value, row % BLOCK);
-            total.bound(*value, 0);
+        let summaries = self.groups.row_mut(group).iter_mut().zip(&mut self.extents);
+        for (value, (summary, total)) in values.iter().zip(summaries) {
+            summary.add(*value);
+            total.add(*value);
         }
     }
 }

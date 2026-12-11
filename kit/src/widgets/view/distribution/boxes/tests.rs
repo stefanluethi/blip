@@ -1,8 +1,7 @@
 use super::*;
 use crate::proto::Data;
 use crate::store::MemoryStore;
-use crate::store::digest::exact;
-use crate::store::testing::append;
+use crate::store::testing::{append, quantile};
 
 /// The box of `values` as the samples of a trace, NaN for a null, with the outliers
 /// merged closer than `resolution`.
@@ -22,13 +21,6 @@ fn box_of(values: &[f64], whiskers: Whiskers) -> BoxStats {
     box_with(values, whiskers, 0.0).expect("a box")
 }
 
-/// Whether `estimate` lies between the exact quantiles (type 7) of `sorted` at `q`
-/// less and plus 0.5 %.
-fn near(sorted: &[f64], q: f64, estimate: f64) -> bool {
-    let exact = |q: f64| exact(sorted, q.clamp(0.0, 1.0));
-    (exact(q - 0.005)..=exact(q + 0.005)).contains(&estimate)
-}
-
 #[test]
 fn quartiles_interpolate_between_the_samples_as_numpy() {
     // np.percentile([1, 2, 3, 4], [25, 50, 75]) is 1.75, 2.5, 3.25
@@ -38,7 +30,7 @@ fn quartiles_interpolate_between_the_samples_as_numpy() {
     // np.percentile([7, 15, 36, 39, 40, 41], [25, 50, 75]) is 20.25, 37.5, 39.75
     let stats = box_of(&[41.0, 7.0, 39.0, 15.0, 40.0, 36.0], Whiskers::Iqr);
     assert_eq!((stats.q1, stats.median, stats.q3), (20.25, 37.5, 39.75));
-    // many samples, skewed: estimates within 0.5 % in rank of numpy's
+    // many samples, skewed: the quantiles of numpy
     let values: Vec<f64> = (0..200_000u64)
         .map(|k| ((k * 7_919) % 200_000) as f64 / 200_000.0)
         .map(|u| u * u * 100.0)
@@ -47,15 +39,15 @@ fn quartiles_interpolate_between_the_samples_as_numpy() {
     sorted.sort_by(f64::total_cmp);
     for (whiskers, p) in [(Whiskers::P5, 0.05), (Whiskers::P1, 0.01)] {
         let stats = box_of(&values, whiskers);
-        let estimates = [
+        let quantiles = [
             (0.25, stats.q1),
             (0.5, stats.median),
             (0.75, stats.q3),
             (p, stats.low),
             (1.0 - p, stats.high),
         ];
-        for (q, estimate) in estimates {
-            assert!(near(&sorted, q, estimate), "{q}: {estimate}");
+        for (q, value) in quantiles {
+            assert_eq!(value, quantile(&sorted, q), "{q}");
         }
         assert_eq!((stats.min, stats.max), (sorted[0], sorted[199_999]));
     }
@@ -82,7 +74,8 @@ fn whiskers_end_at_the_fences_the_percentiles_or_the_extremes() {
     sorted.sort_by(f64::total_cmp);
     for (whiskers, (low, high)) in [(Whiskers::P5, (0.05, 0.95)), (Whiskers::P1, (0.01, 0.99))] {
         let stats = box_of(&values, whiskers);
-        assert!(near(&sorted, low, stats.low) && near(&sorted, high, stats.high));
+        let ends = (quantile(&sorted, low), quantile(&sorted, high));
+        assert_eq!((stats.low, stats.high), ends);
         let beyond: Vec<f64> = (sorted.iter().copied())
             .filter(|&value| value < stats.low || value > stats.high)
             .collect();

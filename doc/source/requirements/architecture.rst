@@ -154,10 +154,9 @@ satisfies. How each is built is described on the internals page of its part.
      that the session, ``Opening``, the example and ``blip-mcp`` get it with no
      change of ``Ingest`` or ``Session``. ``sample`` and ``log`` add an estimate
      of what they appended to a pending count; when the count passes the limit the
-     store counts its blocks and buffers (one walk over tables, columns
-     and log paths, no pass over samples, with the block the next row takes and the
-     memory reserved for the digests) and, if it is over the limit, trims down
-     to 90 % of it. The cut-off time is found by a binary search over the time span
+     store counts its blocks and buffers (one walk over tables, columns and log
+     paths, no pass over samples, with the block the next row takes) and, if it is
+     over the limit, trims down to 90 % of it. The cut-off time is found by a binary search over the time span
      for the smallest time whose earlier data frees the bytes needed;
      ``Traces::drop_before`` and ``Logs::drop_before`` then drop the rows before
      it from every table and column, and the entries from the front of every log
@@ -189,7 +188,7 @@ satisfies. How each is built is described on the internals page of its part.
    :id: ARCH_KIT_QUERY
    :status: draft
    :component: blip-kit
-   :satisfies: REQ_LIB_QUERY_ONE, REQ_LIB_QUERY_OWNED, REQ_LIB_QUERY_BUILDER, REQ_LIB_QUERY_TYPED, REQ_LIB_QUERY_CHECKED, REQ_LIB_QUERY_RANGE, REQ_LIB_QUERY_BUCKETS, REQ_LIB_QUERY_SELECTORS, REQ_LIB_QUERY_AGGREGATES, REQ_LIB_QUERY_QUANTILES, REQ_LIB_QUERY_QUANTILES_COST, REQ_LIB_QUERY_HISTOGRAM, REQ_LIB_QUERY_FILL, REQ_LIB_QUERY_BOXES, REQ_LIB_QUERY_AT, REQ_LIB_QUERY_RUNS, REQ_LIB_QUERY_JOIN, REQ_LIB_QUERY_FIND, REQ_LIB_QUERY_RAW, REQ_LIB_STORE, REQ_LIB_INGEST_PRIVATE
+   :satisfies: REQ_LIB_QUERY_ONE, REQ_LIB_QUERY_OWNED, REQ_LIB_QUERY_BUILDER, REQ_LIB_QUERY_TYPED, REQ_LIB_QUERY_CHECKED, REQ_LIB_QUERY_RANGE, REQ_LIB_QUERY_BUCKETS, REQ_LIB_QUERY_SELECTORS, REQ_LIB_QUERY_AGGREGATES, REQ_LIB_QUERY_QUANTILES, REQ_LIB_QUERY_HISTOGRAM, REQ_LIB_QUERY_FILL, REQ_LIB_QUERY_BOXES, REQ_LIB_QUERY_AT, REQ_LIB_QUERY_RUNS, REQ_LIB_QUERY_JOIN, REQ_LIB_QUERY_FIND, REQ_LIB_QUERY_RAW, REQ_LIB_STORE, REQ_LIB_INGEST_PRIVATE
 
    The queries of the store, in ``store/query`` of ``kit/src/store``, public and
    re-exported from ``store``, always built and with no GUI. The ``Store`` trait
@@ -219,17 +218,21 @@ satisfies. How each is built is described on the internals page of its part.
      RMS and standard deviation each by count or by time, quantiles, the smallest
      above and the greatest below a bound, the values outside a band at a
      resolution, histograms and cycles; ``M4`` is the list that the plot asks for.
-   * ``digest`` -- the t-digest of our own (no crate), one for each chunk of rows,
-     built when a quantile is first asked of the chunk and reused; a late sample or
-     a drop in the chunk resets it. A quantile of a long range merges the digests of
-     the chunks it covers and reads the rows at its ends.
+   * A quantile of a bucket is exact (type 7): the finite values of the bucket are
+     collected and sorted or selected on each query, with no digest and no cache of
+     them kept between queries.
    * ``engine`` (private) -- what ``MemoryStore::query`` calls for each ``Select``,
      reading columns by row and never as a slice, with the passes that moved from the
      views (the runs and the merge of narrow runs, the pairs and the thinning of a
      join, the statistics, the counts of the bins, the quantiles of the boxes, the scan
      of the triggers). The kinds that are no more than a pass are ``Raw``, ``Join``,
-     ``Find``, the histogram, the cycles and the values outside a band, which skip
-     the groups that cannot matter.
+     ``Find``, the histogram, the cycles, the smallest above and greatest below a
+     bound, and the values outside a band: they read their rows, with no shortcut
+     over the summaries of whole groups. The mean, RMS and standard deviation, by
+     count and by time, come from one pass over the rows. Only the fold of the
+     buckets (count, gaps, smallest and greatest) and the M4 of the plot read whole
+     groups from their summaries; the fold finds the row of a smallest or greatest
+     by a scan of the one group that holds it.
    * A widget knows no row, column, index or ``Samples``; the store knows no
      pixel: the plot passes a number of buckets, the boxes a resolution in time
      or in value. ``Window``, ``Series`` and the public ``Samples`` are removed.
@@ -251,14 +254,13 @@ satisfies. How each is built is described on the internals page of its part.
      search of a time reads the first timestamps of the blocks and then one block.
      An array of many lanes takes blocks of a few rows, or one row of its lanes
      when it is wider than a block.
-   * The summaries of a group of 256 rows of a lane (smallest and greatest with
-     their rows, count, the sums by count and by time) are kept in blocks of their own
+   * The summaries of a group of 256 rows of a lane (smallest, greatest and the
+     number of values that are no number, the gaps) are kept in blocks of their own
      by absolute group, as the minima and maxima of ``Numbers`` are, and a late
-     sample or a drop updates the groups it touches. Text columns keep an id for a
-     group that holds one value, which the runs skip.
-   * The count against the memory limit is the whole blocks and the summaries and
-     digests; as the blocks have a few fixed sizes, a block freed at the front is
-     taken again at the back, and the count is exact with no copy peak. The
+     sample or a drop updates the groups it touches.
+   * The count against the memory limit is the whole blocks and the summaries; as
+     the blocks have a few fixed sizes, a block freed at the front is taken again at
+     the back, and the count is exact with no copy peak. The
      committed count, the compaction and ``growing`` go.
 
 .. arch:: blip-kit recorder

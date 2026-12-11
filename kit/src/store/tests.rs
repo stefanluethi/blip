@@ -1252,11 +1252,11 @@ fn a_column_grows_by_whole_blocks_and_frees_them_at_the_front() {
         assert!(model.memory_used() <= LIMIT, "{i}");
     }
     let record = crate::store::blocks::take_record();
-    // timestamps and values take a block per 512 rows, the summaries and the moments of
-    // groups of 256 rows a block each per 128 groups
+    // timestamps and values take a block per 512 rows, the summaries of groups of 256
+    // rows a block per 128 groups
     assert_eq!(
         record.allocated,
-        2 * N.div_ceil(512) + 2 * N.div_ceil(256 * 128)
+        2 * N.div_ceil(512) + N.div_ceil(256 * 128)
     );
     assert_eq!(record.largest, 4096);
     assert!(model.dropped_before().is_some());

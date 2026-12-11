@@ -146,34 +146,17 @@ Buckets
    (a value holds until the next sample, and the newest sample holds no time), as
    the stats of a plot are (:need:`REQ_VIS_PLOT_STATS`).
 
-.. req:: Quantiles are estimated
+.. req:: Quantiles are exact
    :id: REQ_LIB_QUERY_QUANTILES
    :status: implemented
    :component: blip-kit
    :priority: high
    :satisfies: STK_OWN_DATA, STK_LIVE_OBSERVE
-   :rationale: The exact quantiles of millions of samples need a sort of them for
-      each frame while live; the box plots can do with an estimate.
 
-   A query shall be able to give any quantile of each bucket, such as the median,
-   as an estimate. The estimate of the quantile q shall lie between the exact
-   quantiles q − 0.005 and q + 0.005 (an error in rank of at most 0.5 %), and the
-   quantiles 0 and 1 shall be the exact minimum and maximum. The documentation of
-   ``blip-kit`` shall state this error.
-
-.. req:: Quantiles do not sort the samples
-   :id: REQ_LIB_QUERY_QUANTILES_COST
-   :status: implemented
-   :component: blip-kit
-   :priority: high
-   :satisfies: STK_LIVE_OBSERVE
-   :rationale: Box plots of traces that run live must not cost a pass over, and a
-      sort of, all samples for each frame.
-
-   The in-memory store shall answer quantiles without sorting the samples of the
-   range, and for a range that it has answered before and that grows or moves at
-   its ends, as the shown window of a live view does, without a pass over all its
-   samples.
+   A query shall be able to give any quantile of each bucket, such as the median.
+   The quantile q shall be exact: the linear interpolation between the order
+   statistics of the finite values of the bucket (type 7, the default of numpy),
+   so that the quantiles 0 and 1 are the minimum and the maximum.
 
 .. req:: Histograms of given bins
    :id: REQ_LIB_QUERY_HISTOGRAM
@@ -303,11 +286,8 @@ The readers
    :component: blip, blip-kit
    :priority: high
    :satisfies: STK_LIVE_OBSERVE
-   :rationale: The change is a restructuring: the user of blip shall not notice it,
-      apart from the estimate of the quantiles.
+   :rationale: The change is a restructuring: the user of blip shall not notice it.
 
    blip shall draw each view as before the queries: the plot, the states, the
    table, the heatmap, the stats, the XY plot and the histogram, and also the box
-   plots and the distributions, in which a value that comes from a quantile may
-   differ by the error of the estimate (:need:`REQ_LIB_QUERY_QUANTILES`), or by
-   less than a pixel.
+   plots and the distributions.
