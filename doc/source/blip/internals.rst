@@ -181,7 +181,7 @@ Structure
    * - ``workbench/presets.rs``
      - The ``Presets``: the kept presets and which is active, their menu, the
        dialogs to rename, delete, export and import them, the versioned
-       ``PresetsFile`` format and the ``Storage`` trait they are kept in.
+       ``PresetsFile`` format, and their loading and saving as strings by key.
    * - ``workbench/connections.rs``
      - The list of connections, opened from the status chip in the menu bar.
        Adds one ``WebSocket`` source per open address to the session, with the
@@ -863,9 +863,10 @@ eframe's storage keeps the serialised ``App`` (window length, panel state;
 the data, the layout and the connections are skipped) under its app key, the
 JSON of the ``PresetsFile`` under ``presets`` and the name of the active
 preset under ``active preset``. The workbench does not depend on eframe: the
-``Presets`` read and write through their own ``Storage`` trait
-(``get_string`` and ``set_string``), and ``blip/src/app.rs`` adapts eframe's
-storage to it. An application that keeps its presets elsewhere implements it. Kept presets of a newer version are not
+``Presets::load`` and ``Presets::save`` take a closure that gets or sets the
+string of a key, and ``blip/src/app.rs`` passes eframe's ``get_string`` and
+``set_string``. An application that keeps its presets elsewhere passes its own
+closures. Kept presets of a newer version are not
 overwritten, damaged ones are kept under ``unread presets``. eframe saves every 30 seconds and on exit, on the web when the page is left.
 egui keeps its memory, e.g. the zoom and the
 theme.

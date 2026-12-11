@@ -181,30 +181,6 @@ fn record_button(ui: &mut egui::Ui, recording: bool, connected: bool, waiting: b
 
 //--------------------------------------------------------------------------------------------------
 
-/// The storage of eframe as the presets read it.
-struct KeptIn<'a>(&'a dyn eframe::Storage);
-
-impl presets::Storage for KeptIn<'_> {
-    fn get_string(&self, key: &str) -> Option<String> {
-        self.0.get_string(key)
-    }
-
-    fn set_string(&mut self, _key: &str, _value: String) {}
-}
-
-/// The storage of eframe as the presets are kept in it.
-struct KeptInMut<'a>(&'a mut dyn eframe::Storage);
-
-impl presets::Storage for KeptInMut<'_> {
-    fn get_string(&self, key: &str) -> Option<String> {
-        self.0.get_string(key)
-    }
-
-    fn set_string(&mut self, key: &str, value: String) {
-        self.0.set_string(key, value);
-    }
-}
-
 #[derive(serde::Deserialize, serde::Serialize, Default)]
 #[serde(default)] // if we add new fields, give them default values when deserializing old state
 pub struct App {
@@ -335,7 +311,7 @@ impl App {
             None => Self::default(),
             Some(storage) => {
                 let mut app: Self = eframe::get_value(storage, eframe::APP_KEY).unwrap_or_default();
-                app.presets = presets::Presets::load(&KeptIn(storage));
+                app.presets = presets::Presets::load(|key| storage.get_string(key));
                 if let Some(problem) = app.presets.take_problem() {
                     app.toasts.warning(problem);
                 }
@@ -1124,7 +1100,8 @@ impl eframe::App for App {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         eframe::set_value(storage, eframe::APP_KEY, self);
         self.store_preset();
-        self.presets.save(&mut KeptInMut(storage));
+        self.presets
+            .save(|key, value| storage.set_string(key, value));
         // the layout kept apart before presets
         storage.remove_string("layout");
     }
