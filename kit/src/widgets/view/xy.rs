@@ -979,14 +979,42 @@ fn join(
     // the row of the next point, counted from the first row of `y` in the range
     let (mut next, mut row) = (rows.saturating_sub(1) % step, 0);
     let mut points = Vec::new();
+    // the value of `x` at or before the times of `x` scanned so far, those before `from`
+    let before = store.at(x, range.0, Pick::AtOrBefore);
+    let mut x_value = before.map_or(f64::NAN, |sample| sample.value.number().as_f64());
+    let mut from = range.0;
     let scanned = checked::scan(store, y, range, &mut |times, values| {
-        while next < row + times.len() && points.len() < max_points {
-            let x_value = store.at(x, times[next - row], Pick::AtOrBefore);
-            let x_value = x_value.map_or(f64::NAN, |sample| sample.value.number().as_f64());
+        let end = row + times.len();
+        if next >= end || points.len() >= max_points {
+            row = end;
+            return;
+        }
+        // the time of the last point of this part
+        let to = times[next + (end - 1 - next) / step * step - row];
+        // a part whose points have the time of the last one before scans no `x`
+        if from <= to {
+            checked::scan(store, x, (from, to), &mut |x_times, x_values| {
+                while next < end && points.len() < max_points {
+                    let time = times[next - row];
+                    let after = x_times.partition_point(|&x_time| x_time <= time);
+                    if after == x_times.len() {
+                        // a later part of `x` may still be at or before `time`
+                        break;
+                    }
+                    let x_now = after
+                        .checked_sub(1)
+                        .map_or(x_value, |index| x_values[index]);
+                    points.push([x_now, values[next - row]]);
+                    next += step;
+                }
+                x_value = x_values.last().copied().unwrap_or(x_value);
+            });
+        }
+        while next < end && points.len() < max_points {
             points.push([x_value, values[next - row]]);
             next += step;
         }
-        row += times.len();
+        (from, row) = (to.saturating_add(1), end);
     });
     scanned.then_some(points)
 }
