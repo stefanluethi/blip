@@ -24,13 +24,6 @@ fn numbers(values: &[Number]) -> Result<Numbers, String> {
     Ok(numbers)
 }
 
-/// The times of `rows` rows, 1 ns apart.
-fn times(rows: usize) -> Blocks<u64> {
-    let mut times = Blocks::default();
-    (0..rows as u64).for_each(|time| times.push([time]));
-    times
-}
-
 fn all(numbers: &Numbers) -> Vec<Number> {
     (0..numbers.rows()).map(|row| numbers.get(row, 0)).collect()
 }
@@ -168,7 +161,7 @@ fn extents_of_rows_are_read_from_blocks() {
     column
         .push_row(&[Number::Float(-5.0), Number::Float(1.0e6)])
         .unwrap();
-    column.move_last_row_to(1, &times(rows + 1));
+    column.move_last_row_to(1);
     assert_eq!(column.get(1, 0), Number::Float(-5.0));
     assert_eq!(column.fold(0, 0..BLOCK).min.0, -5.0);
     assert_eq!(
@@ -297,7 +290,7 @@ fn dropped_rows_leave_no_trace_in_ranges_and_extents() {
     assert_eq!(numbers.groups.len(), 3);
 
     numbers.push_row(&[Number::Float(-1.0)]).unwrap();
-    numbers.move_last_row_to(0, &times(701));
+    numbers.move_last_row_to(0);
     assert_eq!(numbers.value(0, 0), -1.0);
     assert_eq!(numbers.range(0), Some((-1.0, 999.0)));
 }

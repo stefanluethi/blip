@@ -93,10 +93,9 @@ pub enum Agg {
     Rms(Weight),
     /// The population standard deviation of the finite values, NaN without one.
     StdDev(Weight),
-    /// An estimate of the quantile of the finite values at this part of them, 0.5 for
-    /// the median, as numpy's default (type 7), NaN without one. It lies between the
-    /// exact quantiles 0.005 below and above, and 0 and 1 give the exact lowest and
-    /// highest value.
+    /// The quantile of the finite values at this part of them, 0.5 for the median, as
+    /// numpy's default (type 7): linear between the values of the ranks around it, so
+    /// that 0 and 1 give the lowest and highest value. NaN without one.
     Quantile(f64),
     /// The lowest finite value at or above this bound, NaN without one.
     MinAbove(f64),

@@ -91,12 +91,10 @@ blip
      menu button of the window length stays inside its field.
    * A Heatmap grid has square cells from the start; they were only square after
      a double click.
-   * The box plots and the distribution estimate their quantiles (within half a
-     percent in rank, the lowest and highest value exact) instead of sorting all
-     samples in each frame, so a box plot of tens of millions of samples updates
-     while data arrives. A box edge may move by half a point against the exact
-     value. The stats of a long range read summaries of groups of samples and
-     cost far less.
+   * The box plots and the distribution select their exact quantiles from each
+     bucket instead of sorting all samples in each frame, so a box plot of tens
+     of millions of samples updates while data arrives. The count, extremes and
+     the plot's fold of a long range read summaries of groups of samples.
    * The store keeps its columns in blocks of a fixed size and reuses the memory
      of the data it drops: with traces of floats the samples fill over 80 % of the
      memory limit, where a column that grew held room for its own copy.
@@ -166,8 +164,7 @@ blip-kit
      histograms and cycles), ``Fill::{None, Null, Previous}`` and ``M4`` are the
      parts. The type of the answer follows from the chain, ``of(&store)`` runs it
      on any store, also a ``&dyn Store``, and checks what the store answered. The
-     answers are owned. Quantiles are estimated by a t-digest within half a
-     percent in rank.
+     answers are owned. Quantiles are exact (type 7).
    * Breaking: ``Store::query(&Query) -> Loaded<Option<Answer>>`` is the one method
      that reads samples, and a store of an application implements it for the six
      selections. ``Store::series`` and ``store::Window`` are gone, with
@@ -192,12 +189,12 @@ blip-kit
      derives ``PartialEq``. ``widgets::view::distribution::{Bins, Counts}`` moved
      to ``store::{Bins, Counts}``; ``Select`` and ``Answer`` may gain variants, so
      code that matches them exhaustively may need an arm.
-   * The in-memory store keeps its columns in blocks of 4 KiB, with a summary of
-     each group of 256 samples and a t-digest of each chunk of 16 384 samples
-     that a quantile asked for, so that no column is copied as it grows and the
-     count, extremes, mean, RMS, standard deviation and quantiles of a long range
-     cost the groups it covers. Not breaking; ``memory_used`` counts the whole
-     blocks.
+   * The in-memory store keeps its columns in blocks of 4 KiB, with a summary (lowest,
+     highest, gaps) of each group of 256 samples, so that no column is copied as
+     it grows and the count, extremes and the fold of a long range cost the groups
+     it covers. Mean, RMS, standard deviation, quantiles and the searches read the
+     rows. A plot frame may take up to three times as long as before the blocks. Not
+     breaking; ``memory_used`` counts the whole blocks.
    * New: the MCP tool ``read_trace`` takes ``every_s`` (buckets of that many seconds at whole
      steps since the origin) or ``buckets`` (that many of equal length),
      ``aggregates`` (``count``, ``first``, ``last``, ``min``, ``max``, ``mean``,
@@ -208,9 +205,8 @@ blip-kit
      arguments it answers as before; the points of a range are the samples when
      they fit, else the first, lowest, highest and last sample of buckets of
      time.
-   * New: ``Ingest::tidy`` (default: nothing) does the work a store has between
-     inputs; a ``Session`` calls it once a frame, and ``MemoryStore`` reserves its
-     digests there, not only at the next sample. ``Match::Crosses`` has the field
+   * Breaking: ``Ingest::tidy`` is gone; a store needs no work between inputs.
+     ``Match::Crosses`` has the field
      ``before``, the number to cross from when the store holds none before the
      range, so that a trigger still sees a crossing after the store dropped the
      number before it.
@@ -237,6 +233,8 @@ Upgrading
    ``raw(limit)`` for samples as they are. A view type that implements
    ``ViewInfo::selectable`` takes the ``Trace`` of ``store::Trace``, and a table
    column that read ``TableCell::sample`` as an index reads the ``Sample``.
+
+   An application on ``blip-kit`` that implements ``Ingest`` drops ``tidy``.
 
    An application on ``blip-kit`` moves to egui 0.38, see the egui changelog: for
    example ``Id::new`` is ``Id::unique``, ``ui.id()`` is ``ui.scope_id()``, an

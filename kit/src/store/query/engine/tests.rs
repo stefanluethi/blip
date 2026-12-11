@@ -1,7 +1,7 @@
 use crate::proto::Data;
 use crate::store::numbers::Number;
 use crate::store::query::aggregate::{Cycles, HYSTERESIS, count};
-use crate::store::testing::{append, receive};
+use crate::store::testing::{append, quantile, receive};
 use crate::store::time_base::seconds_since;
 use crate::store::{
     Agg, Bins, Buckets, Column, Datum, Every, Fill, Match, MemoryStore, Pick, Rows, Run, Sample,
@@ -15,7 +15,7 @@ type Model = Vec<(u64, Vec<Option<f64>>)>;
 /// A float trace `a` with a spike, nulls, an infinite value, an empty stretch of time
 /// and a late sample, an array trace `v` of two elements with nulls, and a staircase
 /// `w` of a slow sine, all with the samples before 300 ns dropped, so that the first
-/// block is a part one. The texts of `w` are the trace `t`.
+/// block is a part one.
 fn traces() -> (MemoryStore, Model, Model, Model) {
     let mut store = MemoryStore::default();
     let mut a: Model = (0..3000u64)
@@ -53,7 +53,6 @@ fn traces() -> (MemoryStore, Model, Model, Model) {
     let data = |value: Option<f64>| value.map_or(Data::Null, Data::Float);
     for (time, values) in &w {
         append(&mut store.traces, *time, "w", data(values[0]));
-        append(&mut store.traces, *time, "t", text(values[0]));
     }
     for (time, values) in &a {
         append(&mut store.traces, *time, "a", data(values[0]));
@@ -72,7 +71,6 @@ fn traces() -> (MemoryStore, Model, Model, Model) {
     // the lowest value late as the last row of a group in a plateau, so that the next
     // group rises from it at its first row
     append(&mut store.traces, 8433, "w", Data::Float(-75.0));
-    append(&mut store.traces, 8433, "t", text(Some(-75.0)));
     let at = w.partition_point(|(t, _)| *t <= 8433);
     w.insert(at, (8433, vec![Some(-75.0)]));
     store.traces.drop_before(300);
@@ -80,11 +78,6 @@ fn traces() -> (MemoryStore, Model, Model, Model) {
         model.retain(|(time, _)| *time >= 300);
     }
     (store, a, v, w)
-}
-
-/// The text of a sample of `w` in `t`.
-fn text(value: Option<f64>) -> Data {
-    value.map_or(Data::Null, |value| Data::String(format!("l{value}")))
 }
 
 const AGGS: &[Agg] = &[
@@ -717,13 +710,14 @@ fn a_join_pairs_y_with_x_current_then_and_keeps_every_nth_with_the_newest() {
 }
 
 #[test]
-fn quantiles_lie_within_half_a_percent_in_rank_of_the_exact_ones() {
-    use crate::store::digest::exact;
+fn quantiles_are_those_of_the_sorted_finite_values() {
     let (mut store, a, _, _) = traces();
-    // `a` has a late sample and a drop within the range
-    let mut traces: Vec<(String, Vec<f64>)> = vec![(
+    // `a` has nulls, an infinite value, late samples and a drop
+    let mut traces: Vec<(String, Vec<(u64, f64)>)> = vec![(
         "a".to_owned(),
-        (a.iter()).filter_map(|(_, values)| values[0]).collect(),
+        (a.iter())
+            .map(|(time, values)| (*time, values[0].unwrap_or(f64::NAN)))
+            .collect(),
     )];
     // of a uniform `u` in [0, 1)
     let shape = |name: &str, u: f64| match name {
@@ -739,125 +733,45 @@ fn quantiles_lie_within_half_a_percent_in_rank_of_the_exact_ones() {
     for name in ["uniform", "skewed", "constant", "levels"] {
         for count in [9, 1000, 2_000_000] {
             let path = format!("{name}{count}");
-            let values: Vec<f64> = (0..count)
-                .map(|_| {
+            let samples: Vec<(u64, f64)> = (0..count)
+                .map(|time| {
                     seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
-                    shape(name, (seed >> 11) as f64 / (1u64 << 53) as f64)
+                    (time, shape(name, (seed >> 11) as f64 / (1u64 << 53) as f64))
                 })
                 .collect();
-            for (time, &value) in (0u64..).zip(&values) {
+            for &(time, value) in &samples {
                 append(&mut store.traces, time, &path, Data::Float(value));
             }
-            traces.push((path, values));
+            traces.push((path, samples));
         }
     }
-    let qs = [0.0, 0.01, 0.05, 0.25, 0.5, 0.75, 0.95, 0.99, 1.0];
+    // not in order, so that a rank is placed between ranks placed before
+    let qs = [0.5, 0.99, 0.01, 1.0, 0.25, 0.0, 0.75, 0.05, 0.95];
     let aggs = qs.map(Agg::Quantile);
-    for (path, mut values) in traces {
-        values.retain(|value| value.is_finite());
-        values.sort_by(f64::total_cmp);
-        let query = from(&path).range(0, u64::MAX);
-        let answer = query
-            .aggregate_window(Every::All, &aggs)
-            .of(&store)
-            .data
-            .unwrap();
-        for (column, q) in qs.into_iter().enumerate() {
-            let estimate = answer.values(column)[0];
-            let (low, high) = match q {
-                0.0 | 1.0 => (exact(&values, q), exact(&values, q)),
-                _ => (exact(&values, q - 0.005), exact(&values, q + 0.005)),
-            };
-            assert!(
-                (low..=high).contains(&estimate),
-                "{path} {q}: {estimate} is not within {low}..={high}"
-            );
-        }
-    }
-}
-
-#[test]
-fn merged_digests_of_chunks_lie_within_half_a_percent_after_drops_and_late_samples() {
-    use crate::store::digest::{CHUNK, exact};
-    use crate::store::traces::Samples;
-    let mut store = MemoryStore::default();
-    // skewed values on a slow drift, so that the chunks differ
-    let mut seed = 7u64;
-    let mut model: Vec<(u64, f64)> = (0..70 * CHUNK as u64 + 5000)
-        .map(|k| {
-            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
-            let u = (seed >> 11) as f64 / (1u64 << 53) as f64;
-            (10 * k, -(1.0 - u).ln() + k as f64 / 100_000.0)
-        })
-        .collect();
-    for &(time, value) in &model {
-        append(&mut store.traces, time, "q", Data::Float(value));
-    }
-    let built = |store: &MemoryStore| match store.traces.resolve("q").unwrap().0.samples {
-        Samples::Numbers(numbers) => numbers.built_digests(),
-        _ => unreachable!("a float trace"),
-    };
-    let qs = [0.0, 0.01, 0.05, 0.25, 0.5, 0.75, 0.95, 0.99, 1.0];
-    let check = |store: &MemoryStore, model: &[(u64, f64)]| {
-        // all, and from inside the second chunk held to inside the last but one
-        let end = model.last().unwrap().0;
-        for (a, b) in [
-            (0, u64::MAX),
-            (model[CHUNK + 5000].0, end - 10 * CHUNK as u64),
-        ] {
-            let mut values: Vec<f64> = (model.iter())
-                .filter(|(time, _)| (a..=b).contains(time))
-                .map(|(_, value)| *value)
-                .collect();
-            values.sort_by(f64::total_cmp);
-            let aggs = qs.map(Agg::Quantile);
-            let query = from("q").range(a, b).aggregate_window(Every::All, &aggs);
-            let answer = query.of(store).data.unwrap();
-            for (column, q) in qs.into_iter().enumerate() {
-                let estimate = answer.values(column)[0];
-                let (low, high) = match q {
-                    0.0 | 1.0 => (exact(&values, q), exact(&values, q)),
-                    _ => (exact(&values, q - 0.005), exact(&values, q + 0.005)),
-                };
-                assert!(
-                    (low..=high).contains(&estimate),
-                    "{a}..{b} {q}: {estimate} is not within {low}..={high}"
-                );
+    // the whole range, and buckets that start and end in the middle of groups
+    for (every, (start, stop)) in [
+        (Every::All, (0, u64::MAX)),
+        (Every::Count(3), (1234, 14_321)),
+    ] {
+        for (path, samples) in &traces {
+            let query = from(path).range(start, stop).aggregate_window(every, &aggs);
+            let answer = query.of(&store).data.unwrap();
+            for (bucket, &first) in answer.starts.iter().enumerate() {
+                let end = (answer.starts.get(bucket + 1)).map_or(stop, |next| next - 1);
+                let mut sorted: Vec<f64> = (samples.iter())
+                    .filter(|(time, value)| (first..=end).contains(time) && value.is_finite())
+                    .map(|(_, value)| *value)
+                    .collect();
+                sorted.sort_by(f64::total_cmp);
+                for (column, q) in qs.into_iter().enumerate() {
+                    let actual = answer.values(column)[bucket];
+                    assert_eq!(actual, quantile(&sorted, q), "{path} {every:?} {first} {q}");
+                }
+                let extremes = (answer.values(5)[bucket], answer.values(3)[bucket]);
+                assert_eq!(extremes, (sorted[0], sorted[sorted.len() - 1]), "{path}");
             }
         }
-    };
-    // asked for, the digests are kept from the next count of the memory on, which
-    // reserves them: 71 chunks of at most 501 centroids of 16 bytes, also at a frame of
-    // a session that takes in nothing
-    check(&store, &model);
-    assert_eq!(built(&store), None);
-    let before = store.memory_used();
-    let mut session = crate::store::session::Session::new(store);
-    session.update(0.0);
-    let mut store = std::mem::take(&mut session.store);
-    assert!(store.memory_used() - before >= 71 * 501 * 16);
-    assert_eq!(built(&store), Some(vec![false; 71]));
-    check(&store, &model);
-    assert_eq!(built(&store), Some((0..71).map(|c| c < 70).collect()));
-    // a drop that leaves part of the second chunk, and a late outlier three chunks
-    // back: the digests of both and of the chunks after the late one are built anew
-    let cut = model[CHUNK + 100].0;
-    store.traces.drop_before(cut);
-    model.retain(|(time, _)| *time >= cut);
-    let late = (model[model.len() - 3 * CHUNK].0 + 5, 1e3);
-    append(&mut store.traces, late.0, "q", Data::Float(late.1));
-    let at = model.partition_point(|(time, _)| *time <= late.0);
-    model.insert(at, late);
-    let late_chunk = (CHUNK + 100 + at) / CHUNK;
-    assert_eq!(
-        built(&store),
-        Some((1..71).map(|c| c > 1 && c < late_chunk).collect())
-    );
-    check(&store, &model);
-    assert_eq!(
-        built(&store),
-        Some((1..71).map(|c| c > 1 && c < 70).collect())
-    );
+    }
 }
 
 #[test]
@@ -936,96 +850,6 @@ fn the_first_match_from_the_start_of_the_range_on_is_found() {
     for (path, condition, (start, stop), expected) in rows {
         let hit = from(path).range(start, stop).find(&condition).of(&store);
         assert_eq!(hit.data, expected, "{path} {condition:?} {start}..={stop}");
-    }
-}
-
-#[test]
-fn finds_and_runs_over_whole_groups_hold_what_a_plain_pass_gives() {
-    use crate::store::triggers::{Edge, State};
-    let (store, _, _, w) = traces();
-    let samples: Vec<(u64, f64)> = (w.iter())
-        .map(|(time, values)| (*time, values[0].unwrap_or(f64::NAN)))
-        .collect();
-    let same = |a: f64, b: f64| a == b || a.is_nan() && b.is_nan();
-    let crosses = |level, edge| Match::Crosses {
-        level,
-        edge,
-        before: None,
-    };
-    let number = |number| Match::Equals(State::Number(number));
-    let state = |text: &str| Match::Equals(State::Text(text.to_owned()));
-    let conditions = [
-        crosses(10.0, Edge::Rising),
-        crosses(-40.0, Edge::Falling),
-        crosses(100.0, Edge::Rising),
-        number(25.0),
-        number(-75.0),
-        number(7.0),
-        state("l25"),
-        state("l-75"),
-    ];
-    for (start, stop) in [
-        (0, u64::MAX),
-        (1234, 20_001),
-        (8001, 30_000),
-        (20_000, 20_000),
-    ] {
-        let first = samples.partition_point(|(time, _)| *time < start);
-        let end = samples.partition_point(|(time, _)| *time <= stop);
-        for condition in &conditions {
-            // a crossing at the start comes from the last number before the range
-            let mut before = (samples[..first].iter().rev())
-                .find(|(_, value)| !value.is_nan())
-                .map(|(_, value)| *value);
-            let found = samples[first..end]
-                .iter()
-                .find(|&&(_, value)| match condition {
-                    Match::Crosses { level, edge, .. } if !value.is_nan() => {
-                        let crossed = before.is_some_and(|before| match edge {
-                            Edge::Rising => before < *level && value >= *level,
-                            Edge::Falling => before > *level && value <= *level,
-                        });
-                        before = Some(value);
-                        crossed
-                    }
-                    Match::Crosses { .. } => false,
-                    Match::Equals(State::Number(number)) => value == *number,
-                    Match::Equals(State::Text(text)) => format!("l{value}") == *text,
-                });
-            let path = match condition {
-                Match::Equals(State::Text(_)) => "t",
-                _ => "w",
-            };
-            let hit = from(path).range(start, stop).find(condition).of(&store);
-            let expected = found.map(|(time, _)| *time);
-            assert_eq!(hit.data, expected, "{condition:?} {start}..={stop}");
-        }
-        // each run until the next value, or the sample after the range
-        let runs = (first..end).filter(|&i| i == first || !same(samples[i - 1].1, samples[i].1));
-        for path in ["w", "t"] {
-            let datum = |value: f64| match (path, value.is_nan()) {
-                (_, true) => Datum::Number(Number::Null),
-                ("w", false) => Datum::Number(Number::Float(value)),
-                _ => Datum::Text(format!("l{value}").into()),
-            };
-            let expected: Vec<Run> = (runs.clone())
-                .map(|i| {
-                    let (time, value) = samples[i];
-                    let next = (i + 1..end).find(|&next| !same(samples[next].1, value));
-                    Run {
-                        start: time,
-                        end: samples.get(next.unwrap_or(end)).map(|(time, _)| *time),
-                        value: Some(datum(value)),
-                    }
-                })
-                .collect();
-            let answer = from(path).range(start, stop).runs(0, usize::MAX).of(&store);
-            assert_eq!(
-                answer.data.unwrap().runs,
-                expected,
-                "{path} {start}..={stop}"
-            );
-        }
     }
 }
 

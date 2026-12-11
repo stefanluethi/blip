@@ -129,7 +129,8 @@ The aggregates of a bucket, one column each in the order asked for:
        sample, the one before the bucket from its start, the newest not at all:
        what the stats of a plot show.
    * - ``Quantile(q)``
-     - An estimate of the quantile of the finite values, 0.5 for the median.
+     - The exact quantile of the finite values (type 7, interpolated between
+       neighbours), 0.5 for the median.
    * - ``MinAbove(x)``, ``MaxBelow(x)``
      - The lowest value at or above, the highest at or below a bound.
    * - ``Outside { low, high, resolution }``
@@ -144,14 +145,10 @@ The aggregates of a bucket, one column each in the order asked for:
      - The average length and the high part of the full cycles across the mid
        level of the bucket.
 
-The estimate of a quantile lies between the exact quantiles 0.005 below and
-above it, that is, its rank is off by at most half a percent, and ``Quantile(0.0)``
-and ``Quantile(1.0)`` are the exact lowest and highest value. The in-memory
-store merges a t-digest that it keeps for each chunk of 16 384 rows, so a live
-box plot of tens of millions of samples costs no sort of its samples. The
-digests of a trace that was asked for quantiles take about 6 % of its values
-more memory, see :doc:`/blip/internals`. A store of an application may answer
-exactly if it likes: the estimate is the most a reader may rely on.
+A quantile is exact: the in-memory store collects the finite values of a bucket
+once and selects each rank asked from them, so a box plot costs a pass over the
+samples of its range, not a sort. ``Quantile(0.0)`` and ``Quantile(1.0)`` give
+the lowest and highest value.
 
 What the widgets ask:
 
@@ -222,14 +219,10 @@ and no bytes.
        fn clear(&mut self);
        fn reset(&mut self);
        fn take_notices(&mut self) -> Vec<(Level, String)> { Vec::new() }
-       fn tidy(&mut self) {}
    }
 
 ``source`` is the name of the connection or file the input came from. The
-paths of traces and logs are kept as they come, without it. ``tidy`` is the work
-a store does between inputs, e.g. keeping its summaries within the memory limit
-while nothing is taken in; a ``Session`` calls it once a frame, and the default
-does nothing. An ``Input`` is one
+paths of traces and logs are kept as they come, without it. An ``Input`` is one
 of:
 
 .. list-table::

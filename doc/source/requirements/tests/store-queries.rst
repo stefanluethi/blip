@@ -3,7 +3,7 @@ Store queries
 
 Tests of the requirements in :doc:`/requirements/system/store-queries`. Their
 locations are filled in by the developer; the quantile tests compare with the
-exact quantile within the error that the documentation states.
+exact quantile.
 
 .. test:: A store of an application answers through one method
    :id: TEST_LIB_QUERY_STORE
@@ -140,44 +140,22 @@ exact quantile within the error that the documentation states.
    counted; at a resolution of 0.5, outliers closer than it are one, the lowest,
    and each of their samples is still counted.
 
-.. test:: Estimated quantiles stay within their error
+.. test:: Quantiles are exact
    :id: TEST_LIB_QUERY_QUANTILES
    :status: implemented
    :component: blip-kit
    :verifies: REQ_LIB_QUERY_QUANTILES
 
    ``kit/src/store/query/engine`` unit test
-   ``quantiles_lie_within_half_a_percent_in_rank_of_the_exact_ones`` -- the
-   quantiles 0.01, 0.05, 0.25, 0.5, 0.75, 0.95 and 0.99 of the whole range of
-   traces of uniform, skewed (exponential), constant and two-level values, of 9,
-   1 000 and 2 000 000 samples each, lie between the exact quantiles (type 7) of
-   q − 0.005 and q + 0.005, and the quantiles 0 and 1 are the exact minimum and
-   maximum; the same for the finite values of a float trace with a late sample and
-   a drop of its first samples (``traces()`` of the engine tests).
-
-.. test:: Quantiles of a live range do not pass over its samples
-   :id: TEST_LIB_QUERY_QUANTILES_COST
-   :status: implemented
-   :component: blip-kit
-   :verifies: REQ_LIB_QUERY_QUANTILES_COST
-
-   ``kit/src/store/query/engine`` unit test
-   ``merged_digests_of_chunks_lie_within_half_a_percent_after_drops_and_late_samples``
-   -- a float trace of 70 chunks and part of one more: a quantile query keeps no
-   digest until the next count of the memory, here at a frame (``Session::update``)
-   of a session that takes in nothing, which then grows the heap by at least 501
-   centroids of 16 bytes per chunk; the next query builds the digest of each whole
-   chunk and none of the open one; after a drop that leaves part of a chunk and a
-   late sample three chunks back, the digests of the partly dropped chunk and of the
-   chunks from the late one on are gone and the others kept. Before, between and
-   after, the quantiles 0.01 to 0.99 of the whole range and of a range that starts
-   and ends inside chunks lie within 0.005 in rank of the exact ones, 0 and 1 are
-   the exact minimum and maximum (the late sample is the maximum).
-   ``kit/tests/baseline.rs`` ``distribution_frame_time`` (ignored, run by hand, one
-   machine): the frame time of box plots over 10 million samples that take in 100
-   samples before each frame. Before the change, with a sort: 210.8 ms; after
-   slice 9, one digest of all samples per frame (``090b86d``): 413.4 ms; with the
-   digests of chunks: 87.4 ms. Only 10 million samples are measured.
+   ``quantiles_are_those_of_the_sorted_finite_values`` -- the quantiles 0, 0.01, 0.05,
+   0.25, 0.5, 0.75, 0.95, 0.99 and 1 of the whole range of traces of uniform,
+   skewed (exponential), constant and two-level values, of 9, 1 000 and 2 000 000
+   samples each, equal the quantiles (type 7, linear between the order statistics)
+   that the test works out from the sorted values, and the quantiles 0 and 1 are the
+   minimum and the maximum; the same for the finite values (nulls and infinite
+   values are left out) of a float trace with a late sample and a drop of its first
+   samples (``traces()`` of the engine tests), over the whole range and over buckets
+   that start and end in the middle of groups.
 
 .. test:: The value at a time
    :id: TEST_LIB_QUERY_AT
@@ -283,8 +261,6 @@ exact quantile within the error that the documentation states.
    :component: blip, blip-kit
    :verifies: REQ_LIB_QUERY_VIEWS_SAME
 
-   ``doc/shots.sh`` renders the shots of the documentation: none
-   differs, but those of box plots and distributions, where a value moves by less
-   than a pixel or the error of the estimate (each shot that differs is looked at);
-   the tests of the views of ``kit/src/widgets/view`` pass, those of quantiles with
-   the error of the estimate as tolerance.
+   ``doc/shots.sh`` renders the shots of the documentation: none differs, those
+   of box plots and distributions included; the tests of the views of
+   ``kit/src/widgets/view`` pass.

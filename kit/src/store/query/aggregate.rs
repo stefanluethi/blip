@@ -14,24 +14,13 @@ pub(crate) const HYSTERESIS: f64 = 0.1;
 /// for values far from zero.
 #[derive(Clone, Copy, Default)]
 pub(crate) struct Sums {
-    pub(crate) shift: Option<f64>,
+    shift: Option<f64>,
     pub(crate) weight: f64,
-    pub(crate) values: f64,
-    pub(crate) squares: f64,
+    values: f64,
+    squares: f64,
 }
 
 impl Sums {
-    /// Adds the sums of other values, taken less their own first value.
-    pub(crate) fn merge(&mut self, other: Sums) {
-        let Some(shift) = other.shift else {
-            return;
-        };
-        let apart = shift - *self.shift.get_or_insert(shift);
-        self.squares += other.squares + apart * (2.0 * other.values + apart * other.weight);
-        self.values += other.values + apart * other.weight;
-        self.weight += other.weight;
-    }
-
     pub(crate) fn add(&mut self, value: f64, weight: f64) {
         let value = value - *self.shift.get_or_insert(value);
         self.weight += weight;
@@ -102,36 +91,69 @@ impl<'a> Histogram<'a> {
         }
     }
 
-    /// Whether finite values from `min` to `max` lie all below or above `within` or in
-    /// one bin, so that [`Histogram::add_all`] counts them without reading them.
-    pub(crate) fn fits(&self, (min, max): (f64, f64)) -> bool {
-        let (low, high) = self.within.unwrap_or((f64::MIN, f64::MAX));
-        max < low
-            || min > high
-            || low <= min && max <= high && self.bins.index(min) == self.bins.index(max)
-    }
-
-    /// Counts `count` finite values from `min` to `max` that [`Histogram::fits`], with
-    /// their `sums` in their bin.
-    pub(crate) fn add_all(&mut self, count: usize, (min, max): (f64, f64), sums: Sums) {
-        let (low, high) = self.within.unwrap_or((f64::MIN, f64::MAX));
-        let count = count as u64;
-        if max < low {
-            self.counts.below += count;
-        } else if min > high {
-            self.counts.above += count;
-        } else {
-            self.counts.bins[self.bins.index(min)] += count;
-            self.sums.merge(sums);
-        }
-    }
-
     pub(crate) fn counts(mut self) -> Counts {
         if let Some((mean, variance)) = self.sums.mean_variance() {
             self.counts.mean = Some(mean);
             self.counts.std_dev = Some(variance.sqrt());
         }
         self.counts
+    }
+}
+
+/// Values put in order only as far as their quantiles need: a quantile selects its
+/// rank within the stretch between the ranks placed before, so that a few quantiles
+/// cost no sort of all values.
+pub(crate) struct Ranked {
+    values: Vec<f64>,
+    /// The ranks in place, ascending.
+    placed: Vec<usize>,
+}
+
+impl Ranked {
+    pub(crate) fn new(values: Vec<f64>) -> Self {
+        Self {
+            values,
+            placed: Vec::new(),
+        }
+    }
+
+    /// The `q` quantile as numpy's default (type 7): linear between the values of the
+    /// ranks around `q·(n − 1)`, NaN without values; 0 and 1 give the lowest and the
+    /// highest, also beyond them.
+    pub(crate) fn quantile(&mut self, q: f64) -> f64 {
+        let Some(last) = self.values.len().checked_sub(1) else {
+            return f64::NAN;
+        };
+        let at = last as f64 * q.clamp(0.0, 1.0);
+        let below = at.floor() as usize;
+        let fraction = at - below as f64;
+        let end = self.place(below);
+        let low = self.values[below];
+        if fraction == 0.0 {
+            return low;
+        }
+        // the next rank holds the lowest after `below`, up to the next rank placed
+        let after = &self.values[below + 1..=end.min(last)];
+        let next = after
+            .iter()
+            .fold(f64::INFINITY, |next, &value| next.min(value));
+        low + fraction * (next - low)
+    }
+
+    /// Puts `rank` in place, and returns the next rank in place after it, else the
+    /// number of values.
+    fn place(&mut self, rank: usize) -> usize {
+        let index = self.placed.partition_point(|&placed| placed < rank);
+        if self.placed.get(index) != Some(&rank) {
+            let start = index
+                .checked_sub(1)
+                .map_or(0, |before| self.placed[before] + 1);
+            let end = self.placed.get(index).copied().unwrap_or(self.values.len());
+            self.values[start..end].select_nth_unstable_by(rank - start, f64::total_cmp);
+            self.placed.insert(index, rank);
+        }
+        let next = self.placed.get(index + 1).copied();
+        next.unwrap_or(self.values.len())
     }
 }
 
@@ -220,20 +242,6 @@ impl Cycles {
         };
         self.turn(now_high);
         self.previous = Some((t, value));
-    }
-
-    /// Takes in finite values from `min` to `max` between the last sample and the next
-    /// without reading them, if all lie on the side of `mid` of the last one, so that
-    /// none crosses it; else takes in nothing and returns `false`.
-    pub(crate) fn pass(&mut self, (min, max): (f64, f64)) -> bool {
-        let (mid, hysteresis) = (self.mid, self.hysteresis);
-        let past = match (min >= mid, max < mid) {
-            (true, _) => (max >= mid + hysteresis).then_some(true),
-            (_, true) => (min <= mid - hysteresis).then_some(false),
-            _ => return false,
-        };
-        self.turn(past.or(self.high));
-        true
     }
 
     /// Goes high or low, `now_high`, with an edge where the curve crossed last.

@@ -95,7 +95,7 @@ origin of the store (:need:`REQ_LIB_MCP_TIME`).
    (:need:`REQ_LIB_QUERY_AGGREGATES`); ``first``, ``last``, ``min`` and ``max``
    shall give the time of the sample with its value. Without it the aggregates
    shall be ``count``, ``min``, ``max`` and ``mean``. The argument ``quantiles``, a
-   list of numbers from 0 to 1, shall add the estimated quantile of each
+   list of numbers from 0 to 1, shall add the exact quantile of each
    (:need:`REQ_LIB_QUERY_QUANTILES`), answered as ``p50``, ``p99``, and the
    argument ``fill`` shall be ``none`` (the default), ``null`` or ``previous``
    (:need:`REQ_LIB_QUERY_FILL`).

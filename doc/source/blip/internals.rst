@@ -129,8 +129,8 @@ Structure
        of the messages, the only one in front of the store), ``said`` (what
        the parser makes of a message), ``flatten`` (a value into the leaves
        the traces hold) and ``blocks`` (the columns in blocks of a fixed size, which
-       count their heap); ``digest`` (the t-digest of the quantiles) is private to
-       the crate, as is ``sorted``, the searches of ascending timestamps of the logs.
+       count their heap); ``sorted`` is private to
+       the crate: the searches of ascending timestamps of the logs.
    * - ``store/query.rs``
      - The ``Store`` trait all widgets read through (as ``&dyn Store``), the
        descriptor of a trace and the ``Loaded`` answer. ``query/select.rs`` is
@@ -293,12 +293,12 @@ What a frame costs follows what is shown, not how much data there is:
 * The timeline counts what arrived at most ten times a second, a heatmap
   uploads its image only when it changes.
 * A distribution asks for the counts of its bins of the shown range again in
-  each frame; the store passes over the groups of samples that lie in one bin
-  or outside the range as a whole. The box statistics
+  each frame; the store reads the samples of the range. The box statistics
   (``distribution/boxes.rs``) are kept by ``view::cached``: they are asked
   again only when the samples version, the shown window, the whiskers or the
-  traces change, not on every frame, and the quantiles are estimated from the
-  digests of the store, not from a sort of the samples.
+  traces change, not on every frame, and the quantiles are exact: the store selects
+  each rank from the values of a bucket (``query::aggregate::Ranked``) and sorts
+  nothing.
 
 Receiving
 ---------
@@ -480,34 +480,22 @@ so that the storage below can change.
   of its own when it is wider than a block. The search of a time reads the
   first timestamps of the blocks and then one block.
 * The **summaries.** Beside the values, ``Numbers`` keeps a ``Summary`` of each
-  group of 256 rows and each lane (32 bytes: the lowest and highest finite
-  value with their rows in the group, the number of values that are not finite
-  and the time the values held) and its ``Moments`` (32 bytes: the sums of the
-  values and of their squares, by count and weighted by the time each held), in
-  blocks of their own by absolute group. A row adds to the group of the row
-  before what it held, ``value × (time − time before)``, so the newest sample
-  holds no time. A late sample moves into place and recomputes the groups from
-  the one before it on; a drop leaves the first group partial, which is read row
-  by row. A query takes the groups that its range covers whole from their
-  summaries and the rows at its ends one by one: the count, first, last, lowest
-  and highest with their times, and the mean, RMS and standard deviation by
-  count and by time cost the groups of the range, not its samples. Passes remain
-  that skip the groups that cannot matter: the histogram skips a group inside
-  one bin, the cycles a group that stays on one side of the middle, ``Outside``,
-  ``MinAbove``, ``MaxBelow`` and ``Find`` a group whose lowest and highest
-  decide, and the runs a group of one value. ``Strings`` keeps the id of a group
-  that holds one text, which the runs skip.
-* The **digests.** A quantile is estimated by a t-digest (``store/digest.rs``,
-  of our own). ``Numbers`` keeps one for each chunk of 16 384 rows and lane,
-  built when a quantile first asks for it, and a query merges the digests of
-  the chunks its range covers whole with a digest of the rows at its ends. A late
-  row resets the digests from its chunk on, and a drop frees those of the chunks
-  it takes, and empties that of a chunk it cuts. Its error is within half a
-  percent in rank (a chunk keeps up to 500 centroids, a query 2 000), and the
-  lowest and highest value are exact. A store that asks for no quantile keeps
-  no digest. The digests are kept only once the memory count reserves them, see
-  below: that is at the next sample taken in, or at the next frame of the session
-  (``Session::update`` calls ``Ingest::tidy``).
+  group of 256 rows and each lane (24 bytes: the lowest and highest finite
+  value and the number of values that are not finite), in blocks of their own
+  by absolute group. A late sample moves into place and recomputes the groups
+  from the group of its row on; a drop leaves the first group partial. A query that
+  needs only the extremes takes the groups its range covers whole from their
+  summaries and scans the rows at its ends, and the group of the lowest or
+  highest value for its row and time: the plot's fold (first, lowest, highest
+  and last of a bucket) and the ``M4`` group shortcut work so. The count and the
+  gaps come from the summaries as well. Everything else reads the rows: the mean,
+  RMS and standard deviation (one pass, by count or by time), ``Find``, the runs,
+  the cycles, ``nearest``, ``Outside``, the histogram and the text columns. The
+  quantiles are exact: ``Ranked`` collects the finite values of a bucket once and
+  selects each rank asked (``select_nth_unstable_by``) within the stretch between
+  the ranks placed before. This costs more for the plot than summaries of
+  moments did (REQ_MEM_BLOCKS_SPEED allows a frame up to three times as long as
+  before the blocks) and keeps the store small.
 * ``Logs``: the log records by path, those of each path in the order of their
   times, so that a log view reads only the records of the paths it shows. A
   record put before others of its path changes the order ``Version`` of that
@@ -522,10 +510,7 @@ keeps it under ``limit`` (``set_memory_limit``). A column counts its whole block
 and the slots of the queue that holds them, so the count is what the allocator
 holds, and no column is copied while it grows, so there is no peak above it. A
 log buffer that moves counts the new buffer in full, so old and new together,
-until the old one is freed. The summaries count with their columns. The digests
-are counted before they are built: once a quantile asked for them, the next count (at the next sample taken in
-or the next frame of the session) reserves for each chunk and lane the most a digest takes, about 8 KiB, which is
-some 6 % of the values of a float trace. Before a sample or log record
+until the old one is freed. The summaries count with their columns. Before a sample or log record
 is put in, the store counts what the heap is with the next row, once the table
 took the new block that row starts, and what the buffers keep for their next
 move, and checks that it stays under the limit. If not, it cuts: ``cut_off``
@@ -538,7 +523,7 @@ the same ``make_room``. Because the front is freed in whole blocks and a block
 that is freed is taken again at the back, the samples fill 86 % or more of the
 limit after each drop, with 64 MiB of floats. A sample or record older than
 ``dropped_before`` is not put in. Each ``Numbers`` column drops its summaries
-and digests along with the rows, ``Strings`` drops the texts that no sample
+along with the rows, ``Strings`` drops the texts that no sample
 holds any more, and the order ``Version`` of the logs changes so that the log
 table reads again. Metadata, declared traces,
 actions, clocks and the latest values are not dropped. The ``Recorder`` is not

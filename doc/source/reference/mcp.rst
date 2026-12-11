@@ -233,9 +233,9 @@ its start in seconds, and one entry per aggregate and quantile:
      - Each value weighs by the time it holds until the next sample, as the
        stats of a plot do.
    * - ``p50``, ``p99``, ...
-     - The quantile, as asked in ``quantiles``. It is an estimate: its rank is
-       within 0.5 % of the one asked for, and 0 and 1 give the exact lowest and
-       highest value (``p0``, ``p100``).
+     - The quantile, as asked in ``quantiles``. It is exact (type 7,
+       interpolated between neighbours); ``p0`` and ``p100`` give the lowest and
+       highest value.
 
 A name without a value in a bucket is ``null``.
 

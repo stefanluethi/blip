@@ -84,8 +84,8 @@ pub(super) struct ReadTrace {
     /// What each bucket gives, `count`, `min`, `max` and `mean` by default. Without
     /// `every_s` and `buckets`, of the whole range as one bucket.
     aggregates: Option<Vec<Aggregate>>,
-    /// Quantiles from 0 to 1 each bucket gives as `p50`, `p99`, estimated within 0.5 %
-    /// in rank. Without `every_s` and `buckets`, of the whole range as one bucket.
+    /// Quantiles from 0 to 1 each bucket gives as `p50`, `p99`, exact as numpy's default.
+    /// Without `every_s` and `buckets`, of the whole range as one bucket.
     quantiles: Option<Vec<f64>>,
     /// What a bucket without samples gives, of the buckets above.
     fill: Option<EmptyBuckets>,

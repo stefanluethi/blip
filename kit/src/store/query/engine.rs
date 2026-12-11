@@ -1,12 +1,11 @@
 //! How the in-memory store answers a [`Query`]: from the columns of its traces, read
 //! by row, and whole groups of rows from their summaries.
 
-use super::aggregate::{Cycles, HYSTERESIS, Histogram, outside};
+use super::aggregate::{Cycles, HYSTERESIS, Histogram, Ranked, outside};
 use super::answer::{Answer, Buckets, Column, Counts, Datum, Rows, Run, Runs, Sample};
 use super::select::{Agg, Bins, Every, Fill, Match, Pick, Query, Select, Weight};
 use crate::store::blocks::Blocks;
-use crate::store::digest::{DELTA, Digest};
-use crate::store::numbers::{BLOCK, Fold, Labels, Number, Numbers, Summary};
+use crate::store::numbers::{Fold, Labels, Number, Numbers};
 use crate::store::time_base::seconds_since;
 use crate::store::traces::{Samples, Strings, Traces};
 use crate::store::triggers::{Edge, State};
@@ -187,8 +186,8 @@ impl<'a> Held<'a> {
             *moments[weight as usize]
                 .get_or_insert_with(|| self.moments(rows.clone(), lane, weight, span))
         };
-        // one digest for all quantiles
-        let mut digest = None;
+        // the finite values, put in order once for all quantiles
+        let mut ranked = None;
         for (agg, column) in aggs.iter().zip(columns) {
             match (agg, column) {
                 (Agg::Count, Column::Values(values)) => values.push(fold.count as f64),
@@ -216,11 +215,10 @@ impl<'a> Held<'a> {
                     values.push(moment(*weight).map_or(f64::NAN, |(_, variance)| variance.sqrt()));
                 }
                 (Agg::Quantile(q), Column::Values(values)) => {
-                    let digest = digest.get_or_insert_with(|| match self.numbers() {
-                        Some(numbers) => numbers.digest(lane, rows.clone()),
-                        None => Digest::of(DELTA, [], std::iter::empty()),
+                    let ranked = ranked.get_or_insert_with(|| {
+                        Ranked::new(self.finite(rows.clone(), lane).collect())
                     });
-                    values.push(digest.quantile(*q));
+                    values.push(ranked.quantile(*q));
                 }
                 (Agg::MinAbove(bound), Column::Values(values)) => {
                     values.push(self.nearest(rows.clone(), lane, *bound, false));
@@ -236,13 +234,7 @@ impl<'a> Held<'a> {
                     },
                     Column::Lists(lists),
                 ) => {
-                    // a group within the bounds has none outside
-                    let pieces = (self.numbers().into_iter())
-                        .flat_map(|numbers| numbers.pieces(lane, rows.clone()))
-                        .filter(|(_, summary)| {
-                            summary.is_none_or(|s| s.min < *low || s.max > *high)
-                        });
-                    let values = pieces.flat_map(|(piece, _)| self.finite(piece, lane));
+                    let values = self.finite(rows.clone(), lane);
                     lists.push(outside(values, (*low, *high), *resolution));
                 }
                 (Agg::Histogram { bins, within }, Column::Histograms(histograms)) => {
@@ -354,25 +346,12 @@ impl<'a> Held<'a> {
         let (mid, hysteresis) = ((min + max) / 2.0, (max - min) * HYSTERESIS);
         let length = seconds_since(span.0, span.1);
         let mut cycles = Cycles::new(mid, hysteresis, span.0, length, linear);
-        let numbers = self.numbers()?;
-        for (mut piece, summary) in numbers.pieces(lane, first..end) {
-            // a group on one side of the middle crosses it at its first row only, and
-            // then reads its last row alone
-            if let Some(summary) = summary.filter(|summary| summary.gaps == 0) {
-                cycles.add(self.times[piece.start], numbers.value(piece.start, lane));
-                piece.start += 1;
-                if cycles.pass((summary.min, summary.max)) {
-                    piece.start = piece.end - 1;
-                }
-            }
-            let timed = numbers.timed(self.times, lane, piece);
-            timed.for_each(|(time, value)| cycles.add(time, value));
-        }
+        let timed = self.numbers()?.timed(self.times, lane, first..end);
+        timed.for_each(|(time, value)| cycles.add(time, value));
         cycles.cycles()
     }
 
-    /// The histogram of `rows` in `lane`. A whole group below or above `within` or in
-    /// one bin is counted by its summary.
+    /// The histogram of `rows` in `lane`.
     fn histogram(
         &self,
         rows: Range<usize>,
@@ -381,50 +360,18 @@ impl<'a> Held<'a> {
         within: Option<(f64, f64)>,
     ) -> Counts {
         let mut histogram = Histogram::new(bins, within);
-        let Some(numbers) = self.numbers() else {
-            return histogram.counts();
-        };
-        // the rows before the group counted next, read in one pass
-        let mut from = rows.start;
-        for (piece, summary) in numbers.pieces(lane, rows.clone()) {
-            let Some(summary) = summary.filter(|summary| summary.gaps == 0) else {
-                continue;
-            };
-            let extremes = (summary.min, summary.max);
-            if histogram.fits(extremes) {
-                (numbers.lane(lane, from..piece.start)).for_each(|value| histogram.add(value));
-                histogram.add_all(BLOCK, extremes, numbers.counted(piece.start, lane));
-                from = piece.end;
-            }
-        }
-        (numbers.lane(lane, from..rows.end)).for_each(|value| histogram.add(value));
+        (self.floats(rows, lane)).for_each(|value| histogram.add(value));
         histogram.counts()
     }
 
     /// The lowest finite value of `rows` in `lane` at or above `bound`, or the highest
-    /// at or below it if `below`, NaN without one. A whole group on one side of `bound`
-    /// is passed over or gives its lowest or highest.
+    /// at or below it if `below`, NaN without one.
     fn nearest(&self, rows: Range<usize>, lane: usize, bound: f64, below: bool) -> f64 {
-        let Some(numbers) = self.numbers() else {
-            return f64::NAN;
-        };
         // mirrored for `below`, so that the lowest above is sought
         let sign = if below { -1.0 } else { 1.0 };
         let bound = sign * bound;
-        let pieces = numbers.pieces(lane, rows).filter_map(|(piece, summary)| {
-            let extremes = summary.map(|summary| match below {
-                false => (summary.min, summary.max),
-                true => (-summary.max, -summary.min),
-            });
-            match extremes {
-                Some((_, max)) if max < bound => None,
-                Some((min, _)) if min >= bound => Some(min),
-                _ => (numbers.lane(lane, piece).map(|value| sign * value))
-                    .filter(|value| value.is_finite() && *value >= bound)
-                    .reduce(f64::min),
-            }
-        });
-        pieces
+        (self.finite(rows, lane).map(|value| sign * value))
+            .filter(|value| *value >= bound)
             .reduce(f64::min)
             .map_or(f64::NAN, |nearest| sign * nearest)
     }
@@ -547,23 +494,10 @@ impl<'a> Held<'a> {
     }
 
     /// The first row of `rows` whose value differs from the one of `row`, else their
-    /// end. A whole group of one value is told by its first row.
-    fn change(&self, row: usize, rows: Range<usize>) -> usize {
-        let differs = |next: &usize| !self.same(row, *next);
-        let found = match self.values {
-            Values::Nulls => None,
-            Values::Numbers(numbers) => {
-                let mut pieces = numbers.pieces(self.lanes.start, rows.clone());
-                pieces.find_map(|(mut piece, summary)| {
-                    if summary.is_some() && numbers.uniform(piece.start, self.lanes.clone()) {
-                        piece.end = piece.start + 1;
-                    }
-                    piece.find(differs)
-                })
-            }
-            Values::Strings(strings) => strings.telling(rows.clone()).find(differs),
-        };
-        found.unwrap_or(rows.end)
+    /// end.
+    fn change(&self, row: usize, mut rows: Range<usize>) -> usize {
+        let end = rows.end;
+        rows.find(|&next| !self.same(row, next)).unwrap_or(end)
     }
 
     /// Whether the rows `a` and `b` hold the same value in all lanes, also both null.
@@ -636,67 +570,32 @@ impl<'a> Held<'a> {
             } => {
                 // nulls and texts cross no level
                 let numbers = self.numbers()?;
-                // a crossing at the start comes from the last number before the range;
-                // a group without a finite value is passed over by its summary
-                let finite_in = |(_, summary): &(_, Option<&Summary>)| {
-                    summary.is_none_or(|summary| usize::from(summary.gaps) < BLOCK)
-                };
-                let mut before = (numbers.pieces(lane, 0..rows.start).rev())
-                    .filter(finite_in)
-                    .find_map(|(piece, _)| {
-                        let mut values = piece.rev().map(|row| numbers.value(row, lane));
-                        values.find(|value| !value.is_nan())
-                    })
+                // a crossing at the start comes from the last number before the range
+                let mut before = ((0..rows.start).rev())
+                    .map(|row| numbers.value(row, lane))
+                    .find(|value| !value.is_nan())
                     .or(*dropped);
-                numbers.pieces(lane, rows).find_map(|(mut piece, summary)| {
-                    // a group of numbers crosses where it reaches the level from the
-                    // other side, within it or from the number before it
-                    if let Some(summary) = summary.filter(|summary| summary.gaps == 0) {
-                        let (min, max) = (summary.min, summary.max);
-                        let crosses = match edge {
-                            Edge::Rising => {
-                                max >= *level
-                                    && (min < *level || before.is_some_and(|b| b < *level))
-                            }
-                            Edge::Falling => {
-                                min <= *level
-                                    && (max > *level || before.is_some_and(|b| b > *level))
-                            }
-                        };
-                        if !crosses {
-                            before = Some(numbers.value(piece.end - 1, lane));
-                            return None;
-                        }
+                rows.find(|&row| {
+                    let value = numbers.value(row, lane);
+                    if value.is_nan() {
+                        return false;
                     }
-                    piece.find(|&row| {
-                        let value = numbers.value(row, lane);
-                        if value.is_nan() {
-                            return false;
-                        }
-                        let crossed = before.is_some_and(|before| match edge {
-                            Edge::Rising => before < *level && value >= *level,
-                            Edge::Falling => before > *level && value <= *level,
-                        });
-                        before = Some(value);
-                        crossed
-                    })
+                    let crossed = before.is_some_and(|before| match edge {
+                        Edge::Rising => before < *level && value >= *level,
+                        Edge::Falling => before > *level && value <= *level,
+                    });
+                    before = Some(value);
+                    crossed
                 })
             }
             Match::Equals(State::Number(number)) => {
                 // nulls and texts equal no number
                 let numbers = self.numbers()?;
-                numbers.pieces(lane, rows).find_map(|(mut piece, summary)| {
-                    // a group holds no finite number beyond its lowest and highest
-                    let beyond = |summary: &Summary| !(summary.min..=summary.max).contains(number);
-                    if number.is_finite() && summary.is_some_and(beyond) {
-                        return None;
-                    }
-                    piece.find(|&row| numbers.value(row, lane) == *number)
-                })
+                rows.find(|&row| numbers.value(row, lane) == *number)
             }
             Match::Equals(State::Text(text)) => match self.values {
                 Values::Strings(strings) => {
-                    (strings.telling(rows)).find(|&row| strings.get(row) == Some(text.as_str()))
+                    rows.find(|&row| strings.get(row) == Some(text.as_str()))
                 }
                 _ => {
                     let labels = labels?;

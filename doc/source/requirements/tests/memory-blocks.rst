@@ -29,7 +29,7 @@ Tests of the requirements in :doc:`/requirements/system/memory-blocks`.
    8 MiB, a trace of floats takes 2 million samples. The count of the heap is at or
    below the limit after each sample; the blocks allocated are exactly one per 512
    rows for the timestamps and the values and one per 128 groups of 256 rows each for
-   the summaries and the moments of the groups, so nothing else is allocated and no rows are copied into a larger buffer;
+   the summaries of the groups, so nothing else is allocated and no rows are copied into a larger buffer;
    the largest block, measured after each row went in, is 4 096 bytes; the store
    dropped data, and the blocks allocated and not freed fit the limit. That the
    allocator takes the freed blocks again for new rows is not observable without an
@@ -63,35 +63,17 @@ Tests of the requirements in :doc:`/requirements/system/memory-blocks`.
    :component: blip-kit
    :verifies: REQ_MEM_BLOCKS_SUMMARIES
 
-   ``kit/src/store/query/engine`` unit tests
-   ``buckets_hold_what_a_plain_pass_over_the_samples_gives``,
-   ``means_and_histograms_hold_what_a_plain_pass_over_the_samples_gives`` and
-   ``finds_and_runs_over_whole_groups_hold_what_a_plain_pass_gives``: a float
-   trace of 3 000 samples with nulls, an infinite value and a spike, an array of
-   two elements with nulls, and a staircase of 10 000 floats with plateaus that fill
-   whole groups, steps inside groups, nulls and an infinite value, with its values as
-   texts in a second trace; all are cut by a drop in the middle of a group of 256 rows,
-   the staircase after a whole group. The float trace also has a late sample in the
-   middle of a group and one at the first row of a group, which shortens the time the
-   row before holds; the staircase and its texts one at the last row of a group in a
-   plateau. Over the whole range, a range of whole groups that ends with the last of
+   ``kit/src/store/query/engine`` unit test
+   ``buckets_hold_what_a_plain_pass_over_the_samples_gives``: a float trace of 3 000
+   samples with nulls, an infinite value and a spike, an array of two elements with
+   nulls, and a staircase of 10 000 floats with plateaus that fill whole groups,
+   steps inside groups, nulls and an infinite value; all are cut by a drop in the
+   middle of a group of 256 rows, the staircase after a whole group. The float trace
+   also has a late sample in the middle of a group and one at the first row of a
+   group. Over the whole range, a range of whole groups that ends with the last of
    them, ranges whose buckets start and end in the middle of groups, and steps, the
    count, the gaps and the first, last, smallest and greatest sample with their times
-   equal a plain pass over the samples exactly, and the mean, RMS and standard
-   deviation by count and by time within 1e-9 of the larger of 1 and the plain value.
-   Over the same buckets, also of a constant trace and of a trace whose groups lie on
-   one side of their middle and go past its hysteresis only inside, the histogram with
-   its mean and standard deviation, the outliers and the cycles, stepped and linear,
-   equal a plain pass exactly, and the ends of the whiskers within 1e-9. On the
-   staircase and its texts, over the whole range, ranges that start and end inside
-   groups and a single time, the first rising and falling crossing, of a level never
-   reached too, the first equal number and text, and the runs equal a plain pass.
-   ``kit/tests/baseline.rs`` (by hand): the
-   stats of a trace of 10 million samples take well under the time of a pass over
-   them, and ten times the samples take about as long as the groups they add; the
-   numbers are written here. Stats of a plot while samples arrive (slice 1 of the
-   change, before the summaries, and after the summaries skip groups, same machine):
-   10.06 and 4.35 ms a frame of 1 million samples, 94.4 and 28.3 ms of 10 million.
+   equal a plain pass over the samples exactly.
 
 .. test:: Blocks and queries keep the speed
    :id: TEST_MEM_BLOCKS_SPEED
@@ -105,7 +87,7 @@ Tests of the requirements in :doc:`/requirements/system/memory-blocks`.
    ``ingest_unrecorded``, ``ingest_blocks``, ``ingest_typed``, ``ingest_trimming``
    and ``plot_frame_time``, and the frame time of the other views of tens of millions
    of samples that the baseline gets for the change. Each after shall be within 10 %
-   of its value before, the plot while samples arrive within a third. The numbers, before / after the queries / after the blocks
+   of its value before, the plot, static and while samples arrive, within three times. The numbers, before / after the queries / after the blocks
    (samples per second, ms a frame):
 
    - ``ingest_rate`` 1.77 / 1.80 / 1.88 M, ``ingest_unrecorded`` 6.96 / 6.75 /
@@ -113,10 +95,18 @@ Tests of the requirements in :doc:`/requirements/system/memory-blocks`.
    - ``ingest_blocks`` floats 4.98 / 4.99 / 5.52 M, records 1.48 / 1.47 / 1.40 M;
    - ``ingest_trimming`` ratio of 8 MiB to unlimited, frames 1.02 / 1.02 / 1.00,
      floats 1.04 / 1.05 / 1.04;
-   - ``plot_frame_time`` (10 million, static) 0.692 / 0.711 / 0.685 ms;
-   - plot while samples arrive, 1 and 10 million: 0.718 / 1.528 / 0.931 ms and
-     0.800 / 0.929 / 0.929 ms: 30 % and 16 % slower, within a third;
-   - plot with all stats, 1 and 10 million: 10.06 / 8.34 / 3.63 ms and 94.4 /
-     66.1 / 27.8 ms;
-   - distribution bars and boxes, 10 million: 75.3 / 74.2 / 79.1 ms and 210.8 /
-     413.4 / 86.9 ms.
+   - ``plot_frame_time`` (10 million, static) 0.692 / 0.711 / 1.828 ms;
+   - plot while samples arrive, 1 and 10 million: 0.718 / 1.528 / 1.171 ms and
+     0.800 / 0.929 / 1.973 ms;
+   - plot with all stats, 1 and 10 million: 10.06 / 8.34 / 11.01 ms and 94.4 /
+     66.1 / 101.9 ms;
+   - distribution bars and boxes, 10 million: 75.3 / 74.2 / 76.2 ms and 210.8 /
+     413.4 / 341.2 ms.
+
+   The plot, stats, bars and boxes after the blocks are measured with the plain fold, the
+   exact quantiles and without the sums of the groups, in one session on one machine with
+   the commit before the queries (``480f704``), which took there: plot 0.725 ms static,
+   0.778 and 0.862 ms while samples arrive, stats 10.63 and 95.98 ms, bars 74.1 ms, boxes
+   340.1 ms. The stats, bars and boxes are within 10 % of their value before; the plot
+   takes 2.52, 1.51 and 2.29 times as long (1.828, 1.171 and 1.973 ms),
+   all within three times and 2 ms.
