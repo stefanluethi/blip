@@ -173,13 +173,19 @@ pub(super) fn nearest_point(
     nearest
 }
 
+/// The elements of the sample of the array trace at `path` current at `t` nanoseconds,
+/// none without one.
+pub(super) fn elements_at(store: &dyn Store, path: &str, t: u64) -> Option<Box<[Number]>> {
+    match store.at(path, t, Pick::AtOrBefore)?.value {
+        Datum::Array(elements) => Some(elements),
+        _ => None,
+    }
+}
+
 /// The elements of the sample of the array trace at `path` at the cursor time.
 pub(super) fn sample_at_cursor(store: &dyn Store, path: &str, time: &TimeRange) -> Vec<Number> {
-    let sample = (time.cursor_timestamp()).and_then(|t| store.at(path, t, Pick::AtOrBefore));
-    match sample.map(|sample| sample.value) {
-        Some(Datum::Array(elements)) => elements.into_vec(),
-        _ => vec![],
-    }
+    let elements = (time.cursor_timestamp()).and_then(|t| elements_at(store, path, t));
+    elements.map_or_else(Vec::new, Vec::from)
 }
 
 /// Labels only the marks of an axis at the indices of an array `len` long, negated if

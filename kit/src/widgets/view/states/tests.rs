@@ -210,20 +210,21 @@ fn bands_write_labels_and_keep_the_colour_of_the_number() {
     let values = [0, 1, 3].map(|value| Datum::Number(Number::Uint(value)));
     let written = |format| Written {
         format,
+        unit: None,
         labels: model.labels("m"),
     };
     let texts = values
         .each_ref()
-        .map(|value| written(DisplayFormat::Labels).text(value));
+        .map(|value| text(written(DisplayFormat::Labels), value));
     assert_eq!(texts, ["Idle", "warn", "3"]);
     // a label that is a log level name takes the level colour
     let keys = values
         .each_ref()
-        .map(|value| written(DisplayFormat::Labels).label(value));
+        .map(|value| label(written(DisplayFormat::Labels), value));
     assert_eq!(keys, ["0", "warn", "3"]);
     let texts = values
         .each_ref()
-        .map(|value| written(DisplayFormat::Default).text(value));
+        .map(|value| text(written(DisplayFormat::Default), value));
     assert_eq!(texts, ["0", "1", "3"]);
 }
 

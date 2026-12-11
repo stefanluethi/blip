@@ -1,7 +1,9 @@
 use super::*;
 use crate::store::MemoryStore;
+use crate::store::numbers::DisplayFormat;
 use crate::store::testing::append;
 use crate::widgets::testing::{ViewState, double_click, drag, hover_tooltip, view_harness};
+use crate::widgets::view::tooltip::Value;
 use egui_kittest::kittest::Queryable;
 use proto::Data;
 
@@ -73,19 +75,26 @@ fn the_tooltips_of_bands_cells_and_elements() {
     // verifies REQ_META_TOOLTIP, REQ_VIS_TOOLTIP
     use super::super::tooltip::Footer;
     use crate::widgets::time::TimeBase;
-    let store = frame_store();
-    let text = ValueText {
+    let mut store = frame_store();
+    for path in ["a", "thermal/frame"] {
+        store.traces.set_metadata(&proto::TraceMetadata {
+            path: path.into(),
+            description: "Thermal frame".into(),
+            ..Default::default()
+        });
+    }
+    let written = Written {
         format: DisplayFormat::Default,
         unit: Some("°C"),
         labels: None,
-        description: Some("Thermal frame"),
     };
     // the footer names the trace and describes it, if it has a description
     let footer = Some(Footer {
         name: "frame".into(),
         description: "Thermal frame".into(),
     });
-    let tooltip = band_tooltip(&store, "a", text, TimeBase::SinceBoot, 2_000_000_000, 1);
+    let described = (&store as &dyn Store, "thermal/frame");
+    let tooltip = band_tooltip(&store, "a", written, TimeBase::SinceBoot, 2_000_000_000, 1);
     assert_eq!(
         tooltip.footer.map(|footer| footer.description),
         Some("Thermal frame".into())
@@ -98,14 +107,15 @@ fn the_tooltips_of_bands_cells_and_elements() {
             [Value::text("2 °C")]
         )]]
     );
-    let tooltip = band_tooltip(&store, "a", text, TimeBase::SinceBoot, 500_000_000, 0);
+    let tooltip = band_tooltip(&store, "a", written, TimeBase::SinceBoot, 500_000_000, 0);
     assert_eq!(tooltip.groups[0][0].values, [Value::missing()]);
 
-    let tooltip = text.tooltip(
+    let tooltip = value_tooltip(
+        described,
+        written,
         "[1][2]".into(),
         Label::Weak("frame".into()),
         Some(Number::Float(21.5)),
-        "frame",
     );
     assert_eq!(tooltip.footer, footer);
     assert_eq!(tooltip.header, Some(Header::Text("[1][2]".into())));
@@ -116,16 +126,18 @@ fn the_tooltips_of_bands_cells_and_elements() {
             [Value::text("21.5 °C")]
         )]]
     );
-    let tooltip = text.tooltip(
+    let tooltip = value_tooltip(
+        described,
+        written,
         "[1][2]".into(),
         Label::Weak("frame".into()),
         Some(Number::Null),
-        "frame",
     );
     assert_eq!(tooltip.groups[0][0].values, [Value::faint("null")]);
 
     let label = Label::Trace(TraceName::new("frame", "thermal/frame", 0));
-    let tooltip = text.tooltip("[3]".into(), label, Some(Number::Float(0.5)), "frame");
+    let value = Some(Number::Float(0.5));
+    let tooltip = value_tooltip(described, written, "[3]".into(), label, value);
     assert_eq!(tooltip.footer, footer);
     assert_eq!(tooltip.header, Some(Header::Text("[3]".into())));
     let trace = TraceName {
@@ -137,15 +149,12 @@ fn the_tooltips_of_bands_cells_and_elements() {
         tooltip.groups,
         [vec![Row::new(Label::Trace(trace), [Value::text("0.5 °C")])]]
     );
-    let text = ValueText {
-        description: None,
-        ..text
-    };
-    let tooltip = text.tooltip(
+    let tooltip = value_tooltip(
+        (&store, "frame"),
+        written,
         "[1][2]".into(),
         Label::Weak("frame".into()),
         Some(Number::Null),
-        "frame",
     );
     assert_eq!(tooltip.footer, None);
 }

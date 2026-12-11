@@ -2,8 +2,9 @@
 //! name and values right aligned in columns as wide as their widest text, in groups
 //! split by a rule. A view builds a [`Tooltip`] and shows it at the pointer.
 
-use super::{LEGEND_DOT_SIZE, legend_dot, text_size, with_unit};
-use crate::store::numbers::{DisplayFormat, Labels, Number};
+use super::{Formats, LEGEND_DOT_SIZE, legend_dot, text_size, with_unit};
+use crate::store::Store;
+use crate::store::numbers::{DisplayFormat, Labels, Number, SHOWN_DIGITS};
 use crate::widgets::theme::{self, TokensExt};
 
 /// A value that is not there, e.g. of a trace not received yet.
@@ -139,6 +140,42 @@ impl Value {
             ],
             None => vec![Self::number(number, digits, format, unit)],
         }
+    }
+}
+
+/// How the values of a trace are written: its display format, unit and labels.
+#[derive(Clone, Copy)]
+pub(crate) struct Written<'a> {
+    pub format: DisplayFormat,
+    pub unit: Option<&'a str>,
+    pub labels: Option<&'a Labels>,
+}
+
+impl<'a> Written<'a> {
+    /// As the trace at `path` of `store` is written by `formats`.
+    pub fn of(store: &'a dyn Store, formats: &Formats, path: &str) -> Self {
+        let labels = store.labels(path);
+        let format = formats.format_of(path, labels.is_some());
+        let unit = store.unit(path);
+        Self {
+            format,
+            unit,
+            labels,
+        }
+    }
+
+    /// `number` with Labels as its label, else in the format, without the unit.
+    pub fn text(self, number: Number) -> String {
+        number.format_labelled(Some(SHOWN_DIGITS), self.format, self.labels)
+    }
+
+    /// The tooltip values of `number` as [`Value::labelled`] writes them, a faint dash
+    /// without one.
+    pub fn values(self, number: Option<Number>) -> Vec<Value> {
+        number.map_or_else(
+            || vec![Value::missing()],
+            |number| Value::labelled(number, SHOWN_DIGITS, self.format, self.unit, self.labels),
+        )
     }
 }
 
