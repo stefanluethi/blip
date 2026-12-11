@@ -136,6 +136,10 @@ what is already there; the full rules and the patterns are in
 
 - Build only what the requirement or the request asks for: no option, parameter or
   helper for later.
+- Simplest first: write the plainest code that gives the right answers (a pass over the
+  data, a sort, no cache, summary or index), then measure. Optimise only when the app
+  is too slow overall, and only as far as it takes. "About 10 % slower" is a guideline
+  for when to look, not a wall: a miss goes to the user with the numbers.
 - One copy: before a new helper, widget part or test fixture, `grep` for it and look at
   the sibling modules. Extend the existing code with a parameter rather than write its
   sibling.

@@ -91,8 +91,8 @@ parts (one long output takes minutes, and the prompt cache runs out meanwhile):
 
 **The plain form first.** The slices build the simplest code that gives the right
 answers: a pass over the rows, a sort, no cache, no summary kept beside the data, no
-index. Speed work is not a slice of the plan; it comes after E, for a target that the
-plain form misses.
+index. Speed work is not a slice of the plan; it comes after E, only when the plain
+form is too slow.
 
 ## D. Implement in slices
 
@@ -130,16 +130,18 @@ cargo test --release -p blip-kit --test baseline -- --ignored --nocapture
 
 If the baseline itself has to change with an API, keep what it measures the same.
 
-A result that misses a target of the Agreed points or a requirement (about 10 % worse,
-unless they say otherwise):
+About 10 % worse than before is a guideline for when to look, not a limit; a speed
+in the Agreed points or a requirement is read the same way. A result over it:
 
 1. Find which choice of the change costs it (a slower read, a new pass) and tell the
-   user with both numbers. When one choice costs it, ask whether to drop that choice,
-   accept the slowdown, or build a fast path, with the lines the fast path adds.
-2. A fast path is one agent with the target and both numbers in its brief. It builds
-   the smallest one that meets the target and stops there: a result better than the
-   target is not a goal and pays for no extra code.
-3. After two agents that did not reach the target, stop and ask the user.
+   user with both numbers and whether the app is too slow overall (a frame visibly
+   late, ingest behind the data) or only one measure is worse. Ask whether to accept
+   it, drop the choice that costs it, or build a fast path, with the lines the fast
+   path adds. Accepting it is the default when the app stays fast enough.
+2. A fast path is one agent with both numbers and the speed the user named in its
+   brief. It builds the smallest one that gets there and stops: faster than that is not
+   a goal and pays for no extra code.
+3. After two agents that did not get there, stop and ask the user.
 
 ## F. Before the review
 

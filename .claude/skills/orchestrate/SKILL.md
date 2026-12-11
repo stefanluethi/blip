@@ -65,7 +65,9 @@ plan across parts and the build in slices.
    **Each option says what it costs:** about how many lines of code it adds, and what
    it risks for speed (a new pass, a slower read, a structure to keep up to date). The
    recommended option is the smallest one that does what the user asked; a larger one
-   says what it gives for its extra lines.
+   says what it gives for its extra lines. Speed is not an acceptance criterion of its
+   own: the change is built in its simplest form and measured (`CLAUDE.md`, "Simplest
+   first"); ask about speed only when the request is about speed.
 3. **Keep the change the size it was asked for.** A related problem you find on the way
    (an older inconsistency, a state nobody handles, a colour that is off) is not added
    to the change: note it under **Follow-ups** in the Agreed file and list it in the

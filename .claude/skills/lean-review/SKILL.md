@@ -50,9 +50,9 @@ its methods, cache, summary or index kept beside the data, fast path, layer of A
 | mechanism | lines (code / tests) | the Agreed point or `REQ_*` that fails without it | the plain form and its lines |
 
 The plain form is what answers the same without it: a pass over the rows, a sort, a
-plain struct. A mechanism whose cell in the third column is empty, or that only makes
-something faster than its target, is a finding of the whole mechanism, even when it
-has callers outside tests and numbers behind it. A requirement that the change itself
+plain struct. A mechanism whose cell in the third column is empty, or that speeds up
+what the plain form already did fast enough, is a finding of the whole mechanism,
+even when it has callers outside tests and numbers behind it. A requirement that the change itself
 wrote for its own mechanism (a speed or an error bound of it) does not count: name the
 Agreed point behind that requirement, or ask.
 
