@@ -6,7 +6,7 @@ use super::Selectable;
 use super::plot::{LineStyles, ShowPoints, line_width_row};
 use super::plotting::{
     base_plot, fitted_range, hovered_point, index_formatter, index_spacer, index_under,
-    index_x_axis, plot_array, range_moved, sample_at_cursor,
+    index_x_axis, keep_view, plot_array, sample_at_cursor,
 };
 use super::time_axis;
 use super::tooltip::{Header, Label, Row, Tooltip, TraceName, Value};
@@ -517,16 +517,11 @@ impl Heatmap {
         });
         super::zoom_on_wheel(&response.response);
         // the y range is set until the user moves it, and again on a double click
-        if response.response.double_clicked() {
-            self.y_view = None;
-            ui.ctx().request_repaint();
-        } else if let Some(shown) = shown_y {
-            let bounds = response.transform.bounds();
-            let moved = (bounds.min()[1], bounds.max()[1]);
-            if range_moved(shown, moved) {
-                self.y_view = Some(moved);
-            }
-        }
+        let (reset, bounds) = (
+            response.response.double_clicked(),
+            response.transform.bounds(),
+        );
+        keep_view(&mut self.y_view, ui, reset, shown_y, (bounds, 1));
         if let Some(index) = response.inner {
             let name = short_names([path])[0];
             let label = Label::Trace(TraceName::new(name, path, 0));

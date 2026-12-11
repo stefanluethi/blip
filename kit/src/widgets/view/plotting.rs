@@ -233,6 +233,26 @@ pub(super) fn range_moved(expected: (f64, f64), shown: (f64, f64)) -> bool {
     (shown.0 - expected.0).abs() > tolerance || (shown.1 - expected.1).abs() > tolerance
 }
 
+/// Keeps in `view` the range `axis` of the `bounds` was moved to instead of `shown`,
+/// until `reset` (a double click), which fits it again.
+pub(super) fn keep_view(
+    view: &mut Option<(f64, f64)>,
+    ui: &egui::Ui,
+    reset: bool,
+    shown: Option<(f64, f64)>,
+    (bounds, axis): (&egui_plot::PlotBounds, usize),
+) {
+    let moved = (bounds.min()[axis], bounds.max()[axis]);
+    if reset {
+        *view = None;
+        ui.ctx().request_repaint();
+    } else if let Some(shown) = shown
+        && range_moved(shown, moved)
+    {
+        *view = Some(moved);
+    }
+}
+
 /// The room around a corner legend and inside it, in points.
 const LEGEND_MARGIN: egui::Vec2 = egui::vec2(theme::GAP, theme::GAP_SMALL);
 

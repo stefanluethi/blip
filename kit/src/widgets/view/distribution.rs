@@ -4,7 +4,7 @@
 
 use super::Selectable;
 use super::plotting::{
-    TIME_Y_AXIS_THICKNESS, TitleEntry, Y_MARGIN, base_plot, corner_legend, title_legend,
+    TIME_Y_AXIS_THICKNESS, TitleEntry, Y_MARGIN, base_plot, corner_legend, keep_view, title_legend,
     with_margin,
 };
 use super::tooltip::{Header, Label, Row, Tone, Tooltip, TraceName, Value};
@@ -990,7 +990,12 @@ impl Viewable for Distribution {
         }
         if !following {
             super::zoom_on_wheel(&response.response);
-            self.keep_value_view(&response, values);
+            let (reset, bounds) = (
+                response.response.double_clicked(),
+                response.transform.bounds(),
+            );
+            let axis = (bounds, self.orientation.pick(0, 1));
+            keep_view(&mut self.value_view, ui, reset, Some(values), axis);
         }
         self.hovered = response.inner;
         let frame = *transform.frame();
@@ -1499,26 +1504,6 @@ impl Distribution {
                         .allow_hover(false),
                 );
             }
-        }
-    }
-
-    /// Keeps the values panned or zoomed to in `response` in [`Distribution::value_view`]
-    /// instead of `shown`, until a double click fits them again.
-    fn keep_value_view(
-        &mut self,
-        response: &egui_plot::PlotResponse<Option<Hovered>>,
-        (low, high): (f64, f64),
-    ) {
-        if response.response.double_clicked() {
-            self.value_view = None;
-            response.response.ctx.request_repaint();
-            return;
-        }
-        let bounds = response.transform.bounds();
-        let axis = self.orientation.pick(0, 1);
-        let (shown_low, shown_high) = (bounds.min()[axis], bounds.max()[axis]);
-        if super::plotting::range_moved((low, high), (shown_low, shown_high)) {
-            self.value_view = Some((shown_low, shown_high));
         }
     }
 

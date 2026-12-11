@@ -1,6 +1,6 @@
 use super::Selectable;
 use super::plotting::{
-    TitleEntry, fitted_range, is_point, plot_lines, plot_points, title_legend, to_screen,
+    TitleEntry, fitted_range, is_point, keep_view, plot_lines, plot_points, title_legend, to_screen,
 };
 use super::stats::{self, Measurement};
 use super::time_axis::{self, TimeAxis};
@@ -479,15 +479,8 @@ impl Plot {
         });
 
         // a double click fits the y axis and leaves the time as it was
-        if response.double_clicked {
-            self.y_view = None;
-            ui.ctx().request_repaint();
-        } else if let Some((min_y, max_y)) = shown_y {
-            let (low, high) = (response.bounds.min()[1], response.bounds.max()[1]);
-            if super::plotting::range_moved((min_y, max_y), (low, high)) {
-                self.y_view = Some((low, high));
-            }
-        }
+        let reset = response.double_clicked;
+        keep_view(&mut self.y_view, ui, reset, shown_y, (&response.bounds, 1));
 
         if let Some(corner) = corner {
             let entries = super::indexed_names(&self.traces).map(|(_, name, index)| (name, index));
