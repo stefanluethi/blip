@@ -670,8 +670,8 @@ impl Shown {
 fn data_range(shown: &[Shown]) -> Option<(f64, f64)> {
     shown
         .iter()
-        .filter_map(|trace| trace.values)
-        .reduce(|(low_a, high_a), (low_b, high_b)| (low_a.min(low_b), high_a.max(high_b)))
+        .map(|trace| trace.values)
+        .fold(None, super::union)
 }
 
 /// What a distribution counted in a frame.

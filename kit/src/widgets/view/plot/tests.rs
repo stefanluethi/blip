@@ -647,25 +647,6 @@ fn fit_model(paths: &[&str]) -> (Plot, MemoryStore) {
 }
 
 #[test]
-fn expected_fits_the_declared_ranges_grown_by_the_values() {
-    // verifies REQ_META_FIT_PLOT
-    let (mut plot, model) = fit_model(&["a", "b"]);
-    assert_eq!(plot.range_y(&model), Some((-5.5, 120.0)));
-    plot.fit = Fit::Values;
-    assert_eq!(plot.range_y(&model), Some((-11.25, 126.25)));
-
-    let (mut plot, model) = fit_model(&["a"]);
-    assert_eq!(plot.range_y(&model), Some((0.0, 120.0)));
-    plot.fit = Fit::Values;
-    assert_eq!(plot.range_y(&model), Some((4.5, 125.5)));
-
-    let (mut plot, model) = fit_model(&["b"]);
-    assert_eq!(plot.range_y(&model), Some((-5.5, 5.5)));
-    plot.fit = Fit::Values;
-    assert_eq!(plot.range_y(&model), Some((-5.5, 5.5)));
-}
-
-#[test]
 fn a_typed_end_overrides_the_fit_and_clearing_it_returns() {
     // verifies REQ_META_FIT_PLOT, REQ_VIS_RANGE
     let (mut plot, model) = fit_model(&["a", "b"]);

@@ -4,9 +4,9 @@
 use super::Selectable;
 use super::plot::{LegendPlacement, LineStyle, LineStyles, ShowPoints, line_width_row};
 use super::plotting::{
-    POINT_RADIUS, TitleEntry, base_plot, corner_legend, hovered_point, index_spacer, index_under,
-    index_x_axis, is_point, nearest_point, plot_array, plot_lines, plot_points, sample_at_cursor,
-    title_legend, to_screen,
+    POINT_RADIUS, TitleEntry, base_plot, corner_legend, fitted_range, hovered_point, index_spacer,
+    index_under, index_x_axis, is_point, nearest_point, plot_array, plot_lines, plot_points,
+    sample_at_cursor, title_legend, to_screen,
 };
 use super::tooltip::{Header, Label, Row, Tooltip, TraceName, Value};
 use super::trace_selection::MAX_LISTED_ELEMENTS;
@@ -605,24 +605,17 @@ impl Xy {
     /// the shown window, or of the elements of the shown `arrays` over their indices,
     /// with the declared ranges of the traces if the fit is to the expected ones.
     fn axis_ranges(&self, store: &dyn Store, arrays: &[&str]) -> [Option<(f64, f64)>; 2] {
-        let expected = |path: &str| match self.fit {
-            Fit::Expected => store.expected(path),
-            Fit::Values => None,
-        };
-        let range = |paths: &mut dyn Iterator<Item = &str>| {
-            paths
-                .map(|path| {
-                    let values = super::numbers_of(store, path).and_then(|(_, range)| range);
-                    super::union(values, expected(path))
-                })
-                .fold(None, super::union)
+        let fitted = |traces: Vec<_>| fitted_range(self.fit, &traces, false);
+        let numbers = |path: &str| {
+            let values = super::numbers_of(store, path).and_then(|(_, range)| range);
+            (values, store.expected(path))
         };
         if arrays.is_empty() {
             let lines = self.lines();
             let x_paths: BTreeSet<&str> = lines.iter().map(|&(x, _)| x).collect();
             [
-                range(&mut x_paths.iter().copied()),
-                range(&mut lines.iter().map(|&(_, y)| y)),
+                fitted(x_paths.into_iter().map(numbers).collect()),
+                fitted(lines.iter().map(|&(_, y)| numbers(y)).collect()),
             ]
         } else {
             let x = (arrays.iter())
@@ -635,13 +628,10 @@ impl Xy {
                     _ => None,
                 })
                 .fold(None, |all, range| super::union(all, Some(range)));
-            let y = (arrays.iter())
-                .map(|path| {
-                    let values = store.trace(path).and_then(|trace| trace.range);
-                    super::union(values, expected(path))
-                })
-                .fold(None, super::union);
-            [x, y]
+            let range = |path: &str| store.trace(path).and_then(|trace| trace.range);
+            let y = (arrays.iter()).map(|&path| (range(path), store.expected(path)));
+            let y = y.collect();
+            [x, fitted(y)]
         }
     }
 

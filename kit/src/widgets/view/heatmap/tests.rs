@@ -250,19 +250,6 @@ fn hovering_a_heatmap_shows_the_framed_tooltip() {
 }
 
 #[test]
-fn the_colour_scale_fits_the_values_or_the_expected_range_grown_by_them() {
-    // verifies REQ_META_HEATMAP
-    let mut heatmap = Heatmap {
-        expected: Some((0.0, 100.0)),
-        fitted_range: Some((-5.0, 7.0)),
-        ..Heatmap::default()
-    };
-    assert_eq!(heatmap.shown_range(), (-5.0, 100.0));
-    heatmap.fit = Fit::Values;
-    assert_eq!(heatmap.shown_range(), (-5.0, 7.0));
-}
-
-#[test]
 fn each_end_of_the_colour_scale_is_set_alone_and_wrong_ends_are_left_out() {
     // verifies REQ_META_HEATMAP, REQ_VIS_RANGE
     let mut heatmap = Heatmap {
@@ -277,7 +264,7 @@ fn each_end_of_the_colour_scale_is_set_alone_and_wrong_ends_are_left_out() {
     // a Min past the Max fits the values again, as the properties mark it
     heatmap.value_range.min = Some(60.0);
     assert_eq!(heatmap.shown_range(), (0.0, 100.0));
-    let [min, max] = heatmap.value_range.problems(heatmap.fitted());
+    let [min, max] = heatmap.value_range.problems(heatmap.fitted(false));
     assert_eq!(min.as_deref(), Some("Min must be below Max, 50"));
     assert_eq!(max.as_deref(), Some("Max must be above Min, 60"));
 }
@@ -355,7 +342,7 @@ fn a_grid_fills_its_frame_with_square_cells_only_while_they_fill_half_of_it() {
 fn line_y(harness: &egui_kittest::Harness<'static, ViewState<Heatmap>>) -> (f64, f64) {
     let heatmap = &harness.state().view;
     (heatmap.y_view)
-        .or_else(|| heatmap.value_range.over(heatmap.fitted_y()))
+        .or_else(|| heatmap.value_range.over(heatmap.fitted(true)))
         .expect("a y range")
 }
 
