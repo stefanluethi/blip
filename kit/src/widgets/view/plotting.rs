@@ -2,6 +2,7 @@
 //! axes, the ranges panned to, and the legends.
 
 use super::plot::{LineStyle, ShowPoints};
+use super::{Fit, union};
 use crate::store::numbers::Number;
 use crate::store::{Datum, Pick, Store};
 use crate::widgets::theme;
@@ -22,6 +23,29 @@ pub(super) fn with_margin((low, high): (f64, f64)) -> (f64, f64) {
         0.5
     };
     (low - margin, high + margin)
+}
+
+/// The range of the values of a trace and the range it declares, each if known.
+pub(super) type Ranges = (Option<(f64, f64)>, Option<(f64, f64)>);
+
+/// The range an axis fits by `fit` over `traces`, each its values and its declared
+/// range: the declared ranges grown by the values, those of traces without one with a
+/// margin if `margin`. Without a declared range, or by `Values`, the values of all,
+/// with a margin if `margin`.
+pub(super) fn fitted_range(fit: Fit, traces: &[Ranges], margin: bool) -> Option<(f64, f64)> {
+    // by Values no range counts as declared, so all values take the margin
+    let declared = |range: Option<(f64, f64)>| range.filter(|_| fit == Fit::Expected);
+    let values = |with: bool| {
+        (traces.iter())
+            .filter(|&&(_, range)| declared(range).is_some() == with)
+            .map(|&(values, _)| values)
+            .fold(None, union)
+    };
+    let ranges = (traces.iter())
+        .map(|&(_, range)| declared(range))
+        .fold(None, union);
+    let without = values(false).map(|range| if margin { with_margin(range) } else { range });
+    union(ranges, union(without, values(true)))
 }
 
 /// A plot under `id` with its grid in the colours of `visuals`, without the coordinates

@@ -5,8 +5,8 @@
 use super::Selectable;
 use super::plot::{LineStyles, ShowPoints, line_width_row};
 use super::plotting::{
-    base_plot, hovered_point, index_formatter, index_spacer, index_under, index_x_axis, plot_array,
-    range_moved, sample_at_cursor, with_margin,
+    base_plot, fitted_range, hovered_point, index_formatter, index_spacer, index_under,
+    index_x_axis, plot_array, range_moved, sample_at_cursor,
 };
 use super::time_axis;
 use super::tooltip::{Header, Label, Row, Tooltip, TraceName, Value};
@@ -134,13 +134,10 @@ fn color_of(value: f64, (min, max): (f64, f64)) -> Color32 {
 
 /// The smallest and the largest of `values` that are not NaN.
 fn value_range(values: &[f64]) -> Option<(f64, f64)> {
-    values
-        .iter()
+    (values.iter())
         .filter(|value| !value.is_nan())
-        .fold(None, |range, &value| match range {
-            None => Some((value, value)),
-            Some((min, max)) => Some((value.min(min), value.max(max))),
-        })
+        .map(|&value| Some((value, value)))
+        .fold(None, |range, value| super::union(value, range))
 }
 
 /// How the elements of the shown array are written.
@@ -292,27 +289,18 @@ fn grid_bounds(frame: egui::Vec2, (rows, columns): (usize, usize)) -> [(f64, f64
 }
 
 impl Heatmap {
-    /// The range the ends of the colour scale fit, by `fit`: the expected range grown
-    /// by the shown values, or the shown values.
-    fn fitted(&self) -> Option<(f64, f64)> {
-        match self.fit {
-            Fit::Expected => super::union(self.expected, self.fitted_range),
-            Fit::Values => self.fitted_range,
-        }
+    /// The range the ends of the colour scale fit by `fit`, or with a `margin` the y
+    /// axis of a 1D array at the cursor time: the expected range grown by the shown
+    /// values, or the shown values.
+    fn fitted(&self, margin: bool) -> Option<(f64, f64)> {
+        fitted_range(self.fit, &[(self.fitted_range, self.expected)], margin)
     }
 
     /// The values at the ends of the colour scale.
     fn shown_range(&self) -> (f64, f64) {
-        self.value_range.over(self.fitted()).unwrap_or((0.0, 1.0))
-    }
-
-    /// The range the y axis of a 1D array at the cursor time fits, by `fit`: the
-    /// expected range grown by the shown values, or the shown values with a margin.
-    fn fitted_y(&self) -> Option<(f64, f64)> {
-        match (self.fit, self.expected) {
-            (Fit::Expected, Some(expected)) => super::union(Some(expected), self.fitted_range),
-            _ => self.fitted_range.map(with_margin),
-        }
+        self.value_range
+            .over(self.fitted(false))
+            .unwrap_or((0.0, 1.0))
     }
 
     /// Whether a 1D array is shown at the cursor time as a line, for an array of
@@ -510,7 +498,7 @@ impl Heatmap {
         let numbers = sample_at_cursor(store, path, time);
         let values: Vec<f64> = numbers.iter().map(|number| number.as_f64()).collect();
         self.fitted_range = value_range(&values);
-        let shown_y = self.y_view.or(self.value_range.over(self.fitted_y()));
+        let shown_y = self.y_view.or(self.value_range.over(self.fitted(true)));
         let color = theme::trace_color(ui.visuals(), 0);
         let style = (self.line_styles.of(path), self.line_width);
 
@@ -666,10 +654,8 @@ impl Viewable for Heatmap {
         }
         // the ends of the colour scale are those of the y axis of the line
         let line = self.shows_line(dimensions);
-        let (title, fitted) = match line {
-            true => ("Y axis", self.fitted_y()),
-            false => ("Colour scale", self.fitted()),
-        };
+        let title = if line { "Y axis" } else { "Colour scale" };
+        let fitted = self.fitted(line);
         let declared = self.expected.is_some();
         super::properties_section(ui, title, |ui| {
             let before = (self.value_range, self.fit);

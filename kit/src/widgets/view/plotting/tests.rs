@@ -17,6 +17,36 @@ fn title_legend_entries_are_left_out_only_when_they_do_not_fit() {
 }
 
 #[test]
+fn an_axis_fits_the_declared_ranges_grown_by_the_values() {
+    // (values, declared range) of a trace: one declared with values beyond it, one not
+    let a = (Some((10.0, 120.0)), Some((0.0, 100.0)));
+    let b = (Some((-5.0, 5.0)), None);
+    let c = (Some((-5.0, 7.0)), Some((0.0, 100.0)));
+    let cases = [
+        // verifies REQ_META_FIT_PLOT
+        (&[a, b][..], Fit::Expected, true, (-5.5, 120.0)),
+        // verifies REQ_META_FIT_PLOT
+        (&[a, b], Fit::Values, true, (-11.25, 126.25)),
+        // verifies REQ_META_FIT_PLOT
+        (&[a], Fit::Expected, true, (0.0, 120.0)),
+        // verifies REQ_META_FIT_PLOT
+        (&[a], Fit::Values, true, (4.5, 125.5)),
+        // verifies REQ_META_FIT_PLOT
+        (&[b], Fit::Expected, true, (-5.5, 5.5)),
+        // verifies REQ_META_FIT_PLOT
+        (&[b], Fit::Values, true, (-5.5, 5.5)),
+        // verifies REQ_META_HEATMAP
+        (&[c], Fit::Expected, false, (-5.0, 100.0)),
+        // verifies REQ_META_HEATMAP
+        (&[c], Fit::Values, false, (-5.0, 7.0)),
+    ];
+    for (traces, fit, margin, expected) in cases {
+        let fitted = fitted_range(fit, traces, margin);
+        assert_eq!(fitted, Some(expected), "{traces:?} {fit:?} {margin}");
+    }
+}
+
+#[test]
 fn a_plot_has_no_frame_or_fill_of_its_own() {
     // verifies REQ_APP_SF_NO_LINES
     let mut harness = harness_builder(egui::vec2(800.0, 600.0)).build_ui_state(

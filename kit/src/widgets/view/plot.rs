@@ -1,5 +1,7 @@
 use super::Selectable;
-use super::plotting::{TitleEntry, is_point, plot_lines, plot_points, title_legend, to_screen};
+use super::plotting::{
+    TitleEntry, fitted_range, is_point, plot_lines, plot_points, title_legend, to_screen,
+};
 use super::stats::{self, Measurement};
 use super::time_axis::{self, TimeAxis};
 use super::tooltip::{Header, Label, Row, Tooltip, TraceName, Value};
@@ -298,46 +300,16 @@ impl Plot {
         plot_lines(name, &line, color, (line_style, self.line_width), plot_ui);
     }
 
-    /// The y range of the values of the shown traces for which `include` holds, also
-    /// outside the shown window, with a margin if `margin`.
-    fn values_y(
-        &self,
-        store: &dyn Store,
-        include: impl Fn(&str) -> bool,
-        margin: bool,
-    ) -> Option<(f64, f64)> {
-        let range = super::indexed_names(&self.traces)
-            .filter(|&(path, _, _)| include(path))
-            .filter_map(|(path, _, _)| super::numbers_of(store, path)?.1)
-            .reduce(|(low_a, high_a), (low_b, high_b)| (low_a.min(low_b), high_a.max(high_b)));
-        if margin {
-            range.map(super::plotting::with_margin)
-        } else {
-            range
-        }
-    }
-
-    /// The union of the expected ranges of the shown traces.
-    fn expected_y(&self, store: &dyn Store) -> Option<(f64, f64)> {
-        (self.traces.iter())
-            .map(|path| store.expected(path))
-            .fold(None, super::union)
-    }
-
-    /// The y range the axis fits, by `fit`: the declared ranges grown by the values of
-    /// the traces, those of traces without a range with a margin. Without a declared
-    /// range, or by `Values`, the values of all shown traces with a margin.
+    /// The y range the axis fits by `fit`, with a margin, see [`fitted_range`]: of the
+    /// values of the shown traces, also outside the shown window.
     fn range_y(&self, store: &dyn Store) -> Option<(f64, f64)> {
-        let declared = match self.fit {
-            Fit::Expected => self.expected_y(store),
-            Fit::Values => None,
-        };
-        let Some(declared) = declared else {
-            return self.values_y(store, |_| true, true);
-        };
-        let without = self.values_y(store, |path| store.expected(path).is_none(), true);
-        let with = self.values_y(store, |path| store.expected(path).is_some(), false);
-        super::union(Some(declared), super::union(without, with))
+        let traces: Vec<_> = (self.traces.iter())
+            .map(|path| {
+                let values = super::numbers_of(store, path).and_then(|(_, range)| range);
+                (values, store.expected(path))
+            })
+            .collect();
+        fitted_range(self.fit, &traces, true)
     }
 
     /// The y range the plot shows: the one panned or zoomed to, else the one of `y_min`
@@ -753,7 +725,7 @@ impl Viewable for Plot {
             .to_owned();
         super::properties_section(ui, "Y axis", |ui| {
             let range = (self.y_min, self.y_max, self.fit);
-            let declared = self.expected_y(store).is_some();
+            let declared = (self.traces.iter()).any(|path| store.expected(path).is_some());
             super::fit_row(ui, &mut self.fit, declared);
             let fitted = self.range_y(store);
             // while zoomed, the hints are the ends shown
