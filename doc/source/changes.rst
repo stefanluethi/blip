@@ -21,6 +21,9 @@ of the helpers of the feature ``test-util``, which may change in any release.
 ------------------------
 
 blip
+   * An axis of indices (the grid and the rows of a Heatmap, an array over its
+     index in a Heatmap or an XY view) labels only the indices the array has. A
+     grid of 8 columns in a wide card labelled columns 8 and 9 before.
    * The store has a memory limit: 4 GB natively and 2 GB in the browser. When
      it is reached, the oldest data goes from the views, by time and from all
      traces and logs, down to 90 % of the limit. A memory chip left of the

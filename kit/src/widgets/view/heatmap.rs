@@ -382,7 +382,7 @@ impl Heatmap {
             .allow_axis_zoom_drag([true, false])
             .y_axis_label("index")
             .y_grid_spacer(index_spacer)
-            .y_axis_formatter(index_formatter(false));
+            .y_axis_formatter(index_formatter(false, len));
         let response = time_axis::show(id, plot, ui, time, false, move |plot_ui, axis| {
             plot_ui.set_plot_bounds_y(-0.5..=len as f64 - 0.5);
             if let (Some(texture), Some((start, end))) = (texture, axis.range) {
@@ -437,11 +437,11 @@ impl Heatmap {
             .default_y_bounds(y.0, y.1)
             .show_grid(false)
             .allow_boxed_zoom(false)
-            .custom_x_axes(vec![index_x_axis("column")])
+            .custom_x_axes(vec![index_x_axis("column", columns)])
             .y_axis_label("row")
             .x_grid_spacer(index_spacer)
             .y_grid_spacer(index_spacer)
-            .y_axis_formatter(index_formatter(true));
+            .y_axis_formatter(index_formatter(true, rows));
         let response = plot.show(ui, |plot_ui| {
             if measured.is_none() {
                 // default bounds alone are taken once, from the guessed frame; auto bounds
@@ -507,7 +507,7 @@ impl Heatmap {
         let style = (self.line_styles.of(path), self.line_width);
 
         let plot = base_plot(ui.scope_id().with("line"), ui.visuals())
-            .custom_x_axes(vec![index_x_axis("index")])
+            .custom_x_axes(vec![index_x_axis("index", values.len())])
             .x_grid_spacer(index_spacer)
             .allow_boxed_zoom(false);
         let points = self.points;

@@ -101,16 +101,14 @@ impl Shots {
         render: impl Fn(&mut Harness<'_, State>) -> image::RgbaImage,
     ) {
         // these references were rendered with another driver than lavapipe, which differs
-        // in anti-aliased pixels: up to 469 in a shot, view-heatmap-grid
-        const OTHER_DRIVER: [&str; 6] = [
+        // in anti-aliased pixels: up to 21 in a shot, window
+        const OTHER_DRIVER: [&str; 4] = [
             "window",
             "layout-nested-tabs",
             "view-distribution-boxes-edges",
             "view-distribution-box-tooltip",
-            "view-heatmap-grid",
-            "view-heatmap-grid-tooltip",
         ];
-        let failed = if OTHER_DRIVER.contains(&name) { 500 } else { 0 };
+        let failed = if OTHER_DRIVER.contains(&name) { 50 } else { 0 };
         let options =
             (SnapshotOptions::default().output_path(REFERENCES)).max_failed_pixels(failed);
         for (theme, suffix) in [(egui::Theme::Light, ""), (egui::Theme::Dark, "-dark")] {

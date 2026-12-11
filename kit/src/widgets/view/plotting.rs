@@ -159,13 +159,15 @@ pub(super) fn sample_at_cursor(store: &dyn Store, path: &str, time: &TimeRange) 
     }
 }
 
-/// Labels only the integer marks of an axis, negated if `negate`.
+/// Labels only the marks of an axis at the indices of an array `len` long, negated if
+/// `negate`: an axis that reaches past the array has no index to name there.
 pub(super) fn index_formatter(
     negate: bool,
+    len: usize,
 ) -> impl Fn(egui_plot::GridMark, &std::ops::RangeInclusive<f64>) -> String {
     move |mark, _range| {
         let value = if negate { 0.0 - mark.value } else { mark.value };
-        if value.fract() == 0.0 && value >= 0.0 {
+        if value.fract() == 0.0 && value >= 0.0 && value < len as f64 {
             format!("{value}")
         } else {
             String::new()
@@ -173,11 +175,12 @@ pub(super) fn index_formatter(
     }
 }
 
-/// An x axis of indices labelled `label`, used with [`index_spacer`].
-pub(super) fn index_x_axis(label: &str) -> egui_plot::AxisHints<'static> {
+/// An x axis of the indices of an array `len` long, labelled `label`, used with
+/// [`index_spacer`].
+pub(super) fn index_x_axis(label: &str, len: usize) -> egui_plot::AxisHints<'static> {
     egui_plot::AxisHints::new_x()
         .label(label)
-        .formatter(index_formatter(false))
+        .formatter(index_formatter(false, len))
         // indices are short, so their labels fit closer together than other numbers
         .label_spacing(30.0..=45.0)
 }

@@ -734,9 +734,6 @@ impl Xy {
         let [_, y_label] = self.automatic_labels(store, paths);
         // all elements and all their values
         let fitted = self.axis_ranges(store, paths);
-        let plot = self
-            .plot(ui, index_x_axis("index"), y_label, fitted)
-            .x_grid_spacer(index_spacer);
         let visuals = ui.visuals().clone();
         let arrays: Vec<(&str, &str, Vec<Number>)> = (paths.iter().zip(&names))
             .filter_map(|(&path, &name)| {
@@ -745,6 +742,14 @@ impl Xy {
             })
             .collect();
         let longest = arrays.iter().map(|(_, _, numbers)| numbers.len()).max();
+        let plot = self
+            .plot(
+                ui,
+                index_x_axis("index", longest.unwrap_or(0)),
+                y_label,
+                fitted,
+            )
+            .x_grid_spacer(index_spacer);
         let response = plot.show(ui, |plot_ui| {
             for (index, (path, name, numbers)) in arrays.iter().enumerate() {
                 let values: Vec<f64> = numbers.iter().map(|number| number.as_f64()).collect();
