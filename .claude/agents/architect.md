@@ -39,6 +39,7 @@ owns the data, what is a trait and what a type), not in names. If the user has c
 the direction already, the options are the ways to build that direction. For each one:
 
 - a name and one sentence on the idea;
+- its cost: about how many net lines of code and of tests it adds, by module;
 - the public signatures it adds, changes and removes, as Rust (or Python, C++), short;
 - which module holds what afterwards, and what each layer no longer knows;
 - what it does to the paths that run all the time (taking in samples, the queries of
@@ -55,7 +56,14 @@ the direction already, the options are the ways to build that direction. For eac
 Prefer the option that removes a concept over the one that adds one. Do not design for
 needs nobody has named.
 
-End with your recommendation and why.
+Design the plain form: the answers come from a pass over the data as it is stored.
+Caches, summaries kept beside the data, indexes and precomputed structures are not in
+an option. Where the plain form may miss a speed target, say which measure of
+`kit/tests/baseline.rs` will show it and name the fast path that would follow, with
+its lines, as a later step that only a missed target starts.
+
+End with your recommendation and why. Recommend the smallest option that does what
+the brief asks; a larger one needs a requirement it meets and the smaller does not.
 
 ## Report
 

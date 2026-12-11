@@ -77,7 +77,11 @@ unless the brief says it is the last pass.
 **Size.** Run `.claude/skills/lean-review/loc.sh <base>` (the base is the snapshot or
 the branch point in your brief, else `git merge-base HEAD main`; with the scope
 coverage, the facts of section 4 have the table) and report its table
-with the estimate from the plan or the brief. Then check the added code against
+with the **Budget** of the Agreed file or the brief, not a plan's estimate. Then name
+each new mechanism (a module, a cache or summary beside the data, a fast path, an API
+layer) and the Agreed point that fails without it. A mechanism with no such point, or
+one that only makes something faster than its target, is a must-fix finding that the
+lead puts to the user. Then check the added code against
 `.claude/skills/lean-review/RULES.md`: a copy of code that exists (search the sibling
 modules), an abstraction with one user, an option nobody sets, a check for what cannot
 happen, obsolete code left beside its replacement, tests that repeat each other. A

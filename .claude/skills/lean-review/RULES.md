@@ -51,8 +51,11 @@ Go down this list and stop at the first step that does the job.
 - **Comments say why.** No comment that repeats the name or the next line, none that
   tells what the change did. A doc comment on a public item is a line or two; more only
   where its user needs it.
-- **Nothing fast without a number.** No cache, pool, batching or hand-rolled structure
-  unless the baseline shows it is needed.
+- **Nothing fast without a missed target.** No cache, pool, batching, summary or
+  hand-rolled structure unless the baseline shows the plain form misses a target the
+  user agreed to. Build the least that reaches the target and stop: faster than the
+  target pays for no code. When the change's own choice made the code slower, that
+  choice is the first thing to question, before a fast path that makes up for it.
 - **Tests check behaviour, once.** One test per behaviour a requirement names, at the
   lowest layer that shows it. Variants of one behaviour are rows of one table-driven
   test. Set-up shared by three tests is a helper in that `tests.rs`. No test of the
@@ -63,9 +66,11 @@ Go down this list and stop at the first step that does the job.
 
 ## Budget
 
-A change says how large it will be before it is built: the plan (or the brief, without
-a plan) gives the expected net lines of code and of tests per slice. After the
-build, `loc.sh <base>` gives what it was.
+A change says how large it will be before it is built. The **Budget** of the Agreed
+file (or the brief, without one) gives the expected net lines of code and of tests,
+from what the user asked: moving code comes out near zero, and each option the user
+chose on top adds its own line. A plan splits that budget into slices; it does not set
+it. After the build, `loc.sh <base>` gives what it was.
 
 - Code more than about half again over the estimate needs a reason in the report, or a
   `/lean-review`.
@@ -86,6 +91,7 @@ and the lines it saves.
 | **One-user abstraction** | A trait, generic, wrapper, builder or config struct with one implementation or one caller. A function called once that only renames another. |
 | **Dead** | Not called outside its own tests. `#[allow(dead_code)]`. `pub` items no application, example or doc uses. Variants never built, fields never read, arguments every caller passes alike. |
 | **Speculative** | Options and settings nobody sets, feature switches, "for later" hooks. |
+| **Unneeded mechanism** | A whole cache, summary, index, estimator or API layer that no agreed point needs: it has callers and numbers, but the plain form meets every target. A fast path that makes up for a slowdown the same change caused. A requirement the change wrote only to justify its own mechanism. |
 | **Defensive** | A check repeated at each layer, a fallback for what cannot happen, errors mapped and mapped again, clamping of values that are in range by construction. |
 | **Long-hand** | A loop that is an iterator chain, a `match` that is a `map` or `?`, a hand-written `impl` that is a `derive`, a `Default` written out, getters around public data, state kept that can be computed. |
 | **Comments** | Narration, restated names, doc comments longer than the function, history ("now uses", "no longer"). |

@@ -62,6 +62,10 @@ plan across parts and the build in slices.
    from the user's view and why, how we know it works, and what is out of scope. Each
    question has a recommended option; ask nothing you can find in the code or docs.
    Aim for one round of questions and take two at most.
+   **Each option says what it costs:** about how many lines of code it adds, and what
+   it risks for speed (a new pass, a slower read, a structure to keep up to date). The
+   recommended option is the smallest one that does what the user asked; a larger one
+   says what it gives for its extra lines.
 3. **Keep the change the size it was asked for.** A related problem you find on the way
    (an older inconsistency, a state nobody handles, a colour that is off) is not added
    to the change: note it under **Follow-ups** in the Agreed file and list it in the
@@ -71,8 +75,12 @@ plan across parts and the build in slices.
    numbered points: what happens, the acceptance criteria, what is out of scope. Add
    the user's later decisions as they come. The reviewer checks the change against
    these points and your final report goes through them one by one.
-5. Tell the user the summary and which steps the change needs, and go on: their
-   answers were the OK. Work on a branch for the change (`git switch -c <change>`).
+   Add a **Budget**: the net lines of code and of tests the request needs, from the
+   user's words (moving code comes out near zero), and one more line per option the
+   user chose beyond that, with its cost from the question. The plan, the size pass and
+   the reviewers measure against this budget, not against a plan's own estimate.
+5. Tell the user the summary, the budget and which steps the change needs, and go on:
+   their answers were the OK. Work on a branch for the change (`git switch -c <change>`).
 
 ## 2. Look
 
@@ -122,8 +130,10 @@ requirements, make the edit yourself and run `cd doc && make html`.
    `LARGE.md`.
 4. A report is not proof, but `.claude/scripts/snap.sh <id> --stat` shows what changed
    without reading the diff. Files outside the brief, or a change far larger than
-   expected, are what to ask about. If the specialist reports work in another part,
-   tell the user and go on with `LARGE.md`.
+   expected, are what to ask about. When the build is more than about half again over
+   the **Budget**, stop and ask the user before the next agent: say what the extra lines
+   are and what a smaller way would give up. If the specialist reports work in another
+   part, tell the user and go on with `LARGE.md`.
 5. **Size.** Run `.claude/skills/lean-review/loc.sh <base>`. When the change adds more
    than about 150 lines of code, or more lines of tests than about one and a half
    times its code, spawn a fresh specialist of the part to run the `lean-review` skill
@@ -131,7 +141,9 @@ requirements, make the edit yourself and run `cd doc && make html`.
    the files of the change, to keep the behaviour and what the tests check, and to
    run the part's checks once at the end. Tests shrink by merging cases that check one
    behaviour into a table, not by checking less. The docs-writer may run beside it
-   when its brief says not to run cargo.
+   when its brief says not to run cargo. Show the user the review's table of
+   mechanisms: one that no Agreed point needs goes when they say so, since taking it
+   out changes behaviour or speed.
 
 ## 5. Document
 
