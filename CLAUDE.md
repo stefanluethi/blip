@@ -69,10 +69,11 @@ changed parts of a workspace crate only. The web profile is not.
 ## A change without /orchestrate
 
 Most changes are made directly: a fix, a tweak of the UI, a behaviour that the
-requirements already describe or that one sentence of the user settles. Suggest
-`/orchestrate` instead when there are choices for the user to make (a design, an API,
-a new concept), when the change spans parts, or when it alters the public API of
-`blip-kit` or `blip-proto`, the protocol or a file format. A direct change still
+requirements already describe or that one sentence of the user settles. Start the
+`orchestrate` skill yourself (Skill tool), with a line to the user that you do,
+when there are choices for the user to make (a design, an API, a new concept), when
+the change spans parts, or when it alters the public API of `blip-kit` or
+`blip-proto`, the protocol or a file format. A direct change still
 delivers all that one from `/orchestrate` does:
 
 1. **Branch.** Before the first edit, look at `git branch --show-current` and

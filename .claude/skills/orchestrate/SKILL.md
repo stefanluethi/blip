@@ -1,8 +1,7 @@
 ---
 name: orchestrate
-description: Lead a feature or change in blip from idea to reviewed code. Clarify with the user, get design options from the designer for UI changes, have the requirements engineer write the requirements, check them against what was agreed, have the part's specialist build the change, the docs-writer document it, and loop with the reviewers until requirements, code and look agree. A large change adds an architecture and a build in slices. Runs only when the user types /orchestrate.
+description: Lead a change in blip from idea to reviewed code through the specialist agents (clarify, design, requirements, build, docs, review). Use it when the change has choices for the user to make (a design, an API, a new concept), spans parts, or alters the public API of blip-kit or blip-proto, the protocol or a file format. Not for a fix or a change that one sentence settles; those are made directly (CLAUDE.md).
 argument-hint: <change>
-disable-model-invocation: true
 ---
 
 # Orchestrate a change
