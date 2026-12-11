@@ -206,8 +206,8 @@ Examples
    tool with its arguments, caps and results and of every option of
    ``blip-mcp``. It shall say that HTTP is plain, that an SSH tunnel to a loopback
    address or a trusted network is advised for another device, that files written
-   by a call land on the host of the server, and that the options ``--layout`` and
-   ``--recording`` of blip open what the server collected. The feature ``mcp``,
+   by a call land on the host of the server, and that the option ``--recording``
+   of blip opens the recording the server saved. The feature ``mcp``,
    the triggers and the server's place among the parts of the library shall be
    described for the developer of an application.
 

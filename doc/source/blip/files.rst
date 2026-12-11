@@ -60,7 +60,7 @@ and the outpost replays them. Their format is described in
 Starting with a layout and a recording
 --------------------------------------
 
-The native blip can open files at the start, e.g. what an agent collected with
+The native blip can open files at the start, e.g. a recording an agent saved with
 :doc:`/mcp/index`; the web app takes no options::
 
    blip --layout bench-layout.json --recording bench-run.blip

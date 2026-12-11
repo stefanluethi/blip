@@ -230,7 +230,7 @@ blip-kit
      they fit, else the first, lowest, highest and last sample of buckets of
      time.
    * Breaking: ``Ingest::tidy`` is gone; a store needs no work between inputs.
-   * Breaking: the MCP tool ``write_layout`` is removed, with ``mcp::layout``. An
+   * Breaking: the MCP tool ``write_layout`` is removed. An
      agent hands over a recording with ``record``, and the views are arranged in
      blip.
    * Breaking: ``workbench::presets::Storage`` is gone. ``Presets::load`` takes a
@@ -239,7 +239,7 @@ blip-kit
      ``Presets::load(|key| storage.get_string(key))``. The kept keys and strings
      are as before.
    * Breaking: ``Connections::open_names`` is gone; ``Session::open_sources``
-     gives the names of the open connections.
+     gives the names of the open sources of the session.
    * The plot curve keeps first, lowest, highest and last value of points of one
      time, and drops a point only when its time and value equal the one before.
 
@@ -280,6 +280,14 @@ Upgrading
    ``TableCell::sample`` as an index reads the ``Sample``.
 
    An application on ``blip-kit`` that implements ``Ingest`` drops ``tidy``.
+
+   An application on ``blip-kit`` that kept presets through
+   ``presets::Storage`` passes two closures to ``Presets::load`` and ``save``,
+   and one that read ``Connections::open_names`` reads
+   ``Session::open_sources``.
+
+   An agent that called the tool ``write_layout`` of ``blip-mcp`` saves the
+   recording only; the views are arranged in blip and kept there as a preset.
 
    An application on ``blip-kit`` that used ``workbench::Drop`` or ``Side``, or
    ``Layout::drop_tile``, drops them: drag and drop in the center pane is part of

@@ -58,7 +58,7 @@ the native application.
    :component: blip
    :satisfies: STK_AGENT, STK_REVIEW
    :rationale: An agent that collected data with the MCP server (:doc:`mcp-tools`)
-      launches blip with it for the user, who finds the views set up.
+      launches blip with it for the user.
 
    The native blip shall take the options ``--layout <file>`` and ``--recording
    <file>``, each alone or both, and the web app none. With ``--layout`` blip
