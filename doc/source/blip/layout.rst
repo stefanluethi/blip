@@ -5,8 +5,9 @@ The views are arranged in the center as a tree of groups: a group holds views
 and groups, stacked vertically or side by side, or shown as tabs, to any
 depth. A tab holds a view or a group directly and shows its name: the name of
 the view, or of the group. A group of tabs is one card with its tabs in a
-strip on top, and a group nested in a tab is a further row of tabs in the same
-card. There is no group of
+strip on top; a view in a tab shows its name on the tab only, and a group of
+tabs inside a tab has a thin frame around its strip and all that its open tab
+holds. There is no group of
 tabs you did not make: the layout is nothing, a view, a group of views or a
 group of tabs, like any place in it. blip starts with an empty layout that
 shows the view types (see :doc:`/blip/views/index`); click one to add a view of

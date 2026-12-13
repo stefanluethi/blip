@@ -707,12 +707,14 @@ impl Layout {
             })
             .flatten()
             .collect();
-        // the selected one, or the outermost group of tabs it is the open tab of, as it
-        // fills the card of that group
-        let mut edged = self.selected;
-        while let Some(tab) = edged.filter(|tab| tabbed.contains(tab)) {
-            edged = self.parent(tab);
-        }
+        // the selected one, or the group of tabs whose card a view in a tab fills below the
+        // tab bar; what else a tab holds lies inside the frame of its group
+        let edged = self.selected.map(|selected| match self.parent(selected) {
+            Some(group) if tabbed.contains(&selected) && self.container(selected).is_none() => {
+                group
+            }
+            _ => selected,
+        });
         // a view or tab dragged, and the empty group it is over but not inside it, which
         // egui_tiles would drop it beside, see `fill`
         let dragged = self.tree.dragged_id(ui.ctx());
@@ -747,11 +749,14 @@ impl Layout {
             filled,
             tabbed,
             edged,
+            root: self.tree.root(),
+            insets: Vec::new(),
             actions: Vec::new(),
         };
         self.tree.ui(&mut behavior, ui);
         let rename_ended = behavior.rename_ended;
         let dropped = behavior.dropped;
+        let insets = std::mem::take(&mut behavior.insets);
         let mut actions = std::mem::take(&mut behavior.actions);
         if dropped && let Some(dragged) = dragged {
             // undoing a delete would lose the drop
@@ -766,7 +771,7 @@ impl Layout {
             // the views that follow a plot shown before it show its range in the next frame
             ui.ctx().request_repaint();
         }
-        actions.extend(self.empty_groups_ui(ui));
+        actions.extend(self.empty_groups_ui(ui, &insets));
         if let Some(keep) = rename_ended {
             self.end_rename(keep);
         }
@@ -775,15 +780,16 @@ impl Layout {
         }
     }
 
-    /// Shows the types of views to add in the empty groups shown, like a new tab.
-    fn empty_groups_ui(&self, ui: &mut egui::Ui) -> Vec<Action> {
+    /// Shows the types of views to add in the empty groups shown, like a new tab, inside
+    /// `insets`, see [`Behavior::insets`].
+    fn empty_groups_ui(&self, ui: &mut egui::Ui, insets: &[egui::Rect]) -> Vec<Action> {
         let mut actions = vec![];
         for tile_id in self.tree.active_tiles() {
             if !self.container(tile_id).is_some_and(Container::is_empty) {
                 continue;
             }
             if let Some(rect) = self.tree.tiles.rect(tile_id)
-                && let Some(view_type) = view_picker(ui, rect, tile_id)
+                && let Some(view_type) = view_picker(ui, inset(insets, rect), tile_id)
             {
                 actions.push(Action::AddViewInto(tile_id, view_type));
             }
@@ -875,16 +881,25 @@ struct Behavior<'a, 'b> {
     dragged: Option<TileId>,
     /// The empty group the dragged one is over, which a drop fills, see [`Layout::fill`].
     filled: Option<egui::Rect>,
-    /// The tabs of the groups shown as tabs, which lie below the tab bar of their group,
-    /// in its card.
+    /// The tabs of the groups shown as tabs, which lie below the tab bar of their group.
+    /// A view among them is the lower part of the card of its group and shows its name
+    /// on its tab only.
     tabbed: HashSet<TileId>,
     /// The tile with the edge of what is selected.
     edged: Option<TileId>,
+    /// The root tile, which fills the pane and draws no frame.
+    root: Option<TileId>,
+    /// The areas inside the frames of the groups of tabs but the root whose open tab
+    /// holds a group, below their tab bars, outer ones first. What the open tab holds lies inside, on
+    /// the canvas, so that a group of tabs in it is a frame or card of its own, see
+    /// [`inset`].
+    insets: Vec<egui::Rect>,
     /// The changes chosen in the menus of the views and tabs.
     actions: Vec<Action>,
 }
 
-/// Height of a tab bar.
+/// Height of the row of tabs at the top of a tab bar, see
+/// [`egui_tiles::Behavior::tab_bar_height`].
 const TAB_BAR_HEIGHT: f32 = theme::BAR_HEIGHT;
 
 /// Height of the title bar of a view, which moves it by drag and drop.
@@ -947,14 +962,15 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         tile_id: TileId,
         view: &mut View,
     ) -> egui_tiles::UiResponse {
-        let card = ui.max_rect();
+        let card = inset(&self.insets, ui.max_rect());
+        let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(card));
         // select the view on any click into it, also on clicks handled by its contents
         if ui.input(|i| i.pointer.primary_pressed()) && ui.rect_contains_pointer(card) {
             *self.selected = Some(tile_id);
         }
         let tokens = ui.tokens();
         // the fill tells the card from the canvas, only the selected one is edged; a view
-        // in a tab is the lower part of the card of its group
+        // in a tab is the lower part of the card of its group, its name is on the tab
         let tabbed = self.tabbed.contains(&tile_id);
         let (corners, bar_corners) = if tabbed {
             (BOTTOM_CORNERS, egui::CornerRadius::ZERO)
@@ -1012,24 +1028,29 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
                                 .color(ui.visuals().weak_text_color()),
                         );
                         let field_size = egui::vec2(ui.available_width(), 0.0);
-                        if self.rename_ui(ui, tile_id, field_size) {
+                        if !tabbed && self.rename_ui(ui, tile_id, field_size) {
                             return None;
                         }
-                        // not selectable, a drag on it moves the view and selects no text
-                        let title = egui::Label::new(egui::RichText::new(&view.name).strong())
-                            .selectable(false)
-                            .truncate()
-                            .sense(egui::Sense::click_and_drag());
-                        let title = ui
-                            .add(title)
-                            .on_hover_cursor(egui::CursorIcon::Text)
-                            .on_hover_text("Click to rename, drag to move, right-click for more");
-                        if title.clicked() {
-                            *self.renaming = Some(Renaming {
-                                tile_id,
-                                name: view.name.clone(),
-                            });
-                        }
+                        let title = (!tabbed).then(|| {
+                            // not selectable, a drag on it moves the view and selects no text
+                            let title = egui::Label::new(egui::RichText::new(&view.name).strong())
+                                .selectable(false)
+                                .truncate()
+                                .sense(egui::Sense::click_and_drag());
+                            let title = ui
+                                .add(title)
+                                .on_hover_cursor(egui::CursorIcon::Text)
+                                .on_hover_text(
+                                    "Click to rename, drag to move, right-click for more",
+                                );
+                            if title.clicked() {
+                                *self.renaming = Some(Renaming {
+                                    tile_id,
+                                    name: view.name.clone(),
+                                });
+                            }
+                            title
+                        });
                         // what the view adds, like a legend, cut off at the menu button,
                         // unless a long title leaves no room for it
                         let rest = ui
@@ -1042,7 +1063,7 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
                                 view.title_ui(ui, self.context);
                             });
                         }
-                        Some(title)
+                        title
                     })
                     .inner
                 })
@@ -1105,6 +1126,8 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         let margin = self.tab_title_spacing(ui.visuals());
         let width = margin + galley.size().x + TAB_CLOSE_GAP + TAB_CLOSE_SIZE + TAB_CLOSE_GAP;
         let (_, rect) = ui.allocate_space(egui::vec2(width, ui.available_height()));
+        // the row is at the top of the bar, the gap below it belongs to what is below
+        let rect = rect.with_max_y(rect.top() + TAB_BAR_HEIGHT);
         // with the id of egui_tiles, which drags the tab by it
         let response = ui.interact(rect, id, egui::Sense::click_and_drag());
         response.widget_info(|| {
@@ -1181,10 +1204,9 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
             response.on_hover_text("Double-click to rename, drag to move, right-click for more");
         response.context_menu(|ui| tile_menu(ui, tile_id, &mut self.actions));
 
-        // a view is renamed in its title row, which the open tab shows, a group on its tab
-        if tiles.get_pane(&tile_id).is_none()
-            && (self.renaming.as_ref()).is_some_and(|renaming| renaming.tile_id == tile_id)
-        {
+        // what a tab holds is renamed on its tab, a view too, as its title row leaves out
+        // the name
+        if (self.renaming.as_ref()).is_some_and(|renaming| renaming.tile_id == tile_id) {
             // over the tab, which egui_tiles draws as a whole
             let rect = response.rect;
             egui::Area::new(response.id.with("rename"))
@@ -1206,15 +1228,17 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         rect: egui::Rect,
     ) {
         let tokens = style.visuals.tokens();
+        let rect = inset(&self.insets, rect);
         // the one chosen thing with an edge
         if self.edged == Some(tile_id) {
             let stroke = egui::Stroke::new(1.0, tokens.text_faint);
             painter.rect_stroke(rect, theme::CARD_RADIUS, stroke, egui::StrokeKind::Inside);
         }
         // the dragged one veiled in its place as one layer, in place of the square one of
-        // egui_tiles, see `dragged_overlay_color`
+        // egui_tiles, see `dragged_overlay_color`; every group has a name
         if self.dragged == Some(tile_id) {
-            let corners = if self.tabbed.contains(&tile_id) {
+            let view = !self.group_names.contains_key(&tile_id);
+            let corners = if view && self.tabbed.contains(&tile_id) {
                 BOTTOM_CORNERS
             } else {
                 egui::CornerRadius::from(theme::CARD_RADIUS)
@@ -1228,7 +1252,23 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
     }
 
     fn tab_bar_height(&self, _style: &egui::Style) -> f32 {
-        TAB_BAR_HEIGHT
+        // the row of tabs, then a gap that joins the open view to the row, or shows the
+        // canvas above a group in the open tab, inside the frame
+        TAB_BAR_HEIGHT + theme::GAP_SMALL
+    }
+
+    fn top_bar_right_ui(
+        &mut self,
+        tiles: &egui_tiles::Tiles<View>,
+        ui: &mut egui::Ui,
+        tile_id: TileId,
+        _tabs: &egui_tiles::Tabs,
+        _scroll_offset: &mut f32,
+    ) {
+        // the tabs end at the right of the card, see `tab_bar_left_ui`
+        if let Some(group) = tiles.rect(tile_id) {
+            ui.add_space(group.right() - inset(&self.insets, group).right());
+        }
     }
 
     fn tab_bar_left_ui(
@@ -1238,21 +1278,31 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         tile_id: TileId,
         tabs: &egui_tiles::Tabs,
     ) {
-        // the bar is the top of the card of the group, square below the bar of the group
-        // it is a tab of, and the whole card when the open tab is empty
+        // the bar is the top of the card of the group, inside the group around it: joined
+        // to the open view, or the header of a frame around a group or an empty tab, which
+        // lies inset in the frame on the canvas, so that it shows what the tab holds. The
+        // root fills the pane, which bounds it: its bar is a card of its own.
         if let Some(group) = tiles.rect(tile_id) {
-            let bar = group.with_max_y(group.top() + TAB_BAR_HEIGHT);
-            let mut corners = if self.tabbed.contains(&tile_id) {
-                egui::CornerRadius::ZERO
+            let card = inset(&self.insets, group);
+            let below = card.top() + self.tab_bar_height(ui.style());
+            let tokens = ui.tokens();
+            let bar = card.with_max_y(card.top() + TAB_BAR_HEIGHT);
+            if (tabs.active.and_then(|open| tiles.get_container(open))).is_none() {
+                ui.painter()
+                    .rect_filled(card.with_max_y(below), TOP_CORNERS, tokens.card);
+            } else if self.root == Some(tile_id) {
+                ui.painter()
+                    .rect_filled(bar, theme::CARD_RADIUS, tokens.card);
             } else {
-                TOP_CORNERS
-            };
-            if (tabs.active.and_then(|open| tiles.get_container(open)))
-                .is_some_and(Container::is_empty)
-            {
-                (corners.sw, corners.se) = (theme::CARD_RADIUS, theme::CARD_RADIUS);
+                ui.painter().rect_filled(bar, TOP_CORNERS, tokens.card);
+                let stroke = egui::Stroke::new(1.0, tokens.border_strong);
+                let inside = egui::StrokeKind::Inside;
+                (ui.painter()).rect_stroke(card, theme::CARD_RADIUS, stroke, inside);
+                let gap = egui::Vec2::splat(theme::GAP_SMALL);
+                let content = egui::Rect::from_min_max(card.min + gap, card.max - gap);
+                self.insets.push(content.with_min_y(below));
             }
-            ui.painter().rect_filled(bar, corners, ui.tokens().card);
+            ui.add_space(card.left() - group.left());
         }
         // the first tab clears the rounded corner
         ui.add_space(theme::GAP_SMALL);
@@ -1334,7 +1384,7 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         let stroke = theme::drop_stroke(visuals, 1.0);
         let fill = stroke.color.gamma_multiply(0.15);
         painter.rect(
-            self.filled.unwrap_or(preview_rect),
+            inset(&self.insets, self.filled.unwrap_or(preview_rect)),
             theme::CARD_RADIUS,
             fill,
             stroke,
@@ -1354,6 +1404,15 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
     fn simplification_options(&self) -> egui_tiles::SimplificationOptions {
         SIMPLIFY
     }
+}
+
+/// Where the tile laid out at `rect` is painted: inside the innermost of `insets` it lies
+/// in, see [`Behavior::insets`], as egui_tiles lays out what a tab holds at the full
+/// width of its group.
+fn inset(insets: &[egui::Rect], rect: egui::Rect) -> egui::Rect {
+    (insets.iter().rev())
+        .find(|inset| inset.intersects(rect) && rect.top() >= inset.top())
+        .map_or(rect, |inset| rect.intersect(*inset))
 }
 
 #[cfg(test)]

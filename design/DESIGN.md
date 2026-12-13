@@ -72,7 +72,8 @@ oscilloscope, not like a web app.
   - Live while following is inverted like Record (`theme::invert_buttons`); the two are
     never inverted at once, as Record is inverted only while not recording.
 - Lines that stay: the frames of text and search
-  fields, the edges of popups, the edge of the selected view, the separators of menus and
+  fields, the edges of popups, the edge of the selected view, the outline of a tab group
+  that is not the root tile and whose open tab holds a group, the separators of menus and
   tooltips, the rows of tables, the grid of a plot, the thumb and ticks of the timeline
   ruler and the ring of the keyboard focus. The frames of buttons and other click
   controls, and the edge of the open tab, are not among them. Guarded by `states-canvas`,
@@ -169,12 +170,27 @@ oscilloscope, not like a web app.
   group, a tab group with one empty tab), and arranged by dragging. There is no layout panel.
 - There is no root tab group: the layout is nothing (the picker), a view, a split or a tab
   group, and the first view sits bare on the canvas. A tab holds a view or a group
-  directly and shows its name. A tab group is one card, the outermost too: its tabs are a
-  `card` strip, the rounded top of the card with no line under it, and the open view is
-  its body with its title bar. A nested group is a further tab row in the same card, no
-  frame or padding. An empty tab shows the picker on the canvas. Every tab bar has a +
-  after its tabs, which adds an empty tab. The edge of the selected view in a tab goes
-  around the whole tab card. A drop on a tab row makes the dragged one a tab, on the middle
+  directly and shows its name. Its tabs are a `card` strip with no line under it. When
+  the open tab holds a view, the tab group is one card: the strip is its rounded top and
+  the view its body with its title bar; the card is the boundary. When the open tab
+  holds a group or is empty, a tab group that is not the root tile is a frame with the
+  strip as its header: a 1 px outline in `border_strong` (`border` does not show on the
+  light canvas), rounded as the cards, around the strip and all the tab holds, the strip
+  filling the top of the frame to the outline. What the tab
+  holds lies on the canvas inside it, `GAP_SMALL` below the strip and from the outline on
+  the left, right and bottom, so that it shows which views a tab holds. A nested tab group
+  is a frame or card of its own in that frame, inset by `GAP_SMALL` at each level, and an
+  empty tab shows the picker there. The tab group that is the root tile fills the pane,
+  which bounds it, and draws no frame: its strip is a card of its own with all corners
+  rounded, and what its open tab holds starts `GAP_SMALL` below the strip at the full
+  width of the pane. The title bar of a view in a tab leaves out the name,
+  which its tab shows; the icon, the legend and the ⋯ stay in place, and the view is
+  renamed on its tab. Every tab bar has a + after its tabs, which adds an empty tab. The
+  edge of the selected view (`text_faint`) goes around its card, for a view in a tab the
+  card of its tab group, and that of a selected group or empty tab around what the tab
+  holds, inside the frame; it is a step stronger than the outline, which stays quiet
+  (shots `layout-tab-group-in-tab`, `layout-nested-tabs`, `layout-selected`). A drop on
+  a tab row makes the dragged one a tab, on the middle
   of a view makes a tab group with a tab for each, on a side places it there, on the zone
   along the edge of a group splits the whole group; the zones, which one wins and the
   preview are those of egui_tiles. The preview is an outline (`drop_stroke`, 1 px) with a

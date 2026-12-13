@@ -651,9 +651,13 @@ the preview. Groups nest to any depth.
   of icon buttons, or one menu button.
 * Every group of tabs is drawn as one card: the ``card`` tab strip is its
   rounded top, with no line under it, and the open view is the body with its
-  title bar. A group nested in a tab is a further tab row in the same card. A
+  title bar. A view in a tab leaves its name out of its title bar. What a tab
+  holds as a group lies ``GAP_SMALL`` below the strip. A group of tabs that is
+  not the root tile (``Behavior::root``), and whose open tab holds a group or
+  is empty, draws a 1 px ``border_strong`` outline around its strip and what
+  the tab holds, which lies ``GAP_SMALL`` inside it (``Behavior::insets``). A
   view is a card edged only while it is selected; for a view in a tab, the edge
-  goes around the whole card of the tabs. An empty tab shows its view picker on
+  goes around the card of its own group of tabs. An empty tab shows its view picker on
   the canvas. The centre pane keeps ``GAP`` (8) on all four sides
   (``CENTRE_MARGIN`` in ``app.rs``).
 * ``Arrange › Tabs`` turns the group into tabs; each child gets a tab named

@@ -50,13 +50,15 @@ blip
      theme.
    * The layout uses the drag and drop of ``egui_tiles``. A tab holds a view or
      a group directly and shows its name; a tab no longer wraps a view in a
-     group. A group of tabs is one card with its tab bar as the top and a
-     nested group as a further row of tabs, not a frame with padding around it.
+     group. A view in a tab leaves its name out of its title row and is renamed
+     on its tab. A group of tabs is one card with its tab bar as the top; a
+     group of tabs inside a tab has a thin frame around its tab bar and all that
+     its open tab holds, so that one sees what a tab contains.
      A drop is outlined on the half or the middle of the view it lands on, or on
      the zone along the edge of a group, and filled lightly; the one whose
      center is nearest wins, and a drop onto an empty tab fills it. A row in a
      row merges and loses its name. The edge of a selected view in a tab goes
-     around the whole card of the tabs. A view dropped at the side of another
+     around the card of its group of tabs. A view dropped at the side of another
      in a tab keeps its name on the tab.
    * The centre pane has the same gap of 8 on all four sides; the top one was 2.
    * A tab group is a frame, not a card: a canvas body with the tabs in a strip

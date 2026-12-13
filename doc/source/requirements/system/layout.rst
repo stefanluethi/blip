@@ -26,7 +26,9 @@ Views, tabs and groups of the layout, and their properties.
 
    A tab of a group shown as tabs shall hold a view or a group directly, with
    no group around a view, and shall show the name of what it holds: the name
-   of the view, or of the group. A view in a tab shall keep its title row. A
+   of the view, or of the group. A view in a tab shall keep its title row with
+   its icon, legend and menu but without its name, which its tab shows; it
+   shall be renamed on its tab. A
    click on a tab shall select it and a double click shall rename what it holds.
    A tab hovered shall show a ✕ that deletes it with what it holds, and its
    tooltip shall say how to rename and to move it. This shall hold for the tabs
@@ -264,14 +266,17 @@ Views, tabs and groups of the layout, and their properties.
    :status: implemented
    :component: blip, blip-kit
    :satisfies: STK_LIVE_OBSERVE
-   :rationale: A group of tabs is one card with its tab bar on top, so that groups inside groups add a row of tabs and not a frame each.
+   :rationale: A group of tabs is one card with its tab bar on top, so that a tab shows what it holds: a group in a tab has a thin frame around it, the outermost group none, as all of the canvas belongs to it.
 
    blip shall show every group shown as tabs, at any depth and the outermost one
-   too, as one card: its tab bar on top, joined to the open view or group
-   below, with the **+** after the last tab; no tab row shall span the width of
-   the canvas. A group shown as tabs inside a tab of another shall show as a
-   further row of tabs in the same card, above its open content. A view in a
-   tab shall keep its title row below the tab bar, and a view shall lie on the
+   too, as one card: its tab bar on top, joined to the open view below, with the **+** after the last tab; no tab row shall span the width of
+   the canvas. What a tab holds as a group shall lie a small gap below the tab bar.
+   A group shown as tabs that is not the outermost one, and whose open tab
+   holds a group or is empty, shall have a thin outline around its tab bar and
+   all that its open tab holds, with what it holds a small gap inside the
+   outline, at each level; the outermost group shall have no outline, and what
+   its open tab holds shall take the full width of the canvas. A view in a
+   tab shall keep its title row below the tab bar, without its name, and a view shall lie on the
    canvas at every depth, also when it is the only view of a tab, without an edge
    unless it is the selected view (:need:`REQ_APP_HL_CHOSEN`). The titles of
    tabs shall not be cut off. An empty tab shall show the view types
@@ -279,7 +284,7 @@ Views, tabs and groups of the layout, and their properties.
    shall be the same in the light and the dark theme.
 
    That a group of tabs is one card with its tab bar on top, and that a nested
-   group is a further tab row in it, is checked by eye in the screenshot
+   group has its frame, is checked by eye in the screenshot
    (design review).
 
 .. req:: The empty part of a nested tab row
