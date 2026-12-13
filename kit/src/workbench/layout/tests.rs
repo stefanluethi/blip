@@ -1440,6 +1440,119 @@ fn a_nested_tab_tells_how_to_rename_and_move_it() {
 }
 
 #[test]
+fn a_view_in_a_tab_shows_its_name_on_the_tab_only_and_is_renamed_there() {
+    // verifies REQ_LAY_TABS
+    let (layout, n, mut harness) = nested_harness(default_builder());
+    // Plot 1 is a tab of Group 1, XY 1 lies in a split
+    for (view, row) in [(n.plot, n.tabs2), (n.xy, n.xy)] {
+        let name = layout.borrow().name(view).to_owned();
+        let row = rect_of(&layout, row);
+        let row = row.with_max_y(row.top() + TAB_BAR_HEIGHT);
+        let shown: Vec<_> = harness.get_all_by_label(&name).collect();
+        assert_eq!(shown.len(), 1, "{name}");
+        assert!(row.contains(shown[0].rect().center()), "{name}");
+        layout.borrow_mut().start_rename(view);
+        harness.run();
+        let field = harness.get_by_label("Name").rect();
+        assert!(row.contains(field.center()), "{name}: {field:?} in {row:?}");
+        layout.borrow_mut().end_rename(false);
+        harness.run();
+    }
+    // the menu of each view shown stays in its title row
+    let menus = harness.get_all_by_label(egui_phosphor::regular::DOTS_THREE);
+    assert_eq!(menus.count(), 4);
+}
+
+#[test]
+fn a_group_of_tabs_in_a_tab_is_inset_below_the_tab_bar_around_it() {
+    // verifies REQ_LAY_CARD
+    let tabs = || {
+        let plot = view_node(ViewType::Plot, "Plot 1");
+        group_node("Tabs", GroupKind::Tabs, Some(0), vec![plot])
+    };
+    // the tab of the view and the menu in its title row, in a tab of the root, which
+    // draws no frame
+    let shown = |node| {
+        let root = group_node("Root", GroupKind::Tabs, Some(0), vec![node]);
+        let layout = Rc::new(RefCell::new(layout_of(root)));
+        let mut harness = center_harness(layout);
+        harness.run();
+        let menu = harness.get_by_label(egui_phosphor::regular::DOTS_THREE);
+        (harness.get_by_label("Plot 1").rect(), menu.rect())
+    };
+    let (tab, menu) = shown(tabs());
+    let outer = group_node("Outer", GroupKind::Tabs, Some(0), vec![tabs()]);
+    let (inner_tab, inner_menu) = shown(outer);
+    let gap = theme::GAP_SMALL;
+    assert_eq!(
+        inner_tab.min - tab.min,
+        egui::vec2(gap, TAB_BAR_HEIGHT + gap)
+    );
+    assert_eq!(menu.right() - inner_menu.right(), gap);
+}
+
+#[test]
+fn the_frame_of_a_group_of_tabs_encloses_its_tab_bar_and_what_its_open_tab_holds() {
+    let nested = nested_saved().expect("a layout");
+    let gap = theme::GAP_SMALL;
+    for (node, framed) in [
+        // verifies REQ_LAY_CARD
+        (
+            group_node("Root", GroupKind::Tabs, Some(0), vec![nested.clone()]),
+            true,
+        ),
+        // verifies REQ_LAY_CARD
+        (nested, false),
+    ] {
+        let layout = Rc::new(RefCell::new(layout_of(node)));
+        let mut harness = center_harness_with(layout.clone(), default_builder());
+        harness.run();
+        let tokens = harness.ctx.global_style().visuals.tokens();
+        let rects = crate::widgets::testing::painted_rects(&harness.output().shapes);
+        // the group of tabs that holds Tab 1, a group, is framed unless it is the root;
+        // the others hold a view each and are cards
+        let tab = named(&layout.borrow(), "Tab 1");
+        let group = layout.borrow().parent(tab).expect("a group of tabs");
+        let group = rect_of(&layout, group);
+        let outline = egui::Stroke::new(1.0, tokens.border_strong);
+        let frames: Vec<_> = (rects.iter())
+            .filter(|shape| shape.stroke == outline)
+            .map(|shape| shape.rect)
+            .collect();
+        let bar = group.with_max_y(group.top() + TAB_BAR_HEIGHT);
+        let tab = harness.get_by_label("Tab 1").rect();
+        assert!(bar.contains_rect(tab), "{tab:?} in {bar:?}");
+        // the cards of the views of the open tab fill the group below the bar, inset in
+        // a frame
+        let content = if framed {
+            assert_eq!(frames, [group]);
+            egui::Rect::from_min_max(
+                group.min + egui::Vec2::splat(gap),
+                group.max - egui::Vec2::splat(gap),
+            )
+        } else {
+            assert_eq!(frames, []);
+            group
+        };
+        let content = content.with_min_y(bar.bottom() + gap);
+        let cards = ["XY 1", "Plot 1", "Table 1", "States 1"].map(|view| {
+            let center = rect_of(&layout, named(&layout.borrow(), view)).center();
+            (rects.iter())
+                .find(|shape| shape.fill == tokens.card && shape.rect.contains(center))
+                .expect("the card of a view")
+                .rect
+        });
+        for card in cards {
+            assert!(content.contains_rect(card), "{card:?} in {content:?}");
+        }
+        let all = cards
+            .into_iter()
+            .fold(egui::Rect::NOTHING, egui::Rect::union);
+        assert_eq!(all, content, "framed: {framed}");
+    }
+}
+
+#[test]
 fn empty_group_from_the_menu_adds_a_tab_group_with_one_empty_tab() {
     // verifies REQ_LAY_ADD_MENU, REQ_LAY_NEST
     let check = |n: &Nested, new: TileId, group_name: &str| {
