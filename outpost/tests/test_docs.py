@@ -170,7 +170,7 @@ def mcp_options() -> list:
 
 def test_the_mcp_tools_are_found():
     # verifies REQ_DOC_MCP
-    assert len(mcp_tools()) == 11 and len(mcp_options()) == 6
+    assert len(mcp_tools()) == 10 and len(mcp_options()) == 6
 
 
 @pytest.mark.parametrize("tool", mcp_tools())
