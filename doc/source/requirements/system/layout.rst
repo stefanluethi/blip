@@ -266,16 +266,17 @@ Views, tabs and groups of the layout, and their properties.
    :status: implemented
    :component: blip, blip-kit
    :satisfies: STK_LIVE_OBSERVE
-   :rationale: A group of tabs is one card with its tab bar on top, so that a tab shows what it holds: a group in a tab has a thin frame around it, the outermost group none, as all of the canvas belongs to it.
+   :rationale: A group of tabs is one card with its tab bar on top, so that a tab shows what it holds: a group of tabs that holds several things has a thin frame around them, but for the one that is the whole layout, as all of the canvas belongs to it.
 
-   blip shall show every group shown as tabs, at any depth and the outermost one
-   too, as one card: its tab bar on top, joined to the open view below, with the **+** after the last tab; no tab row shall span the width of
+   blip shall show every group shown as tabs whose open tab holds a view, at any
+   depth, as one card: its tab bar on top, joined to the open view below. Every
+   tab bar shall have the **+** after the last tab; no tab row shall span the width of
    the canvas. What a tab holds as a group shall lie a small gap below the tab bar.
-   A group shown as tabs that is not the outermost one, and whose open tab
+   A group shown as tabs that is not the whole layout, and whose open tab
    holds a group or is empty, shall have a thin outline around its tab bar and
    all that its open tab holds, with what it holds a small gap inside the
-   outline, at each level; the outermost group shall have no outline, and what
-   its open tab holds shall take the full width of the canvas. A view in a
+   outline, at each level; the group shown as tabs that is the whole layout
+   shall have no outline, and what its open tab holds shall take the full width of the canvas. A view in a
    tab shall keep its title row below the tab bar, without its name, and a view shall lie on the
    canvas at every depth, also when it is the only view of a tab, without an edge
    unless it is the selected view (:need:`REQ_APP_HL_CHOSEN`). The titles of

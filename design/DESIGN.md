@@ -73,7 +73,7 @@ oscilloscope, not like a web app.
     never inverted at once, as Record is inverted only while not recording.
 - Lines that stay: the frames of text and search
   fields, the edges of popups, the edge of the selected view, the outline of a tab group
-  that is not the root tile and whose open tab holds a group, the separators of menus and
+  that is not the root tile and whose open tab holds a group or is empty, the separators of menus and
   tooltips, the rows of tables, the grid of a plot, the thumb and ticks of the timeline
   ruler and the ring of the keyboard focus. The frames of buttons and other click
   controls, and the edge of the open tab, are not among them. Guarded by `states-canvas`,
