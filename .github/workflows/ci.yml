@@ -32,7 +32,7 @@ jobs:
       - run: ./check.sh --fast
       # the snapshot suite, as check.sh runs it without --fast, with lavapipe, the
       # renderer of the references
-      - run: sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends mesa-vulkan-drivers
       - run: TZ=UTC cargo test --quiet --release --workspace --all-targets --all-features -- --ignored app::screenshots
       # the API docs, as check.sh builds them without --fast: a broken link fails here,
       # not on docs.rs
@@ -48,5 +48,5 @@ jobs:
       - uses: astral-sh/setup-uv@v10.4.2
       # the tests of `blip-outpost protobuf` compile schemas with protoc (3.15 or newer) and
       # its standard includes, e.g. google/protobuf/descriptor.proto
-      - run: sudo apt-get install -y --no-install-recommends protobuf-compiler libprotobuf-dev
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends protobuf-compiler libprotobuf-dev
       - run: uv run --locked pytest
