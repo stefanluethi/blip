@@ -550,6 +550,60 @@ fn switching_tabs_keeps_the_selected_view_and_the_open_tab_is_selected_by_a_clic
     assert_eq!(layout.borrow().selected, Some(tab));
 }
 
+#[test]
+fn a_selected_view_in_a_tab_that_is_not_open_has_no_edge() {
+    // verifies REQ_APP_HL_CHOSEN
+    let held = vec![
+        view_node(ViewType::Logs, "Logs 1"),
+        view_node(ViewType::Table, "Table 1"),
+    ];
+    let tabs = vec![
+        view_node(ViewType::Plot, "Plot 1"),
+        group_node("Tab 2", GroupKind::Vertical, None, held),
+    ];
+    let pages = group_node("Pages", GroupKind::Tabs, Some(0), tabs);
+    let mut layout = layout_of(group_node("Root", GroupKind::Tabs, Some(0), vec![pages]));
+    let plot = named(&layout, "Plot 1");
+    layout.select(plot);
+    let layout = Rc::new(RefCell::new(layout));
+    let mut harness = center_harness(layout.clone());
+    harness.run();
+    // the card of the group of tabs, which the view in the open tab fills below the bar
+    let pages = rect_of(&layout, named(&layout.borrow(), "Pages"));
+    let edges = |harness: &Harness<'static>| -> Vec<egui::Rect> {
+        let faint = harness.ctx.global_style().visuals.tokens().text_faint;
+        (crate::widgets::testing::painted_rects(&harness.output().shapes).into_iter())
+            .filter(|shape| shape.stroke == egui::Stroke::new(1.0, faint))
+            .map(|shape| shape.rect)
+            .collect()
+    };
+    assert_eq!(edges(&harness), [pages]);
+    // the tab that holds a group, which frames the group of tabs
+    harness.get_by_label("Tab 2").click();
+    harness.run();
+    assert_eq!(edges(&harness), []);
+    harness.get_by_label("Plot 1").click();
+    harness.run();
+    assert_eq!(edges(&harness), [pages]);
+    assert_eq!(layout.borrow().selected, Some(plot));
+}
+
+#[test]
+fn the_scroll_arrows_of_a_row_of_tabs_that_overflows_are_centred_on_it() {
+    let views = (1..=12)
+        .map(|i| view_node(ViewType::Logs, &format!("Logs {i}")))
+        .collect();
+    let tabs = group_node("Root", GroupKind::Tabs, Some(0), views);
+    let layout = Rc::new(RefCell::new(layout_of(tabs)));
+    let mut harness = center_harness(layout.clone());
+    harness.run();
+    let row = rect_of(&layout, root(&layout.borrow()));
+    let centre = row.top() + TAB_BAR_HEIGHT / 2.0;
+    let arrow = harness.get_by_label("Scroll tabs right").rect();
+    let tab = harness.get_by_label("Logs 1").rect();
+    assert_eq!((arrow.center().y, tab.center().y), (centre, centre));
+}
+
 /// The number of groups shown as tabs in `layout`.
 fn tab_groups(layout: &Layout) -> usize {
     (layout.tree.tiles.iter())
@@ -1526,10 +1580,7 @@ fn the_frame_of_a_group_of_tabs_encloses_its_tab_bar_and_what_its_open_tab_holds
         // a frame
         let content = if framed {
             assert_eq!(frames, [group]);
-            egui::Rect::from_min_max(
-                group.min + egui::Vec2::splat(gap),
-                group.max - egui::Vec2::splat(gap),
-            )
+            group.shrink(gap)
         } else {
             assert_eq!(frames, []);
             group
@@ -1742,6 +1793,18 @@ fn drag_view(
     drag(harness, from, to);
 }
 
+/// Drags the pointer from `from` to `to` as `drag` does, up to the drop.
+fn drag_over(harness: &mut Harness<'static>, from: egui::Pos2, to: egui::Pos2) {
+    harness.hover_at(from);
+    harness.run();
+    harness.drag_at(from);
+    harness.run();
+    for step in 1..=5 {
+        harness.hover_at(from + (to - from) * step as f32 / 5.0);
+        harness.run();
+    }
+}
+
 /// The middle of the left or right half of `rect`, a drop zone of a view.
 fn half(rect: egui::Rect, right: bool) -> egui::Pos2 {
     let quarter = rect.width() / 4.0;
@@ -1828,6 +1891,57 @@ fn a_dragged_tab_moves_with_its_views_and_is_selected_unless_it_merges() {
 }
 
 #[test]
+fn the_outline_of_a_drop_lies_in_a_frame_only_for_a_drop_into_it() {
+    // a group of tabs framed around a group, beside a view
+    let held = vec![
+        view_node(ViewType::Plot, "Plot 1"),
+        view_node(ViewType::Table, "Table 1"),
+    ];
+    let framed = group_node(
+        "Framed",
+        GroupKind::Tabs,
+        Some(0),
+        vec![group_node("Tab 2", GroupKind::Vertical, None, held)],
+    );
+    let logs = view_node(ViewType::Logs, "Logs 1");
+    let row = group_node("Tab 1", GroupKind::Horizontal, None, vec![framed, logs]);
+    let root = group_node("Root", GroupKind::Tabs, Some(0), vec![row]);
+    for into in [
+        // verifies REQ_LAY_DROP_ZONES
+        false, // the bottom of the frame: a new group wraps it
+        // verifies REQ_LAY_DROP_ZONES
+        true, // the right of Plot 1, laid out at the width of the frame
+    ] {
+        let layout = Rc::new(RefCell::new(layout_of(root.clone())));
+        let mut harness = center_harness(layout.clone());
+        harness.run();
+        let rect = |name| rect_of(&layout, named(&layout.borrow(), name));
+        let frame = rect("Framed");
+        let (to, outline) = if into {
+            let gap = theme::GAP_SMALL;
+            let content = (frame.shrink(gap)).with_min_y(frame.top() + TAB_BAR_HEIGHT + gap);
+            let plot = rect("Plot 1");
+            let right = plot.split_left_right_at_fraction(0.5).1;
+            (half(plot, true), right.intersect(content))
+        } else {
+            let bottom = frame.split_top_bottom_at_fraction(0.5).1;
+            (bottom.center(), bottom)
+        };
+        let logs = rect("Logs 1");
+        let from = egui::pos2(logs.center().x, logs.top() + TITLE_BAR_HEIGHT / 2.0);
+        drag_over(&mut harness, from, to);
+        let stroke = theme::drop_stroke(&harness.ctx.global_style().visuals, 1.0);
+        let rects = crate::widgets::testing::painted_rects(&harness.output().shapes);
+        let drops: Vec<_> = (rects.iter())
+            .filter(|shape| shape.stroke == stroke)
+            .map(|shape| (shape.rect, shape.fill))
+            .collect();
+        let fill = stroke.color.gamma_multiply(0.15);
+        assert_eq!(drops, [(outline, fill)], "into: {into}, frame: {frame:?}");
+    }
+}
+
+#[test]
 fn a_view_that_is_the_whole_layout_is_not_dragged() {
     // verifies REQ_LAY_DRAG
     let layout = Rc::new(RefCell::new(layout_of(view_node(ViewType::Plot, "Plot 1"))));
@@ -1835,15 +1949,7 @@ fn a_view_that_is_the_whole_layout_is_not_dragged() {
     harness.run();
     let rect = rect_of(&layout, root(&layout.borrow()));
     let from = egui::pos2(rect.center().x, rect.top() + TITLE_BAR_HEIGHT / 2.0);
-    // as `drag` does, up to the drop
-    harness.hover_at(from);
-    harness.run();
-    harness.drag_at(from);
-    harness.run();
-    for step in 1..=5 {
-        harness.hover_at(from + (half(rect, true) - from) * step as f32 / 5.0);
-        harness.run();
-    }
+    drag_over(&mut harness, from, half(rect, true));
     assert_eq!(layout.borrow().tree.dragged_id(&harness.ctx), None);
 }
 

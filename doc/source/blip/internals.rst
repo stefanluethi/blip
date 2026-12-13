@@ -649,7 +649,7 @@ the preview. Groups nest to any depth.
 * ``picker.rs`` draws the view types of an empty tab, and of the empty layout.
   ``view_picker`` picks a form from the room it has: buttons with a name, a row
   of icon buttons, or one menu button.
-* Every group of tabs is drawn as one card: the ``card`` tab strip is its
+* Every group of tabs whose open tab holds a view is drawn as one card: the ``card`` tab strip is its
   rounded top, with no line under it, and the open view is the body with its
   title bar. A view in a tab leaves its name out of its title bar. What a tab
   holds as a group lies ``GAP_SMALL`` below the strip. A group of tabs that is

@@ -51,9 +51,10 @@ blip
    * The layout uses the drag and drop of ``egui_tiles``. A tab holds a view or
      a group directly and shows its name; a tab no longer wraps a view in a
      group. A view in a tab leaves its name out of its title row and is renamed
-     on its tab. A group of tabs is one card with its tab bar as the top; a
-     group of tabs inside a tab has a thin frame around its tab bar and all that
-     its open tab holds, so that one sees what a tab contains.
+     on its tab. A group of tabs with a view open is one card with its tab bar as
+     the top; one that is not the whole layout and whose open tab holds a group
+     or is empty has a thin frame around its tab bar and all that its open tab
+     holds, so that one sees what a tab contains.
      A drop is outlined on the half or the middle of the view it lands on, or on
      the zone along the edge of a group, and filled lightly; the one whose
      center is nearest wins, and a drop onto an empty tab fills it. A row in a

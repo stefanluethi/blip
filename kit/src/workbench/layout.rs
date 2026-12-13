@@ -708,8 +708,11 @@ impl Layout {
             .flatten()
             .collect();
         // the selected one, or the group of tabs whose card a view in a tab fills below the
-        // tab bar; what else a tab holds lies inside the frame of its group
-        let edged = self.selected.map(|selected| match self.parent(selected) {
+        // tab bar; what else a tab holds lies inside the frame of its group. One in a tab
+        // that is not open has no edge.
+        let shown = self.tree.active_tiles();
+        let edged = self.selected.filter(|selected| shown.contains(selected));
+        let edged = edged.map(|selected| match self.parent(selected) {
             Some(group) if tabbed.contains(&selected) && self.container(selected).is_none() => {
                 group
             }
@@ -890,9 +893,9 @@ struct Behavior<'a, 'b> {
     /// The root tile, which fills the pane and draws no frame.
     root: Option<TileId>,
     /// The areas inside the frames of the groups of tabs but the root whose open tab
-    /// holds a group, below their tab bars, outer ones first. What the open tab holds lies inside, on
-    /// the canvas, so that a group of tabs in it is a frame or card of its own, see
-    /// [`inset`].
+    /// holds a group or is empty, below their tab bars, outer ones first. What the open
+    /// tab holds lies inside, on the canvas, so that a group of tabs in it is a frame or
+    /// card of its own, see [`inset`].
     insets: Vec<egui::Rect>,
     /// The changes chosen in the menus of the views and tabs.
     actions: Vec<Action>,
@@ -1126,8 +1129,10 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         let margin = self.tab_title_spacing(ui.visuals());
         let width = margin + galley.size().x + TAB_CLOSE_GAP + TAB_CLOSE_SIZE + TAB_CLOSE_GAP;
         let (_, rect) = ui.allocate_space(egui::vec2(width, ui.available_height()));
-        // the row is at the top of the bar, the gap below it belongs to what is below
-        let rect = rect.with_max_y(rect.top() + TAB_BAR_HEIGHT);
+        // the row is at the top of the bar, the gap below it belongs to what is below;
+        // the space reaches above the bar, see `top_bar_right_ui`
+        let top = rect.bottom() - self.tab_bar_height(ui.style());
+        let rect = rect.with_min_y(top).with_max_y(top + TAB_BAR_HEIGHT);
         // with the id of egui_tiles, which drags the tab by it
         let response = ui.interact(rect, id, egui::Sense::click_and_drag());
         response.widget_info(|| {
@@ -1268,6 +1273,13 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         // the tabs end at the right of the card, see `tab_bar_left_ui`
         if let Some(group) = tiles.rect(tile_id) {
             ui.add_space(group.right() - inset(&self.insets, group).right());
+            // egui_tiles centres its scroll arrows in the bar, the row and the gap below:
+            // reaching the gap's height above the bar centres them on the row
+            let x = ui.cursor().max.x;
+            let above = group.top() - theme::GAP_SMALL..=group.top();
+            let spacing = std::mem::take(&mut ui.spacing_mut().item_spacing.x);
+            ui.advance_cursor_after_rect(egui::Rect::from_x_y_ranges(x..=x, above));
+            ui.spacing_mut().item_spacing.x = spacing;
         }
     }
 
@@ -1298,8 +1310,7 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
                 let stroke = egui::Stroke::new(1.0, tokens.border_strong);
                 let inside = egui::StrokeKind::Inside;
                 (ui.painter()).rect_stroke(card, theme::CARD_RADIUS, stroke, inside);
-                let gap = egui::Vec2::splat(theme::GAP_SMALL);
-                let content = egui::Rect::from_min_max(card.min + gap, card.max - gap);
+                let content = card.shrink(theme::GAP_SMALL);
                 self.insets.push(content.with_min_y(below));
             }
             ui.add_space(card.left() - group.left());
@@ -1376,15 +1387,22 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
         &self,
         visuals: &egui::Visuals,
         painter: &egui::Painter,
-        _parent_rect: Option<egui::Rect>,
+        parent_rect: Option<egui::Rect>,
         preview_rect: egui::Rect,
     ) {
         // where the drop lands, not the group it goes into; all of an empty group, which
-        // the drop fills
+        // the drop fills. Clipped where the parent is painted: a drop on a side of a
+        // framed group wraps it and lands outside its frame.
         let stroke = theme::drop_stroke(visuals, 1.0);
         let fill = stroke.color.gamma_multiply(0.15);
+        let rect = match self.filled {
+            Some(filled) => inset(&self.insets, filled),
+            None => {
+                preview_rect.intersect(inset(&self.insets, parent_rect.unwrap_or(preview_rect)))
+            }
+        };
         painter.rect(
-            inset(&self.insets, self.filled.unwrap_or(preview_rect)),
+            rect,
             theme::CARD_RADIUS,
             fill,
             stroke,
