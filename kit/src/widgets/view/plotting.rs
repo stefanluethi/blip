@@ -130,11 +130,24 @@ pub(super) fn plot_array(
         .enumerate()
         .map(|(index, &value)| [index as f64, value])
         .collect();
-    let line_style = style.plot_style(&values, plot_ui.transform());
-    plot_lines(name, &values, color, (line_style, width), plot_ui);
+    plot_curve(name, &values, color, (style, width), points, plot_ui);
+}
+
+/// Draws a line through `curve`, in `style` and `width` points wide, with its points
+/// marked as `points` says.
+pub(super) fn plot_curve(
+    name: &str,
+    curve: &[[f64; 2]],
+    color: egui::Color32,
+    (style, width): (LineStyle, f32),
+    points: ShowPoints,
+    plot_ui: &mut egui_plot::PlotUi<'_>,
+) {
+    let line_style = style.plot_style(curve, plot_ui.transform());
+    plot_lines(name, curve, color, (line_style, width), plot_ui);
     let width = plot_ui.transform().frame().width();
-    if style.marks_points(points, values.len(), width) {
-        plot_points(name, &values, color, POINT_RADIUS, plot_ui);
+    if style.marks_points(points, curve.len(), width) {
+        plot_points(name, curve, color, POINT_RADIUS, plot_ui);
     }
 }
 

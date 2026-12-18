@@ -622,6 +622,106 @@ fn hovering_arrays_shows_the_element_under_the_pointer() {
 }
 
 #[test]
+fn arrays_of_two_columns_or_two_rows_are_pairs_of_x_and_y() {
+    // verifies REQ_VIS_XY_ARRAYS
+    let numbers: Vec<Number> = (0..6).map(|i| Number::Float(f64::from(i))).collect();
+    let cases: [(&[usize], Vec<[f64; 2]>); 5] = [
+        (&[3, 2], vec![[0.0, 1.0], [2.0, 3.0], [4.0, 5.0]]),
+        (&[2, 3], vec![[0.0, 3.0], [1.0, 4.0], [2.0, 5.0]]),
+        // two columns win over two rows
+        (&[2, 2], vec![[0.0, 1.0], [2.0, 3.0]]),
+        (&[6], (0..6).map(|i| [f64::from(i), f64::from(i)]).collect()),
+        // no sample at the cursor
+        (&[3, 2], vec![]),
+    ];
+    for (shape, points) in cases {
+        let len = if points.is_empty() {
+            0
+        } else {
+            shape.iter().product()
+        };
+        assert_eq!(array_points(shape, &numbers[..len]), points, "{shape:?}");
+    }
+    // other 2D arrays are not shown apart
+    assert!(pairs(&[3, 3]).is_none());
+    assert!(pairs(&[2, 2, 2]).is_none());
+}
+
+#[test]
+fn an_array_of_pairs_is_plotted_and_hovered_as_points() {
+    // verifies REQ_VIS_TOOLTIP, REQ_VIS_XY_ARRAYS
+    // `path` of two rows, x then y, with the points (0, 5), (10, 30) and (20, 15),
+    // and a 1D array `adc` checked with it, in two samples
+    let floats = |values: [f64; 3]| Data::Array(values.map(Data::Float).to_vec());
+    let path = Data::Array(vec![floats([0.0, 10.0, 20.0]), floats([5.0, 30.0, 15.0])]);
+    let adc = Data::Array([1.0, 2.0, 3.0, 4.0].map(Data::Float).to_vec());
+    let mut model = MemoryStore::default();
+    for second in 0..2 {
+        let timestamp = second * 1_000_000_000;
+        append(&mut model.traces, timestamp, "path", path.clone());
+        append(&mut model.traces, timestamp, "adc", adc.clone());
+    }
+    let xy = Xy {
+        traces: ["adc".to_owned(), "path".to_owned()].into(),
+        points: ShowPoints::Always,
+        ..Xy::default()
+    };
+    assert_eq!(xy.array_paths(&model), ["adc", "path"]);
+    let curves = [
+        vec![[0.0, 1.0], [1.0, 2.0], [2.0, 3.0], [3.0, 4.0]],
+        vec![[0.0, 5.0], [10.0, 30.0], [20.0, 15.0]],
+    ];
+    assert_eq!(
+        xy.axis_ranges(&model, &["adc", "path"], &curves),
+        [Some((0.0, 20.0)), Some((1.0, 30.0))]
+    );
+    // the x axis is named after the pairs only
+    assert_eq!(xy.automatic_labels(&model, &["adc", "path"])[0], "path");
+    let mut harness = view_harness(xy, model, egui::vec2(400.0, 300.0), false);
+    harness.run();
+    // the centres of the marked points of the curve `line`, in their order
+    let marks = |harness: &egui_kittest::Harness<'_, ViewState<Xy>>, line: usize| {
+        let color = theme::trace_color(&harness.ctx.global_style().visuals, line);
+        (harness.output().shapes.iter())
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Circle(circle)
+                    if circle.fill == color && circle.radius == POINT_RADIUS =>
+                {
+                    Some(circle.center)
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    let texts = |harness: &egui_kittest::Harness<'_, ViewState<Xy>>| -> Vec<String> {
+        (super::super::tooltip::shown_texts(harness).into_iter())
+            .map(|(text, _)| text)
+            .collect()
+    };
+
+    let at = marks(&harness, 1)[1];
+    hover_tooltip(&mut harness, at);
+    let shown = texts(&harness);
+    assert_eq!(shown[0], "path [1]", "{shown:?}");
+    for text in ["x", "10", "y", "30"] {
+        assert!(
+            shown.iter().any(|shown| shown == text),
+            "{text} in {shown:?}"
+        );
+    }
+
+    // an element of the 1D array has no x: its index is in the header
+    harness.hover_at(egui::pos2(0.0, 0.0));
+    harness.run();
+    let at = marks(&harness, 0)[2];
+    hover_tooltip(&mut harness, at);
+    let shown = texts(&harness);
+    assert_eq!(shown[0], "adc [2]", "{shown:?}");
+    assert!(!shown.iter().any(|shown| shown == "x"), "{shown:?}");
+    assert!(shown.iter().any(|shown| shown == "3"), "{shown:?}");
+}
+
+#[test]
 fn the_axes_fit_the_declared_ranges_with_expected() {
     // verifies REQ_META_FIT_XY
     let mut model = MemoryStore::default();
@@ -646,12 +746,12 @@ fn the_axes_fit_the_declared_ranges_with_expected() {
         ..Xy::default()
     };
     assert_eq!(
-        xy.axis_ranges(&model, &[]),
+        xy.axis_ranges(&model, &[], &[]),
         [Some((-1.0, 1.0)), Some((0.0, 12.0))]
     );
     xy.fit = Fit::Values;
     assert_eq!(
-        xy.axis_ranges(&model, &[]),
+        xy.axis_ranges(&model, &[], &[]),
         [Some((0.0, 0.5)), Some((1.0, 12.0))]
     );
 }
