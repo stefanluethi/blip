@@ -5,7 +5,7 @@ use super::Selectable;
 use super::plot::{LegendPlacement, LineStyle, LineStyles, ShowPoints, line_width_row};
 use super::plotting::{
     POINT_RADIUS, TitleEntry, base_plot, corner_legend, fitted_range, hovered_point, index_spacer,
-    index_under, index_x_axis, is_point, nearest_point, plot_array, plot_lines, plot_points,
+    index_under, index_x_axis, is_point, nearest_point, plot_curve, plot_lines, plot_points,
     sample_at_cursor, title_legend, to_screen,
 };
 use super::tooltip::{Header, Label, Row, Tooltip, TraceName, Written};
@@ -303,6 +303,65 @@ fn element_tooltip(
     }
 }
 
+/// For an array of `shape` with two columns or, else, two rows, the flat indices of the
+/// x and the y element of each of its points; `None` for other shapes.
+fn pairs(shape: &[usize]) -> Option<Vec<[usize; 2]>> {
+    match *shape {
+        [len, 2] => Some((0..len).map(|row| [2 * row, 2 * row + 1]).collect()),
+        [2, len] => Some((0..len).map(|column| [column, len + column]).collect()),
+        _ => None,
+    }
+}
+
+/// The shape of the array trace at `path`, empty for another trace.
+fn array_shape<'a>(store: &'a dyn Store, path: &str) -> &'a [usize] {
+    match store.trace(path).map(|trace| trace.kind) {
+        Some(TraceKind::Arrays { shape, .. }) => shape,
+        _ => &[],
+    }
+}
+
+/// Whether any of the arrays at `paths` is plotted as pairs, see [`pairs`].
+fn paired(store: &dyn Store, paths: &[&str]) -> bool {
+    (paths.iter()).any(|path| pairs(array_shape(store, path)).is_some())
+}
+
+/// The points of an array of `shape` with the elements `numbers`: its pairs, see
+/// [`pairs`], or its elements over their indices.
+fn array_points(shape: &[usize], numbers: &[Number]) -> Vec<[f64; 2]> {
+    let value = |index: usize| numbers.get(index).map(|number| number.as_f64());
+    match pairs(shape) {
+        Some(pairs) => (pairs.iter())
+            .filter_map(|&[x, y]| Some([value(x)?, value(y)?]))
+            .collect(),
+        None => (numbers.iter().enumerate())
+            .map(|(index, number)| [index as f64, number.as_f64()])
+            .collect(),
+    }
+}
+
+/// `point` `index` of the array `name` at `path`, its `line` picking its colour: the
+/// array and the index as header, the x and the y of the point; only the y if the
+/// point is `indexed`, an element over its index.
+fn pair_tooltip(
+    store: &dyn Store,
+    (path, name, line): (&str, &str, usize),
+    index: usize,
+    point: [f64; 2],
+    indexed: bool,
+) -> Tooltip {
+    let header = TraceName::new(&format!("{name} [{index}]"), path, line);
+    let row = |axis: &str, value: f64| {
+        let values = written(store, path).values(Some(Number::Float(value)));
+        Row::new(Label::Weak(axis.to_owned()), values)
+    };
+    let x = (!indexed).then(|| row("x", point[0]));
+    let rows = x.into_iter().chain([row("y", point[1])]).collect();
+    Tooltip::new(Header::Trace(header))
+        .group(rows)
+        .describe(name, store.description(path))
+}
+
 /// A combo box to choose one of `paths` by its name, `current` chosen, "—" for none.
 /// Gives the path chosen in this frame.
 fn trace_choice(
@@ -544,9 +603,20 @@ impl Xy {
     /// traces, or of the shown `arrays`.
     fn automatic_labels(&self, store: &dyn Store, arrays: &[&str]) -> [String; 2] {
         if !arrays.is_empty() {
-            let unit = super::common_unit(store, arrays.iter().copied());
-            let names = short_names(arrays.iter().copied());
-            return ["index".to_owned(), axis_label(&names, unit)];
+            let label = |paths: &[&str]| {
+                let unit = super::common_unit(store, paths.iter().copied());
+                axis_label(&short_names(paths.iter().copied()), unit)
+            };
+            // a 1D array shown with pairs is over its index on the x axis
+            let of_pairs: Vec<&str> = (arrays.iter().copied())
+                .filter(|path| pairs(array_shape(store, path)).is_some())
+                .collect();
+            let x = if of_pairs.is_empty() {
+                "index".to_owned()
+            } else {
+                label(&of_pairs)
+            };
+            return [x, label(arrays)];
         }
         let lines = self.lines();
         let x_paths: BTreeSet<&str> = lines.iter().map(|&(x, _)| x).collect();
@@ -597,8 +667,14 @@ impl Xy {
 
     /// The ranges the x and the y axis fit: the values of the shown traces, also outside
     /// the shown window, or of the elements of the shown `arrays` over their indices,
-    /// with the declared ranges of the traces if the fit is to the expected ones.
-    fn axis_ranges(&self, store: &dyn Store, arrays: &[&str]) -> [Option<(f64, f64)>; 2] {
+    /// or, with pairs among them, their `curves` at the cursor; with the declared ranges
+    /// of the traces if the fit is to the expected ones.
+    fn axis_ranges(
+        &self,
+        store: &dyn Store,
+        arrays: &[&str],
+        curves: &[Vec<[f64; 2]>],
+    ) -> [Option<(f64, f64)>; 2] {
         let fitted = |traces: Vec<_>| fitted_range(self.fit, &traces, false);
         let numbers = |path: &str| {
             let values = super::numbers_of(store, path).and_then(|(_, range)| range);
@@ -611,6 +687,22 @@ impl Xy {
                 fitted(x_paths.into_iter().map(numbers).collect()),
                 fitted(lines.iter().map(|&(_, y)| numbers(y)).collect()),
             ]
+        } else if paired(store, arrays) {
+            // the ranges of the x and the y elements over all samples take a lookup per
+            // element, too slow per frame for long arrays
+            let side = |side: usize| {
+                (curves.iter().flatten())
+                    .filter(|point| is_point(point))
+                    .fold(None, |all, point| {
+                        super::union(all, Some((point[side], point[side])))
+                    })
+            };
+            let declared = arrays.iter().map(|&path| (None, store.expected(path)));
+            let mut x: Vec<_> = declared.clone().collect();
+            let mut y: Vec<_> = declared.collect();
+            x.push((side(0), None));
+            y.push((side(1), None));
+            [fitted(x), fitted(y)]
         } else {
             let x = (arrays.iter())
                 .filter_map(|path| store.trace(path))
@@ -641,7 +733,7 @@ impl Xy {
         let [x_label, y_label] = self.automatic_labels(store, &[]);
         let x_axis = egui_plot::AxisHints::new_x().label(x_label);
         // all values, also outside the shown window
-        let fitted = self.axis_ranges(store, &[]);
+        let fitted = self.axis_ranges(store, &[], &[]);
         let plot = self.plot(ui, x_axis, y_label, fitted);
         let lines = self.lines();
         let names = line_names(&lines);
@@ -704,7 +796,7 @@ impl Xy {
     }
 
     /// Shows the elements of the arrays at `paths` at the cursor time over their
-    /// indices, the legend in `corner`, if any.
+    /// indices, or as points of x and y, see [`pairs`], the legend in `corner`, if any.
     fn show_arrays(
         &mut self,
         ui: &mut egui::Ui,
@@ -713,34 +805,51 @@ impl Xy {
         (paths, corner): (&[&str], Option<egui_plot::Corner>),
     ) {
         let names = short_names(paths.iter().copied());
-        let [_, y_label] = self.automatic_labels(store, paths);
-        // all elements and all their values
-        let fitted = self.axis_ranges(store, paths);
+        let [x_label, y_label] = self.automatic_labels(store, paths);
         let visuals = ui.visuals().clone();
+        let radius = ui.style().interaction.interact_radius;
         let arrays: Vec<(&str, &str, Vec<Number>)> = (paths.iter().zip(&names))
             .filter_map(|(&path, &name)| {
                 store.trace(path)?;
                 Some((path, name, sample_at_cursor(store, path, time)))
             })
             .collect();
+        let curves: Vec<Vec<[f64; 2]>> = (arrays.iter())
+            .map(|(path, _, numbers)| array_points(array_shape(store, path), numbers))
+            .collect();
+        let fitted = self.axis_ranges(store, paths, &curves);
+        let paired = paired(store, paths);
         let longest = arrays.iter().map(|(_, _, numbers)| numbers.len()).max();
-        let plot = self
-            .plot(
-                ui,
-                index_x_axis("index", longest.unwrap_or(0)),
-                y_label,
-                fitted,
-            )
-            .x_grid_spacer(index_spacer);
+        let plot = if paired {
+            let x_axis = egui_plot::AxisHints::new_x().label(x_label);
+            self.plot(ui, x_axis, y_label, fitted)
+        } else {
+            let x_axis = index_x_axis(&x_label, longest.unwrap_or(0));
+            (self.plot(ui, x_axis, y_label, fitted)).x_grid_spacer(index_spacer)
+        };
+        // under the pointer: the line and the index of the nearest point of pairs, or
+        // no line and the index of the elements
         let response = plot.show(ui, |plot_ui| {
-            for (index, (path, name, numbers)) in arrays.iter().enumerate() {
-                let values: Vec<f64> = numbers.iter().map(|number| number.as_f64()).collect();
+            for (index, ((path, name, _), curve)) in arrays.iter().zip(&curves).enumerate() {
                 let color = theme::trace_color(&visuals, index);
                 let style = (self.line_styles.of(path), self.line_width);
-                plot_array(name, &values, color, style, self.points, plot_ui);
+                plot_curve(name, curve, color, style, self.points, plot_ui);
             }
-            let pointer = hovered_point(plot_ui)?;
-            index_under(pointer.x, longest?)
+            if !paired {
+                let pointer = hovered_point(plot_ui)?;
+                return index_under(pointer.x, longest?).map(|index| (None, index));
+            }
+            let pointer = plot_ui.response().hover_pos()?;
+            let mut nearest: Option<(usize, usize, f32)> = None;
+            for (line, curve) in curves.iter().enumerate() {
+                let near = nearest_point(curve, pointer, plot_ui.transform(), radius);
+                if let Some((point, distance)) = near
+                    && nearest.is_none_or(|(_, _, best)| distance <= best)
+                {
+                    nearest = Some((line, point, distance));
+                }
+            }
+            nearest.map(|(line, point, _)| (Some(line), point))
         });
         super::zoom_on_wheel(&response.response);
         if let Some(corner) = corner {
@@ -750,10 +859,17 @@ impl Xy {
                 .map(|(index, (_, name, _))| (*name, index));
             corner_legend(ui, *response.transform.frame(), corner, entries);
         }
-        if let Some(index) = response.inner {
-            let tooltip = element_tooltip(store, index, &arrays);
-            tooltip.show(response.response);
-        }
+        let tooltip = match response.inner {
+            Some((None, index)) => element_tooltip(store, index, &arrays),
+            Some((Some(line), index)) => {
+                let (path, name, _) = arrays[line];
+                let point = curves[line][index];
+                let indexed = pairs(array_shape(store, path)).is_none();
+                pair_tooltip(store, (path, name, line), index, point, indexed)
+            }
+            None => return,
+        };
+        tooltip.show(response.response);
     }
 }
 
@@ -798,9 +914,11 @@ impl super::ViewInfo for Xy {
         }
     }
 
-    /// A 1D array is plotted as a whole over the indices of its elements.
+    /// A 1D array is plotted as a whole over the indices of its elements, one of two
+    /// columns or two rows as pairs of x and y, see [`pairs`].
     fn shows_apart(trace: Trace<'_>) -> bool {
-        matches!(trace.kind, TraceKind::Arrays { shape, .. } if shape.len() == 1)
+        matches!(trace.kind, TraceKind::Arrays { shape, .. }
+            if shape.len() == 1 || pairs(shape).is_some())
     }
 }
 
@@ -908,8 +1026,15 @@ impl Viewable for Xy {
                 }
             } else {
                 super::property_label(ui, "X");
-                ui.weak("Index of the elements")
-                    .on_hover_text("Arrays are plotted over the indices of their elements");
+                let array_paths: Vec<&str> = arrays.iter().map(String::as_str).collect();
+                if paired(context.store, &array_paths) {
+                    ui.weak("First column or row").on_hover_text(
+                        "Arrays of two columns or two rows are plotted as pairs of x and y",
+                    );
+                } else {
+                    ui.weak("Index of the elements")
+                        .on_hover_text("Arrays are plotted over the indices of their elements");
+                }
                 ui.end_row();
             }
             super::checkbox_row(
@@ -920,7 +1045,8 @@ impl Viewable for Xy {
             );
         });
         let array_paths: Vec<&str> = arrays.iter().map(String::as_str).collect();
-        let [x_fitted, y_fitted] = self.axis_ranges(context.store, &array_paths);
+        // without the cursor time, no points of pairs to fit
+        let [x_fitted, y_fitted] = self.axis_ranges(context.store, &array_paths, &[]);
         let [x_auto, y_auto] = self.automatic_labels(context.store, &array_paths);
         super::properties_section(ui, "X axis", |ui| {
             super::range_rows(ui, &mut self.x_range, x_fitted);

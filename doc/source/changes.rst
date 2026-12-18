@@ -21,6 +21,10 @@ of the helpers of the feature ``test-util``, which may change in any release.
 ------------------------
 
 blip
+   * An XY view plots a two-dimensional array of two columns (``[n×2]``) or
+     two rows (``[2×n]``) at the cursor time as points of x and y, e.g. an
+     outline or a set of positions in one sample. Hovering shows the point
+     nearest the pointer with its x and y.
    * An axis of indices (the grid and the rows of a Heatmap, an array over its
      index in a Heatmap or an XY view) labels only the indices the array has. A
      grid of 8 columns in a wide card labelled columns 8 and 9 before.

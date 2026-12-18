@@ -20,11 +20,18 @@ first x trace; the first trace checked is the x trace if there is none.
 
 Checking one-dimensional arrays instead plots each array at the cursor time
 over the indices of its elements, e.g. a snapshot of ADC samples or a
-spectrum. The axes of the other traces are kept for when no array is checked.
+spectrum. A two-dimensional array of two columns, ``[n×2]``, is plotted as
+points instead, each row the x and the y of a point, e.g. the outline a target
+measured; one of two rows, ``[2×n]``, takes its first row as the x and its
+second as the y. A ``[2×2]`` array counts as two columns. The axes then fit
+the points at the cursor, and a one-dimensional array checked with it stays
+over its indices. The axes of the other traces are kept for when no
+array is checked.
 
 Hover a point for a tooltip with the name of its line and the short names,
 values and units of its x and y traces; away from points there is none. For
-arrays it shows the index ``[i]`` and a row per array. Values with a label show
+arrays it shows the index ``[i]`` and a row per array, for an array of points
+the name of the array with the index of the point, and its x and y. Values with a label show
 it, with the number faint beside it, and below a rule the description of the y
 trace, or of the array if one is shown, if the target sent it.
 

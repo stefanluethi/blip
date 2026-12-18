@@ -76,7 +76,12 @@ The properties of the XY plot and of the Heatmap of an array at the cursor.
    at the time cursor over their index, one line for each array, and a single array
    shall need no second trace. Hovering shall show the element under the pointer
    with its index and value, and the index axis shall label only the indices the
-   longest array has. The curves of the other traces shall come back
+   longest array has. A two-dimensional array of two columns shall plot each row
+   as the x and y of a point, one of two rows (and not two columns) its first row
+   as the x and its second as the y of the points, with a one-dimensional array
+   shown along over its index. Hovering shall show the point nearest the pointer
+   with its index, its x and its y, and the axes shall fit the points at the
+   cursor. The curves of the other traces shall come back
    with the axes they had once no array is shown. The property Fade shall be
    disabled while arrays are shown, as they have no trail.
 
