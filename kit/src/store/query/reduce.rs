@@ -335,7 +335,7 @@ impl Edges {
     fn cycles(mut self) -> Option<(f64, f64)> {
         self.end_run();
         (self.full > 0 && self.length > 0.0)
-            .then(|| (self.length / self.full as f64, self.high / self.length))
+            .then_some((self.length / self.full as f64, self.high / self.length))
     }
 }
 

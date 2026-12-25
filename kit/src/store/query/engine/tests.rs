@@ -27,7 +27,7 @@ pub(crate) fn traces() -> (MemoryStore, Model, Model, Model) {
         .collect();
     let mut v: Model = (0..600u64)
         .map(|k| {
-            let second = (k % 97 != 5).then(|| -((k % 11) as f64));
+            let second = (k % 97 != 5).then_some(-((k % 11) as f64));
             (50 * k, vec![Some(((k * 13) % 29) as f64), second])
         })
         .collect();
