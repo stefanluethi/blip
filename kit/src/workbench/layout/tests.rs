@@ -724,6 +724,35 @@ fn clicking_a_title_renames_the_view_without_moving_it() {
 }
 
 #[test]
+fn clicking_another_title_keeps_the_name_typed_and_renames_that_view() {
+    // verifies REQ_LAY_NEST
+    // the title clicked is painted after the field of the name typed, and before it
+    for clicked_after in [true, false] {
+        let (layout, _, plot, logs) = default_layout();
+        let (typed, clicked) = if clicked_after {
+            ((plot, "Plot 1"), (logs, "Logs 1"))
+        } else {
+            ((logs, "Logs 1"), (plot, "Plot 1"))
+        };
+        let layout = Rc::new(RefCell::new(layout));
+        let mut harness = center_harness(layout.clone());
+        harness.run();
+        harness.get_by_label(typed.1).click();
+        harness.run();
+        harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        harness.event(egui::Event::Text("Motor".to_owned()));
+        harness.run();
+        harness.get_by_label(clicked.1).click();
+        harness.run();
+        let layout = layout.borrow();
+        assert_eq!(layout.name(typed.0), "Motor", "{typed:?}");
+        assert_eq!(layout.name(clicked.0), clicked.1);
+        let renaming = layout.renaming.as_ref().map(|renaming| renaming.tile_id);
+        assert_eq!(renaming, Some(clicked.0), "{clicked:?}");
+    }
+}
+
+#[test]
 fn removing_a_group_removes_its_views() {
     // verifies REQ_LAY_PRUNE
     let (mut layout, tab, plot, _) = default_layout();
