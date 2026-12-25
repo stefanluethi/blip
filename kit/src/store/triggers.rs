@@ -2,12 +2,12 @@
 //! start.
 //!
 //! A [`Trigger`] reads through [`Store`] only and keeps no clock: each [`Trigger::check`]
-//! looks at what is newer than what it scanned before. Whoever waits for a trigger holds
+//! looks at what arrived after what it scanned before. Whoever waits for a trigger holds
 //! the timeout and drops the trigger after a hit.
 
 use std::collections::HashMap;
 
-use super::logs::{LogLevel, PathLogs};
+use super::logs::{LogEntry, LogLevel};
 use super::numbers::{Labels, Number};
 use super::query::{Datum, Every, Pick, Store, checked};
 
@@ -72,49 +72,83 @@ impl Condition {
     }
 }
 
+/// How far the samples or log records of a path are looked at: all before `time` (ns) and
+/// the first `seen` at it, as more of the same time may arrive after them; `usize::MAX` for
+/// all at it.
+#[derive(Clone, Copy, Debug)]
+struct Scanned {
+    time: u64,
+    seen: usize,
+}
+
+impl Scanned {
+    /// All of `entries` are looked at, `None` without one.
+    fn all(entries: &[LogEntry]) -> Option<Self> {
+        let time = entries.last()?.time;
+        let before = entries.partition_point(|entry| entry.time < time);
+        Some(Self {
+            time,
+            seen: entries.len() - before,
+        })
+    }
+}
+
 /// A [`Condition`] watched from a time on.
 #[derive(Debug)]
 pub struct Trigger {
     condition: Condition,
     from: u64,
-    /// Everything up to this time (ns) is looked at.
-    scanned: u64,
-    /// For a crossing: the last number up to `scanned`, which a sample crosses from once
-    /// the store dropped it.
+    /// How far the trace is looked at, or where a log path that is not in `log_scanned`
+    /// starts.
+    scanned: Scanned,
+    /// For a crossing: the last number looked at, which a sample crosses from once the
+    /// store dropped it.
     before: Option<f64>,
-    /// For a log condition without a path: the time (ns) up to which each log path is
-    /// looked at. A path not in it is looked at from `unseen_from`.
-    log_scanned: HashMap<String, u64>,
-    /// Where a log path that is not in `log_scanned` starts.
-    unseen_from: u64,
+    /// For a log condition: how far each log path is looked at.
+    log_scanned: HashMap<String, Scanned>,
 }
 
 impl Trigger {
     /// A trigger on `condition` for what is at or after `from` nanoseconds. A trace that
-    /// already holds the state of an `Equals` at `from` hits at `from`. A log path of a
-    /// condition without a path that is new after the first check starts at `from`.
+    /// already holds the state of an `Equals` at `from` hits at `from`. A log path that is
+    /// new after the first check starts at `from`.
     pub fn new(condition: Condition, from: u64) -> Self {
         Self {
             condition,
             from,
-            scanned: from,
+            scanned: Scanned {
+                time: from,
+                seen: usize::MAX,
+            },
             before: None,
             log_scanned: HashMap::new(),
-            unseen_from: from,
         }
     }
 
-    /// A trigger on `condition` for what arrives after what `store` holds now. Each log
-    /// path of a condition without a path starts at its own newest time; a log path that is new later starts at its beginning.
+    /// A trigger on `condition` for what arrives after what `store` holds now, also at the
+    /// same time. Each log path starts after its own newest record; a path that is new later
+    /// starts at its beginning.
     pub fn after_now(condition: Condition, store: &dyn Store) -> Self {
-        let from = condition.newest(store, 0).unwrap_or(0);
-        let mut trigger = Self::new(condition, from);
-        trigger.unseen_from = 0;
-        if matches!(trigger.condition, Condition::Log { path: None, .. }) {
-            let logs = store.logs(Some((0, u64::MAX)));
-            for path in logs.paths() {
-                if let Some(entry) = logs.get(path).and_then(|logs| logs.entries.last()) {
-                    trigger.log_scanned.insert(path.to_owned(), entry.time);
+        let newest = condition.newest(store, 0);
+        let mut trigger = Self::new(condition, newest.unwrap_or(0));
+        trigger.scanned = Scanned { time: 0, seen: 0 };
+        match &trigger.condition {
+            Condition::Log { .. } => {
+                let logs = store.logs(None);
+                for path in logs.paths() {
+                    if let Some(all) = (logs.get(path)).and_then(|logs| Scanned::all(&logs.entries))
+                    {
+                        trigger.log_scanned.insert(path.to_owned(), all);
+                    }
+                }
+            }
+            Condition::Crosses { path, .. } | Condition::Equals { path, .. } => {
+                if let Some(time) = newest {
+                    let mut seen = 0;
+                    checked::scan(store, path, (time, time), &mut |times, _| {
+                        seen += times.len();
+                    });
+                    trigger.scanned = Scanned { time, seen };
                 }
             }
         }
@@ -124,70 +158,65 @@ impl Trigger {
     /// The time (ns) of the first hit in what `store` got since the last check, `None`
     /// if there is none. Call it again after a miss when more may have arrived.
     pub fn check(&mut self, store: &dyn Store) -> Option<u64> {
-        if let Condition::Log {
-            pattern,
-            path: None,
-            min_level,
-        } = &self.condition
-        {
-            // Each log path has its own clock: scan each one from its own position.
-            let start = self
-                .log_scanned
-                .values()
-                .copied()
-                .fold(self.unseen_from, u64::min);
-            let logs = store.logs(Some((start, u64::MAX)));
-            let mut hit = None::<u64>;
-            for path in logs.paths() {
-                let Some(path_logs) = logs.get(path) else {
-                    continue;
-                };
-                let scanned = self
-                    .log_scanned
-                    .get(path)
-                    .copied()
-                    .unwrap_or(self.unseen_from);
-                let found = path_logs
-                    .between(scanned.saturating_add(1), u64::MAX)
-                    .iter()
-                    .find(|entry| {
-                        min_level.is_none_or(|level| entry.level >= level)
-                            && pattern.is_match(&entry.message)
-                    })
-                    .map(|entry| entry.time);
-                hit = hit.into_iter().chain(found).min();
-                if let Some(last) = path_logs.entries.last() {
-                    let seen = self.log_scanned.entry(path.to_owned()).or_insert(scanned);
-                    *seen = (*seen).max(last.time);
+        let scanned = self.scanned;
+        match &self.condition {
+            Condition::Log {
+                pattern,
+                path: watched,
+                min_level,
+            } => {
+                // Each log path has its own clock: scan each one from its own position.
+                let start =
+                    (self.log_scanned.values()).fold(scanned.time, |t, path| t.min(path.time));
+                let logs = store.logs(Some((start, u64::MAX)));
+                let mut hit = None::<u64>;
+                for path in logs.paths() {
+                    let Some(path_logs) = logs.get(path) else {
+                        continue;
+                    };
+                    if watched.as_ref().is_some_and(|watched| watched != path) {
+                        continue;
+                    }
+                    let scanned = self.log_scanned.get(path).copied().unwrap_or(scanned);
+                    let entries = path_logs.between(scanned.time, u64::MAX);
+                    let at_scanned = entries.partition_point(|entry| entry.time == scanned.time);
+                    let found = entries[at_scanned.min(scanned.seen)..]
+                        .iter()
+                        .find(|entry| {
+                            min_level.is_none_or(|level| entry.level >= level)
+                                && pattern.is_match(&entry.message)
+                        })
+                        .map(|entry| entry.time);
+                    hit = hit.into_iter().chain(found).min();
+                    if let Some(all) = Scanned::all(entries) {
+                        self.log_scanned.insert(path.to_owned(), all);
+                    }
                 }
+                hit
             }
-            return hit;
-        }
-        let Some(newest) = self.condition.newest(store, self.scanned) else {
-            if let Condition::Crosses { path, .. } = &self.condition
-                && self.before.is_none()
-            {
-                self.before = number_before(store, path, self.scanned, None);
-            }
-            return None;
-        };
-        let newest = newest.max(self.scanned);
-        let after = self.scanned.saturating_add(1);
-        let hit = match &self.condition {
             Condition::Crosses { path, level, edge } => {
+                let start = (scanned.time).saturating_add(u64::from(scanned.seen == usize::MAX));
                 // a crossing at the start comes from the last number before it
-                let mut before = number_before(store, path, self.scanned, self.before);
+                self.before = (self.before).or_else(|| number_before(store, path, start));
+                let newest = self.condition.newest(store, start)?;
+                let mut before = self.before;
+                let (mut skip, mut seen) = (scanned.seen, 0);
                 let mut hit = None;
                 // nulls and texts cross no level
-                checked::scan(store, path, (after, newest), &mut |times, values| {
+                checked::scan(store, path, (start, newest), &mut |times, values| {
                     for (&time, &value) in times.iter().zip(values) {
+                        seen += usize::from(time == newest);
+                        let skipped = time == scanned.time && skip > 0;
+                        skip -= usize::from(skipped);
                         if hit.is_some() || value.is_nan() {
                             continue;
                         }
-                        if before.is_some_and(|before| match edge {
-                            Edge::Rising => before < *level && value >= *level,
-                            Edge::Falling => before > *level && value <= *level,
-                        }) {
+                        if !skipped
+                            && before.is_some_and(|before| match edge {
+                                Edge::Rising => before < *level && value >= *level,
+                                Edge::Falling => before > *level && value <= *level,
+                            })
+                        {
                             hit = Some(time);
                         }
                         before = Some(value);
@@ -195,65 +224,42 @@ impl Trigger {
                 });
                 if hit.is_none() {
                     self.before = before;
+                    self.scanned = Scanned { time: newest, seen };
                 }
                 hit
             }
             Condition::Equals { path, state } => {
-                // a trace that already holds the state at the start hits at the start
-                let start = if self.scanned == self.from {
-                    let held = store.at(path, self.from, Pick::AtOrBefore);
-                    held.map_or(self.from, |held| held.time)
-                } else {
-                    after
-                };
+                let newest = self.condition.newest(store, scanned.time)?;
+                // A trace that already holds the state at the start hits at the start. What
+                // was looked at did not hold it, so it may be looked at again.
+                let held = store.at(path, scanned.time, Pick::AtOrBefore);
+                let start = held.map_or(scanned.time, |held| held.time);
                 let runs = checked::runs(store, path, (start, newest), 0, usize::MAX);
                 let labels = store.labels(path);
                 let hit = (runs.unwrap_or_default().runs.into_iter())
                     .find(|run| {
                         (run.value.as_ref()).is_some_and(|value| holds(value, state, labels))
                     })
-                    .map(|run| run.start);
-                hit.map(|hit| hit.max(self.from))
+                    .map(|run| run.start.max(self.from));
+                if hit.is_none() {
+                    self.scanned.time = newest;
+                }
+                hit
             }
-            Condition::Log {
-                pattern,
-                path,
-                min_level,
-            } => {
-                let logs = store.logs(Some((self.scanned, newest)));
-                let first = |logs: &PathLogs| {
-                    logs.between(after, u64::MAX)
-                        .iter()
-                        .find(|entry| {
-                            min_level.is_none_or(|level| entry.level >= level)
-                                && pattern.is_match(&entry.message)
-                        })
-                        .map(|entry| entry.time)
-                };
-                path.as_ref()
-                    .and_then(|path| logs.get(path))
-                    .and_then(first)
-            }
-        };
-        if hit.is_none() {
-            self.scanned = newest;
         }
-        hit
     }
 }
 
-/// The last number of the trace at `path` at or before `time`, else `dropped`, the one
-/// kept from before, which the store may no longer hold.
-fn number_before(store: &dyn Store, path: &str, time: u64, dropped: Option<f64>) -> Option<f64> {
+/// The last number of the trace at `path` before `time`.
+fn number_before(store: &dyn Store, path: &str, time: u64) -> Option<f64> {
     let number = |number: Number| Some(number.as_f64()).filter(|value| !value.is_nan());
-    let held = store.at(path, time, Pick::AtOrBefore).and_then(|held| {
-        number(held.value.number()).or_else(|| {
-            // a null just before: the last number before it, read only then
-            let m4 = checked::m4(store, path, (0, time), Every::All, 1)?;
-            number(m4.last.first().copied().flatten()?.1)
-        })
-    });
-    held.or(dropped)
+    let before = time.checked_sub(1)?;
+    let held = store.at(path, before, Pick::AtOrBefore)?;
+    number(held.value.number()).or_else(|| {
+        // a null just before: the last number before it, read only then
+        let m4 = checked::m4(store, path, (0, before), Every::All, 1)?;
+        number(m4.last.first().copied().flatten()?.1)
+    })
 }
 
 /// Whether `value` is `state`: the same number, the same text, or a number whose label
