@@ -1223,6 +1223,38 @@ fn a_dragged_slider_goes_back_only_once_let_go() {
 }
 
 #[test]
+fn a_slider_disabled_while_dragged_is_let_go() {
+    // verifies REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE
+    let mut harness = stepped_harness(vec![action("level", vec![named("p", percent())])], 0.01);
+    let rail = harness.get_by_role(egui::accesskit::Role::Slider).rect();
+    harness.hover_at(rail.left_center());
+    press(&mut harness, rail.left_center(), true);
+    harness.run_steps(1);
+    for to in [rail.center(), rail.right_center()] {
+        harness.hover_at(to);
+        harness.run_steps(1);
+    }
+    // the first value is sent and the second held back when the target gets busy
+    let first = sent_levels(&mut harness);
+    assert_eq!(first.len(), 1);
+    let busy = ActionDescriptor {
+        enabled: false,
+        ..action("level", vec![named("p", percent())])
+    };
+    harness.state_mut().model.actions.set("", vec![busy]);
+    harness.run_steps(2);
+    let now = harness.ctx.input(|input| input.time);
+    harness.state_mut().invoker.update(now + DRAG_INTERVAL);
+    assert_eq!(sent(&mut harness), []);
+    // it shows what the target got, and once refused what it had before
+    assert_eq!(level(&harness), first[0]);
+    answer(&mut harness, 0, Err("busy"));
+    press(&mut harness, rail.right_center(), false);
+    harness.run_steps(3);
+    assert_eq!(level(&harness), Data::Uint(0));
+}
+
+#[test]
 fn an_array_readback_is_written_in_the_shape_of_its_trace() {
     // verifies REQ_CTRL_VIEW
     use crate::store::testing::{receive, receive_unrecorded};

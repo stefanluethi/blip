@@ -239,6 +239,17 @@ impl Invoker {
         }
     }
 
+    /// Lets go of the input of `action`, which got disabled while dragged: what was held
+    /// back is not sent, and the inputs go back to what was.
+    #[cfg(feature = "widgets")]
+    pub(crate) fn cancel_dragging(&mut self, action: &ActionId) {
+        if let Some(dragged) = self.dragged.remove(action) {
+            for (name, value) in dragged.sent {
+                self.inputs.insert((action.clone(), name), value);
+            }
+        }
+    }
+
     fn send_dragged(&mut self, action: &ActionId, readback: Option<&str>, args: Args, now: f64) {
         self.send(action, readback, args.clone(), now);
         let dragged = Dragged {

@@ -957,6 +957,10 @@ impl Actions {
         } = shown;
         let invoker = &mut *context.invoker;
         let disabled = disabled_reason(invoker, id, action);
+        if disabled.is_some() {
+            // a disabled input does not report that it is let go
+            invoker.cancel_dragging(id);
+        }
         let mut readback =
             readback_path.and_then(|path| Some((path, latest_text(context.store, path)?)));
         let mut hover = format!("{} on {}", action.path, outpost_name(&id.source));
@@ -1272,6 +1276,10 @@ impl Actions {
             }
         }
 
+        // egui moves a slider once more in the frame that disables it
+        if disabled.is_some() && matches!(change, Change::Dragging | Change::Done) {
+            values.clone_from(&values_before);
+        }
         for (param, value) in action.params.iter().zip(&values) {
             invoker
                 .inputs
