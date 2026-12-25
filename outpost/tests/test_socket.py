@@ -75,7 +75,71 @@ async def test_undecodable_data_is_dropped_and_later_messages_are_sent():
     first, second = messages()[:2]
     # 0x1c is no CBOR
     await protocol._forward(Reads(bytes.fromhex("1c") + first, second))
-    assert frames == [second]
+    assert frames == [first, second]
+
+
+def imu(i: int) -> bytes:
+    return Message.create_value("imu", {"acc": [0.1 * i, 0.2, 9.8], "n": i}, timestamp_ns=1_000_000 + i).encode_cbor()
+
+
+async def test_a_damaged_message_loses_no_other(caplog):
+    # verifies REQ_OUTPOST_SOCKET
+    before, after = messages()[1], messages()[2]
+    log = Message.create_log(1, "ab", timestamp_ns=5).encode_cbor()
+    # a text cut within a character
+    bad_text = log[:-2] + b"\xc3\x28"
+    # what a damaged message holds may look like a message or the start of one
+    head = cbor2.dumps("Sample")
+    for damaged in [
+        b"\x1c",
+        # the last bytes of a message are whole items of their own: a text, an integer
+        cbor2.dumps("speed") + b"\x05",
+        bad_text,
+        b"\x1c" + cbor2.dumps({"Sample": {"a": 1}}),
+        b"\x1c" + cbor2.dumps({"Log": {"timestamp": "now", "level": 1, "message": "x"}}),
+        b"\x1c" + cbor2.dumps({"Actions": [1]}),
+        b"\x1c" + cbor2.dumps("\u00e1\x66Sample{\"a\": [1, 2, 3]}"),
+        b"\x1c" + cbor2.dumps(b"\xa1" + head + b"\xbb" + bytes(3)),
+        b"\x1c" + cbor2.dumps(b"\xa1" + head + b"\xa3\x5b" + b"\x7f" * 8),
+    ]:
+        data = before + damaged + after
+        protocol, frames = passthrough()
+        protocol._datagram(data, "10.0.0.1")
+        assert frames == [before, after], damaged.hex()
+        # wherever a read ends
+        for cut in range(1, len(data)):
+            protocol, frames = passthrough()
+            await protocol._forward(Reads(data[:cut], data[cut:]))
+            assert frames == [before, after], (damaged.hex(), cut)
+    assert "bytes that are no messages" in caplog.text
+
+
+@pytest.mark.parametrize("size", [100, 4096])
+async def test_a_stream_that_lost_bytes_recovers_with_the_next_message(size):
+    # verifies REQ_OUTPOST_SOCKET
+    sent = [imu(i) for i in range(300)]
+    stream = b"".join(sent)
+    for lost in range(len(stream) // 3, len(stream) // 3 + len(sent[0])):
+        damaged = stream[:lost] + stream[lost + 5:]
+        protocol, frames = passthrough()
+        await protocol._forward(Reads(*(damaged[i:i + size] for i in range(0, len(damaged), size))))
+        # a part of a message, e.g. a text, is not taken for one
+        received = [cbor2.loads(frame) for frame in frames]
+        assert all(isinstance(message, dict) for message in received), lost
+        # the bytes may be the end of one message and the start of the next
+        values = [message["Sample"]["value"] for message in received if set(message) == {"Sample"}
+                  and set(message["Sample"]) == {"timestamp", "path", "value"}]
+        assert sum(cbor2.loads(message)["Sample"]["value"] not in values for message in sent) <= 2, lost
+
+
+async def test_a_value_like_a_message_stays_in_a_message_split_over_reads():
+    # verifies REQ_OUTPOST_SOCKET
+    record = {"Log": {"timestamp": 1, "level": 1, "message": "x"}}
+    message = Message.create_value("last", {"a": record, "b": record}, timestamp_ns=5).encode_cbor()
+    for cut in range(1, len(message)):
+        protocol, frames = passthrough()
+        await protocol._forward(Reads(message[:cut], message[cut:]))
+        assert frames == [message], cut
 
 
 async def test_a_message_that_does_not_end_is_dropped(monkeypatch):

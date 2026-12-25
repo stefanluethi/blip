@@ -10,7 +10,7 @@ import cbor2
 
 from blip_outpost.actions import ActionError
 from blip_outpost.outpost import Outpost
-from blip_outpost.proto import frames_of, retime, split_items
+from blip_outpost.proto import frames_of, retime, split_stream
 from blip_outpost.timing import TargetClock
 
 logger = logging.getLogger(__name__)
@@ -149,7 +149,7 @@ class SocketPassthrough:
         start of an incomplete one until the rest arrives."""
         clock = self.clock(host)
         clock.restart()
-        pending = b""
+        pending, damaged = b"", False
         while True:
             # all that arrived: an incomplete message is decoded again with each read
             data = await reader.read(1 << 20)
@@ -157,17 +157,10 @@ class SocketPassthrough:
                 if pending:
                     logger.warning(f"Dropping {len(pending)} bytes of an incomplete message at the end of the stream")
                 return
-            pending += data
-            try:
-                frames, pending = split_items(pending)
-            except ValueError as e:
-                # the next message may start with a later read
-                logger.error(f"Dropping {len(pending)} bytes that are no messages ({e}): {pending[:32].hex()}")
-                pending = b""
-                continue
+            frames, pending, damaged = split_stream(pending + data, damaged)
             if len(pending) > MAX_PENDING_BYTES:
                 logger.error(f"Dropping {len(pending)} bytes of a message that does not end: {pending[:32].hex()}")
-                pending = b""
+                pending, damaged = b"", True
             self._send(frames, clock)
 
     async def _udp(self) -> None:

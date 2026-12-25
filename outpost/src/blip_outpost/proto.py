@@ -4,6 +4,7 @@ import dataclasses
 import enum
 import io
 import logging
+import re
 import time
 from dataclasses import dataclass
 from typing import Any, Callable, ClassVar, Dict, List, Mapping, Optional, Protocol, Sequence, Tuple, Union
@@ -475,38 +476,110 @@ def retime(frame: bytes, map_time: Callable[[int], int]) -> bytes:
     return frame
 
 
-def split_items(data: bytes) -> Tuple[List[bytes], bytes]:
-    """The complete CBOR items at the start of `data`, a CBOR sequence (RFC 8742) as
-    targets send several messages at once, each encoded as it is, and the incomplete
-    item after them. Raises ValueError if `data` holds something that is no CBOR."""
+# The fields blip needs in each message; `Actions` is a list of maps, each with its fields.
+_SAMPLE_FIELDS = {"timestamp": int, "path": str, "value": object}
+_FIELDS: Dict[str, Dict[str, type]] = {
+    "Sample": _SAMPLE_FIELDS,
+    "Value": _SAMPLE_FIELDS,
+    "Samples": {"path": str, "values": list},
+    "TraceMetadata": {"path": str},
+    "ValueMetadata": {"path": str},
+    "Hello": {"version": int},
+    "Log": {"timestamp": int, "level": int, "message": str},
+    "Actions": {"path": str},
+    "ActionResult": {"id": int, "result": dict},
+}
+# Where a message may start: its prefix and the head of a list or map, which are never
+# together in UTF-8 text, or as much of the prefix as there is at the end of the data
+_MESSAGE_START = re.compile(b"\xa1(?:" + b"|".join(
+    [name + b"(?=[\x80-\xbf])" for name in map(cbor2.dumps, _FIELDS)]
+    + [name[:n] + rb"\Z" for name in map(cbor2.dumps, _FIELDS) for n in range(len(name) + 1)]
+) + b")")
+
+
+def _item_at(data: bytes, start: int) -> Tuple[Any, int]:
+    """The CBOR item at `start`, decoded, and where it ends."""
     stream = io.BytesIO(data)
-    decoder = cbor2.CBORDecoder(stream)
+    stream.seek(start)
+    return cbor2.CBORDecoder(stream).decode(), stream.tell()
+
+
+def _is_known(item: Dict[str, Any]) -> bool:
+    """Whether `item`, the map at a `_MESSAGE_START`, has the fields of its message."""
+    (variant, content), = item.items()
+    entries = content if variant == "Actions" else [content]
+    return isinstance(entries, list) and all(
+        isinstance(entry, dict)
+        and all(name in entry and isinstance(entry[name], kind) for name, kind in _FIELDS[variant].items())
+        for entry in entries
+    )
+
+
+def _next_message(data: bytes, start: int, damaged: bool) -> Tuple[int, bool]:
+    """Where the next known message from `start` on starts, and True; else where one may
+    start that is not complete, or the end of `data`, and False. `damaged` tells that
+    `start` is within a damaged message, not at one that is not complete."""
+    incomplete = len(data)
+    # the message that is not complete is no other one
+    for match in _MESSAGE_START.finditer(data, start if damaged else start + 1):
+        try:
+            item, end = _item_at(data, match.start())
+            # in a message that is not complete this may be a value, unless another
+            # message follows: then the length of the one at `start` is damaged
+            if _is_known(item) and (damaged or _MESSAGE_START.match(data, end)):
+                return match.start(), True
+        except cbor2.CBORDecodeEOF:
+            incomplete = min(incomplete, match.start())
+        except Exception:
+            pass
+    return incomplete, False
+
+
+def split_stream(data: bytes, damaged: bool) -> Tuple[List[bytes], bytes, bool]:
+    """The complete messages in `data`, a CBOR sequence (RFC 8742) as targets send
+    several at once, each encoded as it is; the incomplete one after them; and whether
+    the data after it starts within a damaged message, the `damaged` of the next call.
+
+    What is no message, i.e. no CBOR or no map, is dropped with an error up to the next
+    message. What looks like one there may be a part of the damaged message, so only the
+    known messages with their fields count."""
     items = []
     start = 0
     while start < len(data):
-        # a break outside of an item of indefinite length, which the decoder returns
-        if data[start] == 0xFF:
-            raise ValueError("unexpected break code")
+        item = None
         try:
-            decoder.decode()
+            if not damaged:
+                item, end = _item_at(data, start)
+                damaged = not isinstance(item, dict)
         except cbor2.CBORDecodeEOF:
+            pass
+        except Exception:
+            damaged = True
+        if isinstance(item, dict):
+            items.append(data[start:end])
+            start = end
+            continue
+        end, found = _next_message(data, start, damaged)
+        if (found or damaged) and end > start:
+            logger.error(f"Dropping {end - start} bytes that are no messages: {data[start:min(end, start + 32)].hex()}")
+            start = end
+        if not found:
             break
-        except Exception as e:
-            raise ValueError(f"not CBOR: {e}") from e
-        end = stream.tell()
-        items.append(data[start:end])
-        start = end
-    return items, data[start:]
+        damaged = False
+    return items, data[start:], damaged
+
+
+def split_items(data: bytes) -> Tuple[List[bytes], bytes]:
+    """The complete messages in `data` and the incomplete one after them, see
+    `split_stream`."""
+    items, rest, _ = split_stream(data, False)
+    return items, rest
 
 
 def frames_of(data: bytes) -> List[bytes]:
     """The messages of `data`, complete ones one after another, a CBOR sequence; what is
     no CBOR or incomplete is dropped with an error."""
-    try:
-        frames, rest = split_items(data)
-    except ValueError as e:
-        logger.error(f"Dropping {len(data)} bytes that are no messages ({e}): {data[:32].hex()}")
-        return []
+    frames, rest = split_items(data)
     if rest:
         logger.error(f"Dropping {len(rest)} bytes of an incomplete message: {rest[:32].hex()}")
     return frames
