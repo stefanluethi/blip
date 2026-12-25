@@ -84,8 +84,10 @@ Threads
 
 ``start`` runs a new event loop in a daemon thread, which serves until
 ``stop``; ``stop`` is also registered with ``atexit``, so the recording is
-finished when the script just ends. ``async with`` serves from the running
-event loop instead, without a thread.
+finished when the script just ends. An async action that calls ``stop`` runs in
+that thread and cannot wait for it: the next ``wait`` or ``stop`` of another
+thread, or the one at exit, does. ``async with`` serves from the running event
+loop instead, without a thread.
 
 The ``Hello`` is built by the server's ``hello`` callback in the event loop
 when a client connects, so ``name`` and ``clock`` may be changed from any

@@ -19,7 +19,7 @@ from blip_outpost import Outpost
 from blip_outpost.proto import Message
 from blip_outpost.recording import read_frames
 
-from blip_client import connect, free_port, messages_until, receive
+from blip_client import connect, connect_stalled, free_port, messages_until, receive
 
 
 def test_a_started_outpost_serves_from_its_own_thread():
@@ -230,6 +230,38 @@ def test_wait_on_ctrl_c_and_the_end_of_a_script_finish_the_recording(tmp_path, e
     # finished: gzip raises on a file that is cut off
     gzip.decompress((tmp_path / "run.blip").read_bytes())
     assert [next(iter(cbor2.loads(frame))) for frame in read_frames(tmp_path / "run.blip")] == ["Hello", "Sample"]
+
+
+@pytest.mark.parametrize("end", [Outpost.wait, Outpost.stop])
+def test_an_action_that_stops_the_outpost_leaves_a_finished_recording(tmp_path, end):
+    # verifies REQ_OUTPOST_EXIT, REQ_OUTPOST_RECORD
+    path = tmp_path / "run.blip"
+    outpost = Outpost(port=free_port(), record=path)
+    stopping = threading.Event()
+
+    @outpost.action("quit")
+    async def quit() -> None:
+        outpost.stop()
+        stopping.set()
+
+    async def invoke_quit() -> None:
+        async with connect(outpost.port) as ws:
+            await ws.send(cbor2.dumps({"Invoke": {"id": 1, "path": "quit", "args": {}}}))
+
+    outpost.start()
+    outpost.value("speed", 1500)
+    # closing takes until this one is gone
+    stalled = connect_stalled(outpost.port)
+    asyncio.run(invoke_quit())
+    assert stopping.wait(2.0)
+    threading.Timer(0.5, stalled.close).start()
+    # what the script does next, `stop` also at the end of a `with` block or of the program
+    end(outpost)
+    assert not outpost.serving
+    gzip.decompress(path.read_bytes())
+    # and it serves again
+    outpost.start()
+    outpost.stop()
 
 
 def hello_of(name: str, clock: str = "epoch") -> dict:

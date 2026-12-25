@@ -16,6 +16,16 @@ def connect(port: int):
     return websockets.connect(f"ws://127.0.0.1:{port}/ws/outpost")
 
 
+def connect_stalled(port: int) -> socket.socket:
+    """A blip that connects and then neither reads nor answers, not even the closing
+    handshake, as when its network is gone, until the socket is closed."""
+    s = socket.create_connection(("127.0.0.1", port))
+    s.sendall(b"GET /ws/outpost HTTP/1.1\r\nHost: x\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+              b"Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n")
+    assert s.recv(1024).startswith(b"HTTP/1.1 101")
+    return s
+
+
 def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))

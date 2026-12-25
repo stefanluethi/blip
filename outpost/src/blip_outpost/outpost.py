@@ -175,7 +175,7 @@ class Outpost:
         """Serves blip from a thread of its own until `stop`, or until the program
         exits. Returns the outpost; raises if it cannot serve, e.g. as the port is in
         use."""
-        if self._thread is not None or self._loop is not None:
+        if (self._thread is not None and self._thread.is_alive()) or self._loop is not None:
             raise RuntimeError("the outpost serves already")
         ready = threading.Event()
         failure: List[BaseException] = []
@@ -219,20 +219,25 @@ class Outpost:
                 loop.call_soon_threadsafe(stop.set)
             except RuntimeError:
                 pass  # closed already
-        if threading.current_thread() is not thread:
-            thread.join()
+        if threading.current_thread() is thread:
+            # an async action: the thread has yet to finish the recording, and `wait` or
+            # `stop` at the end of a `with` block or of the program joins it
+            return
+        thread.join()
         self._thread = None
         atexit.unregister(self.stop)
 
     def wait(self) -> None:
         """Blocks until interrupted with Ctrl+C or stopped from another thread, then
         stops. For a script that only offers actions, or sends from other threads."""
-        if self._thread is None:
+        thread = self._thread
+        if thread is None:
             raise RuntimeError("start() the outpost first")
         try:
-            while self._thread is not None and self._thread.is_alive():
-                # with a timeout, so Ctrl+C is noticed on Windows too
-                self._thread.join(0.2)
+            # not a join: without a timeout Ctrl+C does not end it on Windows, and with one
+            # Ctrl+C makes Python before 3.13 take the thread for ended
+            while thread.is_alive():
+                time.sleep(0.2)
         except KeyboardInterrupt:
             pass
         finally:
