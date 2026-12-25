@@ -64,8 +64,8 @@ def test_a_damaged_recording_is_read_up_to_the_damage(tmp_path):
     many = [Message.create_value("speed", math.sin(i), timestamp_ns=i).encode_cbor() for i in range(5000)]
     write(path, many)
     data = path.read_bytes()
-    # zeros at the end, as a file system leaves them after a power cut
-    path.write_bytes(data[: len(data) * 9 // 10] + bytes(4096))
+    end = len(data) * 9 // 10
+    path.write_bytes(data[:end] + b"\xff" * 4096 + data[end + 4096 :])
     assert list(read_frames(path))[:4000] == many[:4000]
 
 
