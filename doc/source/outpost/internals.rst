@@ -168,8 +168,10 @@ Socket passthrough
 ``SocketPassthrough`` connects to the target or listens for it. Over TCP it
 reads the stream in chunks, keeps the start of an incomplete message until the
 rest arrives (at most 16 MiB) and forwards each complete message; data that is
-no CBOR is dropped and reading starts afresh with the next chunk. Over UDP each
-datagram is a CBOR sequence of complete messages.
+no CBOR is dropped and reading starts afresh with the next chunk. TCP keepalive
+ends a connection whose target vanished without closing it. Over UDP each
+datagram is a CBOR sequence of complete messages; an invocation goes to where the
+last one came from.
 
 Target time
 -----------
