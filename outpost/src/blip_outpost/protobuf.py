@@ -159,7 +159,7 @@ class Translator:
     def _walk(self, message: Any, plan: MessagePlan, parent_path: str, t: Optional[int]) -> None:
         path = self._render(plan.template, message) if plan.template is not None else parent_path
         if plan.timestamp is not None:
-            t = self._timestamp(message, plan.timestamp)
+            t = self._timestamp(message, plan.timestamp, self._span(message, plan))
 
         if plan.kind == KIND_ACTION_RESULT:
             self._action_result(message, plan)
@@ -196,10 +196,21 @@ class Translator:
             for item in items:
                 self._walk(item, child_plan, child_path, t)
 
-    def _timestamp(self, message: Any, f: FieldPlan) -> int:
+    def _timestamp(self, message: Any, f: FieldPlan, span: int) -> int:
         raw = getattr(message, f.name)
         t = int(round(raw * f.scale)) if f.scale is not None else int(raw)
-        return self.target_clock.map(t)
+        return self.target_clock.map(t, span)
+
+    def _period(self, message: Any, f: FieldPlan) -> float:
+        raw = getattr(message, f.name)
+        return raw * f.scale if f.scale is not None else raw
+
+    def _span(self, message: Any, plan: MessagePlan) -> int:
+        """How long after the timestamp of `message` the last sample of its series is."""
+        if plan.period is None:
+            return 0
+        n = max((len(getattr(message, f.name)) for f in plan.values if f.repeated and not f.is_map), default=0)
+        return int(round(max(n - 1, 0) * self._period(message, plan.period)))
 
     def _render(self, template: List[Tuple[str, Optional[str]]], message: Any) -> str:
         parts = []
@@ -275,10 +286,8 @@ class Translator:
             self.outpost.value(field_path, self._convert(f, getattr(message, f.name)), t)
 
     def _series(self, message: Any, plan: MessagePlan, path: str, t: int) -> None:
-        period_field = plan.period
-        assert period_field is not None
-        raw_period = getattr(message, period_field.name)
-        period = raw_period * period_field.scale if period_field.scale is not None else raw_period
+        assert plan.period is not None
+        period = self._period(message, plan.period)
         fields = self._present(message, plan)
         # a map is one value, not samples
         columns = [(f, [self._scalar(f, v) for v in getattr(message, f.name)])
@@ -315,8 +324,6 @@ class Translator:
                 self._unit(field_path, f.unit)
                 for i, value in enumerate(values):
                     send(field_path, value, t + int(round(i * period)))
-        if plan.timestamp is not None:
-            self.target_clock.seen(t + int(round((n - 1) * period)))
 
     def _log(self, message: Any, plan: MessagePlan, path: str, t: int) -> None:
         level = DEFAULT_LEVEL

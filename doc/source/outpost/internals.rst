@@ -190,8 +190,11 @@ since it arrived, and sends a warning to the log. The protobuf link maps each
 timestamp field through it; the passthrough changes the timestamp of a
 ``Sample`` (or the old ``Value``, forwarded unchanged
 otherwise) or ``Log`` in place (``retime``), wherever it is in the map; of a
-``Samples`` block the one ``timestamp`` (the clock sees the first sample, the rest
-follow at the period) or each entry of ``timestamps`` in order. A timestamp 0
+``Samples`` block the one ``timestamp`` (the rest follow at the period) or each
+entry of ``timestamps``, all by the shift of the first. Whether a block, or a
+series of a protobuf message, is of a new run is judged by its last sample, as it
+is sent once that was taken: its first may be seconds behind the newest timestamp.
+A timestamp 0
 stays 0, and a block with an entry that is no unsigned integer stays as it is. It
 forwards a frame unchanged until the first restart. It keeps a clock per host,
 so that targets sending at once are not taken for restarts of each other.
