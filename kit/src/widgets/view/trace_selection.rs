@@ -133,9 +133,7 @@ impl<'a> TraceTree<'a> {
 
     /// The node with `key` below this one, see [`ViewSelection::wildcards`].
     fn node(&self, key: &str) -> Option<&Self> {
-        key.split('/')
-            .filter(|segment| !segment.is_empty())
-            .try_fold(self, |node, segment| node.children.get(segment))
+        segments(key).try_fold(self, |node, segment| node.children.get(segment))
     }
 
     /// Removes the fields of the records, so that records are picked as a whole.
@@ -199,17 +197,29 @@ impl<'a> TraceTree<'a> {
     }
 }
 
-/// The segments of `path` between its "/".
+/// How many segments of a path, and how many record fields, branch in the tree at most:
+/// the last one keeps the rest of the path. The tree is walked by recursion, and a web
+/// page has 1 MiB of stack.
+const MAX_SEGMENTS: usize = 128;
+
+/// The segments of `path` between its "/", at most [`MAX_SEGMENTS`].
 fn segments(path: &str) -> impl Iterator<Item = &str> {
-    path.split('/').filter(|segment| !segment.is_empty())
+    let mut rest = path;
+    (1..=MAX_SEGMENTS).map_while(move |count| {
+        rest = rest.trim_start_matches('/');
+        let end = rest.find('/').filter(|_| count < MAX_SEGMENTS);
+        let (segment, after) = rest.split_at(end.unwrap_or(rest.len()));
+        rest = after;
+        (!segment.is_empty()).then_some(segment)
+    })
 }
 
 /// The segments of the node of `trace` in the tree: those of its path between its "/",
-/// then its record fields with their leading ".".
+/// then its record fields with their leading ".", at most [`MAX_SEGMENTS`] of each.
 fn trace_segments(trace: Trace<'_>) -> impl Iterator<Item = &str> {
     let path = trace.path;
     let (name, fields) = path.split_at(trace.fields_start.unwrap_or(path.len()));
-    let field_starts = fields.match_indices('.').map(|(start, _)| start);
+    let field_starts = (fields.match_indices('.').map(|(start, _)| start)).take(MAX_SEGMENTS);
     let field_ends = field_starts.clone().skip(1).chain([fields.len()]);
     let field_segments = field_starts
         .zip(field_ends)

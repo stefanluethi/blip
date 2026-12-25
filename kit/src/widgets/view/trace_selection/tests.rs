@@ -436,6 +436,26 @@ fn tree_harness(view_type: ViewType) -> Harness<'static, (String, BTreeSet<Strin
 }
 
 #[test]
+fn a_path_of_thousands_of_levels_shows_in_the_tree() {
+    // verifies REQ_SEL_DEEP
+    let levels = |separator: &str| vec!["a"; 20_000].join(separator);
+    let path = format!("deep/{}", levels("/"));
+    let mut model = MemoryStore::default();
+    append(&mut model.traces, 0, &path, proto::Data::Uint(1));
+    let fields = vec![(levels("."), proto::Data::Uint(1))];
+    append(&mut model.traces, 0, "r", proto::Data::Record(fields));
+    let tree = move || {
+        let mut harness = tree_harness_of(model, ViewType::Plot);
+        harness.get_by_label_contains("deep").click();
+        harness.run();
+        assert!(harness.state().1.contains(&path));
+    };
+    // the stack of a web page
+    let page = std::thread::Builder::new().stack_size(1 << 20);
+    page.spawn(tree).unwrap().join().unwrap();
+}
+
+#[test]
 fn actions_views_check_the_actions_in_the_tree() {
     // verifies REQ_CTRL_VIEW
     let mut harness = tree_harness(ViewType::Actions);
