@@ -891,6 +891,8 @@ last save is taken from there, changed or deleted, and one it does not know is
 added. The paths a view with wildcards adds by itself are no such change. Only the
 active preset stays in the window as it is shown. eframe reads
 its file natively only at the start, so ``App::save`` reads ``app.ron`` itself.
+Two native windows that save in the same moment can still lose a change, as the
+file is not locked between reading and writing it.
 
 Kept presets of a newer version are not
 overwritten, damaged ones are kept under ``unread presets``. eframe saves every 30 seconds and on exit, on the web when the page is left.

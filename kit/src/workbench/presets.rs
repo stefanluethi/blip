@@ -267,6 +267,11 @@ impl Preset {
     }
 }
 
+/// Whether `json` holds presets of a newer version of blip.
+fn is_newer(json: &str) -> bool {
+    Versioned::of(json.as_bytes()).is_ok_and(|versioned| versioned.version > VERSION)
+}
+
 /// The preset called `name` of `presets`.
 fn named<'a>(presets: &'a [Preset], name: &str) -> Option<&'a Preset> {
     presets.iter().find(|preset| preset.name == name)
@@ -288,6 +293,8 @@ pub struct Presets {
     active: usize,
     /// The presets as last loaded or kept, to tell what changed here since.
     kept: Vec<Preset>,
+    /// What the last save read as the kept presets, and what it kept instead.
+    last_save: Option<(Option<String>, String)>,
     dialog: Option<Dialog>,
     /// Why the kept presets were not read, if they were not.
     unread: Option<Unread>,
@@ -302,6 +309,7 @@ impl Default for Presets {
             kept: list.clone(),
             list,
             active: 0,
+            last_save: None,
             dialog: None,
             unread: None,
             problem: None,
@@ -323,9 +331,7 @@ impl Presets {
             Ok(list) => list,
             Err(error) => {
                 log::warn!("{error}, starting with the default preset");
-                let newer = Versioned::of(saved.as_bytes())
-                    .is_ok_and(|versioned| versioned.version > VERSION);
-                let (unread, problem) = if newer {
+                let (unread, problem) = if is_newer(&saved) {
                     let problem = "The kept presets are of a newer version of blip: \
                                    blip starts with the default preset and keeps them \
                                    as they are, changes to presets are not kept";
@@ -356,36 +362,48 @@ impl Presets {
         }
     }
 
-    /// The strings to keep, each with its key: the presets as last stored, none if the
-    /// kept ones are of a newer version of blip. Damaged kept presets are kept aside.
-    /// `get` gives the string kept for a key now: what another window kept since is
-    /// taken over, except for the presets that changed here too.
+    /// The strings to keep, each with its key: the presets as last stored, or those of a
+    /// newer version of blip as they are. Damaged kept presets are kept aside. `get`
+    /// gives the string kept for a key now: what another window kept since is taken
+    /// over, except for the presets that changed here too.
     pub fn save(&mut self, get: impl Fn(&str) -> Option<String>) -> Vec<(&'static str, String)> {
+        let now = get(PRESETS_KEY);
+        if now.as_deref().is_some_and(is_newer) {
+            self.unread = Some(Unread::Newer);
+        }
         let mut strings = match &self.unread {
-            Some(Unread::Newer) => return vec![],
+            Some(Unread::Newer) => {
+                return now.map(|json| (PRESETS_KEY, json)).into_iter().collect();
+            }
             Some(Unread::Damaged(json)) => vec![(UNREAD_KEY, json.clone())],
             None => vec![],
         };
-        let others = get(PRESETS_KEY).and_then(|json| read("", json.as_bytes()).ok());
+        // when it reads as before the last save, that one did not get there, e.g. as the
+        // disk is full
+        let lost = (self.last_save.as_ref())
+            .is_some_and(|(before, kept)| *before == now && now.as_ref() != Some(kept));
+        let others = (now.as_ref().filter(|_| !lost))
+            .and_then(|json| read("The kept presets", json.as_bytes()).ok());
         let merged = (others.map(|others| self.merged(&others)))
             // each window deleted what the other left as it was
             .filter(|merged| !merged.is_empty());
         let json = write(merged.as_ref().unwrap_or(&self.list));
-        // an open dialog refers to the presets by their index
-        if self.dialog.is_none() {
+        // an open dialog refers to the presets by their index: the next save takes over
+        // what changed
+        if let Some(mut merged) = merged.filter(|_| self.dialog.is_none()) {
             let active = self.active().clone();
-            if let Some(mut merged) = merged {
-                // the shown preset stays as it is shown
-                match merged.iter_mut().find(|preset| preset.name == active.name) {
-                    Some(preset) => *preset = active.clone(),
-                    None => merged.push(active.clone()),
-                }
-                self.list = merged;
-                self.active = self.index_of(&active.name).expect("the active preset");
+            // the shown preset stays as it is shown
+            match merged.iter_mut().find(|preset| preset.name == active.name) {
+                Some(preset) => *preset = active.clone(),
+                None => merged.push(active.clone()),
             }
-            self.kept.clone_from(&self.list);
+            self.list = merged;
+            self.active = self.index_of(&active.name).expect("the active preset");
         }
-        strings.push((PRESETS_KEY, String::from_utf8(json).expect("JSON is UTF-8")));
+        self.kept.clone_from(&self.list);
+        let json = String::from_utf8(json).expect("JSON is UTF-8");
+        self.last_save = Some((now, json.clone()));
+        strings.push((PRESETS_KEY, json));
         strings.push((ACTIVE_KEY, self.active().name.clone()));
         strings
     }
