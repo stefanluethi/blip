@@ -205,6 +205,14 @@ fn the_wheel_is_taken_for_the_timeline_only_while_it_is_hovered() {
     input.events = vec![wheel(egui::Modifiers::NONE)];
     take_wheel(&ctx, &mut input);
     assert_eq!(input.events.len(), 1);
+
+    // taken as the pointer left the timeline, it does not wait for the next visit
+    ctx.data_mut(|data| data.insert_temp(timeline_hovered_id(), true));
+    take_wheel(&ctx, &mut input);
+    assert!(input.events.is_empty());
+    take_wheel(&ctx, &mut input);
+    let left = ctx.data(|data| data.get_temp::<egui::Vec2>(timeline_wheel_id()));
+    assert_eq!(left, None);
 }
 
 #[test]

@@ -700,7 +700,11 @@ fn timeline_wheel_id() -> egui::Id {
 /// them: so that what the pointer moves on to does not scroll with the rest of a
 /// notch. Shift scrolls sideways. The timeline takes them with `timeline_wheel`.
 pub fn take_wheel(ctx: &egui::Context, raw_input: &mut egui::RawInput) {
-    let hovered = ctx.data_mut(|data| data.remove_temp::<bool>(timeline_hovered_id()));
+    let hovered = ctx.data_mut(|data| {
+        // left if the pointer moved away as the wheel was taken
+        data.remove_temp::<egui::Vec2>(timeline_wheel_id());
+        data.remove_temp::<bool>(timeline_hovered_id())
+    });
     if hovered != Some(true) {
         return;
     }
@@ -734,14 +738,12 @@ pub fn take_wheel(ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         false
     });
     if wheel != egui::Vec2::ZERO {
-        ctx.data_mut(|data| {
-            *data.get_temp_mut_or_default::<egui::Vec2>(timeline_wheel_id()) += wheel;
-        });
+        ctx.data_mut(|data| data.insert_temp(timeline_wheel_id(), wheel));
     }
 }
 
 /// Marks that the timeline contains the pointer, for [`take_wheel`] to take the
-/// wheel for it, and returns what it took since the last call.
+/// wheel for it, and returns what it took for this pass.
 fn timeline_wheel(ui: &egui::Ui) -> egui::Vec2 {
     ui.data_mut(|data| {
         data.insert_temp(timeline_hovered_id(), true);
