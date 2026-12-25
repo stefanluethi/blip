@@ -218,12 +218,12 @@ class OutpostServer:
                     logger.warning(f"Ignoring a text message from {client_addr}")
                     continue
                 self._start_invocation(client, message)
-        except websockets.ConnectionClosedOK:
-            logger.info(f"blip {client_addr} disconnected")
         except websockets.ConnectionClosedError as e:
             logger.warning(f"blip {client_addr} disconnected with an error: {e}")
         except Exception as e:
             logger.error(f"Error handling blip {client_addr}: {e}")
+        else:
+            logger.info(f"blip {client_addr} disconnected")
         finally:
             self.connected_clients.discard(client)
             client.close()
