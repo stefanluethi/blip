@@ -437,34 +437,50 @@ def _retime_timestamp(frame: bytes, start: int, map_time: Callable[[int], int]) 
 
 
 def _retime_timestamps(frame: bytes, start: int, map_time: Callable[[int], int]) -> bytes:
-    """`frame` with each entry of the `timestamps` list of the block at `start` mapped;
-    `frame` itself if nothing changes or an entry is no unsigned integer."""
+    """`frame` with the entries of the `timestamps` list of the block at `start` shifted
+    as `map_time` shifts the first; `frame` itself if nothing changes or an entry is no
+    unsigned integer."""
     at = _key_value_at(frame, start, cbor2.dumps("timestamps"))
     head = _head(frame, at) if at is not None else None
     if head is None or head[0] != 4:
         return frame
     _, count, i = head
     first = i
-    entries = []
-    changed = False
-    while (count < 0 and i < len(frame) and frame[i] != 0xFF) or len(entries) < count:
+    times: List[int] = []
+    while (count < 0 and i < len(frame) and frame[i] != 0xFF) or len(times) < count:
         item = _head(frame, i)
         if item is None or item[0] != 0:
             return frame
-        t, end = item[1], item[2]
-        mapped = map_time(t) if t != 0 else t
-        changed = changed or mapped != t
-        entries.append(cbor2.dumps(mapped) if mapped != t else frame[i:end])
-        i = end
-    if not changed or (count < 0 and i >= len(frame)):
+        times.append(item[1])
+        i = item[2]
+    begin = next((t for t in times if t != 0), None)
+    if begin is None or (count < 0 and i >= len(frame)):
         return frame
-    return frame[:first] + b"".join(entries) + frame[i:]
+    shift = map_time(begin) - begin
+    if shift == 0:
+        return frame
+    return frame[:first] + b"".join(cbor2.dumps(t + shift if t != 0 else t) for t in times) + frame[i:]
+
+
+def block_span(frame: bytes) -> int:
+    """How long after its first sample the last one of the Samples block in `frame` was
+    taken, in ns; 0 for another message and for a malformed block."""
+    if not frame.startswith(SAMPLES_PREFIX):
+        return 0
+    try:
+        block = cbor2.loads(frame)["Samples"]
+        if "timestamps" in block:
+            times = [t for t in block["timestamps"] if t != 0]
+            return int(max(times) - times[0])
+        return int(max(len(block["values"]) - 1, 0) * block["period"])
+    except Exception:
+        return 0
 
 
 def retime(frame: bytes, map_time: Callable[[int], int]) -> bytes:
     """The message in `frame` with the timestamp `t` of a Sample (or Value) or Log changed to
-    `map_time(t)`, in place; a Samples block has its one `timestamp` or each entry of
-    `timestamps` changed. Other messages, and a timestamp 0 (none), as they are."""
+    `map_time(t)`, in place; a Samples block has its one `timestamp` changed, or each entry
+    of `timestamps` shifted as the first. Other messages, and a timestamp 0 (none), as they are."""
     for prefix in (SAMPLE_PREFIX, OLD_SAMPLE_PREFIX, LOG_PREFIX):
         if frame.startswith(prefix):
             return _retime_timestamp(frame, len(prefix), map_time)

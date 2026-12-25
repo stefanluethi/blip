@@ -372,6 +372,33 @@ async def test_a_restart_shifts_the_timestamps_of_blocks():
     assert block["values"] == [3, 4]
 
 
+@pytest.mark.parametrize("times", [
+    lambda start: {"timestamp_ns": start, "period_ns": 500_000_000},
+    lambda start: {"timestamps_ns": [start + i * 500_000_000 for i in range(4)]},
+])
+def test_a_block_that_spans_seconds_is_no_restart_and_one_after_a_restart_is_shifted(times):
+    # verifies REQ_CONN_TIMELINE
+    protocol, frames = passthrough()
+    speed = [Message.create_value("speed", i, timestamp_ns=101_500_000_000 + i).encode_cbor() for i in range(2)]
+    # sent when its last sample was taken, 1.5 s after the first
+    block = Message.create_samples("temp", [1, 2, 3, 4], **times(100_000_000_000)).encode_cbor()
+    protocol._datagram(speed[0] + block + speed[1], "10.0.0.1")
+    assert frames == [speed[0], block, speed[1]]
+
+    # the uptime starts over
+    start = 100_000_000
+    protocol._datagram(Message.create_samples("temp", [5, 6, 7, 8], **times(start)).encode_cbor(), "10.0.0.1")
+    after = Message.create_value("speed", 9, timestamp_ns=start + 1_600_000_000).encode_cbor()
+    protocol._datagram(after, "10.0.0.1")
+    clock = protocol.clock("10.0.0.1")
+    assert clock.restarts == 1
+    shifted, value = [m for m in map(cbor2.loads, frames[3:]) if "Log" not in m]
+    assert clock.offset > 101_400_000_000
+    assert shifted == cbor2.loads(
+        Message.create_samples("temp", [5, 6, 7, 8], **times(start + clock.offset)).encode_cbor())
+    assert value["Sample"]["timestamp"] == start + 1_600_000_000 + clock.offset
+
+
 def test_the_messages_of_a_datagram_are_retimed():
     # verifies REQ_CONN_TIMELINE
     protocol, frames = passthrough()

@@ -100,6 +100,23 @@ def test_a_series_in_a_record_is_one_value_per_sample(schema):
     assert units(sent) == {"imu/acc.x": "g", "imu/acc.y": "g"}
 
 
+def test_two_series_over_the_same_seconds_are_no_restart_and_one_after_a_restart_is_shifted(schema):
+    # verifies REQ_CONN_TIMELINE
+    clock = Clock()
+    t, sent = translator(schema, clock=clock)
+    imu, axes = schema.message_class("test.link.Imu"), schema.message_class("test.link.Axes")
+    second = 1_000_000_000
+    for seq, start in ((0, 100), (2, 103), (4, 1)):
+        clock.now += 3 * second
+        t.feed(up(schema, seq=seq, imu=imu(t_first_ns=start * second, period_ns=second, x=[1, 2, 3])))
+        t.feed(up(schema, seq=seq + 1, axes=axes(t_us=start * 1_000_000, period_us=1_000_000, a=[1, 2, 3])))
+        assert t.target_clock.restarts == (start == 1)
+    for path in ("imu/acc", "axes/a"):
+        times = [v[2] // second for v in values(sent) if v[0] == path]
+        # the last run goes on 3 s after the newest time before
+        assert times == [100, 101, 102, 103, 104, 105, 108, 109, 110], path
+
+
 def test_a_series_without_a_record_is_a_trace_per_field_with_scaled_times(schema):
     # verifies REQ_OUTPOST_PROTOBUF
     t, sent = translator(schema)

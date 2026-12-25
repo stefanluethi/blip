@@ -4,13 +4,14 @@ TCP or UDP, e.g. firmware using sonde."""
 import asyncio
 import logging
 import socket
+from functools import partial
 from typing import Dict, Optional
 
 import cbor2
 
 from blip_outpost.actions import ActionError
 from blip_outpost.outpost import Outpost
-from blip_outpost.proto import frames_of, retime, split_stream
+from blip_outpost.proto import block_span, frames_of, retime, split_stream
 from blip_outpost.timing import TargetClock
 
 logger = logging.getLogger(__name__)
@@ -142,7 +143,7 @@ class SocketPassthrough:
     def _send(self, frames: list, clock: TargetClock) -> None:
         self._latest = clock
         for frame in frames:
-            self.outpost._send_frame(retime(frame, clock.map))
+            self.outpost._send_frame(retime(frame, partial(clock.map, span=block_span(frame))))
 
     async def _forward(self, reader: asyncio.StreamReader, host: str = "") -> None:
         """Sends each complete message of the TCP stream from `host` to blip, keeping the

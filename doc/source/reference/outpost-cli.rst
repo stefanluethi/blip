@@ -76,7 +76,7 @@ For targets that speak the blip protocol themselves, e.g. firmware using
   without a path, shown at ``log/default``). A timestamp more than a second behind the newest one is a
   restart, as is one at least 10 ms behind and less than half of it (a run
   shorter than a second), and after a new TCP connection one more than 100 ms
-  behind. Each host the target sends from has a clock of its own, so targets
+  behind; what counts of a ``Samples`` block is its last sample. Each host the target sends from has a clock of its own, so targets
   sending at once are not taken for restarts. A timestamp 0 (no clock) is left
   as it is.
 * Invocations from blip are forwarded to the target as ``Invoke`` requests; an
@@ -210,7 +210,8 @@ The rules:
 * **Restarts.** A timestamp more than a second behind the newest one is a
   restart of the target, as is one at least 10 ms behind and less than half
   of it (a run shorter than a second), one more than 100 ms behind after a new
-  connection, and any earlier one after a sequence number that started over.
+  connection, and any earlier one after a sequence number that started over;
+  what counts of a series is its last sample.
   The outpost shifts the timestamps of
   the new run to follow the ones before, by the time that passed in between,
   and sends a warning (a log record without a path).
