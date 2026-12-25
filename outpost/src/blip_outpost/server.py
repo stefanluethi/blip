@@ -129,6 +129,7 @@ class OutpostServer:
         self._own_hello = hello
         # records the binary messages, also while no client is connected
         self.recorder: Optional[RecordingWriter] = None
+        self._flusher: Optional[asyncio.Task] = None
         self.path = ""
         # the messages queued for a client at most, more are dropped
         self.max_queued = max_queued
@@ -277,21 +278,28 @@ class OutpostServer:
         if recorder:
             for frame in self.cached_frames():
                 recorder.write(frame)
+            self._flusher = asyncio.create_task(recorder.flush_regularly())
 
     async def stop(self) -> None:
         """Closes the WebSocket server and its connections, cancels the invocations
         under way and finishes the recording."""
-        if self._server:
-            # also closes the connections and waits for their handlers
-            self._server.close()
-            await self._server.wait_closed()
-            self._server = None
-        for client in self.connected_clients:
-            client.close()
-        self.connected_clients.clear()
+        server, self._server = self._server, None
+        try:
+            if server:
+                # also closes the connections and waits for their handlers
+                server.close()
+                await server.wait_closed()
+        finally:
+            # also when the script is cancelled while it waits
+            for client in self.connected_clients:
+                client.close()
+            self.connected_clients.clear()
 
-        for task in list(self._invocations):
-            task.cancel()
-        if self.recorder:
-            self.recorder.close()
-            self.recorder = None
+            for task in list(self._invocations):
+                task.cancel()
+            if self._flusher:
+                self._flusher.cancel()
+                self._flusher = None
+            if self.recorder:
+                self.recorder.close()
+                self.recorder = None

@@ -275,14 +275,16 @@ class Outpost:
 
     async def _close(self) -> None:
         self._flush()
-        await self._server.stop()
-        self._loop = None
-        self._loop_thread = None
-        self._client_event = None
-        self._has_client.clear()
-        # another thread may have handed messages over meanwhile, and the flush it
-        # scheduled may never run as the loop ends: left scheduled, none would follow
-        self._flush()
+        try:
+            await self._server.stop()
+        finally:
+            self._loop = None
+            self._loop_thread = None
+            self._client_event = None
+            self._has_client.clear()
+            # another thread may have handed messages over meanwhile, and the flush it
+            # scheduled may never run as the loop ends: left scheduled, none would follow
+            self._flush()
 
     # Sending
 

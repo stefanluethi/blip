@@ -7,10 +7,11 @@ after it were received from. The outpost writes version 3, without connection na
 may have the old names Value and ValueMetadata (protocol versions before 3, kept as
 received), which blip reads as Sample and TraceMetadata."""
 
+import asyncio
+import contextlib
 import gzip
 import io
 import logging
-import time
 import zlib
 from pathlib import Path
 from typing import Iterator, Union
@@ -36,31 +37,49 @@ def header() -> bytes:
 
 
 class RecordingWriter:
-    """Writes the messages sent to blip to a recording file."""
+    """Writes the messages sent to blip to a recording file. An error while writing, e.g.
+    of a full disk, is logged and ends the recording, not what goes to blip."""
 
     def __init__(self, path: Union[str, Path]) -> None:
         self.path = Path(path)
         self._file = gzip.open(self.path, "wb")
         self._file.write(header())
-        self._last_flush = time.monotonic()
         self.messages = 0
         logger.info(f"Recording to {self.path}")
 
     def write(self, frame: bytes) -> None:
         """Appends the message of a binary WebSocket frame."""
-        self._file.write(frame)
-        self.messages += 1
-        now = time.monotonic()
-        if now - self._last_flush >= FLUSH_INTERVAL_SEC:
-            self._file.flush()
-            self._last_flush = now
+        if self._file.closed:
+            return
+        try:
+            self._file.write(frame)
+            self.messages += 1
+        except OSError as e:
+            self._give_up(e)
+
+    async def flush_regularly(self) -> None:
+        """Flushes the file until cancelled or finished, also when no more is written."""
+        while not self._file.closed:
+            try:
+                self._file.flush()
+            except OSError as e:
+                self._give_up(e)
+            await asyncio.sleep(FLUSH_INTERVAL_SEC)
 
     def close(self) -> None:
         """Finishes the file, does nothing if it is finished."""
         if self._file.closed:
             return
-        self._file.close()
-        logger.info(f"Recorded {self.messages} messages to {self.path}")
+        try:
+            self._file.close()
+            logger.info(f"Recorded {self.messages} messages to {self.path}")
+        except OSError as e:
+            self._give_up(e)
+
+    def _give_up(self, error: OSError) -> None:
+        logger.error(f"Recording to {self.path} stopped: {error}")
+        with contextlib.suppress(OSError):
+            self._file.close()
 
 
 def _decompress(data: bytes, path: Union[str, Path]) -> bytes:
