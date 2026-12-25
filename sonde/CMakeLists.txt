@@ -26,8 +26,13 @@ endif()
 option(SONDE_BUILD_TESTS "Fetch Catch2 and build the tests" ${sonde_tests_default})
 option(SONDE_BUILD_EXAMPLES "Build the examples" ${sonde_top_level})
 option(SONDE_WERROR "Treat the warnings of sonde as errors" OFF)
-set(SONDE_LOGF_MAX 128 CACHE STRING "Bytes of a logf message")
-set(SONDE_PATH_MAX 96 CACHE STRING "Bytes of the full path of a message of a Tracer")
+# set(... CACHE) would remove a variable of the project (CMP0126, new in CMake 3.21)
+if(NOT DEFINED SONDE_LOGF_MAX)
+    set(SONDE_LOGF_MAX 128 CACHE STRING "Bytes of a logf message")
+endif()
+if(NOT DEFINED SONDE_PATH_MAX)
+    set(SONDE_PATH_MAX 96 CACHE STRING "Bytes of the full path of a message of a Tracer")
+endif()
 
 # --- tinycbor --------------------------------------------------------------------------
 

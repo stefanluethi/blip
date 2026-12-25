@@ -93,7 +93,6 @@ def main() -> None:
     room.unit("temperature", "°C")
     room.unit("setpoint", "°C")
     sensor.unit("vibration", "g")
-    room.value("setpoint", the_room.setpoint)
     logger.info("started")
 
     dt_s = 0.1
@@ -105,6 +104,8 @@ def main() -> None:
                 power = controller.step()
                 the_room.step(power, dt_s)
                 room.value("temperature", the_room.temperature)
+                # each time, as only the blips connected at the time get it
+                room.value("setpoint", the_room.setpoint)
             # 50 samples of the last 50 ms, 1 ms apart
             now_ns = time.time_ns()
             sensor.series("vibration", read_block(time.monotonic() - start), start_ns=now_ns - 50_000_000,

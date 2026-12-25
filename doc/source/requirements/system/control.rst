@@ -75,10 +75,10 @@ Actions that targets announce and blip invokes.
    :rationale: A number half typed, or left by a click elsewhere, must not
       reach the target (:need:`REQ_CTRL_SAFE`).
 
-   A number typed in a field of an action shall be sent only with Enter. Leaving
-   the field in another way, such as a click elsewhere, shall keep the number as
-   a draft, marked as unsent, until Enter in the field sends it or the number is
-   changed back.
+   A number typed in a field of an action, also the one beside a slider, shall be
+   sent only with Enter. Leaving the field in another way, such as a click
+   elsewhere, shall keep the number as a draft, marked as unsent, until Enter in
+   the field sends it or the number is changed back.
 
 .. req:: One run at a time
    :id: REQ_CTRL_PENDING

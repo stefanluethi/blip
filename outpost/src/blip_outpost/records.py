@@ -22,7 +22,7 @@ import logging
 import sys
 import types
 import typing
-from typing import Any, List, Mapping, Optional, Tuple
+from typing import Any, FrozenSet, List, Mapping, Optional, Tuple
 
 from blip_outpost.actions import Range, Unit
 
@@ -54,16 +54,19 @@ class FieldMetadata:
 
 
 @functools.lru_cache(maxsize=None)
-def field_metadata(cls: type) -> Tuple[Tuple[str, FieldMetadata], ...]:
+def field_metadata(cls: type, above: FrozenSet[type] = frozenset()) -> Tuple[Tuple[str, FieldMetadata], ...]:
     """The fields of the dataclass `cls` that declare metadata, also of the dataclasses
-    in its fields, as (path after the record, metadata), e.g. ``("pose.x", FieldMetadata("m"))``."""
+    in its fields, as (path after the record, metadata), e.g. ``("pose.x", FieldMetadata("m"))``.
+    A dataclass within itself, e.g. a list by ``next``, has no end: it is left out, as are
+    the ones `above` that `cls` is a field of."""
+    above |= {cls}
     found: List[Tuple[str, FieldMetadata]] = []
     for f, hint in zip(dataclasses.fields(cls), _hints(cls)):
         meta, inner = _metadata_of(hint)
         if meta:
             found.append((f.name, meta))
-        if isinstance(inner, type) and dataclasses.is_dataclass(inner):
-            found.extend((f"{f.name}.{path}", m) for path, m in field_metadata(inner))
+        if isinstance(inner, type) and dataclasses.is_dataclass(inner) and inner not in above:
+            found.extend((f"{f.name}.{path}", m) for path, m in field_metadata(inner, above))
     return tuple(found)
 
 

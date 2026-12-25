@@ -171,11 +171,12 @@ connected at the time; before ``start`` and after ``stop`` they are dropped.
 
 A slow blip does not hold up the script: each blip has its own queue of
 messages, and messages are dropped (with a warning) when it holds more than
-10 000. A script that sends faster than blip takes them, e.g. data of the past,
-calls ``drain()`` every thousand messages or so: it blocks until every blip's
-queue is at most half full, so the script slows down to the slowest blip
-instead of losing messages. ``wait_for_client(timeout=None)`` blocks until a
-blip is connected, e.g. to send a history only then.
+10 000, but never metadata, actions and their results. A script that sends
+faster than blip takes them, e.g. data of the past, calls ``drain()`` every
+thousand messages or so: it blocks until every blip's queue is at most half
+full, so the script slows down to the slowest blip instead of losing messages.
+``wait_for_client(timeout=None)`` blocks until a blip is connected, e.g. to send
+a history only then.
 
 Records and batches
 ~~~~~~~~~~~~~~~~~~~
@@ -422,7 +423,8 @@ Pass ``record`` to ``start`` (or ``--record`` on the command line)::
 The file holds all messages sent to blip, also while no blip is connected,
 starting with the ``Hello``, the metadata and the actions sent before. It is flushed every second, so
 it can be read up to about a second before the script stopped, also if it was
-killed. Open it in blip with **File › Open recording** or replay it. The
+killed. When it cannot be written any more, e.g. as the disk is full, the
+recording ends with an error in the log, and blip still gets the messages. Open it in blip with **File › Open recording** or replay it. The
 format is described in :doc:`/reference/protocol`.
 
 Serving without a script

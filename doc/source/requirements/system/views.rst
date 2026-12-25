@@ -159,7 +159,9 @@ What the views show and how blip displays values.
    :satisfies: STK_LIVE_OBSERVE
 
    blip shall display array traces of one dimension as heatmaps over time
-   and arrays of two dimensions as heatmaps at a point in time.
+   and arrays of two dimensions as heatmaps at a point in time. An array with
+   more elements, rows or columns than the graphics card takes as a picture
+   shall show a hint that says so instead.
 
 .. req:: Tooltips of the plot-like views
    :id: REQ_VIS_TOOLTIP

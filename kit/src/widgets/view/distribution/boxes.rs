@@ -113,13 +113,13 @@ impl BoxStats {
         stats.beyond = samples - within.count();
         stats.outliers = outside(values.clone(), (low, high), resolution);
         if whiskers == Whiskers::Iqr {
-            // the whiskers end at the furthest samples within the fences
-            let low = values
+            // the whiskers end at the furthest samples within the fences, or at the box if
+            // those are inside it: a quartile may lie between them and an outlier
+            stats.low = values
                 .clone()
                 .filter(|&value| value >= low)
-                .reduce(f64::min);
-            let high = values.filter(|&value| value <= high).reduce(f64::max);
-            (stats.low, stats.high) = (low.unwrap_or(f64::NAN), high.unwrap_or(f64::NAN));
+                .fold(q1, f64::min);
+            stats.high = values.filter(|&value| value <= high).fold(q3, f64::max);
         }
         Some(stats)
     }

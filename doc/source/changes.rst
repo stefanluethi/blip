@@ -125,6 +125,64 @@ blip
      before. Only data that enters typed and the latest ``Hello``, actions and
      metadata at the start of a recording that began late are written anew. The
      format is version 3 as before, and old files open as before.
+   * Fixed: a message nested thousands deep, or an array whose nulls stand for
+     millions of numbers, no longer ends blip; it is dropped with a warning.
+   * Fixed: a Heatmap of an array with more elements, rows or columns than the
+     graphics card takes in a picture, often 16384, says so. It crashed blip.
+   * Fixed: a recording started after a connection with the time of day was
+     closed keeps the data of a target that counts from its boot. All of it was
+     dropped before.
+   * Fixed: saving over a recording or presets file leaves the old file as it was
+     when the save fails, e.g. on a full disk.
+   * Fixed: a file with the presets that was cut off, e.g. by a power cut, is kept
+     as ``app.ron.unread`` and blip says so. Before, it started with the default
+     preset without a word and overwrote the file (native).
+   * Fixed: opening a recording also asks before it drops what was recorded while
+     the file was read.
+   * Fixed: an action is sent only when you set it. One was sent on its own when a
+     slider with steps was first shown with a value between them, and by
+     :kbd:`Enter` in a field that was not edited. A number typed beside a slider is
+     sent with :kbd:`Enter`, no longer with every key. A slider sends no value above
+     its maximum, and ``nan`` is dropped, where it was sent as the maximum.
+   * Fixed: a slider that is dragged goes back to the last value the target
+     accepted when a later one is rejected or the action gets disabled.
+   * Fixed: number fields show small numbers such as 0.0004 in full, and an action
+     whose readback is NaN starts at its default.
+   * Fixed: while a target is quiet, dragging a plot or the thumb of the timeline
+     back moves the range, a click on one of the last log records shows it, and
+     **Live** after a pause shows the whole gap since the newest data.
+   * Fixed: holding the right edge of the live thumb no longer shortens the range
+     down to 1 ms, and scrolling at the shortest part of the timeline or as the
+     pointer leaves it no longer moves or zooms it.
+   * Fixed: a click on **+** or on an item of a menu while the name or address of
+     a connection is edited applies the edit first, and a refused edit stays open.
+     The typed text was lost before.
+   * Fixed: a notice or a warning no longer pushes out an error that is still open.
+   * Fixed: a click on the title of another view while a name is typed keeps that
+     name and renames the view clicked.
+   * Fixed: undoing a delete no longer links a distribution again whose link was
+     set to **None** since. A delete can no longer be undone once the views were
+     resized, as that threw the new sizes away.
+   * Fixed: an infinite value is a gap in Plot and XY views and is left out of the
+     colour scale of a Heatmap. It put an XY view out of sight, and all cells of a
+     Heatmap had one colour.
+   * Fixed: a Plot with **Step**, or of a bool, holds the last value until a null;
+     it ended at the last sample. A Plot of a constant of 1e17 and more, such as a
+     time in nanoseconds, shows its line.
+   * Fixed: the whiskers of a box (1.5×IQR) no longer end inside the box, and the
+     tooltips of XY points and of a Distribution of one value write integers in
+     full.
+   * Fixed: a double click in a popup over a plot no longer resets its zoom.
+   * Fixed: the elements of an array sent at a path with a bracket of its own, e.g.
+     ``motor[0]``, show in the views with the unit and labels of the array, and an
+     array that is dropped as the first value of a path no longer sets the shape of
+     the trace, which dropped all later ones.
+   * Fixed: checking a folder with the scope on **Checked** picks only the traces
+     it shows, and checked actions and logs the targets do not know stay in the
+     tree until the pointer leaves it.
+   * Faster: a Heatmap zoomed in on a large array or paused, a Distribution of
+     thousands of bins and records of many fields. The state is written only when
+     it changed, not every 30 seconds (native).
 
 blip-kit
    * New: the in-memory store has a memory limit, ``MemoryStore::DEFAULT_MEMORY_LIMIT``
@@ -249,11 +307,73 @@ blip-kit
      gives the names of the open sources of the session.
    * The plot curve keeps first, lowest, highest and last value of points of one
      time, and drops a point only when its time and value equal the one before.
+   * Fixed: ``Trigger::check`` finds what arrives at the newest time it already
+     looked at. The MCP tool ``wait`` always ran into its timeout for the records
+     of a target that logs without timestamps.
+   * Fixed: a ``Session`` gives its store ``Input::Clock(None)`` when the last open
+     source of a name ends.
+   * Fixed: the MCP tools: ``invoke`` is not answered with the outcome of a later
+     call of the same action, but with an error that its own is not known;
+     ``wait`` refuses a whole array at once and names an element to use;
+     ``connect`` is answered at once when its connection is closed before it
+     opened; following ``next_from`` of ``read_trace`` repeats no changes that
+     share a time, nor stays at them for ever; ``open_recording`` keeps the memory
+     limit the application set.
 
 outpost
    * The simulator example stamps its vibration blocks by the clock again after
      it fell behind, e.g. after a suspend. Before, they stayed hours in the past,
      and the timeline stretched over those hours with the bars too thin to see.
+   * Fixed: Ctrl+C in ``wait()`` on Python 3.10 to 3.12 finishes the recording,
+     which was cut off without its last second or empty.
+   * Fixed: a script that sends without a pause no longer keeps blip from getting
+     data, connecting and invoking actions. Recording costs much less time per
+     message, and the files are up to about 10 % larger.
+   * Fixed: when the disk is full, the recording ends with an error in the log and
+     blip still gets the messages. Before, blip got nothing more and the outpost
+     could not be stopped.
+   * Fixed: a recording is flushed every second also when no message follows.
+   * Fixed: metadata, actions and the results of actions are never dropped for a
+     slow blip, nor when there are more of them than ``max_queued``.
+   * Fixed: an async action that ends cancelled is rejected with *cancelled*, where
+     it was not answered, and overlapping invocations work after ``stop`` and
+     ``start``.
+   * Fixed: a change of an action or of metadata made in the event loop no longer
+     loses against an older one of another thread.
+   * Fixed: a dataclass that refers to itself sends the units of its own fields
+     once, not a thousand messages. Give the traces of the levels below their unit
+     with ``unit``.
+   * Fixed: ``blip-outpost replay`` sends every message, where it dropped some when
+     more than 10 000 were due at once and stopped for good after a log record with
+     timestamp 0. It replays a damaged recording up to the damage, and reports an
+     empty file or a ``--speed`` of 0 or less as an error.
+   * Fixed: an action for a target of ``blip-outpost udp --listen`` reaches the
+     target. It closed the socket, and no more data arrived.
+   * Fixed: ``blip-outpost tcp`` connects again to a target that lost its power or
+     its network, after about 10 seconds without an answer, and with ``--listen``
+     actions go on working when a target connects again before its old connection
+     ended.
+   * Fixed: a damaged message of a target no longer takes the messages around it
+     with it, and a TCP stream that lost bytes goes on with the next message. Large
+     messages over TCP, e.g. images, are passed on many times faster.
+   * Fixed: a ``Samples`` block or a protobuf series that spans more than a second,
+     or a protobuf message without a timestamp, is not taken for a restart of the
+     target, which moved all later data into the future.
+   * Fixed for protobuf: the unit of a map of values shows for each key, a nested
+     message type works for ``--uplink`` and ``--downlink``, the single values of a
+     series without samples are sent, a field named in the ``path`` of another is
+     no trace of its own, and timestamps in µs since the epoch are exact.
+   * cbor2 5.8.0 and 6.0.0 are excluded, as messages were lost with the one and
+     actions rejected with the other, and the log says when a blip disconnects.
+
+sonde
+   * Fixed: a ``FileSink`` ends its recording at a failed write, e.g. on a full
+     disk, and reports later messages as ``SinkError``. Before, they were written
+     behind half a message, where nothing could read them.
+   * Fixed: ``SONDE_LOGF_MAX`` and ``SONDE_PATH_MAX`` set as plain CMake variables
+     take effect at the first configure, not only at the second.
+   * Fixed: a ``volatile bool`` in a record or an array is sent as a bool, not as 1
+     or 0.
 
 documentation
    * The box of each requirement lists the tests that verify it. A test names

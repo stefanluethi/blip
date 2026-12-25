@@ -84,8 +84,10 @@ Threads
 
 ``start`` runs a new event loop in a daemon thread, which serves until
 ``stop``; ``stop`` is also registered with ``atexit``, so the recording is
-finished when the script just ends. ``async with`` serves from the running
-event loop instead, without a thread.
+finished when the script just ends. An async action that calls ``stop`` runs in
+that thread and cannot wait for it: the next ``wait`` or ``stop`` of another
+thread, or the one at exit, does. ``async with`` serves from the running event
+loop instead, without a thread.
 
 The ``Hello`` is built by the server's ``hello`` callback in the event loop
 when a client connects, so ``name`` and ``clock`` may be changed from any
@@ -96,8 +98,14 @@ loop, or while the outpost does not serve, the message goes straight to the
 server's ``broadcast``. From another thread it is appended to a queue
 (``collections.deque``), and a flush is scheduled in the event loop with
 ``call_soon_threadsafe`` -- once for all messages queued until it runs, so a
-script sending in a tight loop does not wake the loop per message. The
-messages of one thread keep their order.
+script sending in a tight loop does not wake the loop per message. A flush
+passes on for 0.1 s at most and schedules the next, so the loop gets to send to
+blip while threads send without a pause, and the queue of a blip that does not
+keep up fills, so that it loses messages and does not fall behind. What threads
+send faster than the loop passes it on, e.g. while recording, waits in the queue
+between them, which has no limit. The messages keep the order
+in which they were sent: one sent in the event loop, and the result of an
+action, go after a flush of all that waits.
 
 Actions run in the event loop if they are ``async`` functions, else with
 ``asyncio.to_thread``, so a blocking action does not hold up the outpost.
@@ -110,7 +118,7 @@ Message flow
 * ``series`` sends a block of samples of one trace as one ``Samples`` message,
   with a first timestamp and a period (an integral ``period_ns``) or a list of
   timestamps; nothing for no values. ``send`` encodes a ``Message`` (or splits bytes of complete messages, a CBOR
-  sequence, dropping what is no CBOR) and hands one message at a time to the
+  sequence, dropping what is no CBOR and going on with the next message) and hands one message at a time to the
   server's ``broadcast``.
 * ``broadcast`` drops ``ActionResult`` messages sent by the script (their ids
   are not those of any blip), keeps the latest ``Actions`` message and the
@@ -119,9 +127,10 @@ Message flow
   ``Hello`` for blips connecting later, writes the
   message to the recording, and queues it for each client. While the outpost
   does not serve, only the cache is updated.
-* Each client has its own bounded queue (10 000 messages) and a sender task, so
-  a slow blip neither holds up the script nor the other blips; when its queue
-  is full, messages for it are dropped and counted in the log. The sender sends
+* Each client has its own queue and a sender task, so a slow blip neither holds
+  up the script nor the other blips; when 10 000 messages wait in it, further ones
+  are dropped and counted in the log, but not metadata, ``Actions`` and
+  ``ActionResult``, which are sent once and would be missing for good. The sender sends
   what is queued together, as a CBOR sequence in frames of up to 64 KiB, so a
   busy target does not cost a frame per message; a client connecting with
   ``?batch=0`` after the path gets one message per frame.
@@ -168,8 +177,13 @@ Socket passthrough
 ``SocketPassthrough`` connects to the target or listens for it. Over TCP it
 reads the stream in chunks, keeps the start of an incomplete message until the
 rest arrives (at most 16 MiB) and forwards each complete message; data that is
-no CBOR is dropped and reading starts afresh with the next chunk. Over UDP each
-datagram is a CBOR sequence of complete messages.
+no CBOR is dropped up to the next message. That one is found by its first bytes,
+the name of a known message, and must have the fields of it, as a part of the
+damaged message may look like one. A message whose length is damaged does not end; it
+is given up once two known messages follow one another in it. TCP keepalive
+ends a connection whose target vanished without closing it. Over UDP each
+datagram is a CBOR sequence of complete messages; an invocation goes to where the
+last one came from.
 
 Target time
 -----------
@@ -185,8 +199,11 @@ since it arrived, and sends a warning to the log. The protobuf link maps each
 timestamp field through it; the passthrough changes the timestamp of a
 ``Sample`` (or the old ``Value``, forwarded unchanged
 otherwise) or ``Log`` in place (``retime``), wherever it is in the map; of a
-``Samples`` block the one ``timestamp`` (the clock sees the first sample, the rest
-follow at the period) or each entry of ``timestamps`` in order. A timestamp 0
+``Samples`` block the one ``timestamp`` (the rest follow at the period) or each
+entry of ``timestamps``, all by the shift of the first. Whether a block, or a
+series of a protobuf message, is of a new run is judged by its last sample, as it
+is sent once that was taken: its first may be seconds behind the newest timestamp.
+A timestamp 0
 stays 0, and a block with an entry that is no unsigned integer stays as it is. It
 forwards a frame unchanged until the first restart. It keeps a clock per host,
 so that targets sending at once are not taken for restarts of each other.
@@ -201,11 +218,14 @@ Recording and replay
 --------------------
 
 ``RecordingWriter`` writes the version 3 header, the cached units and actions,
-and then each broadcast message to a gzip file, flushing every second so the
-file is readable up to then also if the process is killed. ``read_frames``
-reads versions 1 to 3, compressed or not, several gzip members, and stops at a
-cut-off message. The replay sends the frames at the pace of their timestamps
-(scaled by ``speed``) and rewrites ``Actions`` messages to disabled ones.
+and then each broadcast message to a gzip file. A task of the server flushes it
+every second, so the file is readable up to then also if the process is killed.
+An error while writing, e.g. of a full disk, is logged and ends the recording;
+blip still gets the messages. ``read_frames``
+reads versions 1 to 3, compressed or not, several gzip members, and stops where
+the file is cut off or damaged. The replay sends the frames at the pace of their
+timestamps (scaled by ``speed``), with ``drain_async`` after each, as many may be
+due at once, and rewrites ``Actions`` messages to disabled ones.
 
 Tests
 -----

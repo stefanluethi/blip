@@ -124,7 +124,8 @@ Samples are dropped for their time base
    with a warning. Send all samples in one time base, or clear the data to
    start with another. If connections declare different clocks in their
    ``Hello``, blip warns once and keeps the time of day: it removes the data of
-   the uptime it already has and drops the later.
+   the uptime it already has and drops the later. To record the uptime,
+   disconnect the one with the time of day and record again.
 
 *Dropped a malformed block of samples from …*
    A ``Samples`` message is not well formed: neither or both of a period and
@@ -197,6 +198,11 @@ Files
 *The kept presets … : blip starts with the default preset and keeps the unread presets aside*
    The kept presets are damaged. blip starts afresh and keeps the damaged
    ones in its storage under ``unread presets``, e.g. to recover them by hand.
+   When the notice ends with *in app.ron.unread*, the whole file of the native
+   blip was damaged, e.g. as the power went while it was written. It is kept
+   under that name in the folder of blip: ``~/.local/share/blip`` on Linux,
+   ``~/Library/Application Support/blip`` on macOS and ``%APPDATA%\blip\data``
+   on Windows.
 *… was opened up to message …, …*
    The recording ends in the middle of a message, e.g. as the outpost was
    killed while recording. blip shows what it holds up to there.

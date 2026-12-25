@@ -100,6 +100,23 @@ def test_a_series_in_a_record_is_one_value_per_sample(schema):
     assert units(sent) == {"imu/acc.x": "g", "imu/acc.y": "g"}
 
 
+def test_two_series_over_the_same_seconds_are_no_restart_and_one_after_a_restart_is_shifted(schema):
+    # verifies REQ_CONN_TIMELINE
+    clock = Clock()
+    t, sent = translator(schema, clock=clock)
+    imu, axes = schema.message_class("test.link.Imu"), schema.message_class("test.link.Axes")
+    second = 1_000_000_000
+    for seq, start in ((0, 100), (2, 103), (4, 1)):
+        clock.now += 3 * second
+        t.feed(up(schema, seq=seq, imu=imu(t_first_ns=start * second, period_ns=second, x=[1, 2, 3])))
+        t.feed(up(schema, seq=seq + 1, axes=axes(t_us=start * 1_000_000, period_us=1_000_000, a=[1, 2, 3])))
+        assert t.target_clock.restarts == (start == 1)
+    for path in ("imu/acc", "axes/a"):
+        times = [v[2] // second for v in values(sent) if v[0] == path]
+        # the last run goes on 3 s after the newest time before
+        assert times == [100, 101, 102, 103, 104, 105, 108, 109, 110], path
+
+
 def test_a_series_without_a_record_is_a_trace_per_field_with_scaled_times(schema):
     # verifies REQ_OUTPOST_PROTOBUF
     t, sent = translator(schema)
@@ -120,6 +137,14 @@ def test_a_repeated_field_is_shaped_and_values_below_the_limit_are_null(schema):
     t.feed(up(schema, image=image))
     assert values(sent)[0] == ("tof/distance", [[1, None, 3], [4, 5, None]], 5000)
     assert units(sent) == {"tof/distance": "mm"}
+
+
+def test_a_scaled_time_since_the_epoch_is_exact(schema):
+    # verifies REQ_OUTPOST_PROTOBUF
+    t, sent = translator(schema)
+    image = schema.message_class("test.link.Image")(t_us=1_785_000_000_123_457, mm=[1] * 6)
+    t.feed(up(schema, image=image))
+    assert values(sent)[0][2] == 1_785_000_000_123_457_000
 
 
 def test_a_shape_that_does_not_fit_sends_the_values_flat(schema, caplog):
@@ -185,7 +210,7 @@ def test_a_map_of_values_is_a_record_and_a_map_of_messages_a_level_per_key(schem
         ("maps/wheels/1/rpm", 10, 4),
         ("maps/wheels/2/rpm", 20, 4),
     ]
-    assert units(sent) == {"maps/temps": "C"}
+    assert units(sent) == {"maps/temps.board": "C", "maps/temps.motor": "C"}
     assert t.counters["decode_errors"] == 0
 
 
@@ -234,6 +259,28 @@ def test_messages_without_a_timestamp_get_the_estimated_time_of_the_target(schem
     assert ("items/raw/a", 2, 50_700) in values(sent)
     assert ("items/raw/b", [1, 2], 50_700) in values(sent)
     assert t.target_time_ns() == 50_700
+
+
+@pytest.mark.parametrize("label", ["", "optional "])
+def test_a_timestamp_that_is_not_set_is_no_restart(tmp_path, label):
+    # verifies REQ_CONN_TIMELINE
+    proto = tmp_path / "untimed.proto"
+    proto.write_text(
+        'syntax = "proto3"; package untimed; import "blip/options.proto";\n'
+        f"message M {{ {label}uint64 t = 1 [(blip.field).role = ROLE_TIMESTAMP]; uint32 v = 2; }}\n"
+    )
+    schema = Schema.load([proto])
+    outpost, sent = capture()
+    clock = Clock()
+    t = Translator(schema, "untimed.M", outpost, clock=clock)
+    second = 1_000_000_000
+    # the first: the boot, or none known yet
+    for i, set_time in enumerate([{}, {"t": 100 * second}, {}, {"t": 102 * second}]):
+        t.feed(schema.message_class("untimed.M")(v=i, **set_time).SerializeToString())
+        clock.now += second
+    boot = [] if label else [("v", 0, 0)]
+    assert values(sent) == boot + [("v", 1, 100 * second), ("v", 2, 101 * second), ("v", 3, 102 * second)]
+    assert t.target_clock.restarts == 0
 
 
 def test_sequence_gaps_and_restarts_are_counted(schema):
@@ -356,6 +403,40 @@ def test_a_series_leaves_out_fields_without_a_path(tmp_path):
     assert values(sent) == [("w", 4, 100), ("w", 5, 110)]
 
 
+def test_a_series_without_samples_sends_its_single_values(tmp_path):
+    # verifies REQ_OUTPOST_PROTOBUF
+    proto = tmp_path / "series.proto"
+    proto.write_text(
+        'syntax = "proto3"; package series; import "blip/options.proto";\n'
+        "message M { uint64 t = 1 [(blip.field).role = ROLE_TIMESTAMP];\n"
+        "  uint32 p = 2 [(blip.field).role = ROLE_PERIOD];\n"
+        "  repeated int32 v = 3; uint32 lost = 4; }\n"
+    )
+    schema = Schema.load([proto])
+    outpost, sent = capture()
+    t = Translator(schema, "series.M", outpost)
+    t.feed(schema.message_class("series.M")(t=100, p=10, lost=7).SerializeToString())
+    assert values(sent) == [("lost", 7, 100)]
+    assert t.target_time_ns() >= 100
+
+
+def test_a_field_named_in_the_path_of_a_field_is_no_value_of_its_own(tmp_path):
+    # verifies REQ_OUTPOST_PROTOBUF
+    proto = tmp_path / "named.proto"
+    proto.write_text(
+        'syntax = "proto3"; package named; import "blip/options.proto";\n'
+        "message M { string name = 1; uint32 core = 2;\n"
+        '  uint32 load = 3 [(blip.field).path = "tasks/{name}"];\n'
+        '  Sub sub = 4 [(blip.field).path = "cores/{core}"]; }\n'
+        "message Sub { uint32 v = 1; }\n"
+    )
+    schema = Schema.load([proto])
+    outpost, sent = capture()
+    t = Translator(schema, "named.M", outpost, wall_clock=lambda: 5)
+    t.feed(schema.message_class("named.M")(name="idle", core=1, load=3, sub={"v": 4}).SerializeToString())
+    assert values(sent) == [("tasks/idle", 3, 5), ("cores/1/v", 4, 5)]
+
+
 def test_a_template_naming_a_missing_field_is_an_error(tmp_path):
     # verifies REQ_OUTPOST_PROTOBUF
     proto = tmp_path / "bad.proto"
@@ -387,6 +468,19 @@ def test_a_schema_without_annotations_works(tmp_path):
     m.sub.f.extend([0.5])
     t.feed(m.SerializeToString())
     assert values(sent) == [("a", 1, 5), ("sub/f", [0.5], 5)]
+
+
+def test_a_nested_message_type_can_be_the_uplink(tmp_path):
+    # verifies REQ_OUTPOST_PROTOBUF
+    proto = tmp_path / "nested.proto"
+    proto.write_text('syntax = "proto3"; package nested; message Link { message Up { uint32 a = 1; } }')
+    schema = Schema.load([proto])
+    outpost, sent = capture()
+    t = Translator(schema, "nested.Link.Up", outpost, wall_clock=lambda: 5)
+    t.feed(schema.message_class("nested.Link.Up")(a=1).SerializeToString())
+    assert values(sent) == [("a", 1, 5)]
+    with pytest.raises(SchemaError, match="no message type 'nested.Up'"):
+        schema.message_class("nested.Up")
 
 
 # Actions

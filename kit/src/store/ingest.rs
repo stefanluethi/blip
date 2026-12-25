@@ -73,7 +73,7 @@ pub enum Input<'a> {
     Metadata(&'a proto::TraceMetadata),
     /// All actions of the source, replacing those it announced before.
     Actions(&'a [proto::ActionDescriptor]),
-    /// The clock of the timestamps of the source, `None` if it says none.
+    /// The clock of the timestamps of the source, `None` if it says none or has ended.
     Clock(Option<TimeBase>),
 }
 

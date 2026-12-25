@@ -75,7 +75,7 @@ Live, pause and play
 * **Pause** stops the range where it is, while recording goes on, to inspect
   the data. If the range has run on past the newest data, it stops at the end
   shown and the bar says 0 behind until data catches up; Play or Live from
-  there follows the newest data again.
+  there follows the newest data again, with the gap up to the present.
 * **Play** (:kbd:`Space` toggles play and pause) moves the range on from
   there at the pace of the timestamps, along with the time cursor, and
   returns to live mode once it reaches the newest data. It shows unless
@@ -93,7 +93,8 @@ Live, pause and play
 
 Plots move the range too: dragging a plot sideways moves it and pauses, and
 scrolling the mouse wheel over a plot zooms it, which changes the window and
-keeps following live data.
+keeps following live data. Dragging it forward to where live is, past a gap that
+grows at the end of the data, follows live again.
 
 The timeline
 ------------
@@ -102,8 +103,8 @@ The timeline shows all collected data; its **thumb** shows the range.
 
 * Drag the thumb to move the range, drag its left or right edge to change where
   the range starts or ends, or click the timeline to center the range there.
-  Moving the range or its end pauses; moving it to the end of the data returns
-  to live mode.
+  Moving the range or its end pauses; moving it to the end of the data, or of
+  the gap that grows there, returns to live mode.
 * Scrolling the mouse wheel over the timeline zooms the timeline itself, to set
   the range more precisely, and scrolling sideways (or with :kbd:`Shift`)
   moves it. Zoomed in at the end of the data, it moves on with the newest

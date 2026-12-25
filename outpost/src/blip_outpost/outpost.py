@@ -22,6 +22,7 @@ import collections
 import contextlib
 import dataclasses
 import logging
+import math
 import socket
 import threading
 import time
@@ -39,6 +40,11 @@ logger = logging.getLogger(__name__)
 
 # Carries out an invocation of blip in place of the actions: the path and the arguments
 InvokeHandler = Callable[[str, Any], Awaitable[None]]
+
+# How long what other threads sent is passed on at once: not longer, so the event loop
+# gets to send to blip while they send without a pause, but long enough to fill the queue
+# of a blip that does not keep up
+FLUSH_SEC = 0.1
 
 # The types of values that are no dataclass, for a quick check
 _PLAIN_TYPES = frozenset((int, float, bool, str, type(None), list, dict))
@@ -62,7 +68,8 @@ class Outpost:
     messages are passed on while the outpost serves, and dropped otherwise.
 
     Messages for a blip that does not keep up are dropped, with a warning, once more
-    than `max_queued` are waiting for it; see `drain` to wait for it instead.
+    than `max_queued` are waiting for it, but never metadata, actions and their results;
+    see `drain` to wait for it instead.
     """
 
     def __init__(
@@ -175,7 +182,7 @@ class Outpost:
         """Serves blip from a thread of its own until `stop`, or until the program
         exits. Returns the outpost; raises if it cannot serve, e.g. as the port is in
         use."""
-        if self._thread is not None or self._loop is not None:
+        if (self._thread is not None and self._thread.is_alive()) or self._loop is not None:
             raise RuntimeError("the outpost serves already")
         ready = threading.Event()
         failure: List[BaseException] = []
@@ -219,24 +226,31 @@ class Outpost:
                 loop.call_soon_threadsafe(stop.set)
             except RuntimeError:
                 pass  # closed already
-        if threading.current_thread() is not thread:
-            thread.join()
+        if threading.current_thread() is thread:
+            # an async action: the thread has yet to finish the recording, and `wait` or
+            # `stop` at the end of a `with` block or of the program joins it
+            return
+        thread.join()
         self._thread = None
         atexit.unregister(self.stop)
 
     def wait(self) -> None:
         """Blocks until interrupted with Ctrl+C or stopped from another thread, then
         stops. For a script that only offers actions, or sends from other threads."""
-        if self._thread is None:
+        thread = self._thread
+        if thread is None:
             raise RuntimeError("start() the outpost first")
         try:
-            while self._thread is not None and self._thread.is_alive():
-                # with a timeout, so Ctrl+C is noticed on Windows too
-                self._thread.join(0.2)
+            # not a join: without a timeout Ctrl+C does not end it on Windows, and with one
+            # Ctrl+C makes Python before 3.13 take the thread for ended
+            while thread.is_alive():
+                time.sleep(0.2)
         except KeyboardInterrupt:
             pass
         finally:
-            self.stop()
+            # another thread may have stopped it and started it anew
+            if self._thread is thread:
+                self.stop()
 
     def __enter__(self) -> "Outpost":
         return self.start()
@@ -254,6 +268,7 @@ class Outpost:
         await self._close()
 
     async def _open(self) -> None:
+        self.actions._renew_locks()
         recorder = RecordingWriter(self.record) if self.record else None
         try:
             await self._server.start(self.host, self.port, self.path, recorder)
@@ -270,14 +285,16 @@ class Outpost:
 
     async def _close(self) -> None:
         self._flush()
-        await self._server.stop()
-        self._loop = None
-        self._loop_thread = None
-        self._client_event = None
-        self._has_client.clear()
-        # another thread may have handed messages over meanwhile, and the flush it
-        # scheduled may never run as the loop ends: left scheduled, none would follow
-        self._flush()
+        try:
+            await self._server.stop()
+        finally:
+            self._loop = None
+            self._loop_thread = None
+            self._client_event = None
+            self._has_client.clear()
+            # another thread may have handed messages over meanwhile, and the flush it
+            # scheduled may never run as the loop ends: left scheduled, none would follow
+            self._flush()
 
     # Sending
 
@@ -476,6 +493,9 @@ class Outpost:
             return
         loop = self._loop
         if loop is None or threading.get_ident() == self._loop_thread:
+            if loop is not None and self._pending:
+                # what other threads sent before goes first
+                self._flush()
             self._server.broadcast(frame)
             return
         # from another thread: passed on in the event loop, many at once
@@ -491,6 +511,8 @@ class Outpost:
             return
         loop = self._loop
         if loop is None or threading.get_ident() == self._loop_thread:
+            if loop is not None and self._pending:
+                self._flush()
             for frame in frames:
                 self._server.broadcast(frame)
             return
@@ -501,23 +523,32 @@ class Outpost:
         if not self._flush_scheduled:
             self._flush_scheduled = True
             try:
-                loop.call_soon_threadsafe(self._flush)
+                loop.call_soon_threadsafe(self._flush_some, loop)
             except RuntimeError:
                 # the outpost stopped just now: the next message schedules it again
                 self._flush_scheduled = False
 
-    def _flush(self) -> None:
+    def _flush_some(self, loop: asyncio.AbstractEventLoop) -> None:
+        self._flush(FLUSH_SEC)
+        if self._pending:
+            self._schedule_flush(loop)
+
+    def _flush(self, seconds: float = math.inf) -> None:
+        """Passes on what is pending now, for at most `seconds`."""
         # cleared first, so a message added meanwhile schedules another flush
         self._flush_scheduled = False
         pending = self._pending
         broadcast = self._server.broadcast
-        while pending:
+        end = time.monotonic() + seconds
+        for _ in range(len(pending)):
             item = pending.popleft()
             if isinstance(item, bytes):
                 broadcast(item)
             else:
                 for frame in item:
                     broadcast(frame)
+            if time.monotonic() > end:
+                break
 
     def drain(self) -> None:
         """Blocks until every blip has room for more messages. A script sending faster
@@ -615,10 +646,14 @@ class Outpost:
                 )
 
     async def _invoke(self, path: str, args: Any) -> None:
-        if self.on_invoke is not None:
-            await self.on_invoke(path, args)
-        else:
-            await self.actions.invoke(path, args)
+        try:
+            if self.on_invoke is not None:
+                await self.on_invoke(path, args)
+            else:
+                await self.actions.invoke(path, args)
+        finally:
+            # what the action sent from its thread goes before its result
+            self._flush()
 
     def _announce_actions(self) -> None:
         self._send_frame(Message.create_actions(self.actions.descriptors()).encode_cbor())

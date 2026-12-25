@@ -7,10 +7,11 @@ after it were received from. The outpost writes version 3, without connection na
 may have the old names Value and ValueMetadata (protocol versions before 3, kept as
 received), which blip reads as Sample and TraceMetadata."""
 
+import asyncio
+import contextlib
 import gzip
 import io
 import logging
-import time
 import zlib
 from pathlib import Path
 from typing import Iterator, Union
@@ -36,48 +37,70 @@ def header() -> bytes:
 
 
 class RecordingWriter:
-    """Writes the messages sent to blip to a recording file."""
+    """Writes the messages sent to blip to a recording file. An error while writing, e.g.
+    of a full disk, is logged and ends the recording, not what goes to blip."""
 
     def __init__(self, path: Union[str, Path]) -> None:
         self.path = Path(path)
-        self._file = gzip.open(self.path, "wb")
+        self._file = gzip.open(self.path, "wb", compresslevel=2)
         self._file.write(header())
-        self._last_flush = time.monotonic()
         self.messages = 0
         logger.info(f"Recording to {self.path}")
 
     def write(self, frame: bytes) -> None:
         """Appends the message of a binary WebSocket frame."""
-        self._file.write(frame)
-        self.messages += 1
-        now = time.monotonic()
-        if now - self._last_flush >= FLUSH_INTERVAL_SEC:
-            self._file.flush()
-            self._last_flush = now
+        if self._file.closed:
+            return
+        try:
+            self._file.write(frame)
+            self.messages += 1
+        except OSError as e:
+            self._give_up(e)
+
+    async def flush_regularly(self) -> None:
+        """Flushes the file until cancelled or finished, also when no more is written."""
+        while not self._file.closed:
+            try:
+                self._file.flush()
+            except OSError as e:
+                self._give_up(e)
+            await asyncio.sleep(FLUSH_INTERVAL_SEC)
 
     def close(self) -> None:
         """Finishes the file, does nothing if it is finished."""
         if self._file.closed:
             return
-        self._file.close()
-        logger.info(f"Recorded {self.messages} messages to {self.path}")
+        try:
+            self._file.close()
+            logger.info(f"Recorded {self.messages} messages to {self.path}")
+        except OSError as e:
+            self._give_up(e)
+
+    def _give_up(self, error: OSError) -> None:
+        logger.error(f"Recording to {self.path} stopped: {error}")
+        with contextlib.suppress(OSError):
+            self._file.close()
 
 
 def _decompress(data: bytes, path: Union[str, Path]) -> bytes:
-    """The contents of the gzip members in `data`, up to where it is cut off."""
+    """The contents of the gzip members in `data`, up to where it is cut off or damaged."""
     chunks = []
-    while data:
-        # 31 for a gzip header
-        decompressor = zlib.decompressobj(wbits=31)
-        try:
-            chunks.append(decompressor.decompress(data))
-        except zlib.error as e:
-            logger.warning(f"{path} is damaged: {e}")
-            break
+    # 31 for a gzip header
+    decompressor = zlib.decompressobj(wbits=31)
+    try:
+        # in pieces: an error loses the output of its piece only, and the rest of the file
+        # is not copied for each member
+        for start in range(0, len(data), 4096):
+            piece = data[start : start + 4096]
+            while piece:
+                if decompressor.eof:
+                    decompressor = zlib.decompressobj(wbits=31)
+                chunks.append(decompressor.decompress(piece))
+                piece = decompressor.unused_data
         if not decompressor.eof:
             logger.warning(f"{path} is cut off")
-            break
-        data = decompressor.unused_data
+    except zlib.error as e:
+        logger.warning(f"{path} is damaged: {e}")
     return b"".join(chunks)
 
 
@@ -92,7 +115,10 @@ def read_frames(path: Union[str, Path]) -> Iterator[bytes]:
 
     stream = io.BytesIO(data)
     decoder = cbor2.CBORDecoder(stream)
-    first = decoder.decode()
+    try:
+        first = decoder.decode()
+    except (cbor2.CBORDecodeError, EOFError):
+        first = None  # e.g. an empty file, of a script killed right after its start
     if not isinstance(first, dict) or first.get("format") != FORMAT:
         raise ValueError(f"{path} is not a blip recording")
     if first.get("version", 0) > READ_VERSION:

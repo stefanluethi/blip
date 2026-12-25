@@ -68,7 +68,7 @@ fn branches_and_wildcards_below_others_are_known() {
         apart: &BTreeSet::new(),
         wildcards: &mut wildcards,
         picks: ViewType::Plot.into(),
-        searching: false,
+        narrowed: false,
         colored: &[],
         editable: true,
         browsing: false,
@@ -515,16 +515,22 @@ fn add_trace(model: &mut MemoryStore, path: &str) {
     append(&mut model.traces, 0, path, proto::Data::Uint(1));
 }
 
-type PickState = (MemoryStore, BTreeSet<String>, BTreeSet<String>, String);
+type PickState = (
+    MemoryStore,
+    BTreeSet<String>,
+    BTreeSet<String>,
+    String,
+    Scope,
+);
 
 /// A harness showing the search field and the tree of `model` for a view picking
 /// `picks`, with the picked paths and the wildcards, which are expanded in each
-/// frame.
+/// frame, the search and its scope.
 fn pick_harness(model: MemoryStore, picks: Picks) -> Harness<'static, PickState> {
     let mut harness = harness_builder(egui::vec2(300.0, 400.0)).build_ui_state(
-        move |ui, (model, paths, wildcards, search): &mut PickState| {
+        move |ui, (model, paths, wildcards, search, scope): &mut PickState| {
             folders_menu(ui);
-            search_ui(ui, search, &mut Scope::All, Some("Motor speed"));
+            search_ui(ui, search, scope, Some("Motor speed"));
             let selection = ViewSelection {
                 paths,
                 wildcards,
@@ -539,13 +545,19 @@ fn pick_harness(model: MemoryStore, picks: Picks) -> Harness<'static, PickState>
             show(
                 ui,
                 model,
-                filter(search, Scope::All),
+                filter(search, *scope),
                 Some(selection),
                 &[],
                 true,
             );
         },
-        (model, BTreeSet::new(), BTreeSet::new(), String::new()),
+        (
+            model,
+            BTreeSet::new(),
+            BTreeSet::new(),
+            String::new(),
+            Scope::All,
+        ),
     );
     harness.run();
     harness
@@ -594,6 +606,18 @@ fn checking_a_branch_also_picks_what_is_added_to_it_later() {
     click(&mut harness, "motor");
     assert_eq!(harness.state().1, set(&["motor/b"]));
     assert!(harness.state().2.is_empty());
+
+    // the same under Checked, where the branch does not show the others
+    harness.state_mut().1 = set(&["motor/a", "motor/b"]);
+    harness.state_mut().3.clear();
+    harness.state_mut().4 = Scope::Checked;
+    harness.run();
+    click(&mut harness, "a");
+    assert_eq!(harness.state().1, set(&["motor/b"]));
+    click(&mut harness, "motor");
+    add_trace(&mut harness.state_mut().0, "motor/d");
+    harness.run();
+    assert_eq!(harness.state().1, set(&["motor/a", "motor/b"]));
 }
 
 /// Adds a log record at `path` to `model`.
@@ -938,6 +962,23 @@ fn the_field_counts_the_checked_ones_the_search_hides() {
             "+1 checked",
             "1 checked action doesn't match the search: motor/speed",
         ),
+        // also those not announced and without records
+        (
+            300.0,
+            ViewType::Actions,
+            &["gone/reset", "motor/speed"],
+            "rpm",
+            "+2 checked",
+            "2 checked actions don't match the search: gone/reset, motor/speed",
+        ),
+        (
+            300.0,
+            ViewType::Logs,
+            &["robot/arm"],
+            "rpm",
+            "+1 checked",
+            "1 checked log doesn't match the search: robot/arm",
+        ),
     ] {
         let mut harness = scope_harness(scope_model(), width);
         *harness.state_mut() = (
@@ -981,12 +1022,21 @@ fn a_row_unchecked_under_checked_stays_until_the_pointer_leaves() {
         ("the scope changes", |state| state.1 = Scope::All),
         ("the view changes", |state| state.3 = 1),
     ];
-    for (end, change) in ends {
+    // the type of the view, what stays checked and what is unchecked, also of an action
+    // not announced and a log without records
+    let views = [
+        (ViewType::Plot, "motor/temp", "motor/rpm"),
+        (ViewType::Actions, "motor/speed", "gone/reset"),
+        (ViewType::Logs, "motor", "robot/arm"),
+    ];
+    let cases = (views.into_iter()).flat_map(|view| ends.map(|end| (view, end)));
+    for ((view_type, checked, path), (end, change)) in cases {
+        let name = path.rsplit('/').next().unwrap();
         let model = scope_model();
         let mut harness = harness_builder(egui::vec2(300.0, 400.0)).build_ui_state(
             move |ui, (search, scope, views, view): &mut StayState| {
                 search_ui(ui, search, scope, Some("Motor speed"));
-                let selection = selection(&mut views[*view], ViewType::Plot);
+                let selection = selection(&mut views[*view], view_type);
                 show(
                     ui,
                     &model,
@@ -999,19 +1049,19 @@ fn a_row_unchecked_under_checked_stays_until_the_pointer_leaves() {
             (
                 String::new(),
                 Scope::Checked,
-                [set(&["motor/rpm", "motor/temp"]), set(&["motor/temp"])],
+                [set(&[path, checked]), set(&[checked])],
                 0,
             ),
         );
         harness.run();
-        harness.get_by_label_contains("rpm").click();
+        harness.get_by_label_contains(name).click();
         harness.run();
-        assert_eq!(harness.state().2[0], set(&["motor/temp"]));
-        let rpm = harness.get_by_label_contains("rpm");
+        assert_eq!(harness.state().2[0], set(&[checked]));
+        let row = harness.query_by_label_contains(name);
         assert_eq!(
-            rpm.accesskit_node().toggled(),
+            row.and_then(|row| row.accesskit_node().toggled()),
             Some(Toggled::False),
-            "{end}"
+            "{path}: {end}"
         );
         change(harness.state_mut());
         if end == "the pointer leaves" {
@@ -1021,7 +1071,10 @@ fn a_row_unchecked_under_checked_stays_until_the_pointer_leaves() {
         harness.run();
         harness.state_mut().1 = Scope::Checked;
         harness.run();
-        assert!(harness.query_by_label_contains("rpm").is_none(), "{end}");
+        assert!(
+            harness.query_by_label_contains(name).is_none(),
+            "{path}: {end}"
+        );
     }
 }
 

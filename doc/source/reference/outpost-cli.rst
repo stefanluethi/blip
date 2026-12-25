@@ -69,13 +69,14 @@ For targets that speak the blip protocol themselves, e.g. firmware using
   sequence: each UDP datagram holds complete messages, over TCP they may be
   split anywhere. The outpost forwards each complete message to blip
   unchanged and drops data that is no CBOR. As a TCP client it reconnects
-  every three seconds after an error.
+  every three seconds after an error, also when a target that lost its power or
+  network, or that is halted in a debugger, has not answered for about 10 seconds.
 * When the target restarts and its timestamps start over, the outpost shifts
   them so that they follow the ones before, and sends a warning (a log record
   without a path, shown at ``log/default``). A timestamp more than a second behind the newest one is a
   restart, as is one at least 10 ms behind and less than half of it (a run
   shorter than a second), and after a new TCP connection one more than 100 ms
-  behind. Each host the target sends from has a clock of its own, so targets
+  behind; what counts of a ``Samples`` block is its last sample. Each host the target sends from has a clock of its own, so targets
   sending at once are not taken for restarts. A timestamp 0 (no clock) is left
   as it is.
 * Invocations from blip are forwarded to the target as ``Invoke`` requests; an
@@ -202,14 +203,15 @@ The rules:
   record value at its path, ``{name: value, ...}``.
 * **Time.** The field with ``ROLE_TIMESTAMP`` (ns, times ``scale``) is the
   time of the values of its message and of the messages in it. Without one,
-  values get the outpost's estimate of the time of the target: its newest
+  or when it is not set (``0`` for a field that is not ``optional``), values get the outpost's estimate of the time of the target: its newest
   timestamp plus the time since it arrived; before the first they are dropped,
   as the time of the PC would be far from that of the target. A schema without
   any timestamp has the time of the PC.
 * **Restarts.** A timestamp more than a second behind the newest one is a
   restart of the target, as is one at least 10 ms behind and less than half
   of it (a run shorter than a second), one more than 100 ms behind after a new
-  connection, and any earlier one after a sequence number that started over.
+  connection, and any earlier one after a sequence number that started over;
+  what counts of a series is its last sample.
   The outpost shifts the timestamps of
   the new run to follow the ones before, by the time that passed in between,
   and sends a warning (a log record without a path).

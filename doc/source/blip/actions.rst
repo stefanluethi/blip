@@ -49,14 +49,16 @@ Inputs
   * a checkbox for a bool,
   * buttons or a dropdown for a choice,
   * a slider for a number with a minimum and a maximum, sent while it is
-    dragged (at most ten times a second, and the final value on release),
+    dragged (at most ten times a second, and the final value on release), with
+    its number beside it as a field to type in or drag,
   * a number field otherwise, sent when dragged like a slider, or once a
     typed number is entered with :kbd:`Enter`. Leaving the field keeps the
     number as an unsent draft, marked with the dot,
   * a text field for a string, sent with :kbd:`Enter`. Until then a dot by
     the name and the hint *Enter to send* show that the text was not sent.
 
-  Clicking a field to type in it sends nothing. Integers are typed in a text
+  Clicking a field to type in it sends nothing, and an input only shown keeps
+  the value it starts with, also one between the steps of a slider. Integers are typed in a text
   field and kept exact, also beyond 2\ :sup:`53`.
 * An action with several parameters lists them below its name, joined by a
   line from the first one to its **Send** button (with a paper plane), and is sent with that button, or, if chosen under **Sending** in the properties, each

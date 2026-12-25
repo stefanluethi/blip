@@ -848,6 +848,24 @@ fn connect_to_a_closed_port_fails() {
     assert!(failed.contains("Cannot connect"), "{failed}");
 }
 
+#[test]
+fn a_connect_that_is_disconnected_before_it_opens_says_so() {
+    // verifies REQ_LIB_MCP_CONNECT
+    // takes the connection but never answers it
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("ws://{}/ws", listener.local_addr().unwrap());
+    let mut server = server();
+    let mut session: Session = Session::default();
+    let args = json!({"url": address});
+    let mut connect = start(&mut server, &mut session, 0.0, "connect", args);
+    assert!(pending(&mut connect));
+    let args = json!({"name": "ws"});
+    let disconnect = start(&mut server, &mut session, 0.1, "disconnect", args);
+    assert_eq!(answer(disconnect).unwrap(), json!({}));
+    let closed = answer(connect).unwrap_err();
+    assert!(closed.contains("closed before it opened"), "{closed}");
+}
+
 fn param(name: &str) -> proto::Param {
     proto::Param {
         name: name.to_owned(),
@@ -986,6 +1004,34 @@ fn invoke_sends_and_tells_the_outcome() {
 }
 
 #[test]
+fn an_invoke_is_not_answered_with_the_outcome_of_a_later_one() {
+    // verifies REQ_LIB_MCP_INVOKE
+    let mut server = server();
+    let (mut session, sim) = connected("sim", true);
+    (session.inbox("sim", 0.0)).actions(&[proto::ActionDescriptor {
+        params: vec![param("speed")],
+        ..action("set_speed", vec![])
+    }]);
+    let [first, second] = [100, 1].map(|speed| {
+        let args = json!({"action": "set_speed", "args": {"speed": speed}});
+        send(&server, "invoke", args)
+    });
+    server.poll(&mut session, 0.0);
+    let sent = sim.sent.borrow().clone();
+    assert_eq!(sent.len(), 2);
+    for (request, result) in sent.iter().zip([Err("too fast".to_owned()), Ok(())]) {
+        let proto::Request::Invoke(proto::Invocation { id, .. }) = *request;
+        let result = proto::ActionResult { id, result };
+        sim.tell(Told::Message(proto::Message::ActionResult(result)));
+    }
+    session.update(0.1);
+    server.poll(&mut session, 0.1);
+    let replaced = answer(first).unwrap_err();
+    assert!(replaced.contains("not known"), "{replaced}");
+    assert_eq!(answer(second).unwrap(), json!({"outcome": "accepted"}));
+}
+
+#[test]
 fn invoke_and_wait_need_a_recording() {
     // verifies REQ_LIB_MCP_NEEDS_RECORDING
     let mut server = server();
@@ -1092,6 +1138,22 @@ fn wait_answers_hits_and_timeouts() {
         wait(json!({"log": {"pattern": "("}}), 1.0),
     );
     assert!(refused.contains("pattern"), "{refused}");
+
+    // a whole array never crosses nor equals; its elements may, also before they arrive
+    (session.inbox("sim", 0.0)).sample(20 * S, "acc", [1.0, 2.0]);
+    for condition in [
+        json!({"crosses": {"path": "acc", "level": 5, "edge": "rising"}}),
+        json!({"equals": {"path": "acc", "state": 5}}),
+    ] {
+        // verifies REQ_LIB_MCP_ERRORS
+        let refused = error(&mut server, &mut session, "wait", wait(condition, 1.0));
+        assert!(refused.contains("acc[0]"), "{refused}");
+    }
+    for path in ["acc[0]", "later"] {
+        let args = wait(json!({"equals": {"path": path, "state": 5}}), 1.0);
+        let mut receiver = start(&mut server, &mut session, 0.0, "wait", args);
+        assert!(pending(&mut receiver), "{path}");
+    }
 }
 
 #[test]
@@ -1203,12 +1265,15 @@ fn record_and_open_recording() {
         (default, default)
     );
 
+    // the limit an application set stays
+    session.store.set_memory_limit(1 << 20);
     read(
         &mut server,
         &mut session,
         "open_recording",
         json!({"path": path_arg}),
     );
+    assert_eq!(session.store.memory_limit(), 1 << 20);
     assert!(*source.closed.borrow());
     assert_eq!(session.sources().count(), 0);
 

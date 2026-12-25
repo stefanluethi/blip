@@ -33,6 +33,11 @@ The order of the fields of a message is free, and a field a reader does not
 know is skipped, so a later version of the protocol may add fields. A field
 that is there twice makes a ``Sample``, a ``Samples`` or a ``Log`` unreadable.
 
+Maps, arrays and tags are nested at most 128 deep, counted from the map of the
+message: the value of a ``Sample`` may hold 126 of them inside each other, one in
+a ``Samples`` 125. blip does not read a message nested deeper, nor the messages
+after it in the same frame or recording, and warns of it.
+
 Target to blip: ``Message``
 ---------------------------
 
@@ -193,7 +198,9 @@ decides the kind of the value:
    * - array
      - array
      - Elements of any kind. An array keeps the same shape in every sample of
-       a trace.
+       a trace. A ``null`` for an inner array stands for nulls in all of its
+       elements; an array that comes to more than 2\ :sup:`22` elements this way
+       is dropped with a warning.
    * - record
      - map with text string keys
      - Fields of any kind, field names are unique.

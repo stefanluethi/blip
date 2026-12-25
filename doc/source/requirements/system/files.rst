@@ -128,7 +128,8 @@ Recordings and presets as files.
    cleared or replaced by an opened recording; samples dropped while not
    recording shall not make it unsaved. blip shall ask "Discard the unsaved
    recording?" with Discard and Cancel before Record, File › Clear recording, and
-   opening or dropping a recording would drop it, discard on Enter, and cancel on
+   opening or dropping a recording would drop it, also what is recorded only while
+   the file is read, discard on Enter, and cancel on
    Escape or a click beside the question. blip shall ask "Quit and discard the unsaved
    recording?" before the native window closes, and the web page shall have the
    browser warn before it is reloaded or left. Cancelling a quit shall bring back
@@ -167,7 +168,8 @@ Recordings and presets as files.
    blip shall tell "Saved <name>" once a recording is saved, and "Nothing
    recorded to save" when saving with nothing recorded. On the web the items
    Save and Export shall have no ellipsis, as they download at once; natively
-   they shall have one, as a dialog asks where to save.
+   they shall have one, as a dialog asks where to save. A native save over a file
+   that fails, e.g. on a full disk, shall leave the file as it was.
 
    The name a native or web save returns is checked by hand.
 

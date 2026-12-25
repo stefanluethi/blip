@@ -1,8 +1,10 @@
 use super::*;
 use crate::store::MemoryStore;
 use crate::store::numbers::DisplayFormat;
-use crate::store::testing::append;
-use crate::widgets::testing::{ViewState, double_click, drag, hover_tooltip, view_harness};
+use crate::store::testing::{Asked, Recorded, append};
+use crate::widgets::testing::{
+    ViewState, double_click, drag, harness_builder, hover_tooltip, view_harness,
+};
 use crate::widgets::view::tooltip::Value;
 use egui_kittest::kittest::Queryable;
 use proto::Data;
@@ -19,10 +21,90 @@ fn colors_follow_the_scale() {
 }
 
 #[test]
-fn value_range_skips_nulls() {
+fn value_range_skips_nulls_and_infinite_values() {
     // verifies REQ_META_HEATMAP
     assert_eq!(value_range(&[f64::NAN, 2.0, -1.0]), Some((-1.0, 2.0)));
     assert_eq!(value_range(&[f64::NAN]), None);
+    let infinite = [f64::NEG_INFINITY, 1.0, f64::INFINITY, 3.0];
+    assert_eq!(value_range(&infinite), Some((1.0, 3.0)));
+}
+
+/// A harness showing a heatmap in `mode` of one sample of an array of `rows` rows of
+/// `columns` elements, or one of `columns` elements without rows, each of them 7.25.
+fn uniform_harness(
+    rows: Option<usize>,
+    columns: usize,
+    mode: ArrayMode,
+) -> egui_kittest::Harness<'static, ViewState<Heatmap>> {
+    let row = Data::Array(vec![Data::Float(7.25); columns]);
+    let data = match rows {
+        Some(rows) => Data::Array(vec![row; rows]),
+        None => row,
+    };
+    let mut model = MemoryStore::default();
+    append(&mut model.traces, 1_000_000_000, "a", data);
+    let heatmap = Heatmap {
+        traces: ["a".to_owned()].into(),
+        mode,
+        ..Heatmap::default()
+    };
+    let mut harness = view_harness(heatmap, model, egui::vec2(400.0, 300.0), false);
+    harness.run();
+    harness
+}
+
+#[test]
+fn an_array_longer_than_a_texture_says_so_and_makes_none() {
+    // verifies REQ_VIS_HEATMAP
+    // a texture of the harness has at most 2048 pixels on a side
+    let elements = "a has more than 2048 elements: set Show to At cursor";
+    let sides = "a has more than 2048 rows or columns";
+    let cases = [
+        (None, 3000, ArrayMode::OverTime, Some(elements)),
+        (None, 3000, ArrayMode::AtCursor, None),
+        (Some(2), 3000, ArrayMode::OverTime, Some(sides)),
+        (Some(3000), 2, ArrayMode::AtCursor, Some(sides)),
+    ];
+    for (rows, columns, mode, hint) in cases {
+        let harness = uniform_harness(rows, columns, mode);
+        let texts = painted_texts(&harness);
+        let shown = (texts.iter())
+            .map(|(text, ..)| text.as_str())
+            .find(|text| text.contains("has more than"));
+        assert_eq!(shown, hint, "{rows:?} {columns}");
+        assert!(harness.state().view.texture.is_none(), "{rows:?} {columns}");
+    }
+}
+
+#[test]
+fn a_grid_lays_out_the_values_of_the_cells_in_sight_only() {
+    // verifies REQ_VIS_HEATMAP_ZOOM
+    let mut harness = uniform_harness(Some(100), 100, ArrayMode::OverTime);
+    let (_, frame) = grid_rect(&harness);
+    let cell = |harness: &_| grid_rect(harness).0.width() / 100.0;
+    while f64::from(cell(&harness)) < MIN_LABELLED_CELL_WIDTH {
+        super::super::scroll_wheel(&mut harness, frame.center(), 100.0);
+    }
+    let (grid, _) = grid_rect(&harness);
+    let in_sight = |low: f32, frame: egui::Rangef| {
+        let centre = |index: u8| low + (f32::from(index) + 0.5) * cell(&harness);
+        (0..100)
+            .filter(|&index| frame.contains(centre(index)))
+            .count()
+    };
+    let (columns, rows) = (
+        in_sight(grid.left(), frame.x_range()),
+        in_sight(grid.top(), frame.y_range()),
+    );
+    assert!(columns > 1 && rows > 1, "{columns} {rows}");
+    let values = (painted_texts(&harness).iter())
+        .filter(|(text, pos, _)| text == "7.25" && pos.x < 400.0 - COLOR_BAR_WIDTH)
+        .count();
+    // those cut off at the edges too
+    assert!(
+        (columns * rows..=(columns + 2) * (rows + 2)).contains(&values),
+        "{values} for {columns} × {rows}"
+    );
 }
 
 fn frame_store() -> MemoryStore {
@@ -68,6 +150,42 @@ fn over_time_holds_each_sample_until_the_next() {
     let shown = grid(&store);
     assert_eq!(bits(&shown[..6]), bits(&[nan, nan, nan, 4.0, nan, nan]));
     assert_eq!(bits(&shown[6..]), bits(&[nan, 5.0, 5.0, 3.0, nan, nan]));
+}
+
+#[test]
+fn the_bands_are_asked_for_again_only_when_they_change() {
+    // verifies REQ_VIS_HEATMAP
+    let store = Recorded {
+        memory: frame_store(),
+        ..Recorded::default()
+    };
+    let heatmap = Heatmap {
+        traces: ["a".to_owned()].into(),
+        ..Heatmap::default()
+    };
+    let mut harness = harness_builder(egui::vec2(400.0, 300.0)).build_ui_state(
+        |ui, (heatmap, store, time): &mut (Heatmap, Recorded, TimeRange)| {
+            time.update(store, 0.0);
+            let mut invoker = Default::default();
+            heatmap.view(ui, &mut ViewContext::new(store, time, &mut invoker));
+        },
+        (heatmap, store, TimeRange::default()),
+    );
+    let asked = |harness: &egui_kittest::Harness<'_, (Heatmap, Recorded, TimeRange)>| {
+        let asked = harness.state().1.asked.borrow();
+        let bands = asked.iter().filter(|asked| matches!(asked, Asked::M4(..)));
+        bands.count()
+    };
+    harness.run_steps(5);
+    assert_eq!(asked(&harness), 1);
+    // the sample at the end of the window, 3 and 4 at 3 s, is in no column yet
+    assert_eq!(harness.state().0.fitted_range, Some((1.0, 2.0)));
+    let traces = &mut harness.state_mut().1.memory.traces;
+    let elements = Data::Array(vec![Data::Null; 2]);
+    append(traces, 4_000_000_000, "a", elements);
+    harness.run_steps(5);
+    assert_eq!(asked(&harness), 2);
+    assert_eq!(harness.state().0.fitted_range, Some((1.0, 4.0)));
 }
 
 #[test]

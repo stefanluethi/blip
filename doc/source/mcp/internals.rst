@@ -66,7 +66,7 @@ The tools
   :doc:`/library/stores`) and keep no column. The samples of a range are counted
   by the ``m4`` of the whole range. The
   points of a numeric trace are the ``raw`` samples when they fit in
-  ``max_points``, else the selectors first, min, max and last of ``max_points / 5``
+  ``max_points``, else the selectors first, min, max and last of ``max_points / 6``
   buckets, the ``M4`` the plot draws with, which keeps the extremes of each
   bucket and its gaps. The changes of a bool, label or text are its ``runs``
   with a limit, and ``at`` is the sample at or before the time.
@@ -80,8 +80,13 @@ The tools
   step that fits, so that an agent is not answered another question than it
   asked.
 * ``wait`` builds a ``Trigger`` from its condition at the newest time of the store
-  and calls ``check`` on each ``poll``. A trigger reads only what is newer than
-  what it scanned, kept per watched path.
+  and calls ``check`` on each ``poll``. A trigger reads only what arrived since
+  its last check: it keeps, per watched path, the newest time it scanned and how
+  many records or samples it saw at that time, as more of the same time may
+  follow.
+* ``invoke`` remembers the id of its invocation. The ``Invoker`` keeps the latest
+  invocation of an action only, so a call whose invocation is no longer the latest
+  is answered with an error.
 * The tools use ``Session::sources`` (name, address, open) for ``status``,
   ``disconnect`` and ``open_recording``.
 

@@ -12,8 +12,9 @@ target_compile_definitions(tinycbor INTERFACE PROJECT_TINYCBOR)
 
 set(SONDE_FETCH_TINYCBOR OFF CACHE BOOL "")
 set(SONDE_HOSTED OFF CACHE BOOL "")
-set(SONDE_LOGF_MAX 16 CACHE STRING "")
-set(SONDE_PATH_MAX 8 CACHE STRING "")
+# plain variables, which go before the defaults of sonde
+set(SONDE_LOGF_MAX 16)
+set(SONDE_PATH_MAX 8)
 add_subdirectory(${SONDE_SOURCE_DIR} sonde)
 if(TARGET sonde_tests OR TARGET sonde_example_bare_metal)
     message(FATAL_ERROR "sonde builds its tests or examples in a project that adds it")

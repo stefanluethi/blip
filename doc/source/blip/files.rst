@@ -26,7 +26,9 @@ File menu
    began late are written anew. A recording you opened and save again is written unchanged, as it
    was opened. In the browser, the file is downloaded, and the menu item has
    no ellipsis, as it asks for nothing. blip tells *Saved <name>* in a notice;
-   with nothing recorded, :kbd:`Ctrl+S` says *Nothing recorded to save*.
+   with nothing recorded, :kbd:`Ctrl+S` says *Nothing recorded to save*. A file
+   you save over is replaced only once the new one is written beside it, so it
+   stays as it was if the disk is full.
 
 **Clear recording**
    Removes all received data but the latest trace metadata and actions of the targets,
@@ -43,6 +45,7 @@ the unsaved recording?* with **Discard** and **Cancel**: :kbd:`Enter`
 discards and :kbd:`Escape` cancels. It asks before **Record**, **File › Clear recording**, opening a
 recording and dropping one onto the window, and when you quit: *Quit and
 discard the unsaved recording?*. The browser warns when you reload or leave the page.
+If the first messages are recorded only while a file is read, blip asks once it is read.
 
 Connecting does not wipe an unsaved recording: it stays, and the logs of the
 new connection are not added to it. A recording you opened is not unsaved until

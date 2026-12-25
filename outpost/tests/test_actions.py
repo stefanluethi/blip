@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import enum
 import threading
+import time
 from typing import Annotated, Any, AsyncIterator, Dict, List, Literal, Optional
 
 import cbor2
@@ -321,6 +322,38 @@ async def test_a_slow_action_holds_up_only_its_own_invocations():
         assert target.calls == [("enable", False), ("slow", 0), ("slow", 1)]
 
 
+async def test_an_action_that_ends_cancelled_is_rejected():
+    # verifies REQ_CTRL_FEEDBACK
+    async def move() -> None:
+        task = asyncio.create_task(asyncio.sleep(10))
+        # e.g. by an action that stops the movement
+        task.cancel()
+        await task
+
+    async with serve(Target(), 3989) as outpost:
+        outpost.actions.add("move", move)
+        async with websockets.connect("ws://127.0.0.1:3989/ws/test") as ws:
+            await ws.send(invoke(1, "move", {}))
+            assert await receive(ws, "ActionResult") == {"id": 1, "result": {"Err": "cancelled"}}
+
+
+def test_overlapping_invocations_are_carried_out_after_a_restart():
+    # verifies REQ_CTRL_FEEDBACK, REQ_OUTPOST_SERVE
+    outpost = Outpost(port=3989)
+    outpost.actions.add("slow", lambda: time.sleep(0.1))
+
+    async def invoke_twice() -> List[Any]:
+        async with websockets.connect("ws://127.0.0.1:3989/ws/outpost") as ws:
+            for id in (1, 2):
+                await ws.send(invoke(id, "slow", {}))
+            return [(await receive(ws, "ActionResult"))["result"] for _ in range(2)]
+
+    # each start has an event loop of its own
+    for _ in range(2):
+        with outpost:
+            assert asyncio.run(invoke_twice()) == [{"Ok": None}] * 2
+
+
 def test_messages_are_told_apart_by_their_prefix():
     # verifies REQ_CTRL_FEEDBACK
     from blip_outpost.proto import ACTION_RESULT_PREFIX, ACTIONS_PREFIX, METADATA_PREFIX, Message
@@ -397,7 +430,7 @@ async def test_results_go_to_the_invoking_client_only():
             await first.send(invoke(1, "motor/enable", {}))
             assert (await receive(first, "ActionResult"))["id"] == 1
             # the other client sees neither the result nor a log record of it
-            with pytest.raises(TimeoutError):
+            with pytest.raises(asyncio.TimeoutError):
                 while True:
                     message = cbor2.loads(await receive_message(second, 0.3))
                     assert "ActionResult" not in message and "Log" not in message

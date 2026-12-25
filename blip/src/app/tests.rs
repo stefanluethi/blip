@@ -387,6 +387,42 @@ fn unsaved() -> App {
     app
 }
 
+#[test]
+fn what_is_recorded_while_a_file_is_read_is_not_dropped_unasked() {
+    // verifies REQ_FILE_UNSAVED
+    let mut recorded = Session::recording_from_start();
+    recorded.inbox("a", 0.0).message(&value(1));
+    let file = files::File {
+        name: "a.blip".to_owned(),
+        bytes: recorded.recorder.to_file(),
+    };
+    let ctx = Context::default();
+    // recording, but nothing came yet: nothing is asked
+    let mut app = App::default();
+    app.state.set_recording(true, true);
+    app.open(file).unwrap();
+    assert!(app.asked.is_none());
+    app.state.session.inbox("old", 0.0).message(&value(5));
+    while !app.opening.as_mut().unwrap().step() {}
+
+    // a question already asked is answered first
+    app.asked = Some(Asked::Clear);
+    app.continue_opening(&ctx);
+    assert!(matches!(app.asked, Some(Asked::Clear)));
+    assert!(app.is_unsaved());
+    app.asked = None;
+    app.continue_opening(&ctx);
+    assert!(app.is_unsaved());
+    let asked = app.asked.take().expect("the opening asks");
+    assert!(matches!(asked, Asked::Open(_)));
+
+    // discarded, it is not asked again
+    app.proceed(asked);
+    app.continue_opening(&ctx);
+    assert!(app.asked.is_none());
+    assert_eq!(app.opened.as_deref(), Some("a.blip"));
+}
+
 /// A harness showing all of `app`.
 fn whole(app: App) -> egui_kittest::Harness<'static, App> {
     harness_builder(egui::vec2(1000.0, 600.0)).build_ui_state(
@@ -1065,6 +1101,67 @@ fn the_memory_limit_is_saved_with_the_state_and_not_in_presets() {
     app.apply_preset(new, &ctx);
     app.apply_preset(presets::Action::Switch(0), &ctx);
     assert_eq!(app.memory_limit, MemoryLimit(8 << 30));
+}
+
+/// The storage of eframe, which writes its file anew once it is `dirty`.
+#[derive(Default)]
+struct Storage {
+    kept: std::collections::HashMap<String, String>,
+    dirty: bool,
+}
+
+impl eframe::Storage for Storage {
+    fn get_string(&self, key: &str) -> Option<String> {
+        self.kept.get(key).cloned()
+    }
+
+    fn set_string(&mut self, key: &str, value: String) {
+        self.dirty |= self.kept.insert(key.to_owned(), value.clone()) != Some(value);
+    }
+
+    fn remove_string(&mut self, key: &str) {
+        self.kept.remove(key);
+        self.dirty = true;
+    }
+
+    fn flush(&mut self) {}
+}
+
+#[test]
+fn saving_without_a_change_does_not_write_the_state_again() {
+    // verifies REQ_PERSIST_STATE
+    let mut storage = Storage::default();
+    let mut app = App::default();
+    eframe::App::save(&mut app, &mut storage);
+    assert!(std::mem::take(&mut storage.dirty));
+    eframe::App::save(&mut app, &mut storage);
+    assert!(!storage.dirty);
+}
+
+#[test]
+fn a_damaged_state_file_is_put_aside_and_told() {
+    // verifies REQ_PERSIST_UNREAD
+    let folder = std::env::temp_dir().join(format!("blip-state-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("app.ron");
+    let mut storage = Storage::default();
+    // the first start
+    assert_eq!(put_unread_aside(&storage, &file), None);
+
+    // cut off, so eframe read nothing of it
+    std::fs::write(&file, "{\"presets\": \"{").unwrap();
+    let problem = put_unread_aside(&storage, &file).unwrap();
+    assert!(problem.contains("keeps the unread presets aside"));
+    let aside = std::fs::read(folder.join("app.ron.unread")).unwrap();
+    assert_eq!(aside, b"{\"presets\": \"{");
+    assert!(!file.exists());
+
+    // read
+    eframe::App::save(&mut App::default(), &mut storage);
+    std::fs::write(&file, "{}").unwrap();
+    assert_eq!(put_unread_aside(&storage, &file), None);
+    assert!(file.exists());
+    std::fs::remove_dir_all(&folder).unwrap();
 }
 
 #[test]

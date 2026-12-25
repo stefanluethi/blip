@@ -72,7 +72,7 @@ class Replay:
         start = time.monotonic()
         for frame in self._frames:
             stamp = timestamp(frame)
-            if stamp is not None:
+            if stamp:  # 0 is none too
                 if first is None:
                     first = stamp
                 due = start + (stamp - first) / 1e9 / self.speed
@@ -80,6 +80,8 @@ class Replay:
                 if delay > 0:
                     await asyncio.sleep(delay)
             self.outpost._send_frame(disable_actions(frame))
+            # what is due at once may be more than is queued for a blip
+            await self.outpost.drain_async()
         logger.info("Replay finished")
 
     async def invoke(self, path: str, args: dict) -> None:

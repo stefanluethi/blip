@@ -62,11 +62,11 @@ pub struct TimeRange {
     /// Whether the received samples are recorded, as the controls were last shown.
     #[serde(skip)]
     recording: bool,
-    /// While the live window runs on: the time of the newest data in seconds, and when
-    /// it was first seen in seconds as egui counts them, see [`Self::runs_on`].
+    /// While recording with a connection open: the time of the newest data in seconds,
+    /// and when it was first seen in seconds as egui counts them, see [`Self::run_on`].
     #[serde(skip)]
     run_from: Option<(f64, f64)>,
-    /// How far the live window has run on past the newest data in seconds.
+    /// How far the live window runs on past the newest data in seconds.
     #[serde(skip)]
     ahead: f64,
 }
@@ -136,9 +136,10 @@ impl TimeRange {
     }
 
     /// Runs the end of the live window on past the newest data by the time `now` passed
-    /// since it arrived, while [`Self::runs_on`], so that a quiet target shows as a gap.
+    /// since it arrived, while recording with a connection open, so that a quiet target
+    /// shows as a gap. It counts on while paused, to tell where live is.
     fn run_on(&mut self, now: f64) {
-        let latest = self.latest().filter(|_| self.runs_on());
+        let latest = (self.latest()).filter(|_| self.recording && self.connected);
         match (latest, self.run_from) {
             (Some(latest), Some((from, since))) if latest == from => {
                 self.ahead = (now - since).max(0.0);
@@ -355,15 +356,22 @@ impl TimeRange {
     }
 
     /// Moves the end of the window to `end` seconds, switches to live mode if that is
-    /// at or after the newest data and the cursor is not set.
+    /// at or after [`Self::last_end`] and the cursor is not set.
     fn set_end(&mut self, end: f64) {
-        match self.span {
-            Some((first, latest)) if end < latest => {
+        match (self.span, self.last_end()) {
+            (Some((first, latest)), Some(last)) if end < last => {
                 self.end = Some(end.max(first + self.window.min(latest - first)));
             }
-            Some((_, latest)) if self.cursor.is_some() => self.end = Some(latest),
+            (_, last) if self.cursor.is_some() => self.end = last,
             _ => self.go_live(),
         }
+    }
+
+    /// The last time in seconds the window can end at: where it ends while live, or
+    /// where it was paused if that is later, so that it moves back from there.
+    fn last_end(&self) -> Option<f64> {
+        let live = self.latest()? + self.ahead;
+        Some(self.end.map_or(live, |end| end.max(live)))
     }
 
     /// The controls of the time range over the data of `store`: what `leading` adds,
@@ -700,7 +708,11 @@ fn timeline_wheel_id() -> egui::Id {
 /// them: so that what the pointer moves on to does not scroll with the rest of a
 /// notch. Shift scrolls sideways. The timeline takes them with `timeline_wheel`.
 pub fn take_wheel(ctx: &egui::Context, raw_input: &mut egui::RawInput) {
-    let hovered = ctx.data_mut(|data| data.remove_temp::<bool>(timeline_hovered_id()));
+    let hovered = ctx.data_mut(|data| {
+        // left if the pointer moved away as the wheel was taken
+        data.remove_temp::<egui::Vec2>(timeline_wheel_id());
+        data.remove_temp::<bool>(timeline_hovered_id())
+    });
     if hovered != Some(true) {
         return;
     }
@@ -734,14 +746,12 @@ pub fn take_wheel(ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         false
     });
     if wheel != egui::Vec2::ZERO {
-        ctx.data_mut(|data| {
-            *data.get_temp_mut_or_default::<egui::Vec2>(timeline_wheel_id()) += wheel;
-        });
+        ctx.data_mut(|data| data.insert_temp(timeline_wheel_id(), wheel));
     }
 }
 
 /// Marks that the timeline contains the pointer, for [`take_wheel`] to take the
-/// wheel for it, and returns what it took since the last call.
+/// wheel for it, and returns what it took for this pass.
 fn timeline_wheel(ui: &egui::Ui) -> egui::Vec2 {
     ui.data_mut(|data| {
         data.insert_temp(timeline_hovered_id(), true);

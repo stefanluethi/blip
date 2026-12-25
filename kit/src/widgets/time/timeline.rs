@@ -136,6 +136,8 @@ fn zoom(time: &mut TimeRange, scale: &Scale, x: f32, factor: f64) {
         time.overview = None;
         return;
     }
+    // less than asked for at the shortest, to stay around `x`
+    let factor = duration / from_duration;
     let t = scale.t_at(x).clamp(first, latest);
     let start = clamp_within(t - (t - from_start) * factor, first, latest - duration);
     time.overview = Some(Overview {
@@ -383,14 +385,17 @@ fn track_input(
             let start = scale.t_at(pos.x).min(end - MIN_WINDOW);
             time.window = (end - start).clamp(MIN_WINDOW, MAX_WINDOW);
         }
-        Grab::End => {
-            let latest = time.latest().unwrap_or(end);
+        // the edge stays where it is while held still, as a live window runs on, and
+        // that of a window wholly after the timeline is not at the pointer
+        Grab::End if track.drag_delta().x != 0.0 && start < scale.end() => {
+            let last = time.last_end().unwrap_or(end);
             let end = scale
                 .t_at(pos.x)
-                .clamp(start + MIN_WINDOW, latest.max(start + MIN_WINDOW));
+                .clamp(start + MIN_WINDOW, last.max(start + MIN_WINDOW));
             time.window = (end - start).clamp(MIN_WINDOW, MAX_WINDOW);
             time.move_end(end);
         }
+        Grab::End => {}
         Grab::Thumb | Grab::Track => {
             let delta = f64::from(track.drag_delta().x) * scale.resolution();
             if delta != 0.0 {

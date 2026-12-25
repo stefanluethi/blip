@@ -79,7 +79,8 @@ them sideways), in rows of 14 pt, and replace the mean and σ markers.
 The **Whiskers** end at:
 
 * *1.5×IQR* (the default): the furthest sample within 1.5 times the length of
-  the box from it. Samples beyond are outliers.
+  the box from it, or the edge of the box if that sample is inside it. Samples
+  beyond are outliers.
 * *Min–max*: the lowest and the highest sample. There are no outliers.
 * *5–95 %* or *1–99 %*: those percentiles. Samples beyond are outliers.
 

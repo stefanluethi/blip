@@ -19,7 +19,7 @@
 
 use super::{PropertiesContext, ViewContext, Viewable, properties_section, short_names};
 use crate::store::actions::{ActionId, Args, Invoker, Outcome};
-use crate::store::numbers::{DisplayFormat, Number, SHOWN_DIGITS};
+use crate::store::numbers::{DisplayFormat, Number, SHOWN_DIGITS, format_significant};
 use crate::store::{Datum, Store, TraceKind};
 use crate::widgets::theme::{self, TokensExt};
 use egui::RichText;
@@ -236,7 +236,7 @@ fn fit(param: &Param, data: &Data) -> Option<Data> {
             Some(integer(clamp_integer(as_integer(data)?, *min, *max)))
         }
         (ParamKind::Float { min, max, .. }, data) => {
-            let value = as_f64(data)?;
+            let value = as_f64(data).filter(|value| !value.is_nan())?;
             let value = value.max(min.unwrap_or(f64::MIN));
             Some(Data::Float(value.min(max.unwrap_or(f64::MAX))))
         }
@@ -349,53 +349,35 @@ fn input_ui(
         } if !field => {
             let before = as_f64(value).unwrap_or(0.0);
             let mut number = before;
-            let bounds = (Some(*low as f64), Some(*high as f64));
-            let response = number_ui(
-                ui,
-                &mut number,
-                bounds,
-                Some(1.0),
-                false,
-                &unit_suffix,
-                needle,
-            )
-            .labelled_by(name);
-            let changed = number != before;
+            let bounds = (Some(*low as f64), Some(*high as f64), Some(1.0));
+            let change = number_ui(ui, name, &mut number, bounds, false, &unit_suffix, needle);
             // the value itself stays exact unless the slider moves
-            if changed {
+            if number != before {
                 *value = integer(clamp_integer(
                     number.round() as i128,
                     Some(*low),
                     Some(*high),
                 ));
             }
-            change_of(&response, changed)
+            change
         }
         ParamKind::Int { min, max } => {
             let id = ui.scope_id().with(("integer", path, &param.name));
             integer_field(ui, id, name, value, (*min, *max), &param.unit)
         }
         ParamKind::Float { min, max, step } => {
-            let before = as_f64(value).unwrap_or(0.0);
-            let mut number = before;
-            let response = number_ui(
+            let mut number = as_f64(value).unwrap_or(0.0);
+            let change = number_ui(
                 ui,
+                name,
                 &mut number,
-                (*min, *max),
-                *step,
+                (*min, *max, *step),
                 field,
                 &unit_suffix,
                 needle,
-            )
-            .labelled_by(name);
+            );
             *value = Data::Float(number);
-            let changed = number != before;
-            if field || min.is_none() || max.is_none() {
-                let entered = ui.input(|input| input.key_pressed(egui::Key::Enter));
-                field_change(&response, changed, entered)
-            } else {
-                change_of(&response, changed)
-            }
+            change
         }
         ParamKind::String => {
             let mut text = match value {
@@ -414,12 +396,10 @@ fn input_ui(
     }
 }
 
-/// How a slider or number field whose number `changed` changed: dragging while
-/// dragged, held while pressed or dragged without a change, released when let go
-/// without a change, done when typed in, changed with
-/// the keys or by the frame that lets go. A click counts as a short drag. The response
-/// of a field being typed in reports each key as a change, so whether the number
-/// changed is told apart.
+/// How a rail or number field whose number `changed` changed: dragging while dragged,
+/// held while pressed or dragged without a change, released when let go without a
+/// change, done when changed with the keys or by the frame that lets go. A click counts
+/// as a short drag.
 fn change_of(response: &egui::Response, changed: bool) -> Change {
     if response.drag_stopped() && !changed {
         Change::Released
@@ -449,45 +429,97 @@ fn field_change(response: &egui::Response, changed: bool, entered: bool) -> Chan
     }
 }
 
+/// `number` with all its digits, but a 32 bit float of the target without those it gets
+/// as a 64 bit one, and without the noise of adding floats.
+fn number_text(number: f64) -> String {
+    let single = number as f32;
+    if number.fract() == 0.0 && number.abs() < 2f64.powi(64) {
+        // a 32 bit float would leave out digits of a large one
+        number.to_string()
+    } else if f64::from(single) == number {
+        single.to_string()
+    } else {
+        format_significant(number, 15)
+    }
+}
+
+/// Shows a field for `number`, named by the label `name`, beside a rail if it has both
+/// bounds, unless `field`. The number itself changes only when the user operates one of
+/// the two, also if it is off the `step`.
 fn number_ui(
     ui: &mut egui::Ui,
+    name: egui::Id,
     number: &mut f64,
-    (min, max): (Option<f64>, Option<f64>),
-    step: Option<f64>,
+    (min, max, step): (Option<f64>, Option<f64>, Option<f64>),
     field: bool,
     suffix: &str,
     needle: Option<Needle>,
-) -> egui::Response {
-    match (min, max) {
-        (Some(min), Some(max)) if !field => {
-            ui.spacing_mut().slider_width = INPUT_WIDTH - 60.0;
-            opaque_handle(ui.visuals_mut());
-            let mut slider = egui::Slider::new(number, min..=max).suffix(suffix);
-            if let Some(step) = step {
-                slider = slider.step_by(step);
-            }
-            let response = ui.add(slider);
-            if let Some(needle) = needle {
-                needle_ui(ui, &response, (min, max), *number, needle);
-            }
-            response
+) -> Change {
+    let rail = min.zip(max).filter(|_| !field);
+    // a step of zero is none, as for egui's slider
+    let step = step.filter(|step| *step > 0.0);
+    let mut change = Change::None;
+    if let Some((min, max)) = rail {
+        ui.spacing_mut().slider_width = INPUT_WIDTH - 60.0;
+        opaque_handle(ui.visuals_mut());
+        let before = *number;
+        // by default egui moves a number onto the steps when it only shows it
+        let mut slider = egui::Slider::new(number, min..=max)
+            .show_value(false)
+            .clamping(egui::SliderClamping::Edits);
+        if let Some(step) = step {
+            slider = slider.step_by(step);
         }
-        _ => {
-            let speed = match (min, max) {
-                (Some(min), Some(max)) => ((max - min) / 200.0).max(step.unwrap_or(0.0)),
-                _ => step.unwrap_or(0.1),
-            };
-            // a typed number applies on Enter, not with each key
-            let mut drag = egui::DragValue::new(number)
-                .update_while_editing(false)
-                .speed(speed)
-                .range(min.unwrap_or(f64::NEG_INFINITY)..=max.unwrap_or(f64::INFINITY))
-                .suffix(suffix);
-            if let Some(step) = step {
-                drag = drag.fixed_decimals(decimals(step));
-            }
-            ui.add(drag)
+        let response = ui.add(slider).labelled_by(name);
+        if *number != before {
+            // the last step may end above the maximum
+            *number = number.min(max);
         }
+        change = change_of(&response, *number != before);
+        if let Some(needle) = needle {
+            needle_ui(ui, &response, (min, max), *number, needle);
+        }
+    }
+
+    // a field of its own and not the one of egui's slider, whose response does not tell
+    // a number left in the field from one set on the rail
+    let before = *number;
+    let speed = match (min, max) {
+        (Some(min), Some(max)) => ((max - min) / 200.0).max(step.unwrap_or(0.0)),
+        _ => step.unwrap_or(0.1),
+    };
+    // a typed number applies on Enter, not with each key
+    let mut drag = egui::DragValue::new(number)
+        .update_while_editing(false)
+        .speed(speed)
+        .range(min.unwrap_or(f64::NEG_INFINITY)..=max.unwrap_or(f64::INFINITY))
+        .suffix(suffix)
+        .custom_formatter(|number, decimals| {
+            let (text, decimals) = (number_text(number), *decimals.start());
+            let padded = format!("{number:.decimals$}");
+            let same = padded.parse::<f64>() == text.parse();
+            if same { padded } else { text }
+        })
+        .custom_parser(|text| {
+            let digits: String = text.split_whitespace().collect();
+            let number = digits.replace('−', "-").parse().ok();
+            number.filter(|number: &f64| number.is_finite())
+        });
+    if let Some(step) = step {
+        drag = drag.fixed_decimals(decimals(step));
+    }
+    let response = ui.add(drag).labelled_by(name);
+    if number_text(*number) == number_text(before) {
+        // the text was not edited, it may leave out digits
+        *number = before;
+    } else if let (Some((min, max)), Some(step)) = (rail, step) {
+        let above = *number - min;
+        *number = (*number + ((above / step).round() * step - above)).min(max);
+    }
+    let entered = ui.input(|input| input.key_pressed(egui::Key::Enter));
+    match field_change(&response, *number != before, entered) {
+        Change::None => change,
+        change => change,
     }
 }
 
@@ -928,6 +960,13 @@ impl Actions {
         } = shown;
         let invoker = &mut *context.invoker;
         let disabled = disabled_reason(invoker, id, action);
+        // whether an input sending while dragged was held in the frame before
+        let held_id = ui.scope_id().with(("held", &id.source, &id.path));
+        let held_before = ui.data(|data| data.get_temp::<bool>(held_id)) == Some(true);
+        if disabled.is_some() && held_before {
+            // a disabled input does not report that it is let go
+            invoker.cancel_dragging(id);
+        }
         let mut readback =
             readback_path.and_then(|path| Some((path, latest_text(context.store, path)?)));
         let mut hover = format!("{} on {}", action.path, outpost_name(&id.source));
@@ -1113,8 +1152,6 @@ impl Actions {
         // whether an input sending while dragged is held, as of the frame before for
         // inputs listed below this row
         let sends_dragged = !listed || on_change;
-        let held_id = ui.scope_id().with(("held", &id.source, &id.path));
-        let held_before = ui.data(|data| data.get_temp::<bool>(held_id)) == Some(true);
         let held_now = sends_dragged && matches!(change, Change::Held | Change::Dragging);
         outcome_ui(ui, invoker, id, held_before || held_now, now);
         ui.end_row();
@@ -1243,6 +1280,10 @@ impl Actions {
             }
         }
 
+        // egui moves a slider once more in the frame that disables it
+        if disabled.is_some() && matches!(change, Change::Dragging | Change::Done) {
+            values.clone_from(&values_before);
+        }
         for (param, value) in action.params.iter().zip(&values) {
             invoker
                 .inputs

@@ -3,7 +3,7 @@
 
 use super::plot::{LineStyle, ShowPoints};
 use super::{Fit, union};
-use crate::store::numbers::Number;
+use crate::store::numbers::{Number, NumberKind};
 use crate::store::{Datum, Pick, Store};
 use crate::widgets::theme;
 use crate::widgets::time::TimeRange;
@@ -20,7 +20,8 @@ pub(super) fn with_margin((low, high): (f64, f64)) -> (f64, f64) {
     let margin = if high > low {
         (high - low) * Y_MARGIN
     } else {
-        0.5
+        // more where the floats around the value, e.g. a time in ns, are further apart
+        0.5_f64.max(high.abs() * 1.0e-14)
     };
     (low - margin, high + margin)
 }
@@ -59,9 +60,21 @@ pub(super) fn base_plot<'a>(id: egui::Id, visuals: &egui::Visuals) -> egui_plot:
         .show_y(false)
 }
 
-/// Whether neither coordinate of `point` is NaN, which marks a gap.
+/// Whether both coordinates of `point` are finite: a null, held as NaN, and an infinite
+/// value are gaps.
 pub(super) fn is_point(point: &[f64; 2]) -> bool {
-    !point[0].is_nan() && !point[1].is_nan()
+    point[0].is_finite() && point[1].is_finite()
+}
+
+/// The number a trace of `kind` held as `value` in a curve or a bin, so that it is
+/// written as elsewhere: a bool as `true` or `false`, an integer in full, but not one
+/// beyond 2^53, which the float holds rounded.
+pub(super) fn number_of(kind: Option<NumberKind>, value: f64) -> Number {
+    match kind {
+        Some(NumberKind::Integer) if value.abs() < 2f64.powi(53) => Number::Int(value as i64),
+        Some(NumberKind::Bool) => Number::Bool(value != 0.0),
+        _ => Number::Float(value),
+    }
 }
 
 /// The position of `point` on the screen of a plot with `transform`.

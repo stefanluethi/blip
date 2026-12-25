@@ -15,11 +15,12 @@ import cbor2
 import pytest
 
 import blip_outpost
+import blip_outpost.outpost as outpost_module
 from blip_outpost import Outpost
 from blip_outpost.proto import Message
 from blip_outpost.recording import read_frames
 
-from blip_client import connect, free_port, messages_until, receive
+from blip_client import connect, connect_stalled, free_port, messages_until, receive
 
 
 def test_a_started_outpost_serves_from_its_own_thread():
@@ -72,6 +73,83 @@ def test_sends_from_other_threads_go_on_after_a_flush_was_lost():
         outpost.stop()
     assert not outpost._flush_scheduled
     assert not outpost._pending
+
+
+def test_a_script_sending_without_a_pause_leaves_time_for_blip(tmp_path):
+    # verifies REQ_OUTPOST_PROTOCOL, REQ_OUTPOST_RECORD
+    path = tmp_path / "run.blip"
+    outpost = Outpost(port=free_port(), record=path).start()
+    sending = True
+    sent = 0
+
+    def send() -> None:
+        nonlocal sent
+        while sending:
+            outpost.value("count", sent)
+            sent += 1
+
+    async def blip() -> None:
+        async with connect(outpost.port) as ws:
+            sender.start()
+            # more than what fits the queue of a blip, in case the outpost sends that at first
+            while (await messages_until(ws, "Sample"))[-1]["Sample"]["value"] < 20_000:
+                pass
+
+    sender = threading.Thread(target=send)
+    try:
+        asyncio.run(blip())
+    finally:
+        sending = False
+        sender.join()
+        outpost.stop()
+    # and `stop` passed on all that was left, in order
+    values = [message["Sample"]["value"] for message in map(cbor2.loads, read_frames(path)) if "Sample" in message]
+    assert values == list(range(sent))
+
+
+async def test_a_blip_does_not_fall_behind_a_thread_that_sends_too_fast(caplog):
+    # verifies REQ_OUTPOST_QUEUE
+    async with Outpost(port=free_port()) as outpost:
+        async with connect(outpost.port) as ws:
+            await messages_until(ws, "Hello")
+            # more than the queue of a blip holds, passed on before it is sent any
+            thread = threading.Thread(target=lambda: [outpost.value("count", i) for i in range(15_000)])
+            thread.start()
+            thread.join()
+            await asyncio.sleep(0.5)
+    assert "does not keep up" in caplog.text
+
+
+async def test_what_the_event_loop_sends_goes_after_what_a_thread_sent_before():
+    # verifies REQ_OUTPOST_ACTIONS_CHANGE
+    async with Outpost(port=free_port()) as outpost:
+        outpost.actions.add("cal", lambda: None)
+        async with connect(outpost.port) as ws:
+            await messages_until(ws, "Actions")
+            thread = threading.Thread(target=outpost.actions.set_enabled, args=(False, "cal"))
+            thread.start()
+            thread.join()
+            outpost.actions.set_enabled(True, "cal")
+            announced = [m["Actions"] for m in await messages_until(ws, "Actions", 2) if "Actions" in m]
+    assert [actions[0]["enabled"] for actions in announced] == [False, True]
+
+
+async def test_what_an_action_sent_goes_before_its_result(monkeypatch):
+    # verifies REQ_OUTPOST_PROTOCOL
+    # a message at a time: more waits when the action returns than is passed on at once
+    monkeypatch.setattr(outpost_module, "FLUSH_SEC", 0.0)
+    loop = asyncio.get_running_loop()
+    async with Outpost(port=free_port()) as outpost:
+        @outpost.action("fill")
+        def fill() -> None:
+            loop.call_soon_threadsafe(time.sleep, 0.3)
+            for i in range(2000):
+                outpost.value("count", i)
+
+        async with connect(outpost.port) as ws:
+            await ws.send(cbor2.dumps({"Invoke": {"id": 1, "path": "fill", "args": {}}}))
+            messages = await messages_until(ws, "ActionResult")
+    assert sum("Sample" in message for message in messages) == 2000
 
 
 def send_from_another_thread(outpost: Outpost) -> None:
@@ -191,6 +269,22 @@ def test_wait_returns_and_stops_the_outpost_when_another_thread_stops_it():
     assert not outpost.serving
 
 
+def test_wait_does_not_stop_an_outpost_that_another_thread_started_anew():
+    # verifies REQ_OUTPOST_EXIT
+    outpost = Outpost(port=free_port()).start()
+
+    def restart() -> None:
+        outpost.stop()
+        outpost.start()
+
+    threading.Timer(0.1, restart).start()
+    outpost.wait()
+    try:
+        assert outpost.serving
+    finally:
+        outpost.stop()
+
+
 SCRIPT = """
 import sys
 from blip_outpost import Outpost
@@ -230,6 +324,38 @@ def test_wait_on_ctrl_c_and_the_end_of_a_script_finish_the_recording(tmp_path, e
     # finished: gzip raises on a file that is cut off
     gzip.decompress((tmp_path / "run.blip").read_bytes())
     assert [next(iter(cbor2.loads(frame))) for frame in read_frames(tmp_path / "run.blip")] == ["Hello", "Sample"]
+
+
+@pytest.mark.parametrize("end", [Outpost.wait, Outpost.stop])
+def test_an_action_that_stops_the_outpost_leaves_a_finished_recording(tmp_path, end):
+    # verifies REQ_OUTPOST_EXIT, REQ_OUTPOST_RECORD
+    path = tmp_path / "run.blip"
+    outpost = Outpost(port=free_port(), record=path)
+    stopping = threading.Event()
+
+    @outpost.action("quit")
+    async def quit() -> None:
+        outpost.stop()
+        stopping.set()
+
+    async def invoke_quit() -> None:
+        async with connect(outpost.port) as ws:
+            await ws.send(cbor2.dumps({"Invoke": {"id": 1, "path": "quit", "args": {}}}))
+
+    outpost.start()
+    outpost.value("speed", 1500)
+    # closing takes until this one is gone
+    stalled = connect_stalled(outpost.port)
+    asyncio.run(invoke_quit())
+    assert stopping.wait(2.0)
+    threading.Timer(0.5, stalled.close).start()
+    # what the script does next, `stop` also at the end of a `with` block or of the program
+    end(outpost)
+    assert not outpost.serving
+    gzip.decompress(path.read_bytes())
+    # and it serves again
+    outpost.start()
+    outpost.stop()
 
 
 def hello_of(name: str, clock: str = "epoch") -> dict:

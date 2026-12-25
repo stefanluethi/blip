@@ -96,7 +96,8 @@ The blip-outpost library and command line.
    :satisfies: STK_REVIEW
 
    The outpost shall record the messages it sends to blip to a recording file
-   that blip opens.
+   that blip opens. When it cannot write the file, for example as the disk is
+   full, it shall log the error, end the recording and go on serving blip.
 
 .. req:: Replay recordings
    :id: REQ_OUTPOST_REPLAY
@@ -106,7 +107,8 @@ The blip-outpost library and command line.
 
    The outpost shall send the messages of a recording file to blip unchanged,
    except that recorded actions are disabled, at the pace of their timestamps
-   or faster.
+   or faster. Of a file that is cut off or damaged, it shall send the messages
+   up to the damage.
 
 .. req:: Hello of the outpost
    :id: REQ_OUTPOST_HELLO
