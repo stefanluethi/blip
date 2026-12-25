@@ -19,7 +19,7 @@ use crate::store::{Store, Trace, TraceKind, Version};
 use crate::widgets::theme;
 use crate::widgets::time::TimeRange;
 use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use trace_selection::{MAX_LISTED_ELEMENTS, Picks, ROOT_KEY, ViewSelection};
 
 /// What views get from the app to show their contents.
@@ -535,13 +535,13 @@ pub(crate) fn short_names<'a>(paths: impl IntoIterator<Item = &'a str>) -> Vec<&
             .zip(&levels)
             .map(|(path, &levels)| name(path, levels))
             .collect();
+        let mut counts = HashMap::new();
+        for &name in &names {
+            *counts.entry(name).or_insert(0) += 1;
+        }
         let mut changed = false;
         for (index, path) in paths.iter().enumerate() {
-            let shared = names
-                .iter()
-                .enumerate()
-                .any(|(other, &name)| other != index && name == names[index]);
-            if shared && names[index].len() < path.len() {
+            if counts[names[index]] > 1 && names[index].len() < path.len() {
                 levels[index] += 1;
                 changed = true;
             }
