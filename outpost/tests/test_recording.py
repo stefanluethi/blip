@@ -3,6 +3,8 @@
 import asyncio
 import gzip
 import math
+import socket
+import time
 from pathlib import Path
 
 import cbor2
@@ -14,7 +16,7 @@ from blip_outpost.proto import Message, split_items
 from blip_outpost.recording import FORMAT, VERSION, RecordingWriter, read_frames
 from blip_outpost.replay import Replay, timestamp
 
-from blip_client import connect, free_port, receive
+from blip_client import connect, connect_stalled, free_port, messages_until, receive
 
 
 def frames() -> list[bytes]:
@@ -65,6 +67,65 @@ def test_a_damaged_recording_is_read_up_to_the_damage(tmp_path):
     # zeros at the end, as a file system leaves them after a power cut
     path.write_bytes(data[: len(data) * 9 // 10] + bytes(4096))
     assert list(read_frames(path))[:4000] == many[:4000]
+
+
+def test_a_recording_is_readable_a_second_after_the_last_message(tmp_path):
+    # verifies REQ_OUTPOST_RECORD
+    path = tmp_path / "test.blip"
+    outpost = Outpost(port=free_port(), record=path).start()
+    try:
+        outpost.value("speed", 1500)
+        time.sleep(1.5)
+        # nothing follows, and the outpost still serves
+        assert [next(iter(cbor2.loads(frame))) for frame in read_frames(path)] == ["Hello", "Sample"]
+    finally:
+        outpost.stop()
+
+
+@pytest.mark.skipif(not Path("/dev/full").exists(), reason="needs a file on a full disk")
+def test_a_full_disk_ends_the_recording_only(caplog):
+    # verifies REQ_OUTPOST_RECORD, REQ_OUTPOST_SERVE
+    outpost = Outpost(port=free_port(), record="/dev/full").start()
+
+    async def blip() -> None:
+        async with connect(outpost.port) as ws:
+            await asyncio.sleep(1.2)  # until the recording was flushed
+            for i in range(2):
+                await asyncio.to_thread(outpost.value, "speed", i)
+            await messages_until(ws, "Sample", 2)
+
+    try:
+        asyncio.run(blip())
+    finally:
+        outpost.stop()
+    assert not outpost.serving
+    errors = [r.getMessage() for r in caplog.records if r.levelname == "ERROR"]
+    assert errors == ["Recording to /dev/full stopped: [Errno 28] No space left on device"]
+
+
+async def test_a_cancelled_close_finishes_the_recording(tmp_path):
+    # verifies REQ_OUTPOST_RECORD, REQ_OUTPOST_SERVE
+    path = tmp_path / "test.blip"
+    outpost = Outpost(port=free_port(), record=path)
+    connected = asyncio.Event()
+
+    async def script() -> None:
+        async with outpost:
+            outpost.value("speed", 1500)
+            # closing waits for this one
+            stalled.append(await asyncio.to_thread(connect_stalled, outpost.port))
+            connected.set()
+
+    stalled: list[socket.socket] = []
+    task = asyncio.create_task(script())
+    await asyncio.wait_for(connected.wait(), 2.0)
+    await asyncio.sleep(0.2)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert not outpost.serving
+    gzip.decompress(path.read_bytes())
+    stalled[0].close()
 
 
 def test_uncompressed_recordings_are_read(tmp_path):

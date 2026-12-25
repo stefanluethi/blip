@@ -422,7 +422,8 @@ Pass ``record`` to ``start`` (or ``--record`` on the command line)::
 The file holds all messages sent to blip, also while no blip is connected,
 starting with the ``Hello``, the metadata and the actions sent before. It is flushed every second, so
 it can be read up to about a second before the script stopped, also if it was
-killed. Open it in blip with **File › Open recording** or replay it. The
+killed. When it cannot be written any more, e.g. as the disk is full, the
+recording ends with an error in the log, and blip still gets the messages. Open it in blip with **File › Open recording** or replay it. The
 format is described in :doc:`/reference/protocol`.
 
 Serving without a script
