@@ -37,7 +37,6 @@ def main() -> None:
     print("Serving blip on ws://127.0.0.1:3000/ws/outpost, Ctrl+C to stop")
     outpost.unit("sensor/voltage", "V")
     outpost.unit("sensor/amplitude", "V")
-    outpost.value("sensor/amplitude", amplitude)
 
     start = time.monotonic()
     count = 0
@@ -46,6 +45,8 @@ def main() -> None:
             outpost.value("sensor/voltage", read_sensor(time.monotonic() - start))
             count += 1
             if count % 100 == 0:
+                # now and then, as only the blips connected at the time get it
+                outpost.value("sensor/amplitude", amplitude)
                 outpost.log(LogLevel.DEBUG, f"{count} samples sent", path="log/main")
             time.sleep(0.01)
     except KeyboardInterrupt:
