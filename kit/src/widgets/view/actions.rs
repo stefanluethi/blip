@@ -433,7 +433,10 @@ fn field_change(response: &egui::Response, changed: bool, entered: bool) -> Chan
 /// as a 64 bit one, and without the noise of adding floats.
 fn number_text(number: f64) -> String {
     let single = number as f32;
-    if f64::from(single) == number {
+    if number.fract() == 0.0 && number.abs() < 2f64.powi(64) {
+        // a 32 bit float would leave out digits of a large one
+        number.to_string()
+    } else if f64::from(single) == number {
         single.to_string()
     } else {
         format_significant(number, 15)
