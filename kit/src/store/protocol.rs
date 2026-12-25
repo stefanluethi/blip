@@ -7,7 +7,7 @@
 use super::cbor::{self, Head, Reader};
 use super::ingest::{Input, Times};
 use super::said::Said;
-use super::value::{AsValue, RowsBuf, Value, Writer};
+use super::value::{AsValue, RowsBuf, Value, Writer, repeated_name};
 use std::ops::Range;
 
 /// Reads the messages of a source, one CBOR item at a time, and gives what it made of
@@ -432,14 +432,11 @@ fn read_value(
                 if u32::try_from(to.texts().len() + name.len()).is_err() {
                     return Err(too_large(reader));
                 }
-                if keys[base..]
-                    .iter()
-                    .any(|key| to.texts()[key.clone()] == *name)
-                {
-                    return Err(error(reader, "duplicate record field"));
-                }
                 keys.push(to.key(name));
                 read_value(reader, to, keys, depth)?;
+            }
+            if repeated_name(&mut keys[base..], to.texts()).is_some() {
+                return Err(error(reader, "duplicate record field"));
             }
             keys.truncate(base);
             to.close(at);

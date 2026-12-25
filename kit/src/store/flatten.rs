@@ -4,7 +4,7 @@
 //! is invalid.
 
 use super::numbers::Number;
-use super::value::{Item, ValueRef};
+use super::value::{Item, ValueRef, repeated_name};
 use std::ops::Range;
 
 /// The value of a leaf of a value.
@@ -97,14 +97,14 @@ impl Flat {
                         break;
                     };
                     let name = &texts[start as usize..(start + len) as usize];
-                    if (self.keys[keys..].iter()).any(|key| texts[key.clone()] == *name) {
-                        return Err(name.to_owned());
-                    }
                     self.keys.push(start as usize..(start + len) as usize);
                     self.stack.push('.');
                     self.stack.push_str(name);
                     index = self.value(items, texts, index + 1)?;
                     self.stack.truncate(depth);
+                }
+                if let Some(name) = repeated_name(&mut self.keys[keys..], texts) {
+                    return Err(name.to_owned());
                 }
                 self.keys.truncate(keys);
             }

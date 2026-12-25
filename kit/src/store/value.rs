@@ -2,6 +2,7 @@
 //! and their texts in another, so a value that is set again allocates nothing.
 
 use proto::Data;
+use std::ops::Range;
 
 /// One item of a tape. An array or record head is followed by its contents, a `Key`
 /// by the value of its field. `size` counts the items that belong to a head, so a slice
@@ -349,6 +350,16 @@ impl<'a> Iterator for Fields<'a> {
     }
 }
 
+/// The name that is more than once in `names`, ranges of `texts`, the names of the
+/// fields of a record. Sorts them, as to compare each with all others takes most of the
+/// time of reading a record of a hundred fields.
+pub(crate) fn repeated_name<'t>(names: &mut [Range<usize>], texts: &'t str) -> Option<&'t str> {
+    names.sort_unstable_by(|a, b| texts[a.clone()].cmp(&texts[b.clone()]));
+    (names.windows(2))
+        .map(|pair| [&texts[pair[0].clone()], &texts[pair[1].clone()]])
+        .find_map(|[name, next]| (name == next).then_some(name))
+}
+
 fn value_text(texts: &str, start: u32, len: u32) -> &str {
     let start = start as usize;
     texts.get(start..start + len as usize).unwrap_or("")
@@ -536,7 +547,7 @@ impl Writer<'_> {
 
     /// Writes the name of the next field of a record, gives its range in the texts
     /// buffer. A name past 4 GiB is the caller's to refuse beforehand.
-    pub(crate) fn key(&mut self, name: &str) -> std::ops::Range<usize> {
+    pub(crate) fn key(&mut self, name: &str) -> Range<usize> {
         let at = self.texts.len();
         let start = self.text_start(name.len()).unwrap_or(0);
         self.texts.push_str(name);
