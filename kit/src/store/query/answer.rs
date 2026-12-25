@@ -82,15 +82,15 @@ impl Counts {
 
     /// The share of `count` samples in percent of all samples counted.
     pub(crate) fn share(&self, count: u64) -> f64 {
-        match self.total() {
-            0 => 0.0,
-            total => 100.0 * count as f64 / total as f64,
-        }
+        100.0 * count as f64 / self.total().max(1) as f64
     }
 
     /// The share of each bin in percent.
     pub(crate) fn shares(&self) -> Vec<f64> {
-        self.bins.iter().map(|&count| self.share(count)).collect()
+        // summed once, as the bins may be thousands
+        let total = self.total().max(1) as f64;
+        let shares = self.bins.iter().map(|&count| 100.0 * count as f64 / total);
+        shares.collect()
     }
 }
 

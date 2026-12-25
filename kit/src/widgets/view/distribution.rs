@@ -702,13 +702,11 @@ impl Counted {
     /// axis, at least that of one sample.
     fn tallest_in(&self, (low, high): (f64, f64)) -> f64 {
         let bins = &self.bins;
-        let in_view =
-            (0..bins.count).filter(|&index| bins.edge(index) < high && bins.edge(index + 1) > low);
-        in_view
-            .flat_map(|index| {
-                (self.traces.iter()).map(move |counts| counts.share(counts.bins[index]))
-            })
-            .fold(self.one_sample(), f64::max)
+        let in_view = |index| bins.edge(index) < high && bins.edge(index + 1) > low;
+        (self.traces.iter())
+            .flat_map(|counts| counts.shares().into_iter().enumerate())
+            .filter(|&(index, _)| in_view(index))
+            .fold(self.one_sample(), |tallest, (_, share)| tallest.max(share))
     }
 }
 
