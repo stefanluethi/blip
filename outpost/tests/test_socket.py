@@ -143,6 +143,38 @@ async def test_an_invocation_reaches_the_udp_target_that_sent_last():
         task.cancel()
 
 
+async def test_an_old_connection_that_ends_leaves_the_actions_to_the_new_one():
+    # verifies REQ_OUTPOST_SOCKET, REQ_OUTPOST_SOCKET_LISTEN
+    port = free_port()
+    protocol, frames = passthrough(port=port, listen=True)
+    ended = []
+    forward = protocol._forward
+
+    async def spy(*args) -> None:
+        await forward(*args)
+        ended.append(True)
+
+    protocol._forward = spy  # type: ignore[method-assign]
+    task = asyncio.create_task(protocol.run())
+    writers = []
+    try:
+        await asyncio.sleep(0.1)
+        for i in range(2):
+            reader, writer = await asyncio.open_connection("127.0.0.1", port)
+            writers.append(writer)
+            writer.write(messages()[i])
+            await eventually(lambda: len(frames) == i + 1)
+        writers[0].close()
+        await eventually(lambda: ended)
+        await asyncio.sleep(0.05)
+        await protocol.invoke("motor/stop", {})
+        assert b"motor/stop" in await asyncio.wait_for(reader.read(1000), 1)
+    finally:
+        task.cancel()
+        for writer in writers:
+            writer.close()
+
+
 async def test_actions_and_action_results_within_a_batch_are_told_apart(tmp_path):
     # verifies REQ_CTRL_ANNOUNCE, REQ_OUTPOST_SOCKET
     path = tmp_path / "batch.blip"
