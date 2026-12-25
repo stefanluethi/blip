@@ -276,7 +276,7 @@ The other reads
    end of each time that the value stays the same, with the value. Neighbouring
    runs shorter than a width given shall merge into one run without a value, a
    single short run keeping its value. A limit shall cap the runs, with the time to
-   go on from.
+   go on from, where the next runs start without repeating one.
 
 .. req:: A bounded range of raw samples
    :id: REQ_LIB_QUERY_RAW
