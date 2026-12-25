@@ -124,9 +124,10 @@ The sonde library for targets and unit tests. Its log API is in
    :satisfies: STK_DEVICE_IF, STK_REVIEW
 
    A hosted build of sonde shall have a file sink, which writes the batches as a
-   blip recording, creates the missing directories of its path and tells whether it
-   opened its file (a failing sink drops the messages as in
-   :need:`REQ_SONDE_DROP`), and a memory sink, which keeps the batches to check in a unit test.
+   blip recording, creates the missing directories of its path and tells whether its
+   file is open (a failing sink drops the messages as in :need:`REQ_SONDE_DROP`). A
+   failed write shall end the recording, so that the file stays readable up to it. It
+   shall also have a memory sink, which keeps the batches to check in a unit test.
 
 .. req:: Building with sonde
    :id: REQ_SONDE_BUILD

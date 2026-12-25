@@ -522,7 +522,8 @@ namespace sonde {
 
 /// Writes a blip recording: the header {"format": "blip recording", "version": 3} and
 /// then the batches, uncompressed. blip opens the file directly, the outpost replays it.
-/// Missing directories of the path are created.
+/// Missing directories of the path are created. A failed write, e.g. on a full disk, ends
+/// the recording: is_open() is false and the later batches are dropped (SinkError).
 class FileSink final : public Sink {
 public:
     explicit FileSink(const char* path);
@@ -853,6 +854,8 @@ FetchContent lines.
   `bench` and clock `boot`, the messages of every kind, two `TraceMetadata` with labels and
   range, and two `Samples` blocks, one at a period and one at timestamps); `SONDE_UPDATE_FIXTURES=1` writes
   it anew. The Rust test also checks that serde encodes the messages to the same bytes.
+- A failed write of the `FileSink` ends the recording: later batches are `SinkError`, also
+  when there is space again.
 - A hosted queue without a clock takes the time of the system clock.
 - `tests/project` adds sonde with `add_subdirectory`, without the tests and examples and
   with the project's tinycbor, smaller `SONDE_LOGF_MAX` and `SONDE_PATH_MAX`, and no
