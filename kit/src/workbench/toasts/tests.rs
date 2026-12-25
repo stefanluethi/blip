@@ -146,3 +146,18 @@ fn a_toast_is_dismissed_by_the_value_of_its_action() {
     let texts: Vec<&str> = toasts.shown().into_iter().map(|(_, text)| text).collect();
     assert_eq!(texts, ["Deleted Logs", "Saved"]);
 }
+
+#[test]
+fn a_toast_with_an_action_shows_beside_errors_only() {
+    // verifies REQ_APP_NOTICES
+    let mut toasts = Toasts::default();
+    for n in 0..MAX_TOASTS {
+        toasts.error(n.to_string());
+    }
+    // one of them, the newest
+    for text in ["Deleted Speed", "Deleted Logs"] {
+        toasts.with_action(Level::Info, text, "Undo", 1);
+        assert_eq!(toasts.toasts.len(), MAX_TOASTS + 1);
+        assert_eq!(toasts.shown().last(), Some(&(Level::Info, text)));
+    }
+}

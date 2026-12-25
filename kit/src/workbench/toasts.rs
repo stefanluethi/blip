@@ -142,7 +142,11 @@ impl Toasts {
         if self.toasts.len() > MAX_TOASTS {
             // errors stay until they are closed, unless there are only errors
             let expiring = (self.toasts.iter()).position(|toast| toast.level != Level::Error);
-            self.toasts.remove(expiring.unwrap_or(0));
+            // one beside errors only stays for its button, e.g. to undo
+            let newest = self.toasts.len() - 1;
+            if expiring != Some(newest) || self.toasts[newest].action.is_none() {
+                self.toasts.remove(expiring.unwrap_or(0));
+            }
         }
     }
 
