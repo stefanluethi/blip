@@ -35,6 +35,7 @@ log = "0.4"
 # native:
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 env_logger = "0.11.8"
+ron = "0.12.3" # to read the file of the storage of eframe
 
 # web:
 [target.'cfg(target_arch = "wasm32")'.dependencies]

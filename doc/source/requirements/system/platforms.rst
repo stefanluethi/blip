@@ -74,6 +74,20 @@ Where blip runs and what it keeps across restarts.
    replaces the active preset shall be refused, as switching is
    (:need:`REQ_PRESETS`).
 
+.. req:: Presets of several windows
+   :id: REQ_PERSIST_WINDOWS
+   :status: implemented
+   :component: blip, blip-kit
+   :satisfies: STK_CONFIDENCE
+   :rationale: Two windows of blip, or two tabs of the browser, keep their presets
+      in one place, and the one closed last must not cost the user what the
+      other kept.
+
+   When several windows of blip run, each save of the presets shall keep those
+   that another window added, changed or deleted since. Of a preset that both
+   changed, what was saved last shall stay. A window shall go on showing its
+   active preset as it is, and offer the other presets as they are kept.
+
 .. req:: Kept presets that cannot be read
    :id: REQ_PERSIST_UNREAD
    :status: implemented

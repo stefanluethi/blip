@@ -212,6 +212,10 @@ pub struct App {
     memory_limit: MemoryLimit,
     #[serde(skip)]
     files: files::Files,
+    /// The file eframe keeps the state in, which other windows of blip write too.
+    #[cfg(not(target_arch = "wasm32"))]
+    #[serde(skip)]
+    state_file: Option<std::path::PathBuf>,
     /// The recording being opened, read a part in each frame.
     #[serde(skip)]
     opening: Option<opening::Opening>,
@@ -320,10 +324,12 @@ impl App {
                     app.toasts.warning(problem);
                 }
                 #[cfg(not(target_arch = "wasm32"))]
-                if let Some(folder) = eframe::storage_dir("blip")
-                    && let Some(problem) = put_unread_aside(storage, &folder.join("app.ron"))
-                {
-                    app.toasts.warning(problem);
+                if let Some(folder) = eframe::storage_dir("blip") {
+                    let file = folder.join("app.ron");
+                    if let Some(problem) = put_unread_aside(storage, &file) {
+                        app.toasts.warning(problem);
+                    }
+                    app.state_file = Some(file);
                 }
                 app.show_preset();
                 app
@@ -1118,9 +1124,24 @@ impl eframe::App for App {
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         eframe::set_value(storage, eframe::APP_KEY, self);
         self.store_preset();
-        self.presets
-            .save(|key, value| storage.set_string(key, value));
+        // eframe reads its file only at the start
+        #[cfg(not(target_arch = "wasm32"))]
+        let kept = (self.state_file.as_deref())
+            .and_then(kept_in)
+            .unwrap_or_default();
+        #[cfg(target_arch = "wasm32")]
+        let kept = std::collections::HashMap::<String, String>::new();
+        let get = |key: &str| kept.get(key).cloned().or_else(|| storage.get_string(key));
+        for (key, value) in self.presets.save(get) {
+            storage.set_string(key, value);
+        }
     }
+}
+
+/// The strings by key in the `file` of the storage of eframe.
+#[cfg(not(target_arch = "wasm32"))]
+fn kept_in(file: &std::path::Path) -> Option<std::collections::HashMap<String, String>> {
+    ron::from_str(&std::fs::read_to_string(file).ok()?).ok()
 }
 
 /// Puts the `file` of the storage of eframe aside if eframe could not read it, e.g. as

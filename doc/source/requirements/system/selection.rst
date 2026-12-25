@@ -165,6 +165,17 @@ what the selected view shows.
    the trace is declared or received later, the row shall turn into the row of a
    declared or of a received trace in place.
 
+.. req:: Traces of many levels
+   :id: REQ_SEL_DEEP
+   :status: implemented
+   :component: blip, blip-kit
+   :satisfies: STK_CONFIDENCE
+   :rationale: A wrong path of a target must not end blip, and with it what it
+      recorded.
+
+   A path, or a field name, of any number of levels shall show in the tree and be
+   checkable. The tree may show the levels from the 128th on as one.
+
 .. req:: The traces tree without a selected view
    :id: REQ_SEL_NO_VIEW
    :status: implemented

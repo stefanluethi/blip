@@ -117,6 +117,20 @@ def test_two_series_over_the_same_seconds_are_no_restart_and_one_after_a_restart
         assert times == [100, 101, 102, 103, 104, 105, 108, 109, 110], path
 
 
+def test_a_crash_loop_that_sends_one_series_a_run_is_noticed(schema):
+    # verifies REQ_CONN_TIMELINE
+    clock = Clock()
+    t, sent = translator(schema, clock=clock)
+    second = 1_000_000_000
+    imu = schema.message_class("test.link.Imu")(t_first_ns=1000, period_ns=second, x=[1, 2, 3])
+    for _ in range(3):
+        clock.now += 3 * second
+        t.restart()
+        t.feed(up(schema, imu=imu))
+    times = [v[2] // second for v in values(sent) if v[0] == "imu/acc"]
+    assert times == [0, 1, 2, 5, 6, 7, 10, 11, 12]
+
+
 def test_a_series_without_a_record_is_a_trace_per_field_with_scaled_times(schema):
     # verifies REQ_OUTPOST_PROTOBUF
     t, sent = translator(schema)

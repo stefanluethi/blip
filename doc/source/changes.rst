@@ -137,6 +137,13 @@ blip
    * Fixed: a file with the presets that was cut off, e.g. by a power cut, is kept
      as ``app.ron.unread`` and blip says so. Before, it started with the default
      preset without a word and overwrote the file (native).
+   * Fixed: two windows of blip, or two tabs of the browser, keep the presets of
+     each other. Before, the one that saved last overwrote what the other had
+     changed. Of a preset that both change, the last save stays.
+   * Fixed: a path of thousands of levels no longer ends blip. The tree shows what
+     is below the 127th level as one row.
+   * Fixed for the web: what arrives after the first action was sent stays in
+     order, and no longer takes up memory for good.
    * Fixed: opening a recording also asks before it drops what was recorded while
      the file was read.
    * Fixed: an action is sent only when you set it. One was sent on its own when a
@@ -299,10 +306,10 @@ blip-kit
      agent hands over a recording with ``record``, and the views are arranged in
      blip.
    * Breaking: ``workbench::presets::Storage`` is gone. ``Presets::load`` takes a
-     closure that gives the string kept for a key, ``Presets::save`` one that
-     keeps a string for a key, e.g.
-     ``Presets::load(|key| storage.get_string(key))``. The kept keys and strings
-     are as before.
+     closure that gives the string kept for a key, e.g.
+     ``Presets::load(|key| storage.get_string(key))``. ``Presets::save`` takes one
+     too, to keep what another window kept since, and returns the strings to keep,
+     each with its key. The kept keys and strings are as before.
    * Breaking: ``Connections::open_names`` is gone; ``Session::open_sources``
      gives the names of the open sources of the session.
    * The plot curve keeps first, lowest, highest and last value of points of one
@@ -318,7 +325,10 @@ blip-kit
      ``connect`` is answered at once when its connection is closed before it
      opened; following ``next_from`` of ``read_trace`` repeats no changes that
      share a time, nor stays at them for ever; ``open_recording`` keeps the memory
-     limit the application set.
+     limit the application set; ``record`` leaves the old file as it was when
+     saving over it fails.
+   * ``Store::runs`` leaves out a value from before the range that changes at its
+     first time.
 
 outpost
    * The simulator example stamps its vibration blocks by the clock again after
@@ -327,8 +337,9 @@ outpost
    * Fixed: Ctrl+C in ``wait()`` on Python 3.10 to 3.12 finishes the recording,
      which was cut off without its last second or empty.
    * Fixed: a script that sends without a pause no longer keeps blip from getting
-     data, connecting and invoking actions. Recording costs much less time per
-     message, and the files are up to about 10 % larger.
+     data, connecting and invoking actions, nor makes blip fall behind while it
+     records. Recording costs much less time per message, and the files are up to
+     about 10 % larger.
    * Fixed: when the disk is full, the recording ends with an error in the log and
      blip still gets the messages. Before, blip got nothing more and the outpost
      could not be stopped.
@@ -358,7 +369,8 @@ outpost
      messages over TCP, e.g. images, are passed on many times faster.
    * Fixed: a ``Samples`` block or a protobuf series that spans more than a second,
      or a protobuf message without a timestamp, is not taken for a restart of the
-     target, which moved all later data into the future.
+     target, which moved all later data into the future. A target in a crash loop
+     that sends only one protobuf series a run is noticed.
    * Fixed for protobuf: the unit of a map of values shows for each key, a nested
      message type works for ``--uplink`` and ``--downlink``, the single values of a
      series without samples are sent, a field named in the ``path`` of another is
@@ -409,8 +421,9 @@ Upgrading
    An application on ``blip-kit`` that implements ``Ingest`` drops ``tidy``.
 
    An application on ``blip-kit`` that kept presets through
-   ``presets::Storage`` passes two closures to ``Presets::load`` and ``save``,
-   and one that read ``Connections::open_names`` reads
+   ``presets::Storage`` passes a closure to ``Presets::load`` and ``save`` and
+   keeps the strings ``save`` returns, and one that read
+   ``Connections::open_names`` reads
    ``Session::open_sources``.
 
    An agent that called the tool ``write_layout`` of ``blip-mcp`` saves the

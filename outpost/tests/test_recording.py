@@ -4,6 +4,9 @@ import asyncio
 import gzip
 import math
 import socket
+import subprocess
+import sys
+import threading
 import time
 from pathlib import Path
 
@@ -43,6 +46,48 @@ def test_recordings_are_a_header_and_the_frames(tmp_path):
     data = gzip.decompress(path.read_bytes())
     assert cbor2.loads(data) == {"format": FORMAT, "version": VERSION}
     assert list(read_frames(path)) == frames()
+
+
+def test_another_thread_writes_the_messages_in_their_order(tmp_path, monkeypatch):
+    # verifies REQ_OUTPOST_RECORD
+    monkeypatch.setattr("blip_outpost.recording.FLUSH_INTERVAL_SEC", 0.001)
+    path = tmp_path / "test.blip"
+    writer = RecordingWriter(path)
+    threads, write_file = set(), writer._file.write
+    monkeypatch.setattr(writer._file, "write", lambda data: threads.add(threading.get_ident()) or write_file(data))
+    sent = [Message.create_value("speed", i, timestamp_ns=i).encode_cbor() for i in range(20_000)]
+    for i, frame in enumerate(sent):
+        writer.write(frame)
+        if i % 1000 == 0:
+            time.sleep(0.002)
+    assert threads and threading.get_ident() not in threads
+    writer.close()
+    assert list(read_frames(path)) == sent
+
+
+def test_a_script_is_recorded_on_after_its_main_thread_ended(tmp_path):
+    # verifies REQ_OUTPOST_RECORD
+    path = tmp_path / "test.blip"
+    script = f"""if True:
+        import threading, time
+        from blip_outpost import Outpost
+        outpost = Outpost(port={free_port()}, record={str(path)!r}).start()
+        def send():
+            while True:
+                outpost.value("speed", 1)
+                time.sleep(0.01)
+        threading.Thread(target=send).start()
+    """
+    process = subprocess.Popen([sys.executable, "-c", script])
+    try:
+        # more than a few seconds of it, though nothing stops the outpost
+        end = time.monotonic() + 20
+        while not (path.exists() and path.stat().st_size and len(list(read_frames(path))) > 250):
+            assert time.monotonic() < end and process.poll() is None
+            time.sleep(0.2)
+    finally:
+        process.kill()
+        process.wait()
 
 
 def test_a_cut_off_recording_is_read_up_to_the_cut(tmp_path):

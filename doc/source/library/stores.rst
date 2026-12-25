@@ -62,7 +62,8 @@ path the store does not hold.
      - ``Runs``: the runs of equal values, with their start, end and value, at
        most ``limit``, and ``more_from``. Runs next to each other that are
        narrower than ``min_width`` merge into one without a value. A run of
-       nulls is a gap and merges with none. The run that holds on lasts to the
+       nulls is a gap and merges with none. A value from before the range that
+       changes at its first time is left out. The run that holds on lasts to the
        end of the range.
    * - ``m4(path, range, every)``
      - ``M4``: every bucket of the range cut as ``every`` says, also an empty

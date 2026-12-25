@@ -205,7 +205,7 @@ origin of the store (:need:`REQ_LIB_MCP_TIME`).
    Record button of blip does, or stop it. When it stops recording and the call
    gives a path, it shall save what was recorded to that file as a recording file
    (:need:`REQ_FILE_VERSION`) and answer with the path and the number of messages
-   in it.
+   in it. When that fails, e.g. on a full disk, a file there shall stay as it was.
 
 .. req:: Tool open_recording
    :id: REQ_LIB_MCP_OPEN
