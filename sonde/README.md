@@ -683,7 +683,7 @@ static sonde::Queue adc_traces{adc_storage, &uptime_ns,
                                sonde::Hello{"motor-controller", sonde::TimeBase::Boot}};
 
 void ADC_IRQHandler() {  // producer
-    adc_traces.value("adc/raw", ADC1->DR);
+    adc_traces.value("adc/raw", std::uint16_t(ADC1->DR));  // a copy, the register is volatile
 }
 
 void comm_task() {  // consumer
