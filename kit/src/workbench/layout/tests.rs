@@ -1107,6 +1107,16 @@ fn undoing_a_delete_keeps_the_changes_of_the_other_views() {
     layout.undo_delete();
     assert!(layout.tree.tiles.get(logs).is_some());
     assert_eq!(layout.name(plot), "Speed");
+
+    // a link to a view that was not deleted, set to None since
+    let (mut layout, tab, plot, logs) = default_layout();
+    let shown = layout.add_view_into(tab, ViewType::Distribution);
+    distribution(&mut layout, shown).link = Some(view_id(plot));
+    layout.delete(logs);
+    distribution(&mut layout, shown).link = None;
+    layout.undo_delete();
+    assert!(layout.view(logs).is_some());
+    assert_eq!(distribution(&mut layout, shown).link, None);
 }
 
 const BEFORE_NESTING: &str = r#"{"name":"","kind":"Tabs","active":0,"children":[{"Group":{"name":"Main","kind":"Vertical","shares":[1.0,2.0],"children":[{"View":{"name":"Speed","kind":{"Plot":{"traces":["motor.speed_rpm"]}}}},{"Group":{"name":"Details","kind":"Tabs","active":1,"children":[{"View":{"name":"Log","kind":{"Logs":{}}}},{"Group":{"name":"Empty","kind":"Vertical","children":[]}}]}}]}}]}"#;

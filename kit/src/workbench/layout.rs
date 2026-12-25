@@ -512,11 +512,14 @@ impl Layout {
             return;
         };
         let kept: Vec<TileId> = undo.tree.tiles.tile_ids().collect();
+        let shown: HashSet<ViewId> = self.tree.tiles.tile_ids().map(view_id).collect();
         for tile_id in kept {
             if let Some(Tile::Pane(mut view)) = self.tree.tiles.remove(tile_id)
                 && let Some(Tile::Pane(before)) = undo.tree.tiles.get_mut(tile_id)
             {
-                // the links the delete dropped come back with the views
+                // the links the delete dropped come back with the views, not one to a view
+                // still shown, which the user took off since
+                before.relink(|id| (!shown.contains(&id)).then_some(id));
                 view.relink_as(before);
                 *before = view;
             }
