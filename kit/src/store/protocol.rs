@@ -341,9 +341,14 @@ impl Parser {
         .map_err(|error| error.to_string())?;
         let path = path.ok_or("a Samples lacks its path")?;
         let len = len.ok_or("a Samples lacks its values")?;
-        let times = block_times(timestamp, period, listed.map(|()| &times[..]), len)?;
-        if let Some(block) = block(path, times, len, full, rows, value) {
+        // lent to the block and taken back, to be filled again by the next one
+        let listed = listed.map(|()| std::mem::take(times));
+        let block_times = proto::SampleTimes::new(timestamp, period, listed, len)?;
+        if let Some(block) = block(path, Times::from(&block_times), len, full, rows, value) {
             said(block, Some(reader.consumed()));
+        }
+        if let proto::SampleTimes::Each(list) = block_times {
+            *times = list;
         }
         Ok(())
     }
@@ -373,36 +378,6 @@ fn block<'a>(
         path,
         value: last.as_ref(),
     }))
-}
-
-/// The times of a block of `len` values from the fields of a `Samples` message, or why
-/// they do not make one.
-fn block_times<'t>(
-    timestamp: Option<u64>,
-    period: Option<u64>,
-    timestamps: Option<&'t [u64]>,
-    len: usize,
-) -> Result<Times<'t>, String> {
-    let times = match (timestamp, period, timestamps) {
-        (None, None, Some(list)) => Times::Each(list),
-        (_, _, Some(_)) => return Err("a Samples has both a period and timestamps".into()),
-        (Some(timestamp), Some(period), None) => Times::Period { timestamp, period },
-        (Some(_), None, None) => return Err("a Samples has a timestamp but no period".into()),
-        (None, Some(_), None) => return Err("a Samples has a period but no timestamp".into()),
-        (None, None, None) => {
-            return Err("a Samples has neither a period nor timestamps".into());
-        }
-    };
-    match times {
-        Times::Each(list) if list.len() != len => Err(format!(
-            "a Samples has {len} values but {} timestamps",
-            list.len()
-        )),
-        Times::Period { .. } if len > 0 && times.timestamp(len - 1).is_none() => {
-            Err("the timestamps of a Samples go beyond 2^64 ns".into())
-        }
-        _ => Ok(times),
-    }
 }
 
 /// The depth of the fields of a message, see [`Reader::enter`]: in the map of its name
