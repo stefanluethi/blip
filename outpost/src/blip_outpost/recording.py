@@ -42,7 +42,7 @@ class RecordingWriter:
 
     def __init__(self, path: Union[str, Path]) -> None:
         self.path = Path(path)
-        self._file = gzip.open(self.path, "wb")
+        self._file = gzip.open(self.path, "wb", compresslevel=2)
         self._file.write(header())
         self.messages = 0
         logger.info(f"Recording to {self.path}")

@@ -98,8 +98,12 @@ loop, or while the outpost does not serve, the message goes straight to the
 server's ``broadcast``. From another thread it is appended to a queue
 (``collections.deque``), and a flush is scheduled in the event loop with
 ``call_soon_threadsafe`` -- once for all messages queued until it runs, so a
-script sending in a tight loop does not wake the loop per message. The
-messages of one thread keep their order.
+script sending in a tight loop does not wake the loop per message. A flush
+passes on at most 1000 items and schedules the next, so the loop gets to send
+to blip while threads send without a pause; what they send faster than the loop
+passes it on waits in the queue, which has no limit. The messages keep the order
+in which they were sent: one sent in the event loop, and the result of an
+action, go after a flush of all that waits.
 
 Actions run in the event loop if they are ``async`` functions, else with
 ``asyncio.to_thread``, so a blocking action does not hold up the outpost.
