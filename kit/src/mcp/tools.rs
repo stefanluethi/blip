@@ -34,8 +34,12 @@ pub(super) enum Reply {
 pub(super) enum Waiting {
     /// The source to open.
     Connect { id: SourceId, url: String },
-    /// The answer of the target to the latest invocation.
-    Invoke { id: ActionId, notes: Vec<String> },
+    /// The answer of the target to the invocation with the id `invocation`.
+    Invoke {
+        id: ActionId,
+        invocation: u32,
+        notes: Vec<String>,
+    },
     /// The trigger of a `wait`, with how to read the window of its hit: a log window if
     /// `log`, else the trace at `path`.
     Wait {
@@ -402,7 +406,13 @@ fn invoke<S: Ingest + Store>(
     session
         .invoker
         .invoke(&id, descriptor.readback.as_deref(), values, now);
-    Ok(Reply::Later(Waiting::Invoke { id, notes }, now + timeout))
+    let invocation = session.invoker.latest(&id).expect("just invoked").id;
+    let waiting = Waiting::Invoke {
+        id,
+        invocation,
+        notes,
+    };
+    Ok(Reply::Later(waiting, now + timeout))
 }
 
 fn wait<S: Ingest + Store>(session: &Session<S>, now: f64, args: Wait) -> Result<Reply, String> {
@@ -498,9 +508,20 @@ pub(super) fn check<S: Ingest + Store>(
                 Err(format!("{url} did not answer within {CONNECT_WAIT} s"))
             })
         }
-        Waiting::Invoke { id, notes } => {
-            let outcome = session.invoker.latest(id).map(|latest| &latest.outcome);
-            let answer = match outcome {
+        Waiting::Invoke {
+            id,
+            invocation,
+            notes,
+        } => {
+            let latest = session.invoker.latest(id);
+            if latest.is_some_and(|latest| latest.id != *invocation) {
+                return Some(Err(format!(
+                    "{} was sent, but invoked again before its answer was seen: the outcome of \
+                     this call is not known.",
+                    id.path
+                )));
+            }
+            let answer = match latest.map(|latest| &latest.outcome) {
                 Some(Outcome::Accepted(_)) => json!({"outcome": "accepted"}),
                 Some(Outcome::Rejected(reason)) => {
                     json!({"outcome": "rejected", "reason": reason})

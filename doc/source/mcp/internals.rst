@@ -84,6 +84,9 @@ The tools
   its last check: it keeps, per watched path, the newest time it scanned and how
   many records or samples it saw at that time, as more of the same time may
   follow.
+* ``invoke`` remembers the id of its invocation. The ``Invoker`` keeps the latest
+  invocation of an action only, so a call whose invocation is no longer the latest
+  is answered with an error.
 * The tools use ``Session::sources`` (name, address, open) for ``status``,
   ``disconnect`` and ``open_recording``.
 

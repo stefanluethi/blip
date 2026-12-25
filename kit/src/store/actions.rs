@@ -134,7 +134,7 @@ pub enum Outcome {
 /// The latest invocation of an action.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Latest {
-    id: u32,
+    pub(crate) id: u32,
     pub outcome: Outcome,
     /// When it was sent.
     pub sent_at: f64,
