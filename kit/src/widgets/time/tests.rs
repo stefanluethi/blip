@@ -289,6 +289,97 @@ fn zooming_while_paused_stays_paused_also_at_the_newest_data() {
     assert_eq!(time.range(), Some((120.0, 150.0)));
 }
 
+/// A live range over data from 100 to 150 seconds, recording with a connection open.
+fn recording_live() -> TimeRange {
+    TimeRange {
+        recording: true,
+        connected: true,
+        ..time_range(100.0, 150.0, 20.0)
+    }
+}
+
+#[test]
+fn a_live_range_past_the_newest_data_pans_by_what_it_is_dragged() {
+    // verifies REQ_VIS_LIVE_RUNS
+    fn assert_end(time: &TimeRange, expected: f64) {
+        let (start, end) = time.range().unwrap();
+        assert!((end - expected).abs() < 1.0e-6, "{end} is not {expected}");
+        assert!((end - start - time.window).abs() < 1.0e-6);
+    }
+    // a frame at `now` in which a plot is dragged by `by` seconds
+    let pan = |time: &mut TimeRange, now: f64, by: f64| {
+        time.play_on(now);
+        time.run_on(now);
+        let (start, end) = time.range().unwrap();
+        time.pan_zoom(start + by, end + by);
+    };
+    let mut time = recording_live();
+    time.run_on(0.0);
+    for frame in 1..=20 {
+        pan(&mut time, 10.0 + f64::from(frame) * 0.01, -0.05);
+        assert!(!time.is_live() && !time.is_playing());
+    }
+    // it ran on until the first of them
+    assert_end(&time, 159.01);
+    // the pointer trembles
+    pan(&mut time, 10.2, 0.05);
+    assert_end(&time, 159.06);
+    assert!(!time.is_live());
+
+    // new data does not move it, also when it ends before the range
+    time.span = Some((100.0, 158.0));
+    time.run_on(11.0);
+    assert_end(&time, 159.06);
+    pan(&mut time, 11.0, -0.05);
+    assert_end(&time, 159.01);
+    // zooming keeps it paused
+    time.pan_zoom(144.01, 154.01);
+    assert!(!time.is_live());
+    assert_end(&time, 154.01);
+
+    // forward it goes through the gap up to where live is, and no further
+    let mut last = 154.01;
+    for frame in 0..14 {
+        pan(&mut time, 15.0 + f64::from(frame) * 0.01, 0.5);
+        let end = time.range().unwrap().1;
+        assert!(end > last && end < 162.2, "{end} after {last}");
+        last = end;
+    }
+    assert!(!time.is_live());
+    pan(&mut time, 15.2, 1.5);
+    assert!(time.is_live());
+    assert_end(&time, 162.2);
+
+    // paused by the cursor it goes no further either, and stays paused
+    time.set_cursor(157.0);
+    pan(&mut time, 16.0, 2.0);
+    assert!(!time.is_live());
+    assert_end(&time, 163.0);
+    // Live is where the clock is, not back at the newest data
+    time.go_live();
+    assert_end(&time, 163.0);
+
+    // paused in the gap, it can also move back once the connection closed
+    time.toggle_play_as(true);
+    time.connected = false;
+    pan(&mut time, 17.0, -0.05);
+    assert!(!time.is_live());
+    assert_end(&time, 162.95);
+}
+
+#[test]
+fn going_to_a_time_shows_it_after_a_long_gap() {
+    // verifies REQ_VIS_TIMELINE_LOGS
+    let mut time = recording_live();
+    time.run_on(0.0);
+    time.run_on(30.0);
+    assert_eq!(time.range(), Some((160.0, 180.0)));
+    time.go_to(149.0);
+    assert_eq!(time.range(), Some((139.0, 159.0)));
+    assert_eq!(time.cursor(), Some(149.0));
+    assert!(!time.is_live());
+}
+
 #[test]
 fn the_live_window_runs_on_without_data_while_recording_and_connected() {
     // verifies REQ_VIS_LIVE_RUNS
@@ -305,11 +396,6 @@ fn the_live_window_runs_on_without_data_while_recording_and_connected() {
     };
     let end = |time: &TimeRange| time.range().map(|(_, end)| end);
     let within_a_frame = std::time::Duration::from_secs_f32(1.0 / 30.0);
-    let recording_live = || TimeRange {
-        recording: true,
-        connected: true,
-        ..time_range(100.0, 150.0, 20.0)
-    };
     // what changes the state of recording live, and the end after 0.5 s without data
     let cases = [
         ("live", (|_| {}) as fn(&mut TimeRange), 150.5),
