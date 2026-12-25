@@ -566,10 +566,12 @@ impl Traces {
     }
 
     /// The metadata of the trace at `path`, or of the array trace of an element written
-    /// by [`element_path`].
+    /// by [`element_path`], also before its first sample.
     pub fn metadata(&self, path: &str) -> Option<&proto::TraceMetadata> {
-        (self.metadata.get(path))
-            .or_else(|| parse_element_path(path).find_map(|(array, _)| self.metadata.get(array)))
+        (self.metadata.get(path)).or_else(|| match self.resolve(path) {
+            Some((trace, _)) => self.metadata.get(trace.path),
+            None => parse_element_path(path).find_map(|(array, _)| self.metadata.get(array)),
+        })
     }
 
     /// The unit of the trace at `path`, if it has one.

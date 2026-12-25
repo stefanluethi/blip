@@ -1,7 +1,7 @@
 use super::*;
 use crate::store::numbers::DisplayFormat;
 use crate::store::query::engine::sample_of;
-use crate::store::testing::fields;
+use crate::store::testing::{append, fields};
 use crate::store::{Datum, Sample};
 use proto::Data;
 
@@ -548,6 +548,26 @@ fn a_dropped_text_is_freed_and_its_id_reused() {
     strings.push(Some("c"));
     assert_eq!((strings.get(0), strings.get(1)), (Some("a"), Some("c")));
     assert_eq!((strings.held(), strings.text_bytes()), (2, 196));
+}
+
+#[test]
+fn an_element_has_the_metadata_of_the_trace_it_is_of() {
+    // verifies REQ_PROTO_METADATA
+    let row = |a: f64| Data::Array(vec![Data::Float(a), Data::Float(a + 1.0)]);
+    let mut traces = Traces::default();
+    append(&mut traces, 1, "a", Data::Array(vec![row(1.0), row(3.0)]));
+    append(&mut traces, 1, "a[0]", Data::Float(9.0));
+    for (path, unit) in [("a", "V"), ("a[0]", "rpm"), ("b", "A")] {
+        traces.set_metadata(&proto::TraceMetadata {
+            path: path.to_owned(),
+            unit: unit.to_owned(),
+            ..Default::default()
+        });
+    }
+    // the last one before its first sample
+    for (path, unit) in [("a[0]", "rpm"), ("a[0][1]", "V"), ("b[1]", "A")] {
+        assert_eq!(traces.unit(path), Some(unit), "{path}");
+    }
 }
 
 #[test]
