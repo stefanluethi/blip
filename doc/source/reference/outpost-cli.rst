@@ -70,7 +70,7 @@ For targets that speak the blip protocol themselves, e.g. firmware using
   split anywhere. The outpost forwards each complete message to blip
   unchanged and drops data that is no CBOR. As a TCP client it reconnects
   every three seconds after an error, also when a target that lost its power or
-  network has not answered for about 10 seconds.
+  network, or that is halted in a debugger, has not answered for about 10 seconds.
 * When the target restarts and its timestamps start over, the outpost shifts
   them so that they follow the ones before, and sends a warning (a log record
   without a path, shown at ``log/default``). A timestamp more than a second behind the newest one is a
