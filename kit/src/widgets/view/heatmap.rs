@@ -657,6 +657,17 @@ impl Heatmap {
             return;
         }
 
+        // the graphics card takes no larger picture: uploading one panics
+        let limit = ui.input(|input| input.max_texture_side);
+        if shape.iter().any(|&len| len > limit) {
+            let too_long = match shape.len() {
+                1 => "elements: set Show to At cursor",
+                _ => "rows or columns",
+            };
+            theme::hint(ui, &format!("{} has more than {limit} {too_long}", shown.1));
+            return;
+        }
+
         let height = ui.available_height();
         let size = egui::vec2((ui.available_width() - COLOR_BAR_WIDTH).max(50.0), height);
         ui.horizontal(|ui| {

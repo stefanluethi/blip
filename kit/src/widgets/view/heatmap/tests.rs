@@ -27,6 +27,53 @@ fn value_range_skips_nulls_and_infinite_values() {
     assert_eq!(value_range(&infinite), Some((1.0, 3.0)));
 }
 
+/// A harness showing a heatmap in `mode` of one sample of an array of `rows` rows of
+/// `columns` elements, or one of `columns` elements without rows, each of them 7.25.
+fn uniform_harness(
+    rows: Option<usize>,
+    columns: usize,
+    mode: ArrayMode,
+) -> egui_kittest::Harness<'static, ViewState<Heatmap>> {
+    let row = Data::Array(vec![Data::Float(7.25); columns]);
+    let data = match rows {
+        Some(rows) => Data::Array(vec![row; rows]),
+        None => row,
+    };
+    let mut model = MemoryStore::default();
+    append(&mut model.traces, 1_000_000_000, "a", data);
+    let heatmap = Heatmap {
+        traces: ["a".to_owned()].into(),
+        mode,
+        ..Heatmap::default()
+    };
+    let mut harness = view_harness(heatmap, model, egui::vec2(400.0, 300.0), false);
+    harness.run();
+    harness
+}
+
+#[test]
+fn an_array_longer_than_a_texture_says_so_and_makes_none() {
+    // verifies REQ_VIS_HEATMAP
+    // a texture of the harness has at most 2048 pixels on a side
+    let elements = "a has more than 2048 elements: set Show to At cursor";
+    let sides = "a has more than 2048 rows or columns";
+    let cases = [
+        (None, 3000, ArrayMode::OverTime, Some(elements)),
+        (None, 3000, ArrayMode::AtCursor, None),
+        (Some(2), 3000, ArrayMode::OverTime, Some(sides)),
+        (Some(3000), 2, ArrayMode::AtCursor, Some(sides)),
+    ];
+    for (rows, columns, mode, hint) in cases {
+        let harness = uniform_harness(rows, columns, mode);
+        let texts = painted_texts(&harness);
+        let shown = (texts.iter())
+            .map(|(text, ..)| text.as_str())
+            .find(|text| text.contains("has more than"));
+        assert_eq!(shown, hint, "{rows:?} {columns}");
+        assert!(harness.state().view.texture.is_none(), "{rows:?} {columns}");
+    }
+}
+
 fn frame_store() -> MemoryStore {
     let mut store = MemoryStore::default();
     for (second, elements) in [(1, [1.0, 2.0]), (3, [3.0, 4.0])] {
