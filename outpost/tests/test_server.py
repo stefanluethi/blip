@@ -124,6 +124,20 @@ async def test_messages_for_a_client_that_does_not_keep_up_are_dropped(caplog):
         await server.stop()
 
 
+async def test_connections_and_their_ends_are_logged(caplog):
+    caplog.set_level(logging.INFO, logger="blip_outpost.server")
+    server = await serve(3987, max_queued=4)
+    try:
+        async with connect(3987) as ws:
+            address = ws.local_address
+        await asyncio.sleep(0.1)
+        assert [r.getMessage() for r in caplog.records] == [
+            f"blip connected from {address}", f"blip {address} disconnected",
+        ]
+    finally:
+        await server.stop()
+
+
 async def test_the_metadata_of_each_path_is_kept_under_either_name():
     # verifies REQ_PROTO_NAMES
     server = await serve(3980, max_queued=10)
