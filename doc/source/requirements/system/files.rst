@@ -128,7 +128,8 @@ Recordings and presets as files.
    cleared or replaced by an opened recording; samples dropped while not
    recording shall not make it unsaved. blip shall ask "Discard the unsaved
    recording?" with Discard and Cancel before Record, File › Clear recording, and
-   opening or dropping a recording would drop it, discard on Enter, and cancel on
+   opening or dropping a recording would drop it, also what is recorded only while
+   the file is read, discard on Enter, and cancel on
    Escape or a click beside the question. blip shall ask "Quit and discard the unsaved
    recording?" before the native window closes, and the web page shall have the
    browser warn before it is reloaded or left. Cancelling a quit shall bring back

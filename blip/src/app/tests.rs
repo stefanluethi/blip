@@ -387,6 +387,42 @@ fn unsaved() -> App {
     app
 }
 
+#[test]
+fn what_is_recorded_while_a_file_is_read_is_not_dropped_unasked() {
+    // verifies REQ_FILE_UNSAVED
+    let mut recorded = Session::recording_from_start();
+    recorded.inbox("a", 0.0).message(&value(1));
+    let file = files::File {
+        name: "a.blip".to_owned(),
+        bytes: recorded.recorder.to_file(),
+    };
+    let ctx = Context::default();
+    // recording, but nothing came yet: nothing is asked
+    let mut app = App::default();
+    app.state.set_recording(true, true);
+    app.open(file).unwrap();
+    assert!(app.asked.is_none());
+    app.state.session.inbox("old", 0.0).message(&value(5));
+    while !app.opening.as_mut().unwrap().step() {}
+
+    // a question already asked is answered first
+    app.asked = Some(Asked::Clear);
+    app.continue_opening(&ctx);
+    assert!(matches!(app.asked, Some(Asked::Clear)));
+    assert!(app.is_unsaved());
+    app.asked = None;
+    app.continue_opening(&ctx);
+    assert!(app.is_unsaved());
+    let asked = app.asked.take().expect("the opening asks");
+    assert!(matches!(asked, Asked::Open(_)));
+
+    // discarded, it is not asked again
+    app.proceed(asked);
+    app.continue_opening(&ctx);
+    assert!(app.asked.is_none());
+    assert_eq!(app.opened.as_deref(), Some("a.blip"));
+}
+
 /// A harness showing all of `app`.
 fn whole(app: App) -> egui_kittest::Harness<'static, App> {
     harness_builder(egui::vec2(1000.0, 600.0)).build_ui_state(

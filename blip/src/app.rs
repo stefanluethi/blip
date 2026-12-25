@@ -231,6 +231,10 @@ pub struct App {
     /// read. If none was, one that opens while it is read cancels it.
     #[serde(skip)]
     opening_connected: bool,
+    /// Whether the user chose to discard the unsaved recording for the recording being
+    /// opened. If not, what is recorded while it is read is asked about.
+    #[serde(skip)]
+    opening_discards: bool,
     /// The name of the file of the opened recording shown, until other data replaces
     /// it.
     #[serde(skip)]
@@ -651,6 +655,8 @@ impl App {
             Asked::Open(mut opening) => {
                 opening.set_memory_limit(self.memory_limit.0);
                 self.opening_connected = !self.connections.is_idle();
+                // unsaved here only once the user chose to discard it, see `ask`
+                self.opening_discards = self.is_unsaved();
                 self.opening = Some(*opening);
             }
             Asked::Quit => self.quitting = true,
@@ -822,12 +828,18 @@ impl App {
             self.cancel_opening("connecting");
             return;
         }
-        if !opening.step() {
+        // what was recorded while it was read is asked about, after a question already asked
+        let ask = self.state.session.is_unsaved() && !self.opening_discards;
+        if !opening.step() || (ask && self.asked.is_some()) {
             ctx.request_repaint();
             return;
         }
         if let Some(opening) = self.opening.take() {
-            self.show_opened(opening);
+            if ask {
+                self.asked = Some(Asked::Open(Box::new(opening)));
+            } else {
+                self.show_opened(opening);
+            }
         }
     }
 
