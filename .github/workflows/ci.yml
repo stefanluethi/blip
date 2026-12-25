@@ -50,3 +50,5 @@ jobs:
       # its standard includes, e.g. google/protobuf/descriptor.proto
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends protobuf-compiler libprotobuf-dev
       - run: uv run --locked pytest
+      # the oldest Python the outpost supports
+      - run: uv run --isolated --locked --python 3.10 pytest

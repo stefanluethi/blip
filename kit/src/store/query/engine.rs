@@ -228,7 +228,14 @@ impl<'a> Held<'a> {
                     last.value = None;
                 }
                 _ if full => {
-                    more_from = Some(time);
+                    // a time goes whole to the next answer, unless it fills this one
+                    more_from = match runs.partition_point(|run| run.start < time) {
+                        0 => Some(time.saturating_add(1)),
+                        earlier => {
+                            runs.truncate(earlier);
+                            Some(time)
+                        }
+                    };
                     break;
                 }
                 _ => runs.push(Run {
@@ -246,17 +253,17 @@ impl<'a> Held<'a> {
     /// end.
     fn change(&self, row: usize, mut rows: Range<usize>) -> usize {
         let end = rows.end;
-        rows.find(|&next| !self.same(row, next)).unwrap_or(end)
-    }
-
-    /// Whether the rows `a` and `b` hold the same value in all lanes, also both null.
-    fn same(&self, a: usize, b: usize) -> bool {
         match self.values {
-            Values::Nulls => true,
-            Values::Numbers(numbers) => {
-                (self.lanes.clone()).all(|lane| numbers.get(a, lane) == numbers.get(b, lane))
-            }
-            Values::Strings(strings) => strings.same(a, b),
+            Values::Nulls => end,
+            // row by row, as one element may change long before another
+            Values::Numbers(numbers) if self.array => rows
+                .find(|&next| {
+                    (self.lanes.clone())
+                        .any(|lane| numbers.get(row, lane) != numbers.get(next, lane))
+                })
+                .unwrap_or(end),
+            Values::Numbers(numbers) => numbers.change(self.lanes.start, row, rows),
+            Values::Strings(strings) => strings.change(row, rows),
         }
     }
 

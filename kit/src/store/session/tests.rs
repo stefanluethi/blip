@@ -1485,6 +1485,117 @@ fn a_kept_recording_takes_no_logs_of_a_new_connection() {
     assert_eq!(session.store.time_span(), Some((1_000, 1_000)));
 }
 
+/// Opens `source` with a Hello of `clock`.
+fn open_with(source: &Scripted, clock: proto::Clock) {
+    source.tell(Told::Opened);
+    source.tell(Told::Message(proto::Message::Hello(hello(
+        1,
+        None,
+        Some(clock),
+    ))));
+}
+
+#[test]
+fn the_clock_of_a_source_that_ended_drops_nothing_of_a_new_recording() {
+    // verifies REQ_CONN_TIMELINE
+    use proto::Clock::{Boot, Epoch};
+    const UTC: u64 = 1_700_000_000_000_000_000;
+    // the epoch source is removed, closes or breaks, also while it is recorded alone and
+    // the source since boot connects after it
+    for (end, one_after_other) in [
+        (None, false),
+        (Some(Told::Closed), false),
+        (Some(Told::Failed("unplugged".to_owned())), false),
+        (Some(Told::Closed), true),
+    ] {
+        let (a, b) = (Scripted::default(), Scripted::default());
+        let mut session = Session::default();
+        let id = session.add_source("a", a.clone());
+        open_with(&a, Epoch);
+        if one_after_other {
+            session.update(0.0);
+            session.set_recording(true, true);
+            a.tell(Told::Message(sample(UTC, "x", 1.0)));
+            session.update(0.1);
+            session.set_recording(false, true);
+        } else {
+            session.add_source("b", b.clone());
+            open_with(&b, Boot);
+            session.update(0.0);
+        }
+        match end {
+            Some(end) => a.tell(end),
+            None => session.remove_source(id),
+        }
+        session.update(0.2);
+        if one_after_other {
+            session.add_source("b", b.clone());
+            open_with(&b, Boot);
+            session.update(0.3);
+            // the recording that is not saved yet stays
+            assert_eq!(session.store.time_span(), Some((UTC, UTC)));
+        }
+        assert!(session.set_recording(true, true));
+        b.tell(Told::Message(sample(5_000, "x", 2.0)));
+        session.update(0.4);
+        assert_eq!(session.store.time_span(), Some((5_000, 5_000)));
+
+        let mut loaded = MemoryStore::default();
+        let mut reader = FileReader::new(session.recorder.to_file()).unwrap();
+        assert!(reader.read(|| true, &mut loaded));
+        assert_eq!(loaded.time_span(), Some((5_000, 5_000)));
+    }
+}
+
+#[test]
+fn a_clock_holds_while_a_source_of_its_name_is_open() {
+    // verifies REQ_CONN_TIMELINE, REQ_LIB_SOURCE_SAME_NAME
+    use proto::Clock::{Boot, Epoch};
+    let time_base = |session: &Session| session.store.time_base();
+    let (a, again, b) = (
+        Scripted::default(),
+        Scripted::default(),
+        Scripted::default(),
+    );
+    let mut session = Session::recording_from_start();
+    session.add_source("t", a.clone());
+    session.add_source("t", again.clone());
+    open_with(&a, Epoch);
+    open_with(&again, Epoch);
+    session.update(0.0);
+    a.tell(Told::Closed);
+    session.update(0.1);
+    session.clear_data();
+    assert_eq!(time_base(&session), Some(TimeBase::Unix));
+
+    // the last one ends and connects again during the recording, with a time that would
+    // be guessed as one since boot
+    again.tell(Told::Message(sample(5_000, "x", 1.0)));
+    again.tell(Told::Closed);
+    session.update(0.2);
+    let back = Scripted::default();
+    session.add_source("t", back.clone());
+    open_with(&back, Epoch);
+    back.tell(Told::Message(sample(6_000, "x", 2.0)));
+    session.update(0.3);
+    assert_eq!(session.store.traces.times_of("x").len(), 2);
+    back.tell(Told::Closed);
+    session.update(0.4);
+    session.take_notices();
+
+    // what a source since boot sends into that recording is dropped, and the user told
+    session.add_source("b", b.clone());
+    open_with(&b, Boot);
+    b.tell(Told::Message(sample(7_000, "x", 3.0)));
+    session.update(0.5);
+    assert_eq!(session.store.traces.times_of("x").len(), 2);
+    let notices = session.take_notices();
+    assert!(
+        notices.iter().any(|(_, text)| text.contains("clocks")),
+        "{notices:?}"
+    );
+}
+
 #[test]
 fn the_recording_holds_what_the_store_dropped() {
     // verifies REQ_MEM_RECORDING

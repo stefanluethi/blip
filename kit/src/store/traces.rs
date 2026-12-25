@@ -9,6 +9,7 @@ use super::numbers::Number;
 use super::numbers::{Labels, NumberKind, Numbers};
 use super::query::{Trace, TraceKind};
 use std::collections::{BTreeMap, HashMap};
+use std::ops::Range;
 
 /// A value older than this many values of its path is dropped: putting it in its place
 /// moves all newer ones, which takes about 1 ms for this many, but a minute for a
@@ -118,9 +119,11 @@ impl Strings {
         self.texts.get(self.ids[index] as usize).map(|text| &**text)
     }
 
-    /// Whether the `a`th and the `b`th sample are the same text or both null.
-    pub(crate) fn same(&self, a: usize, b: usize) -> bool {
-        self.ids[a] == self.ids[b]
+    /// The first of the samples `rows` whose text differs from the one of the sample
+    /// `row`, else their end. A null is the same as a null.
+    pub(crate) fn change(&self, row: usize, rows: Range<usize>) -> usize {
+        let id = self.ids[row];
+        self.ids.find(rows, 0, |&other| other != id)
     }
 }
 
@@ -191,24 +194,24 @@ impl Samples {
                 Leaf::Null => Self::Empty(count),
                 Leaf::Number(_) => Self::Numbers(Numbers::default()),
                 Leaf::Text(_) => Self::Strings(Strings::default()),
-                Leaf::Array { shape, .. } => {
+                Leaf::Array { shape, elements } => {
                     let shape = flat.shapes[shape.clone()].to_vec();
-                    Self::Arrays {
-                        elements: Numbers::new(shape.iter().product()),
+                    let mut numbers = Numbers::new(shape.iter().product());
+                    numbers.push_nulls(count);
+                    // before the shape is set, which an array that is refused must not
+                    numbers.push_row(&flat.numbers[elements.clone()])?;
+                    *self = Self::Arrays {
                         shape,
-                    }
+                        elements: numbers,
+                    };
+                    return Ok(());
                 }
                 Leaf::Invalid(problem) => return Err(problem.clone()),
             };
             match self {
-                Self::Empty(_) => {}
-                Self::Numbers(numbers)
-                | Self::Arrays {
-                    elements: numbers, ..
-                } => {
-                    numbers.push_nulls(count);
-                }
+                Self::Numbers(numbers) => numbers.push_nulls(count),
                 Self::Strings(strings) => *strings = Strings::with_nulls(count),
+                Self::Empty(_) | Self::Arrays { .. } => {}
             }
         }
         match (self, leaf) {
@@ -475,7 +478,7 @@ impl Traces {
     fn declares(&self, path: &str) -> bool {
         if self.by_path.contains_key(path)
             || self.tables_by_path.contains_key(path)
-            || parse_element_path(path).is_some()
+            || parse_element_path(path).next().is_some()
         {
             return false;
         }
@@ -563,12 +566,12 @@ impl Traces {
     }
 
     /// The metadata of the trace at `path`, or of the array trace of an element written
-    /// by [`element_path`].
+    /// by [`element_path`], also before its first sample.
     pub fn metadata(&self, path: &str) -> Option<&proto::TraceMetadata> {
-        match self.metadata.get(path) {
-            Some(metadata) => Some(metadata),
-            None => self.metadata.get(parse_element_path(path)?.0),
-        }
+        (self.metadata.get(path)).or_else(|| match self.resolve(path) {
+            Some((trace, _)) => self.metadata.get(trace.path),
+            None => parse_element_path(path).find_map(|(array, _)| self.metadata.get(array)),
+        })
     }
 
     /// The unit of the trace at `path`, if it has one.
@@ -633,21 +636,22 @@ impl Traces {
         if let Some(trace) = self.get(path) {
             return Some((trace, None));
         }
-        let (path, indices) = parse_element_path(path)?;
-        let trace = self.get(path)?;
-        let Samples::Arrays { shape, .. } = trace.samples else {
-            return None;
-        };
-        if indices.len() != shape.len()
-            || indices.iter().zip(shape).any(|(index, len)| index >= len)
-        {
-            return None;
-        }
-        let lane = indices
-            .iter()
-            .zip(shape)
-            .fold(0, |offset, (index, len)| offset * len + index);
-        Some((trace, Some(lane)))
+        parse_element_path(path).find_map(|(path, indices)| {
+            let trace = self.get(path)?;
+            let Samples::Arrays { shape, .. } = trace.samples else {
+                return None;
+            };
+            if indices.len() != shape.len()
+                || indices.iter().zip(shape).any(|(index, len)| index >= len)
+            {
+                return None;
+            }
+            let lane = indices
+                .iter()
+                .zip(shape)
+                .fold(0, |offset, (index, len)| offset * len + index);
+            Some((trace, Some(lane)))
+        })
     }
 
     /// The paths of the fields of the record at `path`, also of nested records, but not
@@ -1027,16 +1031,21 @@ fn declared_trace(path: &str) -> Stored<'_> {
     }
 }
 
-/// The trace path and the indices of an element path written by [`element_path`].
-pub(crate) fn parse_element_path(path: &str) -> Option<(&str, Vec<usize>)> {
+/// The trace paths and indices from which [`element_path`] writes `path`, the longest
+/// trace path first: `a[0][1]` is the element 1 of `a[0]`, as a trace may have a `[` in
+/// its own path, or the element 0, 1 of `a`.
+pub(crate) fn parse_element_path(path: &str) -> impl Iterator<Item = (&str, Vec<usize>)> {
     let segment_start = path.rfind('/').map_or(0, |slash| slash + 1);
-    let open = segment_start + path[segment_start..].find('[')?;
-    let indices = path[open..].strip_prefix('[')?.strip_suffix(']')?;
-    let indices = indices
-        .split("][")
-        .map(|index| index.parse().ok())
-        .collect::<Option<_>>()?;
-    Some((&path[..open], indices))
+    let opens = path[segment_start..].rmatch_indices('[');
+    opens.filter_map(move |(open, _)| {
+        let (trace, indices) = path.split_at(segment_start + open);
+        let indices = indices.strip_prefix('[')?.strip_suffix(']')?;
+        let indices = indices
+            .split("][")
+            .map(|index| index.parse().ok())
+            .collect::<Option<_>>()?;
+        Some((trace, indices))
+    })
 }
 
 #[cfg(test)]

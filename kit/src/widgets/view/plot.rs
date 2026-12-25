@@ -517,6 +517,8 @@ fn curve(
     let m4 = checked::m4(store, path, (a, b), Every::Count(count), 1)?;
     let point = |sample: &Sample| {
         let value = sample.value.number().as_f64();
+        // an infinite value has no place in the plot: a gap as a null
+        let value = if value.is_finite() { value } else { f64::NAN };
         [seconds_since(origin, sample.time), value]
     };
     // M4 may leave out one of four samples (the lowest may be the first): few are drawn
@@ -526,7 +528,7 @@ fn curve(
         let rows = checked::raw(store, path, (a, b), 4 * count)?;
         rows.samples.iter().map(point).collect()
     } else {
-        m4.curve(origin)
+        m4.curve((store, path), b, origin)
     };
     let edge = |time: Option<u64>, pick| {
         let sample = store.at(path, time?, pick)?;
@@ -565,12 +567,12 @@ fn nearest_curve(values: &[f64], y: f64, points_per_value: f64) -> Option<usize>
         .map(|(index, _)| index)
 }
 
-/// The line through `points` as steps that hold each value until the next point, but
-/// not on to a gap.
+/// The line through `points` as steps that hold each value until the next point, also
+/// until a gap starts.
 fn steps(points: &[[f64; 2]]) -> Vec<[f64; 2]> {
     let mut stepped = Vec::with_capacity(points.len() * 2);
     for (index, &point) in points.iter().enumerate() {
-        if index > 0 && !point[1].is_nan() {
+        if index > 0 {
             stepped.push([point[0], points[index - 1][1]]);
         }
         stepped.push(point);

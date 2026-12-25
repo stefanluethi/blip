@@ -264,6 +264,108 @@ fn a_new_log_path_is_scanned_from_its_start_without_a_path() {
 }
 
 #[test]
+fn what_arrives_at_the_newest_time_already_looked_at_matches() {
+    // verifies REQ_LIB_TRIGGERS, REQ_LIB_TRIGGER_CROSS, REQ_LIB_TRIGGER_EQUALS
+    // verifies REQ_LIB_TRIGGER_LOG
+    let log = |path: Option<&str>| Condition::Log {
+        pattern: regex::Regex::new("hot").unwrap(),
+        path: path.map(str::to_owned),
+        min_level: None,
+    };
+    let logs = |records: &[(u64, &str)]| -> Vec<_> {
+        (records.iter())
+            .map(|&(t, text)| record(t, "log", proto::level::INFO, text))
+            .collect()
+    };
+    let rising = || crosses("x", 2.0, Edge::Rising);
+    let falling = || crosses("x", 2.0, Edge::Falling);
+    // what is there at the start, then what arrives between the checks
+    type Row = (Condition, Vec<proto::Message>, Vec<Vec<proto::Message>>);
+    let mut rows: Vec<(Row, Option<u64>)> = vec![];
+    for path in [None, Some("log")] {
+        rows.extend([
+            // the record that matched before the start is none that arrives
+            (
+                (log(path), logs(&[(10, "hot")]), vec![logs(&[(10, "a")])]),
+                None,
+            ),
+            (
+                (log(path), logs(&[(10, "a")]), vec![logs(&[(10, "hot")])]),
+                Some(10),
+            ),
+            (
+                (
+                    log(path),
+                    logs(&[(10, "a")]),
+                    vec![logs(&[(20, "b")]), logs(&[(20, "hot")])],
+                ),
+                Some(20),
+            ),
+            // records without a time get the newest one, here all that of the first
+            (
+                (
+                    log(path),
+                    floats("x", &[(10, 0.0)]),
+                    vec![logs(&[(0, "a")]), logs(&[(0, "hot")])],
+                ),
+                Some(10),
+            ),
+        ]);
+    }
+    let x = |samples: &[(u64, f64)]| floats("x", samples);
+    rows.extend([
+        ((rising(), x(&[(10, 0.0)]), vec![x(&[(10, 3.0)])]), Some(10)),
+        (
+            (
+                rising(),
+                x(&[(10, 0.0)]),
+                vec![x(&[(20, 1.0)]), x(&[(20, 3.0)])],
+            ),
+            Some(20),
+        ),
+        // each sample is looked at once: 3 after 0 at the time 10 crossed before the start
+        (
+            (
+                rising(),
+                x(&[(10, 0.0), (10, 3.0)]),
+                vec![x(&[(10, 4.0)]), x(&[(10, 5.0)])],
+            ),
+            None,
+        ),
+        // the first samples of a trace, at the start of the clock
+        ((falling(), vec![], vec![x(&[(0, 1.0), (0, 3.0)])]), None),
+        (
+            (rising(), vec![], vec![x(&[(0, 1.0)]), x(&[(0, 3.0)])]),
+            Some(0),
+        ),
+    ]);
+    let one = || Condition::Equals {
+        path: "x".to_owned(),
+        state: State::Number(1.0),
+    };
+    rows.push((
+        (
+            one(),
+            x(&[(10, 0.0)]),
+            vec![x(&[(20, 0.0)]), x(&[(20, 1.0)])],
+        ),
+        Some(20),
+    ));
+    for ((condition, before, arriving), expected) in rows {
+        let what = format!("{condition:?} {before:?} {arriving:?}");
+        let mut store = fed(&before);
+        let mut trigger = Trigger::after_now(condition, &store);
+        let mut hit = trigger.check(&store);
+        for messages in arriving {
+            assert_eq!(hit, None, "{what}");
+            feed(&mut store, &messages);
+            hit = trigger.check(&store);
+        }
+        assert_eq!(hit, expected, "{what}");
+    }
+}
+
+#[test]
 fn a_trigger_goes_on_after_a_drop() {
     // verifies REQ_MEM_CONSISTENT
     let mut store = fed(&floats("x", &[(10, 1.0), (20, 5.0), (30, 5.0)]));

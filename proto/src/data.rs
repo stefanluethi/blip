@@ -144,7 +144,8 @@ impl<'de> Visitor<'de> for DataVisitor {
     }
 
     fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Data, A::Error> {
-        let mut elements = Vec::with_capacity(seq.size_hint().unwrap_or(0));
+        // not of the size the sender claims, which may be more than there is
+        let mut elements = Vec::new();
         while let Some(element) = seq.next_element()? {
             elements.push(element);
         }
@@ -152,7 +153,7 @@ impl<'de> Visitor<'de> for DataVisitor {
     }
 
     fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Data, A::Error> {
-        let mut fields: Vec<(String, Data)> = Vec::with_capacity(map.size_hint().unwrap_or(0));
+        let mut fields: Vec<(String, Data)> = Vec::new();
         while let Some((name, value)) = map.next_entry::<String, Data>()? {
             if fields.iter().any(|(existing, _)| *existing == name) {
                 return Err(de::Error::custom(format_args!(

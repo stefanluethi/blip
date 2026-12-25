@@ -62,7 +62,9 @@ The time cursor, recording and playback.
    and blip shall repaint only on input and when data arrives. Pausing while
    the end has run on past the newest data shall stop at the end that is shown,
    0 behind until data catches up, and Play or Live from there shall follow the
-   newest data again.
+   newest data again, with the gap up to the present. Panning back from there
+   shall pause and move the range by as much, however small the step, and panning
+   forward shall go through the gap and follow live again at its end.
 
    The speed is measured by hand with ``kit/tests/baseline.rs`` (ignored), on
    one machine before and after.
@@ -191,7 +193,8 @@ The time cursor, recording and playback.
    Dragging the thumb shall move the range. Dragging its left edge shall
    change the start and so the length of the range and keep its end, a live
    range staying live. Dragging its right edge shall move the end, within the
-   data, and pause the range there.
+   data and the gap a live range has run on into, and pause the range there;
+   holding it still shall change nothing.
 
 .. req:: Jump on the timeline
    :id: REQ_VIS_TIMELINE_JUMP

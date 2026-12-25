@@ -2,13 +2,14 @@
 
 import asyncio
 import socket
+import struct
 
 import cbor2
 import pytest
 import websockets
 
 import blip_outpost.passthrough as socket_protocol
-from blip_outpost import Outpost
+from blip_outpost import ActionError, Outpost
 from blip_outpost.passthrough import SocketPassthrough
 from blip_outpost.proto import Message
 from blip_outpost.recording import RecordingWriter, read_frames
@@ -75,7 +76,71 @@ async def test_undecodable_data_is_dropped_and_later_messages_are_sent():
     first, second = messages()[:2]
     # 0x1c is no CBOR
     await protocol._forward(Reads(bytes.fromhex("1c") + first, second))
-    assert frames == [second]
+    assert frames == [first, second]
+
+
+def imu(i: int) -> bytes:
+    return Message.create_value("imu", {"acc": [0.1 * i, 0.2, 9.8], "n": i}, timestamp_ns=1_000_000 + i).encode_cbor()
+
+
+async def test_a_damaged_message_loses_no_other(caplog):
+    # verifies REQ_OUTPOST_SOCKET
+    before, after = messages()[1], messages()[2]
+    log = Message.create_log(1, "ab", timestamp_ns=5).encode_cbor()
+    # a text cut within a character
+    bad_text = log[:-2] + b"\xc3\x28"
+    # what a damaged message holds may look like a message or the start of one
+    head = cbor2.dumps("Sample")
+    for damaged in [
+        b"\x1c",
+        # the last bytes of a message are whole items of their own: a text, an integer
+        cbor2.dumps("speed") + b"\x05",
+        bad_text,
+        b"\x1c" + cbor2.dumps({"Sample": {"a": 1}}),
+        b"\x1c" + cbor2.dumps({"Log": {"timestamp": "now", "level": 1, "message": "x"}}),
+        b"\x1c" + cbor2.dumps({"Actions": [1]}),
+        b"\x1c" + cbor2.dumps("\u00e1\x66Sample{\"a\": [1, 2, 3]}"),
+        b"\x1c" + cbor2.dumps(b"\xa1" + head + b"\xbb" + bytes(3)),
+        b"\x1c" + cbor2.dumps(b"\xa1" + head + b"\xa3\x5b" + b"\x7f" * 8),
+    ]:
+        data = before + damaged + after
+        protocol, frames = passthrough()
+        protocol._datagram(data, "10.0.0.1")
+        assert frames == [before, after], damaged.hex()
+        # wherever a read ends
+        for cut in range(1, len(data)):
+            protocol, frames = passthrough()
+            await protocol._forward(Reads(data[:cut], data[cut:]))
+            assert frames == [before, after], (damaged.hex(), cut)
+    assert "bytes that are no messages" in caplog.text
+
+
+@pytest.mark.parametrize("size", [100, 4096])
+async def test_a_stream_that_lost_bytes_recovers_with_the_next_message(size):
+    # verifies REQ_OUTPOST_SOCKET
+    sent = [imu(i) for i in range(300)]
+    stream = b"".join(sent)
+    for lost in range(len(stream) // 3, len(stream) // 3 + len(sent[0])):
+        damaged = stream[:lost] + stream[lost + 5:]
+        protocol, frames = passthrough()
+        await protocol._forward(Reads(*(damaged[i:i + size] for i in range(0, len(damaged), size))))
+        # a part of a message, e.g. a text, is not taken for one
+        received = [cbor2.loads(frame) for frame in frames]
+        assert all(isinstance(message, dict) for message in received), lost
+        # the bytes may be the end of one message and the start of the next
+        values = [message["Sample"]["value"] for message in received if set(message) == {"Sample"}
+                  and set(message["Sample"]) == {"timestamp", "path", "value"}]
+        assert sum(cbor2.loads(message)["Sample"]["value"] not in values for message in sent) <= 2, lost
+
+
+async def test_a_value_like_a_message_stays_in_a_message_split_over_reads():
+    # verifies REQ_OUTPOST_SOCKET
+    record = {"Log": {"timestamp": 1, "level": 1, "message": "x"}}
+    message = Message.create_value("last", {"a": record, "b": record}, timestamp_ns=5).encode_cbor()
+    for cut in range(1, len(message)):
+        protocol, frames = passthrough()
+        await protocol._forward(Reads(message[:cut], message[cut:]))
+        assert frames == [message], cut
 
 
 async def test_a_message_that_does_not_end_is_dropped(monkeypatch):
@@ -106,6 +171,127 @@ async def test_several_messages_of_one_datagram_are_sent_one_by_one():
                 break
             await asyncio.sleep(0.01)
         assert frames == messages()
+    finally:
+        task.cancel()
+
+
+async def eventually(condition) -> None:
+    """Waits until `condition` holds, for a second at most."""
+    for _ in range(100):
+        if condition():
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("timed out")
+
+
+async def test_an_invocation_reaches_the_udp_target_that_sent_last():
+    # verifies REQ_OUTPOST_SOCKET, REQ_OUTPOST_SOCKET_LISTEN
+    port = free_port()
+    protocol, frames = passthrough(mode="udp", port=port, listen=True)
+    task = asyncio.create_task(protocol.run())
+    try:
+        await eventually(lambda: protocol._udp_transport is not None)
+        with pytest.raises(ActionError, match="not connected"):
+            await protocol.invoke("motor/stop", {})
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as target:
+            target.settimeout(1)
+            target.sendto(messages()[0], ("127.0.0.1", port))
+            await eventually(lambda: len(frames) == 1)
+            await protocol.invoke("motor/stop", {"now": True})
+            request = await asyncio.to_thread(target.recv, 1000)
+            invoke = cbor2.loads(request)["Invoke"]
+            assert (invoke["path"], invoke["args"]) == ("motor/stop", {"now": True})
+            # the socket goes on receiving
+            target.sendto(messages()[1], ("127.0.0.1", port))
+            await eventually(lambda: len(frames) == 2)
+    finally:
+        task.cancel()
+
+
+async def test_an_old_connection_that_ends_leaves_the_actions_to_the_new_one():
+    # verifies REQ_OUTPOST_SOCKET, REQ_OUTPOST_SOCKET_LISTEN
+    port = free_port()
+    protocol, frames = passthrough(port=port, listen=True)
+    ended = []
+    forward = protocol._forward
+
+    async def spy(*args) -> None:
+        await forward(*args)
+        ended.append(True)
+
+    protocol._forward = spy  # type: ignore[method-assign]
+    task = asyncio.create_task(protocol.run())
+    writers = []
+    try:
+        await asyncio.sleep(0.1)
+        for i in range(2):
+            reader, writer = await asyncio.open_connection("127.0.0.1", port)
+            writers.append(writer)
+            writer.write(messages()[i])
+            await eventually(lambda: len(frames) == i + 1)
+        writers[0].close()
+        await eventually(lambda: ended)
+        await asyncio.sleep(0.05)
+        await protocol.invoke("motor/stop", {})
+        assert b"motor/stop" in await asyncio.wait_for(reader.read(1000), 1)
+    finally:
+        task.cancel()
+        for writer in writers:
+            writer.close()
+
+
+@pytest.mark.parametrize("listen", [True, False])
+async def test_a_tcp_connection_is_probed_so_that_a_target_that_vanished_is_noticed(listen):
+    # verifies REQ_OUTPOST_SOCKET_RETRY
+    connected = asyncio.Event()
+
+    async def accept(reader, writer) -> None:
+        connected.set()
+        await reader.read()
+        writer.close()
+
+    port = free_port()
+    protocol, _ = passthrough(port=port, listen=listen)
+    target = None if listen else await asyncio.start_server(accept, "127.0.0.1", port)
+    task = asyncio.create_task(protocol.run())
+    writer = None
+    try:
+        await asyncio.sleep(0.1)
+        if listen:
+            _, writer = await asyncio.open_connection("127.0.0.1", port)
+        await eventually(lambda: protocol.writer is not None)
+        sock = protocol.writer.get_extra_info("socket")
+        assert sock.getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE)
+        if hasattr(socket, "TCP_KEEPIDLE"):
+            # the default is two hours
+            assert sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE) <= 10
+        if hasattr(socket, "TCP_USER_TIMEOUT"):
+            # the system does not probe while an action is not acknowledged
+            assert 0 < sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_USER_TIMEOUT) <= 10_000
+    finally:
+        task.cancel()
+        for opened in (writer, target):
+            if opened is not None:
+                opened.close()
+
+
+async def test_a_tcp_connection_that_breaks_is_logged_once(caplog):
+    # verifies REQ_OUTPOST_SOCKET_RETRY
+    port = free_port()
+    protocol, _ = passthrough(port=port, listen=True)
+    task = asyncio.create_task(protocol.run())
+    try:
+        await asyncio.sleep(0.1)
+        _, writer = await asyncio.open_connection("127.0.0.1", port)
+        await eventually(lambda: protocol.writer is not None)
+        # no lingering: closing resets the connection
+        linger = struct.pack("ii", 1, 0)
+        writer.get_extra_info("socket").setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, linger)
+        writer.close()
+        await eventually(lambda: protocol.writer is None)
+        await asyncio.sleep(0.05)
+        errors = [record.getMessage() for record in caplog.records if record.levelname == "ERROR"]
+        assert len(errors) == 1 and errors[0].startswith("Error handling TCP client")
     finally:
         task.cancel()
 
@@ -209,6 +395,33 @@ async def test_a_restart_shifts_the_timestamps_of_blocks():
     assert 5_000_000_000 < block["timestamp"] < 6_000_000_000
     assert block["period"] == 10
     assert block["values"] == [3, 4]
+
+
+@pytest.mark.parametrize("times", [
+    lambda start: {"timestamp_ns": start, "period_ns": 500_000_000},
+    lambda start: {"timestamps_ns": [start + i * 500_000_000 for i in range(4)]},
+])
+def test_a_block_that_spans_seconds_is_no_restart_and_one_after_a_restart_is_shifted(times):
+    # verifies REQ_CONN_TIMELINE
+    protocol, frames = passthrough()
+    speed = [Message.create_value("speed", i, timestamp_ns=101_500_000_000 + i).encode_cbor() for i in range(2)]
+    # sent when its last sample was taken, 1.5 s after the first
+    block = Message.create_samples("temp", [1, 2, 3, 4], **times(100_000_000_000)).encode_cbor()
+    protocol._datagram(speed[0] + block + speed[1], "10.0.0.1")
+    assert frames == [speed[0], block, speed[1]]
+
+    # the uptime starts over
+    start = 100_000_000
+    protocol._datagram(Message.create_samples("temp", [5, 6, 7, 8], **times(start)).encode_cbor(), "10.0.0.1")
+    after = Message.create_value("speed", 9, timestamp_ns=start + 1_600_000_000).encode_cbor()
+    protocol._datagram(after, "10.0.0.1")
+    clock = protocol.clock("10.0.0.1")
+    assert clock.restarts == 1
+    shifted, value = [m for m in map(cbor2.loads, frames[3:]) if "Log" not in m]
+    assert clock.offset > 101_400_000_000
+    assert shifted == cbor2.loads(
+        Message.create_samples("temp", [5, 6, 7, 8], **times(start + clock.offset)).encode_cbor())
+    assert value["Sample"]["timestamp"] == start + 1_600_000_000 + clock.offset
 
 
 def test_the_messages_of_a_datagram_are_retimed():

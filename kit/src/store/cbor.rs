@@ -21,6 +21,11 @@ impl Error {
 /// The [`Error::what`] of bytes that end within an item.
 const END: &str = "unexpected end";
 
+/// How many arrays, maps and tags of a message may be inside each other. The readers and
+/// the tree of the traces call themselves for each: the deepest message takes less than
+/// 256 KiB of stack, of the 1 MiB there is on the web.
+const MAX_DEPTH: usize = 128;
+
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{} at byte {}", self.what, self.at)
@@ -178,9 +183,18 @@ impl<'b> Reader<'b> {
         }
     }
 
-    /// Skips the rest of an item whose head was read.
-    pub fn skip_rest(&mut self, head: Head) -> Result<()> {
-        let mut items = match head {
+    /// The depth of the items in an array, map or tag that is at `depth` itself, 0 for a
+    /// message. An error if that is too deep.
+    pub fn enter(&self, depth: usize) -> Result<usize> {
+        if depth == MAX_DEPTH {
+            return self.error("nested too deeply");
+        }
+        Ok(depth + 1)
+    }
+
+    /// Skips the next item, which is at `depth`, see [`Self::enter`].
+    pub fn skip(&mut self, depth: usize) -> Result<()> {
+        let mut items = match self.head()? {
             Head::Bytes(Some(len)) | Head::Text(Some(len)) => {
                 self.take_string(len)?;
                 return Ok(());
@@ -192,6 +206,7 @@ impl<'b> Reader<'b> {
             Head::Break => return self.error("unexpected break"),
             _ => return Ok(()),
         };
+        let depth = self.enter(depth)?;
         loop {
             match &mut items {
                 Some(0) => return Ok(()),
@@ -203,15 +218,8 @@ impl<'b> Reader<'b> {
                     }
                 }
             }
-            let head = self.head()?;
-            self.skip_rest(head)?;
+            self.skip(depth)?;
         }
-    }
-
-    /// Skips the next item.
-    pub fn skip(&mut self) -> Result<()> {
-        let head = self.head()?;
-        self.skip_rest(head)
     }
 }
 
@@ -239,7 +247,7 @@ pub fn items(bytes: &[u8]) -> impl Iterator<Item = Result<&[u8]>> {
             return None;
         }
         let start = reader.position();
-        match reader.skip() {
+        match reader.skip(0) {
             Ok(()) => Some(Ok(&bytes[start..reader.position()])),
             Err(error) => {
                 // the rest cannot be told apart into items

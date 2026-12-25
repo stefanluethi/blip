@@ -431,6 +431,10 @@ impl MemoryStore {
         if base == expected {
             return true;
         }
+        if self.clocks.contains_key(source) {
+            // the source that set the base may have ended before this one connected
+            self.warn_clocks();
+        }
         if !self.warned_time_base {
             self.warned_time_base = true;
             let counts = |base| match base {

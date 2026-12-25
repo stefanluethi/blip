@@ -19,6 +19,7 @@ use crate::widgets::time::timestamp_at;
 use crate::widgets::time::{TimeBase, TimeRange};
 use egui::Color32;
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 /// Width of the colour bar next to the heatmap, with its labels.
 const COLOR_BAR_WIDTH: f32 = 70.0;
@@ -132,10 +133,10 @@ fn color_of(value: f64, (min, max): (f64, f64)) -> Color32 {
     )
 }
 
-/// The smallest and the largest of `values` that are not NaN.
+/// The smallest and the largest of the finite `values`.
 fn value_range(values: &[f64]) -> Option<(f64, f64)> {
     (values.iter())
-        .filter(|value| !value.is_nan())
+        .filter(|value| value.is_finite())
         .map(|&value| Some((value, value)))
         .fold(None, |range, value| super::union(value, range))
 }
@@ -338,16 +339,23 @@ impl Heatmap {
         size: egui::Vec2,
     ) {
         let columns = (size.x.max(1.0) as usize).min(MAX_COLUMNS);
+        let id = ui.scope_id().with("heatmap");
         let values = match (time.range(), time.latest()) {
             (Some(range), Some(latest)) => {
-                over_time(store, path, len, range, latest, columns, time.origin())
+                let origin = time.origin();
+                let shown = (path.to_owned(), range, latest, origin, [columns, len]);
+                let key = (store.samples_version(), shown);
+                // kept while the samples and the window stay the same, e.g. while paused,
+                // as a long array takes longer than a frame
+                super::cached(ui, id.with("bands"), key, || {
+                    Arc::new(over_time(store, path, len, range, latest, columns, origin))
+                })
             }
-            _ => vec![],
+            _ => Arc::default(),
         };
         self.fitted_range = value_range(&values);
         let texture = (!values.is_empty()).then(|| self.texture(ui.ctx(), [columns, len], &values));
 
-        let id = ui.scope_id().with("heatmap");
         let plot = time_axis::plot(id, time, ui.visuals())
             .width(size.x)
             .height(size.y)
@@ -428,9 +436,17 @@ impl Heatmap {
             plot_ui.image(egui_plot::PlotImage::new("", texture, center, size).allow_hover(false));
 
             if plot_ui.transform().dpos_dvalue()[0].abs() >= MIN_LABELLED_CELL_WIDTH {
+                let bounds = plot_ui.plot_bounds();
+                let in_sight = |axis: usize, centre: f64| {
+                    (bounds.min()[axis] - 0.5..=bounds.max()[axis] + 0.5).contains(&centre)
+                };
                 for (index, &number) in numbers.iter().enumerate() {
                     let (row, column) = (index / columns, index % columns);
                     let position = egui_plot::PlotPoint::new(column as f64, -(row as f64));
+                    // the plot lays out each text, also those out of sight
+                    if !(in_sight(0, position.x) && in_sight(1, position.y)) {
+                        continue;
+                    }
                     let color = text_color_on(color_of(number.as_f64(), range));
                     // a cell writes the number, also where the format is Labels
                     let text = number.format(Some(SHOWN_DIGITS), written.format);
@@ -654,6 +670,16 @@ impl Heatmap {
     ) {
         if shape.len() == 1 && self.mode == ArrayMode::AtCursor {
             self.line_ui(ui, shown, written, time);
+            return;
+        }
+        // the graphics card takes no larger picture: uploading one panics
+        let limit = ui.input(|input| input.max_texture_side);
+        if shape.iter().any(|&len| len > limit) {
+            let too_long = match shape.len() {
+                1 => "elements: set Show to At cursor",
+                _ => "rows or columns",
+            };
+            theme::hint(ui, &format!("{} has more than {limit} {too_long}", shown.1));
             return;
         }
 

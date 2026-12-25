@@ -15,7 +15,8 @@ namespace sonde {
 
 /// Writes a blip recording: the header {"format": "blip recording", "version": 3} and
 /// then the batches, uncompressed. blip opens the file directly, the outpost replays it.
-/// Missing directories of the path are created.
+/// Missing directories of the path are created. A failed write, e.g. on a full disk, ends
+/// the recording: is_open() is false and the later batches are dropped (SinkError).
 class FileSink final : public Sink {
 public:
     explicit FileSink(const char* path);

@@ -345,8 +345,10 @@ fn saved_shares(layout: &Layout) -> Vec<f32> {
 
 #[test]
 fn dragging_the_line_between_two_views_resizes_them_and_is_saved() {
-    // verifies REQ_LAY_SPLIT
-    let (layout, _, plot, logs) = default_layout();
+    // verifies REQ_LAY_SPLIT, REQ_LAY_UNDO
+    let (mut layout, tab, plot, logs) = default_layout();
+    let table = layout.add_view_into(tab, ViewType::Table);
+    layout.delete(table);
     let layout = Rc::new(RefCell::new(layout));
     let mut harness = center_harness(layout.clone());
     harness.run();
@@ -356,6 +358,7 @@ fn dragging_the_line_between_two_views_resizes_them_and_is_saved() {
     };
     let (top, bottom) = rects();
     assert_eq!(saved_shares(&layout.borrow()), [1.0, 1.0]);
+    assert!(layout.borrow().can_undo_delete());
 
     let line = egui::pos2(top.center().x, (top.bottom() + bottom.top()) / 2.0);
     let to = line + egui::vec2(0.0, 100.0);
@@ -379,6 +382,8 @@ fn dragging_the_line_between_two_views_resizes_them_and_is_saved() {
     assert!((shares[0] / shares[1] - ratio).abs() < 0.05, "{shares:?}");
     let (loaded, _) = through_json(&layout.borrow());
     assert_eq!(saved_shares(&loaded), shares);
+    // undoing the delete before it would lose the sizes
+    assert!(!layout.borrow().can_undo_delete());
 }
 
 #[test]
@@ -721,6 +726,35 @@ fn clicking_a_title_renames_the_view_without_moving_it() {
         layout.renaming.as_ref().map(|renaming| renaming.tile_id),
         Some(plot)
     );
+}
+
+#[test]
+fn clicking_another_title_keeps_the_name_typed_and_renames_that_view() {
+    // verifies REQ_LAY_NEST
+    // the title clicked is painted after the field of the name typed, and before it
+    for clicked_after in [true, false] {
+        let (layout, _, plot, logs) = default_layout();
+        let (typed, clicked) = if clicked_after {
+            ((plot, "Plot 1"), (logs, "Logs 1"))
+        } else {
+            ((logs, "Logs 1"), (plot, "Plot 1"))
+        };
+        let layout = Rc::new(RefCell::new(layout));
+        let mut harness = center_harness(layout.clone());
+        harness.run();
+        harness.get_by_label(typed.1).click();
+        harness.run();
+        harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        harness.event(egui::Event::Text("Motor".to_owned()));
+        harness.run();
+        harness.get_by_label(clicked.1).click();
+        harness.run();
+        let layout = layout.borrow();
+        assert_eq!(layout.name(typed.0), "Motor", "{typed:?}");
+        assert_eq!(layout.name(clicked.0), clicked.1);
+        let renaming = layout.renaming.as_ref().map(|renaming| renaming.tile_id);
+        assert_eq!(renaming, Some(clicked.0), "{clicked:?}");
+    }
 }
 
 #[test]
@@ -1078,6 +1112,16 @@ fn undoing_a_delete_keeps_the_changes_of_the_other_views() {
     layout.undo_delete();
     assert!(layout.tree.tiles.get(logs).is_some());
     assert_eq!(layout.name(plot), "Speed");
+
+    // a link to a view that was not deleted, set to None since
+    let (mut layout, tab, plot, logs) = default_layout();
+    let shown = layout.add_view_into(tab, ViewType::Distribution);
+    distribution(&mut layout, shown).link = Some(view_id(plot));
+    layout.delete(logs);
+    distribution(&mut layout, shown).link = None;
+    layout.undo_delete();
+    assert!(layout.view(logs).is_some());
+    assert_eq!(distribution(&mut layout, shown).link, None);
 }
 
 const BEFORE_NESTING: &str = r#"{"name":"","kind":"Tabs","active":0,"children":[{"Group":{"name":"Main","kind":"Vertical","shares":[1.0,2.0],"children":[{"View":{"name":"Speed","kind":{"Plot":{"traces":["motor.speed_rpm"]}}}},{"Group":{"name":"Details","kind":"Tabs","active":1,"children":[{"View":{"name":"Log","kind":{"Logs":{}}}},{"Group":{"name":"Empty","kind":"Vertical","children":[]}}]}}]}}]}"#;

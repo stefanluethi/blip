@@ -83,7 +83,8 @@ of an array trace (1 for any other). Each of the other lists holds one entry for
 each bucket and lane, by bucket and then by lane: the ``first``, ``min``, ``max``
 and ``last`` sample, each with its own time so that a spike stays where it was
 (``None`` for a bucket without a value, first of equal values for ``min`` and
-``max``), the ``count`` of the samples with a finite value and the ``gaps``,
+``max``, where integers beyond 2\ :sup:`53` are compared as floats, so that two
+of the same float count as equal), the ``count`` of the samples with a finite value and the ``gaps``,
 those without (null, infinite), which a plot draws as a gap. The buckets of a
 trace of texts hold their count only.
 
@@ -92,7 +93,9 @@ What the widgets ask:
 * The plot asks for the shown time range as buckets of time, two for each pixel of
   its width, and draws the samples as they are (``raw``) when the buckets hold
   four or fewer on average. It asks ``at`` for the sample before and after the
-  range, so that the curve reaches its edges.
+  range, so that the curve reaches its edges, and for the first and the last
+  sample of a bucket that has both values and gaps, so that the curve breaks
+  where the gap is.
 * Tooltips, tables and the cursor ask ``at`` for the time they show.
 * The stats, the distributions and the box plots ask for the numbers of the
   shown range with ``scan`` and compute from them.
@@ -192,7 +195,8 @@ of:
    * - ``Actions``
      - All actions of a source, replacing those it announced before.
    * - ``Clock``
-     - The clock of the timestamps of a source, or none.
+     - The clock of the timestamps of a source, or none, also once the source
+       ended: its clock no longer decides the time base of new data.
 
 ``Times`` tells when the values of a block were taken: ``Times::Period {
 timestamp, period }`` (value ``i`` at ``timestamp + i * period``) or
@@ -363,8 +367,8 @@ server waits with it, see :doc:`mcp`.
    }
 
 ``Trigger::new(condition, from)`` watches what is at or after ``from``
-nanoseconds; ``check(&store)`` looks at what is newer than at the last call, per watched path, and
-gives the time of the first hit, or ``None``: call it again when more may have
+nanoseconds; ``check(&store)`` looks at what arrived since the last call, per
+watched path, also at the time of the newest data it saw, and gives the time of the first hit, or ``None``: call it again when more may have
 arrived. A trigger that hit is not meant to be checked again. A trace that
 already holds the state of an ``Equals`` at ``from`` hits at ``from``. The
 timeout belongs to whoever waits.

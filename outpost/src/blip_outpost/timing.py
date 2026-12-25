@@ -41,6 +41,8 @@ class TargetClock:
     - more than `RECONNECT_JUMP_NS` behind after `restart()`, e.g. after a lost
       connection, or any amount behind after `restart(sure=True)`, e.g. after a
       sequence number that started over.
+    A block is judged by its last sample: it is sent once that was taken, so its first
+    may be seconds behind what other traces sent meanwhile.
 
     The new run then continues at the newest time sent plus the time since it arrived,
     measured with `clock`, and `on_restart(time_ns)` is called with the time it
@@ -82,21 +84,28 @@ class TargetClock:
         jump = 0 if sure else RECONNECT_JUMP_NS
         self._next_jump_ns = min(self._next_jump_ns, jump)
 
-    def map(self, t: int) -> int:
-        """The timestamp to send for the timestamp `t` of the target, in ns."""
+    def map(self, t: int, span: int = 0) -> int:
+        """The timestamp to send for the timestamp `t` of the target, in ns: of a sample,
+        or of the first of a block whose last is `span` later."""
         newest = self._newest
         restarted = False
         if newest is not None:
             target, sent, at = newest
-            back = target - t
-            if back > self._next_jump_ns or (back >= SHORT_RUN_JUMP_NS and t < target // 2):
+            last = t + span
+            back = target - last
+            if (
+                back > self._next_jump_ns
+                or (back >= SHORT_RUN_JUMP_NS and last < target // 2)
+                # a sure restart, though the block reaches past the newest
+                or (self._next_jump_ns == 0 and t < target)
+            ):
                 # at least 1 ns after the newest, should the clock not have moved
                 self.offset = sent + max(self._clock() - at, 1) - t
                 self.restarts += 1
                 restarted = True
         self._next_jump_ns = RESTART_JUMP_NS
         mapped = t + self.offset
-        self.seen(mapped)
+        self.seen(mapped + span)
         if restarted and self.on_restart is not None:
             self.on_restart(mapped)
         return mapped

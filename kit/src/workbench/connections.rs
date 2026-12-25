@@ -534,6 +534,8 @@ impl Connections {
             });
         self.editing = editing;
 
+        // the click that ends an edit may also start another one
+        actions.sort_by_key(|action| !matches!(action, Action::FinishEdit { .. }));
         for action in actions {
             self.apply(action, ui.ctx(), session);
         }
@@ -717,6 +719,8 @@ impl Connections {
         session: &mut Session<S>,
     ) {
         match action {
+            // a refused edit stays open until it is corrected or cancelled
+            Action::StartEdit(..) | Action::AskRemove(_) if self.editing.is_some() => {}
             Action::Connect(index) => self.connect(index, ctx.clone(), session),
             Action::Disconnect(index) => {
                 let address = self.connections[index].address.clone();
@@ -742,10 +746,7 @@ impl Connections {
                 }
             }
             Action::CancelEdit => self.editing = None,
-            Action::AskRemove(index) => {
-                self.deleting = Some(index);
-                self.editing = None;
-            }
+            Action::AskRemove(index) => self.deleting = Some(index),
             Action::CancelRemove => self.deleting = None,
             Action::Remove(index) => self.remove(index, session),
         }

@@ -160,7 +160,9 @@ origin of the store (:need:`REQ_LIB_MCP_TIME`).
    when several sources announce it, its source, with the arguments of the call,
    and answer with the outcome: accepted, rejected with the reason the target
    gives, or unanswered when the target has not answered within a time that the
-   call may set, 5 s by default. It shall send nothing, and say why, for an action
+   call may set, 5 s by default. When a later invocation of the action replaced
+   that of the call before its answer was seen, it shall answer with an error
+   that says so, not with the outcome of the later one. It shall send nothing, and say why, for an action
    that needs confirmation unless the call carries ``confirmed: true``, for an
    action that is disabled, with its reason. It shall send an action only when
    called.

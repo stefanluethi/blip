@@ -96,6 +96,25 @@ def test_a_run_shorter_than_a_second_is_a_restart_too():
     assert target.restarts == 1
 
 
+def test_a_block_is_judged_by_its_last_sample():
+    # verifies REQ_CONN_TIMELINE
+    clock = Clock()
+    target = TargetClock(clock)
+    target.map(10 * SECOND)
+    assert target.map(8 * SECOND, span=2 * SECOND) == 8 * SECOND
+    target.map(9 * SECOND, span=2 * SECOND)
+    assert (target.restarts, target.now()) == (0, 11 * SECOND)
+    # shortly after the boot
+    target = TargetClock(clock)
+    target.map(70_000_000)
+    target.map(20_000_000, span=50_000_000)
+    assert target.restarts == 0
+    # known to be a new run, by its sequence number, also if the block reaches further
+    target.restart(sure=True)
+    assert target.map(10_000_000, span=100_000_000) == 70_000_001
+    assert target.restarts == 1
+
+
 def test_another_clock_is_shifted_like_the_target():
     # verifies REQ_CONN_TIMELINE
     clock = Clock()

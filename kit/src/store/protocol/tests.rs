@@ -176,6 +176,22 @@ fn arrays_keep_their_shape() {
     );
     let null_first = Data::Array(vec![Data::Null, row(&[1.0])]);
     assert!(leaves(null_first)[0].1.starts_with("Invalid"));
+    // an empty array has no numbers, but it tells how deep the numbers are
+    let empty = Data::Array(vec![]);
+    let empty_first = Data::Array(vec![empty.clone(), Data::Uint(5)]);
+    assert_eq!(
+        leaves(empty_first)[0].1,
+        "Invalid(\"expected an array, got int\")"
+    );
+    let no_numbers = Data::Array(vec![empty, Data::Null]);
+    assert_eq!(leaves(no_numbers)[0].1, "[2, 0] []");
+    // few bytes that stand for 9 million numbers
+    let mut huge = vec![Data::Null; 3000];
+    huge[0] = row(&[0.0; 3000]);
+    assert_eq!(
+        leaves(Data::Array(huge))[0].1,
+        "Invalid(\"an array too large\")"
+    );
     // an invalid array leaves the rest of the record readable
     let value = fields(&[
         ("a", Data::Array(vec![Data::from("a")])),
@@ -254,6 +270,8 @@ fn broken_values_are_refused() {
         &[0x41, 0x00][..],
         &[0xa1, 0x01, 0x01],
         &[0xa2, 0x61, b'x', 0x01, 0x61, b'x', 0x02],
+        // not next to its first
+        &[0xa3, 0x61, b'x', 0x01, 0x61, b'y', 0x01, 0x61, b'x', 0x02],
     ] {
         let mut bytes = value_frame(Data::Null);
         bytes.truncate(bytes.len() - 1);
@@ -720,6 +738,47 @@ fn said_of_frame(bytes: &[u8]) -> (usize, Vec<Heard>) {
     let items =
         Parser::default().frame("a", bytes, true, |one, bytes| said.push(heard(one, bytes)));
     (items, said)
+}
+
+#[test]
+fn messages_nested_too_deeply_are_not_read() {
+    // verifies REQ_PROTO_SEQUENCE
+    // 100 000 arrays, tags and arrays without a length, also as the value of a sample
+    let first = frame(&sample(1, "a", Data::Uint(1)));
+    let mut value = value_frame(Data::Null);
+    value.pop();
+    for start in [&value[..], &[]] {
+        for head in [0x81, 0xc6, 0x9f] {
+            let bytes = [&first[..], start, &[head; 100_000]].concat();
+            let (items, said) = said_of_frame(&bytes);
+            assert_eq!((items, said.len()), (1, 1), "{head:#x}");
+        }
+    }
+    // the limit counts from the message, so that a message that is read is also split
+    // off again when its recording is opened
+    let nested = |levels: usize| [vec![0x81; levels], vec![0x01]].concat();
+    for levels in 120..130 {
+        let value = nested(levels);
+        let values = [&[0x82, 0x01][..], &value].concat();
+        let skipped = [&[0x82][..], &value, &[0x01]].concat();
+        let sample = [("timestamp", &[0x01][..]), ("path", &[0x61, b'a'])];
+        let block = [&sample[..], &[("period", &[0x01])]].concat();
+        let log = [&sample[..], &[("level", &[0x01]), ("message", &[0x60])]].concat();
+        for (name, fields, field, value, around) in [
+            ("Sample", &sample[..], "value", &value, 2),
+            ("Samples", &block, "values", &values, 3),
+            ("Samples", &block, "values", &skipped, 3),
+            ("Log", &log, "later", &value, 2),
+        ] {
+            let message = raw(name, &[fields, &[(field, value)]].concat());
+            let read = levels + around <= 128;
+            assert_eq!(cbor::items(&message).all(|item| item.is_ok()), read);
+            for full in [true, false] {
+                let unreadable = matches!(said_of(&message, full)[..], [Heard::Unreadable { .. }]);
+                assert_eq!(!unreadable, read, "{name} {field} {levels} {full}");
+            }
+        }
+    }
 }
 
 #[test]

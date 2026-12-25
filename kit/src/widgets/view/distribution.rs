@@ -4,8 +4,8 @@
 
 use super::Selectable;
 use super::plotting::{
-    TIME_Y_AXIS_THICKNESS, TitleEntry, Y_MARGIN, base_plot, corner_legend, keep_view, title_legend,
-    with_margin,
+    TIME_Y_AXIS_THICKNESS, TitleEntry, Y_MARGIN, base_plot, corner_legend, keep_view, number_of,
+    title_legend, with_margin,
 };
 use super::tooltip::{Header, Label, Row, Tone, Tooltip, TraceName, Value};
 use super::{
@@ -702,13 +702,11 @@ impl Counted {
     /// axis, at least that of one sample.
     fn tallest_in(&self, (low, high): (f64, f64)) -> f64 {
         let bins = &self.bins;
-        let in_view =
-            (0..bins.count).filter(|&index| bins.edge(index) < high && bins.edge(index + 1) > low);
-        in_view
-            .flat_map(|index| {
-                (self.traces.iter()).map(move |counts| counts.share(counts.bins[index]))
-            })
-            .fold(self.one_sample(), f64::max)
+        let in_view = |index| bins.edge(index) < high && bins.edge(index + 1) > low;
+        (self.traces.iter())
+            .flat_map(|counts| counts.shares().into_iter().enumerate())
+            .filter(|&(index, _)| in_view(index))
+            .fold(self.one_sample(), |tallest, (_, share)| tallest.max(share))
     }
 }
 
@@ -1058,6 +1056,8 @@ impl Viewable for Distribution {
                 let bin = Bin {
                     index,
                     counted,
+                    kind: (shown.first().map(|trace| trace.kind))
+                        .filter(|&kind| shown.iter().all(|trace| trace.kind == kind)),
                     unit,
                     format,
                 };
@@ -1754,6 +1754,8 @@ impl Overlay {
 struct Bin<'a> {
     index: usize,
     counted: &'a Counted,
+    /// The kind of the numbers of the shown traces, if they share it.
+    kind: Option<NumberKind>,
     unit: Option<&'a str>,
     format: DisplayFormat,
 }
@@ -1769,7 +1771,8 @@ impl Bin<'_> {
                 .iter()
                 .map(|counts| counts.bins[0])
                 .sum();
-            let value = Number::Float(bins.center(0)).format(Some(SHOWN_DIGITS), self.format);
+            let value = number_of(self.kind, bins.center(0));
+            let value = value.format(Some(SHOWN_DIGITS), self.format);
             return format!(
                 "All {total} samples are {}",
                 super::with_unit(value, self.unit)

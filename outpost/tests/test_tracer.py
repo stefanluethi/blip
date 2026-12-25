@@ -318,6 +318,23 @@ def test_units_of_fields_whose_annotations_resolve_are_sent(caplog):
     assert "local of" in caplog.text
 
 
+@dataclass
+class Node:
+    voltage: Annotated[float, Unit("V")]
+    next: Optional["Node"] = None
+
+
+def test_a_dataclass_that_refers_to_itself_sends_its_units_once():
+    # verifies REQ_OUTPOST_METADATA
+    outpost = Outpost()
+    messages = sent(outpost)
+    outpost.value("cell", Node(1.0, Node(2.0)), timestamp_ns=1)
+    assert messages == [
+        {"TraceMetadata": {"path": "cell.voltage", "unit": "V"}},
+        {"Sample": {"timestamp": 1, "path": "cell", "value": {"voltage": 1.0, "next": {"voltage": 2.0, "next": None}}}},
+    ]
+
+
 def test_a_series_of_dataclasses_sends_their_units_once():
     # verifies REQ_OUTPOST_SAMPLES, REQ_OUTPOST_TRACERS
     outpost = Outpost()

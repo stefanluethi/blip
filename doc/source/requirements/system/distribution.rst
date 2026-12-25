@@ -49,7 +49,8 @@ The distribution view and its boxes.
 
    blip shall let the user choose, for Boxes and Both, where the whiskers end:
    1.5×IQR (the default), the furthest sample within 1.5 times the
-   interquartile range of the box; Min–max; 5–95 %; or 1–99 %. Samples beyond
+   interquartile range of the box, or the edge of the box if that sample is
+   inside it; Min–max; 5–95 %; or 1–99 %. Samples beyond
    the whiskers shall be drawn as outlier dots, none with Min–max.
 
 .. req:: Distribution box statistics

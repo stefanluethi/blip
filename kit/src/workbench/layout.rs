@@ -512,11 +512,14 @@ impl Layout {
             return;
         };
         let kept: Vec<TileId> = undo.tree.tiles.tile_ids().collect();
+        let shown: HashSet<ViewId> = self.tree.tiles.tile_ids().map(view_id).collect();
         for tile_id in kept {
             if let Some(Tile::Pane(mut view)) = self.tree.tiles.remove(tile_id)
                 && let Some(Tile::Pane(before)) = undo.tree.tiles.get_mut(tile_id)
             {
-                // the links the delete dropped come back with the views
+                // the links the delete dropped come back with the views, not one to a view
+                // still shown, which the user took off since
+                before.relink(|id| (!shown.contains(&id)).then_some(id));
                 view.relink_as(before);
                 *before = view;
             }
@@ -748,6 +751,7 @@ impl Layout {
             renaming: &mut self.renaming,
             rename_ended: None,
             dropped: false,
+            resized: false,
             dragged,
             filled,
             tabbed,
@@ -758,12 +762,14 @@ impl Layout {
         };
         self.tree.ui(&mut behavior, ui);
         let rename_ended = behavior.rename_ended;
-        let dropped = behavior.dropped;
+        let (dropped, resized) = (behavior.dropped, behavior.resized);
         let insets = std::mem::take(&mut behavior.insets);
         let mut actions = std::mem::take(&mut behavior.actions);
-        if dropped && let Some(dragged) = dragged {
-            // undoing a delete would lose the drop
+        if dropped || resized {
+            // undoing a delete would lose the drop or the new sizes
             self.forget_undo();
+        }
+        if dropped && let Some(dragged) = dragged {
             if let Some((empty, parent)) = empty {
                 self.fill(empty, parent, dragged);
             }
@@ -880,6 +886,8 @@ struct Behavior<'a, 'b> {
     rename_ended: Option<bool>,
     /// Set when egui_tiles dropped the dragged view or tab.
     dropped: bool,
+    /// Set when the line between two views or groups was moved.
+    resized: bool,
     /// The view or tab dragged, veiled in its place.
     dragged: Option<TileId>,
     /// The empty group the dragged one is over, which a drop fills, see [`Layout::fill`].
@@ -897,7 +905,9 @@ struct Behavior<'a, 'b> {
     /// tab holds lies inside, on the canvas, so that a group of tabs in it is a frame or
     /// card of its own, see [`inset`].
     insets: Vec<egui::Rect>,
-    /// The changes chosen in the menus of the views and tabs.
+    /// The changes chosen in the menus and on the titles of the views and tabs. A title
+    /// clicked is renamed by one too, as the click may end another renaming, whose name
+    /// is kept first.
     actions: Vec<Action>,
 }
 
@@ -1047,10 +1057,7 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
                                     "Click to rename, drag to move, right-click for more",
                                 );
                             if title.clicked() {
-                                *self.renaming = Some(Renaming {
-                                    tile_id,
-                                    name: view.name.clone(),
-                                });
+                                self.actions.push(Action::Rename(tile_id));
                             }
                             title
                         });
@@ -1195,14 +1202,13 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
 
     fn on_tab_button(
         &mut self,
-        tiles: &mut egui_tiles::Tiles<View>,
+        _tiles: &mut egui_tiles::Tiles<View>,
         tile_id: TileId,
         response: egui::Response,
     ) -> egui::Response {
         // a double click renames the tab, a click on the open tab selects it in `tab_ui`
         if response.double_clicked() {
-            let name = self.tab_title_for_tile(tiles, tile_id).text().to_owned();
-            *self.renaming = Some(Renaming { tile_id, name });
+            self.actions.push(Action::Rename(tile_id));
             *self.selected = Some(tile_id);
         }
         let response =
@@ -1381,6 +1387,7 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
 
     fn on_edit(&mut self, edit_action: egui_tiles::EditAction) {
         self.dropped |= edit_action == egui_tiles::EditAction::TileDropped;
+        self.resized |= edit_action == egui_tiles::EditAction::TileResized;
     }
 
     fn paint_drag_preview(

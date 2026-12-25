@@ -294,7 +294,9 @@ What a frame costs follows what is shown, not how much data there is:
   before others of its path, it filters that path again; it filters all of them
   again only when its filter changes or a path is no longer shown.
 * The timeline counts what arrived at most ten times a second, a heatmap
-  uploads its image only when it changes.
+  uploads its image only when it changes. Over time it asks for the values of
+  its image again only when samples arrive or the shown window changes
+  (``view::cached``): for 512 elements that takes longer than a frame.
 * A distribution asks for the counts of its bins of the shown range again in
   each frame; the store reads the samples of the range. The box statistics
   (``distribution/boxes.rs``) are kept by ``view::cached``: they are asked
@@ -302,6 +304,8 @@ What a frame costs follows what is shown, not how much data there is:
   traces change, not on every frame, and the quantiles are exact: one ``scan``
   collects the values of the range and ``query::reduce::Ranked`` selects each
   rank from them and sorts nothing.
+* States ask for the runs of the shown range again in each frame; the store
+  compares its samples one by one with the value of the run.
 
 Receiving
 ---------
@@ -362,7 +366,11 @@ What happens to a message on its way into the store:
   samples and log records already received (``MemoryStore::drop_samples``, keeping
   metadata, actions and the latest values) and sets the base to UTC;
   later boot samples are dropped. The warning that connections send different
-  clocks is given once per store.
+  clocks is given once per store. When the last open source of a name ends, the
+  session takes its clock back (``Input::Clock(None)``) and drops its ``Hello``
+  from the descriptions a new recording starts with, so that it no longer
+  decides the base of the next recording. The base of the data held stays until
+  it is cleared.
 * **Metadata** comes from ``TraceMetadata`` and is kept by path in ``Traces``,
   also before the first sample, and through ``drop_samples``. A newer message
   of a path replaces all of the earlier one. Lookups of the unit, the
@@ -780,7 +788,7 @@ Deleting a view, tab or group (``Layout::delete_selected`` or the menus) and
 views*, which the app shows with an *Undo* button tagged with
 ``Layout::undo_number``. ``undo_delete`` brings the layout back and keeps the
 edits made to the views that were not deleted, e.g. their traces. Any other
-change of the layout, e.g. a move, forgets the kept layout, as undoing it would
+change of the layout, e.g. a move or a new size, forgets the kept layout, as undoing it would
 lose that change; ``can_undo_delete`` tells whether it is still there, and the
 app closes the toast of a delete that no longer can be undone.
 
@@ -853,7 +861,10 @@ choices follow it, but never infers success from it.
   announces the action. Sources may share a name, e.g. two connections without
   one; a request to a name goes to the open source of that name that announced
   its actions last, the set the user sees, else to the first open one.
-* ``receive`` matches an ``ActionResult`` to its pending invocation;
+* ``receive`` matches an ``ActionResult`` to its pending invocation. Only the
+  answer to the latest one of an action shows; the arguments of an earlier one
+  that was accepted are kept too, as the target holds them when the latest is
+  rejected;
   ``update`` marks invocations unanswered after five seconds and knows which
   sources are connected.
 * For readbacks, the invoker remembers how many readback samples there were
@@ -872,6 +883,9 @@ string of a key, and ``blip/src/app.rs`` passes eframe's ``get_string`` and
 ``set_string``. An application that keeps its presets elsewhere passes its own
 closures. Kept presets of a newer version are not
 overwritten, damaged ones are kept under ``unread presets``. eframe saves every 30 seconds and on exit, on the web when the page is left.
+Natively it writes its file ``app.ron`` in place, and starts without a word with
+an empty storage when the file was cut off: ``put_unread_aside`` in ``app.rs``
+then renames the file before the next save overwrites it.
 egui keeps its memory, e.g. the zoom and the
 theme.
 

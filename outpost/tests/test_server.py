@@ -113,13 +113,51 @@ async def test_messages_for_a_client_that_does_not_keep_up_are_dropped(caplog):
 
             # once it reads again, it gets the messages before and after the gap in order
             reader = asyncio.create_task(receive_until(stalled, MESSAGES))
-            while client.queue.full():
+            while client.queue.qsize() >= 4:
                 await asyncio.sleep(0.01)
             server.broadcast(message(MESSAGES))
             received = await reader
             assert received == sorted(received)
             assert len(received) < MESSAGES
             assert any("Dropped" in r.getMessage() for r in caplog.records)
+    finally:
+        await server.stop()
+
+
+async def test_metadata_actions_and_results_are_not_dropped_for_a_full_queue():
+    # verifies REQ_OUTPOST_QUEUE
+    server = await serve(3987, max_queued=4)
+    frames = [Message.create_metadata(f"trace{i}", "V").encode_cbor() for i in range(10)]
+    frames.append(Message.create_actions([]).encode_cbor())
+    changed = Message.create_metadata("trace0", "A").encode_cbor()
+    result = Message.create_action_result(1, None).encode_cbor()
+    samples = [Message.create_value("trace0", i, i).encode_cbor() for i in range(10)]
+    try:
+        for frame in frames:
+            server.broadcast(frame)
+        async with connect(3987, "?batch=0") as ws:
+            assert [await asyncio.wait_for(ws.recv(), 2.0) for _ in frames] == frames
+            # at once, before the sender runs: the queue is full of samples
+            for sample in samples:
+                server.broadcast(sample)
+            server.broadcast(changed)
+            (client,) = server.connected_clients
+            client.enqueue(result)
+            assert [await asyncio.wait_for(ws.recv(), 2.0) for _ in range(6)] == [*samples[:4], changed, result]
+    finally:
+        await server.stop()
+
+
+async def test_connections_and_their_ends_are_logged(caplog):
+    caplog.set_level(logging.INFO, logger="blip_outpost.server")
+    server = await serve(3987, max_queued=4)
+    try:
+        async with connect(3987) as ws:
+            address = ws.local_address
+        await asyncio.sleep(0.1)
+        assert [r.getMessage() for r in caplog.records] == [
+            f"blip connected from {address}", f"blip {address} disconnected",
+        ]
     finally:
         await server.stop()
 

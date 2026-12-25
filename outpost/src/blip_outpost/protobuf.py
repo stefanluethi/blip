@@ -158,8 +158,13 @@ class Translator:
 
     def _walk(self, message: Any, plan: MessagePlan, parent_path: str, t: Optional[int]) -> None:
         path = self._render(plan.template, message) if plan.template is not None else parent_path
-        if plan.timestamp is not None:
-            t = self._timestamp(message, plan.timestamp)
+        if plan.timestamp is not None and (
+            message.HasField(plan.timestamp.name)
+            if plan.timestamp.has_presence
+            # 0 is a time not set or that of the boot: only before any other it is a time
+            else t is None or getattr(message, plan.timestamp.name) != 0
+        ):
+            t = self._timestamp(message, plan.timestamp, self._span(message, plan))
 
         if plan.kind == KIND_ACTION_RESULT:
             self._action_result(message, plan)
@@ -196,10 +201,23 @@ class Translator:
             for item in items:
                 self._walk(item, child_plan, child_path, t)
 
-    def _timestamp(self, message: Any, f: FieldPlan) -> int:
+    def _timestamp(self, message: Any, f: FieldPlan, span: int) -> int:
         raw = getattr(message, f.name)
-        t = int(round(raw * f.scale)) if f.scale is not None else int(raw)
-        return self.target_clock.map(t)
+        scale = 1 if f.scale is None else f.scale
+        # a time since the epoch in ns is beyond the integers a float holds exactly
+        t = raw * int(scale) if scale == int(scale) else raw * scale
+        return self.target_clock.map(int(round(t)), span)
+
+    def _period(self, message: Any, f: FieldPlan) -> float:
+        raw = getattr(message, f.name)
+        return raw * f.scale if f.scale is not None else raw
+
+    def _span(self, message: Any, plan: MessagePlan) -> int:
+        """How long after the timestamp of `message` the last sample of its series is."""
+        if plan.period is None:
+            return 0
+        n = max((len(getattr(message, f.name)) for f in plan.values if f.repeated and not f.is_map), default=0)
+        return int(round(max(n - 1, 0) * self._period(message, plan.period)))
 
     def _render(self, template: List[Tuple[str, Optional[str]]], message: Any) -> str:
         parts = []
@@ -218,10 +236,14 @@ class Translator:
             return self._render(f.path, message)
         return join(path, f.key)
 
-    def _unit(self, path: str, unit: str) -> None:
-        if unit and path not in self._units:
-            self._units.add(path)
-            self.outpost.unit(path, unit)
+    def _unit(self, path: str, f: FieldPlan, message: Any) -> None:
+        """Sends the unit of the field `f` at `path`, once; of a map, of each key."""
+        if not f.unit:
+            return
+        for p in [f"{path}.{key}" for key in getattr(message, f.name)] if f.is_map else [path]:
+            if p not in self._units:
+                self._units.add(p)
+                self.outpost.unit(p, f.unit)
 
     def _convert(self, f: FieldPlan, raw: Any) -> Any:
         if not f.repeated:
@@ -264,30 +286,25 @@ class Translator:
                 self._warn_once(("record", plan.full_name), f"{plan.full_name}: a record needs a path")
                 return
             for f in fields:
-                self._unit(f"{path}.{f.key}", f.unit)
+                self._unit(f"{path}.{f.key}", f, message)
             self.outpost.value(path, {f.key: self._convert(f, getattr(message, f.name)) for f in fields}, t)
             return
         for f in fields:
             field_path = self._field_path(f, message, path)
             if not field_path:
                 continue
-            self._unit(field_path, f.unit)
+            self._unit(field_path, f, message)
             self.outpost.value(field_path, self._convert(f, getattr(message, f.name)), t)
 
     def _series(self, message: Any, plan: MessagePlan, path: str, t: int) -> None:
-        period_field = plan.period
-        assert period_field is not None
-        raw_period = getattr(message, period_field.name)
-        period = raw_period * period_field.scale if period_field.scale is not None else raw_period
+        assert plan.period is not None
+        period = self._period(message, plan.period)
         fields = self._present(message, plan)
         # a map is one value, not samples
         columns = [(f, [self._scalar(f, v) for v in getattr(message, f.name)])
                    for f in fields if f.repeated and not f.is_map]
         constants = [(f, self._convert(f, getattr(message, f.name)))
                      for f in fields if not f.repeated or f.is_map]
-        n = max((len(values) for _, values in columns), default=0)
-        if n == 0:
-            return
         send = self.outpost.value
 
         if plan.record:
@@ -295,8 +312,8 @@ class Translator:
                 self._warn_once(("record", plan.full_name), f"{plan.full_name}: a record needs a path")
                 return
             for f in fields:
-                self._unit(f"{path}.{f.key}", f.unit)
-            for i in range(n):
+                self._unit(f"{path}.{f.key}", f, message)
+            for i in range(max((len(values) for _, values in columns), default=0)):
                 record = {f.key: values[i] if i < len(values) else None for f, values in columns}
                 for f, value in constants:
                     record[f.key] = value
@@ -306,17 +323,15 @@ class Translator:
                 field_path = self._field_path(f, message, path)
                 if not field_path:
                     continue
-                self._unit(field_path, f.unit)
+                self._unit(field_path, f, message)
                 send(field_path, value, t)
             for f, values in columns:
                 field_path = self._field_path(f, message, path)
                 if not field_path:
                     continue
-                self._unit(field_path, f.unit)
+                self._unit(field_path, f, message)
                 for i, value in enumerate(values):
                     send(field_path, value, t + int(round(i * period)))
-        if plan.timestamp is not None:
-            self.target_clock.seen(t + int(round((n - 1) * period)))
 
     def _log(self, message: Any, plan: MessagePlan, path: str, t: int) -> None:
         level = DEFAULT_LEVEL

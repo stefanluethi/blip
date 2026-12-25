@@ -146,6 +146,24 @@ def test_a_schema_that_does_not_load_ends_the_command_with_status_1_and_the_erro
     assert "Error: protoc failed" in result.stderr
 
 
+@pytest.mark.parametrize("content, options, status, error", [
+    # of a script that was killed as it started
+    (b"", [], 1, "in.blip is not a blip recording"),
+    (None, ["--speed", "0"], 2, "0.0 is not in the range x>0"),
+])
+def test_a_replay_that_cannot_start_ends_with_the_error(tmp_path, content, options, status, error):
+    # verifies REQ_OUTPOST_CLI
+    command = arguments("replay", tmp_path)
+    if content is not None:
+        (tmp_path / "in.blip").write_bytes(content)
+    # at a port in use, so that it ends in any case
+    with socket.create_server(("127.0.0.1", 0)) as taken:
+        result = run_to_the_end(*command, *options, "--ws-port", str(taken.getsockname()[1]))
+    assert result.returncode == status
+    assert "Error: " in result.stderr and error in result.stderr
+    assert "Traceback" not in result.stderr
+
+
 # The options of the protobuf command
 
 

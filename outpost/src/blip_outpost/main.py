@@ -164,7 +164,8 @@ def protobuf(
 
 @main.command()
 @click.argument("file", type=click.Path(exists=True, dir_okay=False, path_type=Path))
-@click.option("--speed", default=1.0, show_default=True, help="2 replays twice as fast.")
+@click.option("--speed", default=1.0, show_default=True, type=click.FloatRange(min=0, min_open=True),
+              help="2 replays twice as fast.")
 @outpost_options
 def replay(file: Path, speed: float, **options: Any) -> None:
     """Replays a recording FILE at the pace of its timestamps, once blip connects."""

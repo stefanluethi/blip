@@ -7,7 +7,7 @@
 use super::cbor::{self, Head, Reader};
 use super::ingest::{Input, Times};
 use super::said::Said;
-use super::value::{AsValue, RowsBuf, Value, Writer};
+use super::value::{AsValue, RowsBuf, Value, Writer, repeated_name};
 use std::ops::Range;
 
 /// Reads the messages of a source, one CBOR item at a time, and gives what it made of
@@ -72,7 +72,7 @@ impl Parser {
             }
             // the rest: find the end of the item, then handle its bytes as `item` does
             let mut reader = Reader::new(&frame[at..]);
-            if let Err(error) = reader.skip() {
+            if let Err(error) = reader.skip(0) {
                 log::warn!("error reading a message of {source}: {error}");
                 break;
             }
@@ -270,9 +270,9 @@ impl Parser {
                 "value" => {
                     // before reading it: a second value would add to the first
                     set(&mut seen, (), reader)?;
-                    value.write_with(|to| read_value(reader, to, keys))?;
+                    value.write_with(|to| read_value(reader, to, keys, FIELD))?;
                 }
-                _ => reader.skip()?,
+                _ => reader.skip(FIELD)?,
             }
             Ok(())
         })?;
@@ -315,11 +315,11 @@ impl Parser {
                     set(&mut len, count, reader)?;
                     for index in 0..count {
                         if full {
-                            rows.push_with(|to| read_value(reader, to, keys))?;
+                            rows.push_with(|to| read_value(reader, to, keys, FIELD + 1))?;
                         } else if index + 1 == count {
-                            value.write_with(|to| read_value(reader, to, keys))?;
+                            value.write_with(|to| read_value(reader, to, keys, FIELD + 1))?;
                         } else {
-                            reader.skip()?;
+                            reader.skip(FIELD + 1)?;
                         }
                     }
                 }
@@ -334,16 +334,21 @@ impl Parser {
                         times.push(reader.u64()?);
                     }
                 }
-                _ => reader.skip()?,
+                _ => reader.skip(FIELD)?,
             }
             Ok(())
         })
         .map_err(|error| error.to_string())?;
         let path = path.ok_or("a Samples lacks its path")?;
         let len = len.ok_or("a Samples lacks its values")?;
-        let times = block_times(timestamp, period, listed.map(|()| &times[..]), len)?;
-        if let Some(block) = block(path, times, len, full, rows, value) {
+        // lent to the block and taken back, to be filled again by the next one
+        let listed = listed.map(|()| std::mem::take(times));
+        let block_times = proto::SampleTimes::new(timestamp, period, listed, len)?;
+        if let Some(block) = block(path, Times::from(&block_times), len, full, rows, value) {
             said(block, Some(reader.consumed()));
+        }
+        if let proto::SampleTimes::Each(list) = block_times {
+            *times = list;
         }
         Ok(())
     }
@@ -375,42 +380,17 @@ fn block<'a>(
     }))
 }
 
-/// The times of a block of `len` values from the fields of a `Samples` message, or why
-/// they do not make one.
-fn block_times<'t>(
-    timestamp: Option<u64>,
-    period: Option<u64>,
-    timestamps: Option<&'t [u64]>,
-    len: usize,
-) -> Result<Times<'t>, String> {
-    let times = match (timestamp, period, timestamps) {
-        (None, None, Some(list)) => Times::Each(list),
-        (_, _, Some(_)) => return Err("a Samples has both a period and timestamps".into()),
-        (Some(timestamp), Some(period), None) => Times::Period { timestamp, period },
-        (Some(_), None, None) => return Err("a Samples has a timestamp but no period".into()),
-        (None, Some(_), None) => return Err("a Samples has a period but no timestamp".into()),
-        (None, None, None) => {
-            return Err("a Samples has neither a period nor timestamps".into());
-        }
-    };
-    match times {
-        Times::Each(list) if list.len() != len => Err(format!(
-            "a Samples has {len} values but {} timestamps",
-            list.len()
-        )),
-        Times::Period { .. } if len > 0 && times.timestamp(len - 1).is_none() => {
-            Err("the timestamps of a Samples go beyond 2^64 ns".into())
-        }
-        _ => Ok(times),
-    }
-}
+/// The depth of the fields of a message, see [`Reader::enter`]: in the map of its name
+/// and the map of its fields.
+const FIELD: usize = 2;
 
-/// Reads a value at `reader` into `to`. `keys` holds the field names of the records
-/// being read, to refuse duplicates.
+/// Reads a value at `reader`, which is at `depth`, into `to`. `keys` holds the field
+/// names of the records being read, to refuse duplicates.
 fn read_value(
     reader: &mut Reader<'_>,
     to: &mut Writer<'_>,
     keys: &mut Vec<Range<usize>>,
+    depth: usize,
 ) -> cbor::Result<()> {
     let too_large = |reader: &Reader<'_>| error(reader, "a value too large");
     match reader.head()? {
@@ -419,6 +399,7 @@ fn read_value(
                 return Err(error(reader, "indefinite map"));
             };
             let len = u32::try_from(len).map_err(|_| too_large(reader))?;
+            let depth = reader.enter(depth)?;
             let at = to.open_record(len);
             let base = keys.len();
             for _ in 0..len {
@@ -426,23 +407,21 @@ fn read_value(
                 if u32::try_from(to.texts().len() + name.len()).is_err() {
                     return Err(too_large(reader));
                 }
-                if keys[base..]
-                    .iter()
-                    .any(|key| to.texts()[key.clone()] == *name)
-                {
-                    return Err(error(reader, "duplicate record field"));
-                }
                 keys.push(to.key(name));
-                read_value(reader, to, keys)?;
+                read_value(reader, to, keys, depth)?;
+            }
+            if repeated_name(&mut keys[base..], to.texts()).is_some() {
+                return Err(error(reader, "duplicate record field"));
             }
             keys.truncate(base);
             to.close(at);
         }
         Head::Array(Some(len)) => {
             let len = u32::try_from(len).map_err(|_| too_large(reader))?;
+            let depth = reader.enter(depth)?;
             let at = to.open_array(len);
             for _ in 0..len {
-                read_value(reader, to, keys)?;
+                read_value(reader, to, keys, depth)?;
             }
             to.close(at);
         }
@@ -512,7 +491,7 @@ fn read_log<'b>(
 ) -> cbor::Result<()> {
     if !full {
         // not read, but skipped: the reader ends at the end of the item
-        return reader.skip();
+        return reader.skip(FIELD - 1);
     }
     let (mut timestamp, mut path, mut level, mut message) = (None, None, None, None);
     fields(reader, |reader, name| {
@@ -525,7 +504,7 @@ fn read_log<'b>(
                 set(&mut level, value, reader)?;
             }
             "message" => set(&mut message, reader.str()?, reader)?,
-            _ => reader.skip()?,
+            _ => reader.skip(FIELD)?,
         }
         Ok(())
     })?;

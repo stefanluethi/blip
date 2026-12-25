@@ -78,9 +78,9 @@ Searching and filtering
 -----------------------
 
 * The search field above the tree shows only the traces, actions and logs whose path
-  contains each of its words, ignoring case. While searching, checking a
-  branch checks only the matching traces, and adds nothing that arrives
-  later.
+  contains each of its words, ignoring case. While searching, or with the
+  scope on **Checked**, checking a branch checks only the traces it shows, and
+  adds nothing that arrives later.
 * The **scope** button at the left end of the field is **All**, **Showable**
   or **Checked**. Its menu names the selected view: *All*, *What <view> can
   show* and *Checked for <view>*. **Showable** shows only what the selected

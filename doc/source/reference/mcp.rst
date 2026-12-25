@@ -199,12 +199,13 @@ the result of a range of a **numeric trace** is ``path``, ``samples`` (in the
 range, those without a value too), ``points`` (``[t, value]``, ``null`` for a
 gap) and ``thinned``, whether ``points`` has fewer than ``samples``. The points
 are the samples themselves when there are at most ``max_points``, else the
-first, lowest, highest and last sample of each of ``max_points / 5`` parts of
-the time, with a ``null`` point where a part has a gap, as the plot draws.
+first, lowest, highest and last sample of each of ``max_points / 6`` parts of
+the time, with a ``null`` point where a gap is, as the plot draws.
 Open ends of the range are those of the data. For a **bool, a trace with labels
 or a text**: ``changes`` (``[t, value]`` where the value differs from the one
 before, a label for a labelled number), at most ``max_points``, ``more`` and,
-when true, ``next_from``, the time to read on from. With ``at``: ``path``, ``t``
+when true, ``next_from``, the time to read on from; of more than ``max_points``
+changes at one time the rest is left out. With ``at``: ``path``, ``t``
 of the sample and its ``value``; refused if the trace starts later. A trace
 without values, e.g. a declared one, answers with no samples, not with an
 error.
@@ -226,7 +227,8 @@ its start in seconds, and one entry per aggregate and quantile:
      - How many samples with a value there are.
    * - ``first``, ``last``, ``min``, ``max``
      - ``[t, value]`` of that sample, with its own time. Of equal values the
-       first is ``min`` and ``max``.
+       first is ``min`` and ``max``; integers beyond 2\ :sup:`53` are compared
+       as floats, so two that differ by little can count as equal.
    * - ``mean``, ``rms``, ``stddev``
      - Each sample counts once, as in InfluxDB.
    * - ``mean_time``, ``rms_time``, ``stddev_time``
@@ -310,7 +312,10 @@ Carries out an action of a target and waits for its answer. Needs a recording.
      - How long to wait for the answer, see the caps.
 
 Result: ``{"outcome": "accepted"}``, ``{"outcome": "rejected", "reason": ...}``
-or ``{"outcome": "unanswered"}`` after ``timeout_s``; ``notes``. It is refused if
+or ``{"outcome": "unanswered"}`` after ``timeout_s``; ``notes``. If the action is
+invoked again before its answer arrived, by another call or by the user of the
+application, the earlier call is answered with an error: its outcome is not
+known. Invoke an action again once the call before is answered. It is refused if
 the action is unknown, disabled (with the reason the target gave), asks for
 confirmation, or is announced by several connections without ``source``, if
 a value is missing, unknown or does not fit, and if its connection is not open.
@@ -352,7 +357,8 @@ whatever they say.
 Conditions
 ~~~~~~~~~~
 
-Written as an object with one key:
+Written as an object with one key. A ``path`` that is a whole array is refused:
+name an element, e.g. ``imu.acc[0]``.
 
 ``{"crosses": {"path": ..., "level": ..., "edge": "rising" | "falling"}}``
    The numeric trace goes from below the level to the level or above (``rising``)

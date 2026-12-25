@@ -647,6 +647,28 @@ fn arrays_of_two_columns_or_two_rows_are_pairs_of_x_and_y() {
     assert!(pairs(&[2, 2, 2]).is_none());
 }
 
+/// The centres of the marked points of the curve `line` in `harness`, in their order.
+fn marks(harness: &egui_kittest::Harness<'_, ViewState<Xy>>, line: usize) -> Vec<egui::Pos2> {
+    let color = theme::trace_color(&harness.ctx.global_style().visuals, line);
+    (harness.output().shapes.iter())
+        .filter_map(|clipped| match &clipped.shape {
+            egui::Shape::Circle(circle)
+                if circle.fill == color && circle.radius == POINT_RADIUS =>
+            {
+                Some(circle.center)
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The texts of the tooltip `harness` shows.
+fn texts(harness: &egui_kittest::Harness<'_, ViewState<Xy>>) -> Vec<String> {
+    (super::super::tooltip::shown_texts(harness).into_iter())
+        .map(|(text, _)| text)
+        .collect()
+}
+
 #[test]
 fn an_array_of_pairs_is_plotted_and_hovered_as_points() {
     // verifies REQ_VIS_TOOLTIP, REQ_VIS_XY_ARRAYS
@@ -679,25 +701,6 @@ fn an_array_of_pairs_is_plotted_and_hovered_as_points() {
     assert_eq!(xy.automatic_labels(&model, &["adc", "path"])[0], "path");
     let mut harness = view_harness(xy, model, egui::vec2(400.0, 300.0), false);
     harness.run();
-    // the centres of the marked points of the curve `line`, in their order
-    let marks = |harness: &egui_kittest::Harness<'_, ViewState<Xy>>, line: usize| {
-        let color = theme::trace_color(&harness.ctx.global_style().visuals, line);
-        (harness.output().shapes.iter())
-            .filter_map(|clipped| match &clipped.shape {
-                egui::Shape::Circle(circle)
-                    if circle.fill == color && circle.radius == POINT_RADIUS =>
-                {
-                    Some(circle.center)
-                }
-                _ => None,
-            })
-            .collect::<Vec<_>>()
-    };
-    let texts = |harness: &egui_kittest::Harness<'_, ViewState<Xy>>| -> Vec<String> {
-        (super::super::tooltip::shown_texts(harness).into_iter())
-            .map(|(text, _)| text)
-            .collect()
-    };
 
     let at = marks(&harness, 1)[1];
     hover_tooltip(&mut harness, at);
@@ -719,6 +722,89 @@ fn an_array_of_pairs_is_plotted_and_hovered_as_points() {
     assert_eq!(shown[0], "adc [2]", "{shown:?}");
     assert!(!shown.iter().any(|shown| shown == "x"), "{shown:?}");
     assert!(shown.iter().any(|shown| shown == "3"), "{shown:?}");
+}
+
+#[test]
+fn the_tooltip_of_a_point_writes_integers_in_full_and_bools_as_such() {
+    // verifies REQ_VIS_TOOLTIP
+    let (x, y) = (Data::Int(1_234_567), Data::Int(2_345_678));
+    let pair = Data::Array(vec![Data::Array(vec![x.clone(), y.clone()])]);
+    let cases = [
+        (vec![("x", x.clone()), ("y", y)], ["1234567", "2345678"]),
+        (vec![("x", x), ("y", Data::Bool(true))], ["1234567", "true"]),
+        (vec![("path", pair)], ["1234567", "2345678"]),
+    ];
+    for (samples, values) in cases {
+        let xy = Xy {
+            points: ShowPoints::Always,
+            ..xy_of(&samples.iter().map(|&(path, _)| path).collect::<Vec<_>>())
+        };
+        let mut model = MemoryStore::default();
+        for (path, data) in samples {
+            append(&mut model.traces, 1, path, data);
+        }
+        let mut harness = view_harness(xy, model, egui::vec2(400.0, 300.0), false);
+        harness.run();
+        let at = marks(&harness, 0)[0];
+        hover_tooltip(&mut harness, at);
+        let shown = texts(&harness);
+        for value in values {
+            assert!(shown.iter().any(|text| text == value), "{value}: {shown:?}");
+        }
+    }
+}
+
+#[test]
+fn an_infinite_value_is_a_gap_and_no_end_of_the_axes() {
+    // verifies REQ_LIB_QUERY_SELECTORS
+    let y = |i: u32| if i == 4 { f64::INFINITY } else { f64::from(i) };
+    let pair = |i: u32| Data::Array([f64::from(i), y(i)].map(Data::Float).to_vec());
+    for paths in [&["x", "y"][..], &["path"]] {
+        let mut model = MemoryStore::default();
+        for i in 0..10 {
+            let time = u64::from(i) * 1_000_000;
+            append(&mut model.traces, time, "x", Data::Float(f64::from(i)));
+            append(&mut model.traces, time, "y", Data::Float(y(i)));
+        }
+        let path = Data::Array((0..10).map(pair).collect());
+        append(&mut model.traces, 0, "path", path);
+        let xy = Xy {
+            fade: 0.0,
+            ..xy_of(paths)
+        };
+        let mut harness = view_harness(xy, model, egui::vec2(400.0, 300.0), false);
+        harness.run();
+        let painted = painted_curve(&harness, 0);
+        let [(before, plot), (after, _)] = painted.lines[..] else {
+            panic!("two lines in {painted:?}");
+        };
+        // from 0 to 9 on both axes
+        let line = before.union(after);
+        assert!(line.width() > 0.8 * plot.width(), "{painted:?}");
+        assert!(line.height() > 0.8 * plot.height(), "{painted:?}");
+    }
+}
+
+#[test]
+fn the_x_axis_of_pairs_leaves_out_the_range_of_an_array_over_its_index() {
+    // verifies REQ_META_FIT_XY, REQ_VIS_XY_ARRAYS
+    let floats = |values: [f64; 2]| Data::Array(values.map(Data::Float).to_vec());
+    let mut model = MemoryStore::default();
+    let path = Data::Array(vec![floats([-1.0, 5.0]), floats([1.0, 9.0])]);
+    append(&mut model.traces, 1, "path", path);
+    append(&mut model.traces, 1, "adc", floats([7.0, 8.0]));
+    for (path, min, max) in [("adc", 0.0, 4095.0), ("path", -2.0, 2.0)] {
+        model.traces.set_metadata(&proto::TraceMetadata {
+            path: path.into(),
+            range: Some(proto::ExpectedRange { min, max }),
+            ..Default::default()
+        });
+    }
+    let curves = [vec![[0.0, 7.0], [1.0, 8.0]], vec![[-1.0, 5.0], [1.0, 9.0]]];
+    assert_eq!(
+        Xy::default().axis_ranges(&model, &["adc", "path"], &curves),
+        [Some((-2.0, 2.0)), Some((-2.0, 4095.0))]
+    );
 }
 
 #[test]

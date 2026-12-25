@@ -215,6 +215,18 @@ impl<T> Blocks<T> {
         (self.runs(rows)).flat_map(move |items| items[lane..].iter().step_by(lanes))
     }
 
+    /// The first row of `rows` whose item in `lane` is `wanted`, else their end.
+    pub(crate) fn find(
+        &self,
+        rows: Range<usize>,
+        lane: usize,
+        wanted: impl Fn(&T) -> bool,
+    ) -> usize {
+        let (start, end) = (rows.start, rows.end);
+        let found = self.lane(rows, lane).position(wanted);
+        found.map_or(end, |at| start + at)
+    }
+
     /// The first item of `row`, `None` past the last row.
     pub(crate) fn get(&self, row: usize) -> Option<&T> {
         (row < self.len).then(|| &self[row])

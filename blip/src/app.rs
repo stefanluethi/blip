@@ -231,6 +231,10 @@ pub struct App {
     /// read. If none was, one that opens while it is read cancels it.
     #[serde(skip)]
     opening_connected: bool,
+    /// Whether the user chose to discard the unsaved recording for the recording being
+    /// opened. If not, what is recorded while it is read is asked about.
+    #[serde(skip)]
+    opening_discards: bool,
     /// The name of the file of the opened recording shown, until other data replaces
     /// it.
     #[serde(skip)]
@@ -313,6 +317,12 @@ impl App {
                 let mut app: Self = eframe::get_value(storage, eframe::APP_KEY).unwrap_or_default();
                 app.presets = presets::Presets::load(|key| storage.get_string(key));
                 if let Some(problem) = app.presets.take_problem() {
+                    app.toasts.warning(problem);
+                }
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Some(folder) = eframe::storage_dir("blip")
+                    && let Some(problem) = put_unread_aside(storage, &folder.join("app.ron"))
+                {
                     app.toasts.warning(problem);
                 }
                 app.show_preset();
@@ -645,6 +655,8 @@ impl App {
             Asked::Open(mut opening) => {
                 opening.set_memory_limit(self.memory_limit.0);
                 self.opening_connected = !self.connections.is_idle();
+                // unsaved here only once the user chose to discard it, see `ask`
+                self.opening_discards = self.is_unsaved();
                 self.opening = Some(*opening);
             }
             Asked::Quit => self.quitting = true,
@@ -816,12 +828,18 @@ impl App {
             self.cancel_opening("connecting");
             return;
         }
-        if !opening.step() {
+        // what was recorded while it was read is asked about, after a question already asked
+        let ask = self.state.session.is_unsaved() && !self.opening_discards;
+        if !opening.step() || (ask && self.asked.is_some()) {
             ctx.request_repaint();
             return;
         }
         if let Some(opening) = self.opening.take() {
-            self.show_opened(opening);
+            if ask {
+                self.asked = Some(Asked::Open(Box::new(opening)));
+            } else {
+                self.show_opened(opening);
+            }
         }
     }
 
@@ -1102,9 +1120,25 @@ impl eframe::App for App {
         self.store_preset();
         self.presets
             .save(|key, value| storage.set_string(key, value));
-        // the layout kept apart before presets
-        storage.remove_string("layout");
     }
+}
+
+/// Puts the `file` of the storage of eframe aside if eframe could not read it, e.g. as
+/// it was cut off: eframe then starts with an empty `storage` and overwrites it with the
+/// next save. Returns what to tell the user.
+#[cfg(not(target_arch = "wasm32"))]
+fn put_unread_aside(storage: &dyn eframe::Storage, file: &std::path::Path) -> Option<String> {
+    // every save writes the state of the app
+    if storage.get_string(eframe::APP_KEY).is_some() || !file.exists() {
+        return None;
+    }
+    let problem = "The kept presets cannot be read: blip starts with the default preset";
+    // renamed, not copied, as the disk may be full
+    let renamed = std::fs::rename(file, file.with_extension("ron.unread"));
+    Some(match renamed {
+        Ok(()) => format!("{problem} and keeps the unread presets aside in app.ron.unread"),
+        Err(error) => format!("{problem}, {} cannot be kept: {error}", file.display()),
+    })
 }
 
 /// The widest the Presets menu button with the name of the active preset gets, longer

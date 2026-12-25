@@ -27,7 +27,7 @@ pub(crate) fn traces() -> (MemoryStore, Model, Model, Model) {
         .collect();
     let mut v: Model = (0..600u64)
         .map(|k| {
-            let second = (k % 97 != 5).then(|| -((k % 11) as f64));
+            let second = (k % 97 != 5).then_some(-((k % 11) as f64));
             (50 * k, vec![Some(((k * 13) % 29) as f64), second])
         })
         .collect();
@@ -341,9 +341,9 @@ fn runs_hold_a_value_until_it_changes_narrow_ones_merge_and_a_limit_stops_them()
     // verifies REQ_LIB_QUERY_RUNS, REQ_VIS_STATES_NARROW
     let times = [0, 10, 20, 30, 33, 90, 91, 92, 100, 102];
     let keys = [0, 0, 1, 2, 1, 0, 1, 0, 1, 0].map(|key| (key < 2).then_some(key));
-    // a text, a bool and an integer, alike
+    // a text, a bool, an integer and two integers that share a float, alike
     type Kind = (&'static str, fn(u8) -> Data, fn(u8) -> Datum);
-    let kinds: [Kind; 3] = [
+    let kinds: [Kind; 4] = [
         (
             "s",
             |k| Data::from(format!("s{k}").as_str()),
@@ -358,6 +358,11 @@ fn runs_hold_a_value_until_it_changes_narrow_ones_merge_and_a_limit_stops_them()
             "n",
             |k| Data::Int(k.into()),
             |k| Datum::Number(Number::Int(k.into())),
+        ),
+        (
+            "big",
+            |k| Data::Int((1 << 53) + i64::from(k)),
+            |k| Datum::Number(Number::Int((1 << 53) + i64::from(k))),
         ),
     ];
     let mut store = MemoryStore::default();
@@ -408,6 +413,30 @@ fn runs_hold_a_value_until_it_changes_narrow_ones_merge_and_a_limit_stops_them()
         );
     }
     assert_eq!(store.runs("x", (0, 120), 0, 9), None);
+}
+
+#[test]
+fn pages_of_runs_split_no_time_unless_it_fills_one() {
+    // verifies REQ_LIB_QUERY_RUNS, REQ_LIB_QUERY_RANGE
+    let mut store = MemoryStore::default();
+    for (time, text) in [(1, "a"), (2, "b"), (3, "c"), (5, "d"), (5, "e"), (6, "f")] {
+        append(&mut store.traces, time, "s", Data::from(text));
+    }
+    let page = |start, limit| {
+        let page = store.runs("s", (start, 9), 0, limit).unwrap();
+        let texts: String = (page.runs.iter())
+            .map(|run| match &run.value {
+                Some(Datum::Text(text)) => &**text,
+                value => panic!("{value:?}"),
+            })
+            .collect();
+        (texts, page.more_from)
+    };
+    // the changes at 5 go whole to the next page, each run comes once
+    assert_eq!(page(0, 4), ("abc".to_owned(), Some(5)));
+    assert_eq!(page(5, 4), ("def".to_owned(), None));
+    // a limit that one time fills leaves out the rest of it, so that a reader gets on
+    assert_eq!(page(5, 1), ("d".to_owned(), Some(6)));
 }
 
 /// The `k`th sample of a trace of floats, integers beyond 2^53, texts or arrays of

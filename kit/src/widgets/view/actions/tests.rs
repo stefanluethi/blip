@@ -67,6 +67,10 @@ fn inputs_start_from_the_readback_the_default_or_the_lowest_value() {
     assert_eq!(initial(&speed, Some(Data::Float(1432.4))), Data::Uint(1432));
     // a readback that does not fit is ignored
     assert_eq!(initial(&speed, Some(Data::from("fast"))), Data::Uint(1500));
+    let mut offset = param(ratio());
+    offset.default = Some(Data::Float(1.0));
+    let not_ready = Some(Data::Float(f64::NAN));
+    assert_eq!(initial(&offset, not_ready), Data::Float(1.0));
     let level = param(choice(&["info", "warn"]));
     assert_eq!(initial(&level, None), Data::from("info"));
     let ratio = param(ParamKind::Float {
@@ -811,6 +815,261 @@ fn clicking_a_slider_sends_its_new_value_once() {
     );
 }
 
+/// How the slider of a test is shown: alone, or in a form with a checkbox, sent with
+/// its Send button or on change.
+const SLIDER_ROWS: [&str; 3] = ["alone", "form", "on change"];
+
+/// The kinds of sliders, each with a default, one off its steps.
+fn sliders() -> [(ParamKind, Data); 7] {
+    let float = |max, step| ParamKind::Float {
+        min: Some(0.0),
+        max: Some(max),
+        step,
+    };
+    let whole = ParamKind::Int {
+        min: Some(i64::MIN),
+        max: Some(i64::MAX),
+    };
+    [
+        (percent(), Data::Uint(30)),
+        (whole, Data::Uint(5)),
+        (float(5.0, Some(0.1)), Data::Float(0.3)),
+        (float(5.0, Some(0.1)), Data::Float(1.03)),
+        // the last step ends above the maximum
+        (float(1.0, Some(0.4)), Data::Float(0.4)),
+        (float(1.0, Some(0.0)), Data::Float(0.3)),
+        (gain(), Data::Float(0.123456789)),
+    ]
+}
+
+/// A harness showing the slider "p" of `kind` in the `row`, one of [`SLIDER_ROWS`], for
+/// the first time while recording.
+fn slider_harness(kind: ParamKind, default: Data, row: &str) -> Harness<'static, State> {
+    let slider = Param {
+        default: Some(default),
+        ..named("p", kind)
+    };
+    let mut params = vec![slider];
+    if row != "alone" {
+        params.push(named("on", ParamKind::Bool));
+    }
+    let mut harness = harness(vec![]);
+    let state = harness.state_mut();
+    if row == "on change" {
+        state.view.on_change.insert("level".to_owned());
+    }
+    state.view.shown.insert("level".to_owned());
+    state.model.actions.set("", vec![action("level", params)]);
+    harness.run_steps(3);
+    harness
+}
+
+/// Presses or releases the pointer at `pos`.
+fn press(harness: &mut Harness<'_, State>, pos: egui::Pos2, pressed: bool) {
+    harness.event(egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: egui::Modifiers::NONE,
+    });
+}
+
+/// Drags the pointer through `points`, a frame each, from the press at the first to
+/// the release at the last.
+fn drag_through(harness: &mut Harness<'_, State>, points: &[egui::Pos2]) {
+    for (index, &point) in points.iter().enumerate() {
+        harness.hover_at(point);
+        if index == 0 {
+            press(harness, point, true);
+        }
+        harness.run_steps(1);
+    }
+    press(harness, points[points.len() - 1], false);
+    harness.run_steps(3);
+}
+
+/// The value in the input "p" of the action "level".
+fn level(harness: &Harness<'_, State>) -> Data {
+    let key = (ActionId::new("", "level"), "p".to_owned());
+    harness.state().invoker.inputs[&key].clone()
+}
+
+/// The values of "p" in the invocations sent since the last call.
+fn sent_levels(harness: &mut Harness<'_, State>) -> Vec<Data> {
+    let level = |args| match args {
+        Data::Record(args) => args[0].1.clone(),
+        args => panic!("{args:?}"),
+    };
+    (sent(harness).into_iter())
+        .map(|(_, args)| level(args))
+        .collect()
+}
+
+#[test]
+fn sliders_send_nothing_on_their_own() {
+    // verifies REQ_CTRL_SAFE
+    for (kind, default) in sliders() {
+        for row in SLIDER_ROWS {
+            let case = format!("{kind:?} {default:?} {row}");
+            let mut harness = slider_harness(kind.clone(), default.clone(), row);
+            let quiet = |harness: &mut Harness<'_, State>, after: &str| {
+                assert_eq!(sent(harness), [], "{case}: {after}");
+                assert_eq!(level(harness), default, "{case}: {after}");
+                assert!(harness.query_by_label("Changed").is_none(), "{case}");
+            };
+            quiet(&mut harness, "shown");
+            for recording in [false, true] {
+                harness.state_mut().invoker.recording = recording;
+                harness.run_steps(3);
+            }
+            quiet(&mut harness, "recording");
+            harness.state_mut().invoker.connected.clear();
+            harness.run_steps(3);
+            let connected = &mut harness.state_mut().invoker.connected;
+            connected.insert(String::new());
+            harness.run_steps(3);
+            quiet(&mut harness, "reconnected");
+            let announced = harness.state().model.actions.announced("", "level");
+            let announced = announced.expect("announced").clone();
+            for enabled in [false, true] {
+                let descriptor = ActionDescriptor {
+                    enabled,
+                    ..announced.clone()
+                };
+                harness.state_mut().model.actions.set("", vec![descriptor]);
+                harness.run_steps(3);
+            }
+            quiet(&mut harness, "enabled");
+        }
+    }
+}
+
+#[test]
+fn sliders_send_what_they_show_once_operated() {
+    // verifies REQ_CTRL_VIEW
+    use egui::accesskit::Role::{Slider, SpinButton};
+    type Operate = fn(&mut Harness<'static, State>);
+    // whether it sends once, or while dragged
+    let operations: [(&str, bool, Operate); 4] = [
+        ("drag", false, |harness| {
+            let rail = harness.get_by_role(Slider).rect();
+            drag_through(harness, &[rail.center(), rail.right_center()]);
+        }),
+        ("click", true, |harness| {
+            let rail = harness.get_by_role(Slider).rect();
+            let at = rail.lerp_inside(egui::vec2(0.75, 0.5));
+            drag_through(harness, &[at]);
+        }),
+        ("arrow key", true, |harness| {
+            harness.get_by_role(Slider).focus();
+            harness.run_steps(2);
+            harness.key_press(egui::Key::ArrowRight);
+        }),
+        ("enter", true, |harness| {
+            harness.get_by_role(SpinButton).click();
+            harness.run_steps(2);
+            harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+            harness.get_by_role(SpinButton).type_text("1");
+            harness.run_steps(2);
+            harness.key_press(egui::Key::Enter);
+        }),
+    ];
+    for (kind, default) in sliders() {
+        for row in SLIDER_ROWS {
+            for (operation, once, operate) in operations {
+                let case = format!("{kind:?} {default:?} {row} {operation}");
+                let mut harness = slider_harness(kind.clone(), default.clone(), row);
+                sent(&mut harness);
+                operate(&mut harness);
+                harness.run_steps(3);
+                let now = harness.ctx.input(|input| input.time);
+                harness.state_mut().invoker.update(now + DRAG_INTERVAL);
+                let shown = level(&harness);
+                assert_ne!(shown, default, "{case}");
+                let slider = Param {
+                    default: None,
+                    ..named("p", kind.clone())
+                };
+                assert_eq!(fit(&slider, &shown), Some(shown.clone()), "{case}");
+                if row == "form" {
+                    assert_eq!(sent(&mut harness), [], "{case}");
+                    click(&mut harness, &format!("{PAPER_PLANE_RIGHT} Send"));
+                }
+                let values = sent_levels(&mut harness);
+                assert_eq!(values.last(), Some(&shown), "{case}");
+                assert!(values.len() == 1 || !once, "{case}: {values:?}");
+                assert!(values.windows(2).all(|two| two[0] != two[1]), "{case}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_number_typed_beside_a_slider_is_no_drag_when_its_handle_is_pressed() {
+    // verifies REQ_CTRL_TYPED
+    use egui::accesskit::Role::{Slider, SpinButton};
+    let mut harness = slider_harness(percent(), Data::Uint(0), "alone");
+    harness.get_by_role(SpinButton).click();
+    harness.run_steps(2);
+    harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    harness.get_by_role(SpinButton).type_text("50");
+    harness.run_steps(2);
+    // the handle is at the left end, so the press does not move it
+    let handle = harness.get_by_role(Slider).rect().left_center();
+    drag_through(&mut harness, &[handle]);
+    assert_eq!(sent(&mut harness), []);
+    assert_eq!(level(&harness), Data::Uint(50));
+    harness.get_by_label("Changed");
+}
+
+#[test]
+fn a_number_shows_in_full_and_enter_alone_changes_nothing() {
+    // verifies REQ_CTRL_TYPED, REQ_CTRL_VIEW
+    use egui::accesskit::Role::{Label, SpinButton};
+    let stepped = |max| ParamKind::Float {
+        min: Some(0.0),
+        max,
+        step: Some(0.1),
+    };
+    for (kind, number, text) in [
+        (ratio(), 0.0004, "0.0004"),
+        (ratio(), 2.5e-7, "2.5e-7"),
+        (ratio(), 12.0, "12.0"),
+        // whole numbers a 32 bit float holds, of which it needs fewer digits, and larger
+        (ratio(), 134_217_728.0, "134217728.0"),
+        (ratio(), -2_147_483_648.0, "-2147483648.0"),
+        (ratio(), 9_007_199_254_740_991.0, "9007199254740991.0"),
+        (ratio(), 1.23456789, "1.23456789"),
+        // a 32 bit float of the target, and the noise of adding floats
+        (ratio(), f64::from(1.2f32), "1.2"),
+        (ratio(), 0.1 + 0.2, "0.3"),
+        (stepped(None), 1.23, "1.23"),
+        (stepped(None), 2.0, "2.0"),
+        (stepped(Some(5.0)), 1.23, "1.23"),
+        (gain(), 0.123456789, "0.123456789"),
+    ] {
+        let mut harness = slider_harness(kind, Data::Float(number), "alone");
+        let field = harness.get_by_role(SpinButton);
+        assert_eq!(field.value().as_deref(), Some(text));
+        for leave in ["enter", "click"] {
+            harness.get_by_role(SpinButton).click();
+            harness.run_steps(2);
+            if leave == "enter" {
+                harness.key_press(egui::Key::Enter);
+            } else {
+                harness
+                    .get_by(|node| node.role() == Label && node.value().as_deref() == Some("level"))
+                    .click();
+            }
+            harness.run_steps(3);
+            assert!(!harness.get_by_role(SpinButton).is_focused());
+            assert_eq!(sent(&mut harness), [], "{text}: {leave}");
+            assert_eq!(level(&harness), Data::Float(number), "{text}: {leave}");
+            assert!(harness.query_by_label("Changed").is_none(), "{text}");
+        }
+    }
+}
+
 /// Receives the value at `path` from the connection without a name, while not
 /// recording.
 fn receive(
@@ -947,34 +1206,87 @@ fn rejected_values_go_back() {
 fn a_dragged_slider_goes_back_only_once_let_go() {
     // verifies REQ_CTRL_FEEDBACK, REQ_CTRL_VIEW
     let mut harness = harness(vec![action("level", vec![named("p", percent())])]);
-    let input = |harness: &egui_kittest::Harness<'_, State>| {
-        let key = (ActionId::new("", "level"), "p".to_owned());
-        harness.state().invoker.inputs[&key].clone()
-    };
     let rect = harness.get_by_role(egui::accesskit::Role::Slider).rect();
-    let press = |pos, pressed| egui::Event::PointerButton {
-        pos,
-        button: egui::PointerButton::Primary,
-        pressed,
-        modifiers: egui::Modifiers::NONE,
-    };
     harness.event(egui::Event::PointerMoved(rect.left_center()));
-    harness.event(press(rect.left_center(), true));
+    press(&mut harness, rect.left_center(), true);
     harness.run_steps(1);
     harness.event(egui::Event::PointerMoved(rect.center()));
     harness.run_steps(2);
-    let dragged = input(&harness);
+    let dragged = level(&harness);
     assert_ne!(dragged, Data::Uint(0));
     assert_eq!(sent(&mut harness).len(), 1);
     // rejected while still held: the slider stays and says nothing yet
     answer(&mut harness, 0, Err("too high"));
-    assert_eq!(input(&harness), dragged);
+    assert_eq!(level(&harness), dragged);
     assert!(harness.query_by_label_contains("rejected").is_none());
-    harness.event(press(rect.center(), false));
+    press(&mut harness, rect.center(), false);
     harness.run_steps(3);
-    assert_eq!(input(&harness), Data::Uint(0));
+    assert_eq!(level(&harness), Data::Uint(0));
     assert!(sent(&mut harness).is_empty());
     harness.get_by_label_contains("rejected: too high");
+}
+
+#[test]
+fn a_slider_disabled_while_dragged_is_let_go() {
+    // verifies REQ_CTRL_FEEDBACK, REQ_CTRL_SAFE
+    let mut harness = stepped_harness(vec![action("level", vec![named("p", percent())])], 0.01);
+    let rail = harness.get_by_role(egui::accesskit::Role::Slider).rect();
+    harness.hover_at(rail.left_center());
+    press(&mut harness, rail.left_center(), true);
+    harness.run_steps(1);
+    for to in [rail.center(), rail.right_center()] {
+        harness.hover_at(to);
+        harness.run_steps(1);
+    }
+    // the first value is sent and the second held back when the target gets busy
+    let first = sent_levels(&mut harness);
+    assert_eq!(first.len(), 1);
+    let busy = ActionDescriptor {
+        enabled: false,
+        ..action("level", vec![named("p", percent())])
+    };
+    harness.state_mut().model.actions.set("", vec![busy]);
+    harness.run_steps(2);
+    let now = harness.ctx.input(|input| input.time);
+    harness.state_mut().invoker.update(now + DRAG_INTERVAL);
+    assert_eq!(sent(&mut harness), []);
+    // it shows what the target got, and once refused what it had before
+    assert_eq!(level(&harness), first[0]);
+    answer(&mut harness, 0, Err("busy"));
+    press(&mut harness, rail.right_center(), false);
+    harness.run_steps(3);
+    assert_eq!(level(&harness), Data::Uint(0));
+}
+
+#[test]
+fn a_draft_stays_while_the_action_is_disabled() {
+    // verifies REQ_CTRL_TYPED
+    use egui::accesskit::Role::{CheckBox, Label, SpinButton};
+    // also after another input was sent, which keeps no input held
+    for click_first in [false, true] {
+        let mut harness = slider_harness(ratio(), Data::Float(1.0), "on change");
+        if click_first {
+            harness.get_by_role(CheckBox).click();
+            harness.run_steps(8);
+            assert_eq!(sent(&mut harness).len(), 1);
+        }
+        harness.get_by_role(SpinButton).click();
+        harness.run_steps(2);
+        harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        harness.get_by_role(SpinButton).type_text("5");
+        harness.run_steps(2);
+        harness
+            .get_by(|node| node.role() == Label && node.value().as_deref() == Some("level"))
+            .click();
+        harness.run_steps(8);
+        for recording in [false, true] {
+            harness.state_mut().invoker.recording = recording;
+            harness.run_steps(3);
+            let case = format!("clicked first: {click_first}, recording: {recording}");
+            assert_eq!(level(&harness), Data::Float(5.0), "{case}");
+        }
+        assert_eq!(sent(&mut harness), []);
+    }
 }
 
 #[test]
@@ -1098,6 +1410,19 @@ fn typed_values_are_sent_on_enter() {
             ("125", Data::Float(125.0)),
             Some(("12", Data::Float(12.0))),
         ),
+        // the numbers beside sliders
+        (
+            percent(),
+            SpinButton,
+            ("50", Data::Uint(50)),
+            Some(("12", Data::Uint(12))),
+        ),
+        (
+            gain(),
+            SpinButton,
+            ("0.25", Data::Float(0.25)),
+            Some(("0.5", Data::Float(0.5))),
+        ),
     ];
     for (kind, role, (text, value), draft) in rows {
         let mut harness = harness(vec![action("poke", vec![named("v", kind)])]);
@@ -1140,10 +1465,12 @@ fn typed_values_are_sent_on_enter() {
         enter(&mut harness);
         assert!(sent(&mut harness).is_empty(), "{text}");
         // text that is no number is dropped
-        click_field(&mut harness, role);
-        type_in(&mut harness, role, "x");
-        enter(&mut harness);
-        assert!(sent(&mut harness).is_empty(), "{text}");
+        for dropped in ["x", "nan", "1e999"] {
+            click_field(&mut harness, role);
+            type_in(&mut harness, role, dropped);
+            enter(&mut harness);
+            assert!(sent(&mut harness).is_empty(), "{text}: {dropped}");
+        }
     }
 
     // in a form with a Send button the parameter gets the dot
