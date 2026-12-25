@@ -15,6 +15,7 @@ import cbor2
 import pytest
 
 import blip_outpost
+import blip_outpost.outpost as outpost_module
 from blip_outpost import Outpost
 from blip_outpost.proto import Message
 from blip_outpost.recording import read_frames
@@ -106,6 +107,19 @@ def test_a_script_sending_without_a_pause_leaves_time_for_blip(tmp_path):
     assert values == list(range(sent))
 
 
+async def test_a_blip_does_not_fall_behind_a_thread_that_sends_too_fast(caplog):
+    # verifies REQ_OUTPOST_QUEUE
+    async with Outpost(port=free_port()) as outpost:
+        async with connect(outpost.port) as ws:
+            await messages_until(ws, "Hello")
+            # more than the queue of a blip holds, passed on before it is sent any
+            thread = threading.Thread(target=lambda: [outpost.value("count", i) for i in range(15_000)])
+            thread.start()
+            thread.join()
+            await asyncio.sleep(0.5)
+    assert "does not keep up" in caplog.text
+
+
 async def test_what_the_event_loop_sends_goes_after_what_a_thread_sent_before():
     # verifies REQ_OUTPOST_ACTIONS_CHANGE
     async with Outpost(port=free_port()) as outpost:
@@ -120,13 +134,14 @@ async def test_what_the_event_loop_sends_goes_after_what_a_thread_sent_before():
     assert [actions[0]["enabled"] for actions in announced] == [False, True]
 
 
-async def test_what_an_action_sent_goes_before_its_result():
+async def test_what_an_action_sent_goes_before_its_result(monkeypatch):
     # verifies REQ_OUTPOST_PROTOCOL
+    # a message at a time: more waits when the action returns than is passed on at once
+    monkeypatch.setattr(outpost_module, "FLUSH_SEC", 0.0)
     loop = asyncio.get_running_loop()
     async with Outpost(port=free_port()) as outpost:
         @outpost.action("fill")
         def fill() -> None:
-            # more waits when the action returns than the outpost passes on at once
             loop.call_soon_threadsafe(time.sleep, 0.3)
             for i in range(2000):
                 outpost.value("count", i)
