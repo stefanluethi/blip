@@ -228,7 +228,14 @@ impl<'a> Held<'a> {
                     last.value = None;
                 }
                 _ if full => {
-                    more_from = Some(time);
+                    // a time goes whole to the next answer, unless it fills this one
+                    more_from = match runs.partition_point(|run| run.start < time) {
+                        0 => Some(time.saturating_add(1)),
+                        earlier => {
+                            runs.truncate(earlier);
+                            Some(time)
+                        }
+                    };
                     break;
                 }
                 _ => runs.push(Run {

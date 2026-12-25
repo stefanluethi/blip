@@ -97,7 +97,9 @@ impl Counts {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Runs {
     pub runs: Vec<Run>,
-    /// The time in nanoseconds the first run left out starts at, if the limit cut them.
+    /// The time in nanoseconds to go on from if the limit cut them, where the first run
+    /// left out starts. The runs that start at one time are not split between two
+    /// answers, unless more than the limit do: then the rest of them is left out.
     pub more_from: Option<u64>,
 }
 
