@@ -345,8 +345,10 @@ fn saved_shares(layout: &Layout) -> Vec<f32> {
 
 #[test]
 fn dragging_the_line_between_two_views_resizes_them_and_is_saved() {
-    // verifies REQ_LAY_SPLIT
-    let (layout, _, plot, logs) = default_layout();
+    // verifies REQ_LAY_SPLIT, REQ_LAY_UNDO
+    let (mut layout, tab, plot, logs) = default_layout();
+    let table = layout.add_view_into(tab, ViewType::Table);
+    layout.delete(table);
     let layout = Rc::new(RefCell::new(layout));
     let mut harness = center_harness(layout.clone());
     harness.run();
@@ -356,6 +358,7 @@ fn dragging_the_line_between_two_views_resizes_them_and_is_saved() {
     };
     let (top, bottom) = rects();
     assert_eq!(saved_shares(&layout.borrow()), [1.0, 1.0]);
+    assert!(layout.borrow().can_undo_delete());
 
     let line = egui::pos2(top.center().x, (top.bottom() + bottom.top()) / 2.0);
     let to = line + egui::vec2(0.0, 100.0);
@@ -379,6 +382,8 @@ fn dragging_the_line_between_two_views_resizes_them_and_is_saved() {
     assert!((shares[0] / shares[1] - ratio).abs() < 0.05, "{shares:?}");
     let (loaded, _) = through_json(&layout.borrow());
     assert_eq!(saved_shares(&loaded), shares);
+    // undoing the delete before it would lose the sizes
+    assert!(!layout.borrow().can_undo_delete());
 }
 
 #[test]
