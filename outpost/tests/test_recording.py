@@ -45,6 +45,22 @@ def test_recordings_are_a_header_and_the_frames(tmp_path):
     assert list(read_frames(path)) == frames()
 
 
+async def test_messages_sent_while_the_file_is_written_keep_their_order(tmp_path, monkeypatch):
+    # verifies REQ_OUTPOST_RECORD
+    monkeypatch.setattr("blip_outpost.recording.FLUSH_INTERVAL_SEC", 0)
+    path = tmp_path / "test.blip"
+    writer = RecordingWriter(path)
+    flusher = asyncio.create_task(writer.flush_regularly())
+    sent = [Message.create_value("speed", i, timestamp_ns=i).encode_cbor() for i in range(20_000)]
+    for i, frame in enumerate(sent):
+        writer.write(frame)
+        if i % 100 == 0:
+            await asyncio.sleep(0)
+    flusher.cancel()
+    writer.close()
+    assert list(read_frames(path)) == sent
+
+
 def test_a_cut_off_recording_is_read_up_to_the_cut(tmp_path):
     # verifies REQ_OUTPOST_REPLAY
     path = tmp_path / "test.blip"
