@@ -350,7 +350,7 @@ outpost
    * Fixed: an action for a target of ``blip-outpost udp --listen`` reaches the
      target. It closed the socket, and no more data arrived.
    * Fixed: ``blip-outpost tcp`` connects again to a target that lost its power or
-     its network, after about 8 seconds without an answer, and with ``--listen``
+     its network, after about 10 seconds without an answer, and with ``--listen``
      actions go on working when a target connects again before its old connection
      ended.
    * Fixed: a damaged message of a target no longer takes the messages around it

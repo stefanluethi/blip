@@ -4,6 +4,7 @@ TCP or UDP, e.g. firmware using sonde."""
 import asyncio
 import logging
 import socket
+from contextlib import suppress
 from functools import partial
 from typing import Dict, Optional
 
@@ -24,12 +25,20 @@ MAX_PENDING_BYTES = 16 * 1024 * 1024
 
 
 def _probe(writer: asyncio.StreamWriter) -> None:
-    """Has the system probe the idle connection of `writer` and end it after some 8 s
-    without an answer: a target that lost its power or network does not close it."""
+    """Has the system end the connection of `writer` after some 8 s without an answer: a
+    target that lost its power or network does not close it."""
     sock = writer.get_extra_info("socket")
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
-    # macOS calls the first TCP_KEEPALIVE; the default is two hours
-    for name, value in (("TCP_KEEPIDLE", 5), ("TCP_KEEPALIVE", 5), ("TCP_KEEPINTVL", 1), ("TCP_KEEPCNT", 3)):
+    options = {
+        # macOS calls the first TCP_KEEPALIVE; the default is two hours
+        "TCP_KEEPIDLE": 5,
+        "TCP_KEEPALIVE": 5,
+        "TCP_KEEPINTVL": 1,
+        "TCP_KEEPCNT": 3,
+        # ms: Linux does not probe while an action it sent is not acknowledged
+        "TCP_USER_TIMEOUT": 8000,
+    }
+    for name, value in options.items():
         if hasattr(socket, name):
             sock.setsockopt(socket.IPPROTO_TCP, getattr(socket, name), value)
 
@@ -128,7 +137,9 @@ class SocketPassthrough:
             if self.writer is writer:
                 self.writer = None
             writer.close()
-            await writer.wait_closed()
+            # raises the error that ended the connection again
+            with suppress(OSError):
+                await writer.wait_closed()
 
     def clock(self, host: str) -> TargetClock:
         """The time of the target at `host`."""
