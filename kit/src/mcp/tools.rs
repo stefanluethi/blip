@@ -598,7 +598,9 @@ fn open_recording<S: Ingest + Store + Default>(
     for id in ids {
         session.remove_source(id);
     }
-    let mut store = S::default();
+    // drops the data but keeps the memory limit
+    let mut store = std::mem::take(&mut session.store);
+    store.reset();
     reader.read(|| true, &mut store);
     let (recorder, loaded) = reader.finish();
     session.start_fresh(store, recorder);
