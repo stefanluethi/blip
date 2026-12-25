@@ -136,6 +136,8 @@ fn zoom(time: &mut TimeRange, scale: &Scale, x: f32, factor: f64) {
         time.overview = None;
         return;
     }
+    // less than asked for at the shortest, to stay around `x`
+    let factor = duration / from_duration;
     let t = scale.t_at(x).clamp(first, latest);
     let start = clamp_within(t - (t - from_start) * factor, first, latest - duration);
     time.overview = Some(Overview {

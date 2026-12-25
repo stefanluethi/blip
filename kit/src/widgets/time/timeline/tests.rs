@@ -465,6 +465,28 @@ fn the_filling_newest_bin_does_not_rescale_the_bars() {
 }
 
 #[test]
+fn zooming_in_at_the_shortest_span_changes_nothing() {
+    // verifies REQ_VIS_TIMELINE_ZOOM
+    let overview = Some(Overview {
+        start: 50.0,
+        duration: MIN_WINDOW,
+        follows: false,
+    });
+    let mut time = TimeRange {
+        span: Some((0.0, 100.0)),
+        overview,
+        ..TimeRange::default()
+    };
+    let scale = Scale {
+        x: egui::Rangef::new(0.0, 100.0),
+        start: 50.0,
+        duration: MIN_WINDOW,
+    };
+    zoom(&mut time, &scale, 75.0, 0.5);
+    assert_eq!(time.overview, overview);
+}
+
+#[test]
 fn long_runs_without_samples_are_gaps() {
     // verifies REQ_VIS_TIMELINE
     // 70 samples in 10 seconds: a gap lasts 10 / 70 * 10 s, three bins of 0.5 s
