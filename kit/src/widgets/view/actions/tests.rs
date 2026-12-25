@@ -67,6 +67,10 @@ fn inputs_start_from_the_readback_the_default_or_the_lowest_value() {
     assert_eq!(initial(&speed, Some(Data::Float(1432.4))), Data::Uint(1432));
     // a readback that does not fit is ignored
     assert_eq!(initial(&speed, Some(Data::from("fast"))), Data::Uint(1500));
+    let mut offset = param(ratio());
+    offset.default = Some(Data::Float(1.0));
+    let not_ready = Some(Data::Float(f64::NAN));
+    assert_eq!(initial(&offset, not_ready), Data::Float(1.0));
     let level = param(choice(&["info", "warn"]));
     assert_eq!(initial(&level, None), Data::from("info"));
     let ratio = param(ParamKind::Float {
