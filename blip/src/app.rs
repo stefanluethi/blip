@@ -315,6 +315,12 @@ impl App {
                 if let Some(problem) = app.presets.take_problem() {
                     app.toasts.warning(problem);
                 }
+                #[cfg(not(target_arch = "wasm32"))]
+                if let Some(folder) = eframe::storage_dir("blip")
+                    && let Some(problem) = put_unread_aside(storage, &folder.join("app.ron"))
+                {
+                    app.toasts.warning(problem);
+                }
                 app.show_preset();
                 app
             }
@@ -1103,6 +1109,24 @@ impl eframe::App for App {
         self.presets
             .save(|key, value| storage.set_string(key, value));
     }
+}
+
+/// Puts the `file` of the storage of eframe aside if eframe could not read it, e.g. as
+/// it was cut off: eframe then starts with an empty `storage` and overwrites it with the
+/// next save. Returns what to tell the user.
+#[cfg(not(target_arch = "wasm32"))]
+fn put_unread_aside(storage: &dyn eframe::Storage, file: &std::path::Path) -> Option<String> {
+    // every save writes the state of the app
+    if storage.get_string(eframe::APP_KEY).is_some() || !file.exists() {
+        return None;
+    }
+    let problem = "The kept presets cannot be read: blip starts with the default preset";
+    // renamed, not copied, as the disk may be full
+    let renamed = std::fs::rename(file, file.with_extension("ron.unread"));
+    Some(match renamed {
+        Ok(()) => format!("{problem} and keeps the unread presets aside in app.ron.unread"),
+        Err(error) => format!("{problem}, {} cannot be kept: {error}", file.display()),
+    })
 }
 
 /// The widest the Presets menu button with the name of the active preset gets, longer
