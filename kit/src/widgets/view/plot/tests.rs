@@ -408,6 +408,11 @@ fn steps_hold_each_value() {
         stepped,
         [[0.0, 1.0], [1.0, 1.0], [1.0, 0.0], [3.0, 0.0], [3.0, 1.0]]
     );
+    // a null is the next sample: the value holds until its time, where the line ends
+    assert_eq!(
+        steps(&[[0.0, 1.0], [2.0, f64::NAN]])[..2],
+        [[0.0, 1.0], [2.0, 1.0]]
+    );
 }
 
 /// `a` is 1.5 V every second, `b` 2 until 20 s and null from 21 s, `c` never received.

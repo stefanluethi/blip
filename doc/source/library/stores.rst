@@ -93,7 +93,9 @@ What the widgets ask:
 * The plot asks for the shown time range as buckets of time, two for each pixel of
   its width, and draws the samples as they are (``raw``) when the buckets hold
   four or fewer on average. It asks ``at`` for the sample before and after the
-  range, so that the curve reaches its edges.
+  range, so that the curve reaches its edges, and for the first and the last
+  sample of a bucket that has both values and gaps, so that the curve breaks
+  where the gap is.
 * Tooltips, tables and the cursor ask ``at`` for the time they show.
 * The stats, the distributions and the box plots ask for the numbers of the
   shown range with ``scan`` and compute from them.

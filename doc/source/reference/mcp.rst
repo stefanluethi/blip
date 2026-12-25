@@ -199,8 +199,8 @@ the result of a range of a **numeric trace** is ``path``, ``samples`` (in the
 range, those without a value too), ``points`` (``[t, value]``, ``null`` for a
 gap) and ``thinned``, whether ``points`` has fewer than ``samples``. The points
 are the samples themselves when there are at most ``max_points``, else the
-first, lowest, highest and last sample of each of ``max_points / 5`` parts of
-the time, with a ``null`` point where a part has a gap, as the plot draws.
+first, lowest, highest and last sample of each of ``max_points / 6`` parts of
+the time, with a ``null`` point where a gap is, as the plot draws.
 Open ends of the range are those of the data. For a **bool, a trace with labels
 or a text**: ``changes`` (``[t, value]`` where the value differs from the one
 before, a label for a labelled number), at most ``max_points``, ``more`` and,

@@ -30,16 +30,37 @@ pub struct M4 {
 impl M4 {
     /// The points of a curve through the buckets of one lane, in seconds since
     /// `origin`: the selectors of each bucket by their time, those of one time in the
-    /// order first, min, max, last, each sample once, after a NaN at the start of a
-    /// bucket with a gap.
+    /// order first, min, max, last, each sample once. A NaN breaks it where a bucket has
+    /// a gap: before its values, after them or among them, as `store` holds the first
+    /// and the last sample of the bucket at `path`, the last bucket up to `end`. So a
+    /// bucket has six points at most.
     #[cfg(any(feature = "widgets", feature = "mcp"))]
-    pub(crate) fn curve(&self, origin: u64) -> Vec<[f64; 2]> {
+    pub(crate) fn curve(
+        &self,
+        (store, path): (&dyn super::Store, &str),
+        end: u64,
+        origin: u64,
+    ) -> Vec<[f64; 2]> {
+        use super::Pick;
         use crate::store::time_base::seconds_since;
-        let mut points = Vec::with_capacity(self.starts.len() * 5);
-        for (bucket, (&start, &gaps)) in self.starts.iter().zip(&self.gaps).enumerate() {
-            if gaps > 0 {
-                points.push([seconds_since(origin, start), f64::NAN]);
-            }
+        let gap_at = |time, pick| {
+            let sample = store.at(path, time, pick)?;
+            let is_gap = !sample.value.number().as_f64().is_finite();
+            is_gap.then(|| [seconds_since(origin, sample.time), f64::NAN])
+        };
+        let mut points: Vec<[f64; 2]> = Vec::with_capacity(self.starts.len() * 5);
+        for (bucket, &start) in self.starts.iter().enumerate() {
+            let (before, after) = match (self.gaps[bucket], self.count[bucket]) {
+                (0, _) => (None, None),
+                (_, 0) => (Some([seconds_since(origin, start), f64::NAN]), None),
+                _ => {
+                    let stop = self.starts.get(bucket + 1).map_or(end, |next| next - 1);
+                    let first = gap_at(start, Pick::AtOrAfter);
+                    (first, gap_at(stop, Pick::AtOrBefore))
+                }
+            };
+            points.extend(before);
+            let first = points.len();
             let mut selected =
                 [&self.first, &self.min, &self.max, &self.last].map(|list| list[bucket]);
             // stable, so that the first comes first and the last last among samples of
@@ -53,6 +74,12 @@ impl M4 {
                     last = Some(selected);
                 }
             }
+            // among the values: the lines to the first and from the last stay
+            let among = self.gaps[bucket] > 0 && before.is_none() && after.is_none();
+            if let Some(&[time, _]) = points.get(first).filter(|_| among) {
+                points.insert(first + 1, [time, f64::NAN]);
+            }
+            points.extend(after);
         }
         points
     }

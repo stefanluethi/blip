@@ -85,6 +85,63 @@ fn a_curve_keeps_a_spike_among_samples_of_one_time() {
     for value in [0.0, 100.0, 0.0] {
         append(&mut store.traces, 5, "x", Data::Float(value));
     }
-    let curve = store.m4("x", (0, 10), Every::All).unwrap().curve(0);
+    let m4 = store.m4("x", (0, 10), Every::All).unwrap();
+    let curve = m4.curve((&store, "x"), 10, 0);
     assert_eq!(curve, [[5e-9, 0.0], [5e-9, 100.0], [5e-9, 0.0]]);
+}
+
+#[cfg(any(feature = "widgets", feature = "mcp"))]
+#[test]
+fn a_null_breaks_a_curve_of_buckets_where_it_is_among_the_values() {
+    // verifies REQ_VIS_PLOT_M4
+    use crate::proto::Data;
+    use crate::store::testing::append;
+    use crate::store::{Every, MemoryStore, Store};
+    const S: u64 = 1_000_000_000;
+    // samples in buckets of 10 s, the last value after an empty one, and their curve
+    type Points = &'static [(u64, Option<f64>)];
+    let cases: [(Points, Points); 5] = [
+        // the last of its bucket: no line across the time without samples after it
+        (
+            &[(1, Some(1.0)), (12, Some(2.0)), (13, None), (35, Some(3.0))],
+            &[(1, Some(1.0)), (12, Some(2.0)), (13, None), (35, Some(3.0))],
+        ),
+        // the first: the line goes on after it
+        (
+            &[(1, Some(1.0)), (12, None), (13, Some(2.0)), (35, Some(3.0))],
+            &[(1, Some(1.0)), (12, None), (13, Some(2.0)), (35, Some(3.0))],
+        ),
+        // among the values: the lines to and from the bucket stay
+        (
+            &[(1, Some(1.0)), (12, Some(2.0)), (13, None), (14, Some(4.0))],
+            &[(1, Some(1.0)), (12, Some(2.0)), (12, None), (14, Some(4.0))],
+        ),
+        // at both ends, also of the last bucket
+        (
+            &[(32, None), (33, Some(2.0)), (34, None)],
+            &[(32, None), (33, Some(2.0)), (34, None)],
+        ),
+        // a bucket of nulls only
+        (
+            &[(1, Some(1.0)), (12, None), (13, None), (35, Some(3.0))],
+            &[(1, Some(1.0)), (10, None), (35, Some(3.0))],
+        ),
+    ];
+    for (samples, expected) in cases {
+        let mut store = MemoryStore::default();
+        for &(second, value) in samples {
+            let value = value.map_or(Data::Null, Data::Float);
+            append(&mut store.traces, second * S, "x", value);
+        }
+        let every = Every::Step {
+            step: 10 * S,
+            offset: 0,
+        };
+        let m4 = store.m4("x", (0, 39 * S), every).unwrap();
+        let curve = m4.curve((&store, "x"), 39 * S, 0);
+        let points: Vec<(u64, Option<f64>)> = (curve.into_iter())
+            .map(|[x, y]| (x as u64, Some(y).filter(|y| !y.is_nan())))
+            .collect();
+        assert_eq!(points, expected, "{samples:?}");
+    }
 }

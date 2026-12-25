@@ -66,7 +66,7 @@ The tools
   :doc:`/library/stores`) and keep no column. The samples of a range are counted
   by the ``m4`` of the whole range. The
   points of a numeric trace are the ``raw`` samples when they fit in
-  ``max_points``, else the selectors first, min, max and last of ``max_points / 5``
+  ``max_points``, else the selectors first, min, max and last of ``max_points / 6``
   buckets, the ``M4`` the plot draws with, which keeps the extremes of each
   bucket and its gaps. The changes of a bool, label or text are its ``runs``
   with a limit, and ``at`` is the sample at or before the time.

@@ -648,7 +648,8 @@ fn smallest_step(start: u64, stop: u64) -> u64 {
 
 /// The points of the numeric trace at `path` in `range` nanoseconds, in seconds since
 /// `origin`: its samples if they are at most `max_points`, else the selectors of
-/// `max_points / 5` buckets of time, which with a gap each stay within it.
+/// `max_points / 6` buckets of time, which with a gap before and after the values of
+/// each stay within it.
 fn points(
     store: &dyn Store,
     path: &str,
@@ -667,10 +668,10 @@ fn points(
         };
         return rows.samples.iter().map(point).collect();
     }
-    let every = Every::Count((max_points / 5).max(1));
+    let every = Every::Count((max_points / 6).max(1));
     let m4 = checked::m4(store, path, range, every, 1);
-    let mut points = m4.map_or_else(Vec::new, |m4| m4.curve(origin));
-    // one bucket of 4 points at most
+    let mut points = m4.map_or_else(Vec::new, |m4| m4.curve((store, path), stop, origin));
+    // one bucket of 4 or 5 points at most
     points.truncate(max_points);
     points
 }
