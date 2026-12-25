@@ -259,6 +259,9 @@ class OutpostServer:
             await self.invoke(path, args)
         except ActionError as e:
             error = str(e) or "rejected"
+        except asyncio.CancelledError:
+            # what the action awaited was cancelled, or the server stops and its clients are gone
+            error = "cancelled"
         except Exception as e:
             logger.exception(f"Invoking '{path}' failed")
             error = f"{type(e).__name__}: {e}"

@@ -321,6 +321,21 @@ async def test_a_slow_action_holds_up_only_its_own_invocations():
         assert target.calls == [("enable", False), ("slow", 0), ("slow", 1)]
 
 
+async def test_an_action_that_ends_cancelled_is_rejected():
+    # verifies REQ_CTRL_FEEDBACK
+    async def move() -> None:
+        task = asyncio.create_task(asyncio.sleep(10))
+        # e.g. by an action that stops the movement
+        task.cancel()
+        await task
+
+    async with serve(Target(), 3989) as outpost:
+        outpost.actions.add("move", move)
+        async with websockets.connect("ws://127.0.0.1:3989/ws/test") as ws:
+            await ws.send(invoke(1, "move", {}))
+            assert await receive(ws, "ActionResult") == {"id": 1, "result": {"Err": "cancelled"}}
+
+
 def test_messages_are_told_apart_by_their_prefix():
     # verifies REQ_CTRL_FEEDBACK
     from blip_outpost.proto import ACTION_RESULT_PREFIX, ACTIONS_PREFIX, METADATA_PREFIX, Message
