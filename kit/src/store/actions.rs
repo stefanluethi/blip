@@ -160,6 +160,7 @@ struct Pending {
     readback: Option<String>,
     /// When it was sent.
     sent_at: f64,
+    args: Args,
 }
 
 /// Sends the invocations of actions and keeps track of their answers. Times are in
@@ -263,6 +264,7 @@ impl Invoker {
             action: action.clone(),
             readback: readback.map(str::to_owned),
             sent_at: now,
+            args: args.clone(),
         };
         self.pending.insert(id, pending);
         let latest = Latest {
@@ -298,6 +300,10 @@ impl Invoker {
             return;
         }
         let pending = self.pending.remove(&result.id).expect("pending");
+        if result.result.is_ok() {
+            // the target holds it also if it rejects the later ones, as it answers in order
+            self.accepted.insert(pending.action.clone(), pending.args);
+        }
         // only the latest invocation of an action shows
         let Some(latest) = self.latest.get_mut(&pending.action) else {
             return;
@@ -308,8 +314,6 @@ impl Invoker {
         match &result.result {
             Ok(()) => {
                 latest.outcome = Outcome::Accepted(now);
-                self.accepted
-                    .insert(pending.action.clone(), latest.args.clone());
                 let samples = model.readback_samples(pending.readback.as_deref());
                 self.readback_marks.insert(pending.action, samples);
             }
@@ -351,8 +355,7 @@ impl Invoker {
             self.send_dragged(&action, readback.as_deref(), args, now);
         }
 
-        // the latest invocation of each action keeps waiting for a late answer, the
-        // answers of earlier ones would change nothing
+        // only the latest invocation of each action keeps waiting for a late answer
         let expired: Vec<u32> = self
             .pending
             .iter()
