@@ -848,6 +848,24 @@ fn connect_to_a_closed_port_fails() {
     assert!(failed.contains("Cannot connect"), "{failed}");
 }
 
+#[test]
+fn a_connect_that_is_disconnected_before_it_opens_says_so() {
+    // verifies REQ_LIB_MCP_CONNECT
+    // takes the connection but never answers it
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = format!("ws://{}/ws", listener.local_addr().unwrap());
+    let mut server = server();
+    let mut session: Session = Session::default();
+    let args = json!({"url": address});
+    let mut connect = start(&mut server, &mut session, 0.0, "connect", args);
+    assert!(pending(&mut connect));
+    let args = json!({"name": "ws"});
+    let disconnect = start(&mut server, &mut session, 0.1, "disconnect", args);
+    assert_eq!(answer(disconnect).unwrap(), json!({}));
+    let closed = answer(connect).unwrap_err();
+    assert!(closed.contains("closed before it opened"), "{closed}");
+}
+
 fn param(name: &str) -> proto::Param {
     proto::Param {
         name: name.to_owned(),
