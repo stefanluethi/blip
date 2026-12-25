@@ -79,6 +79,9 @@ fn rejects_unsupported_items() {
     assert!(decode(&[0xa1, 0x01, 0x01]).is_err());
     // duplicate field
     assert!(decode(&[0xa2, 0x61, b'x', 0x01, 0x61, b'x', 0x02]).is_err());
+    // an array and a map that claim more elements than memory can hold
+    assert!(decode(&[0x9b, 0xff, 0, 0, 0, 0, 0, 0, 0]).is_err());
+    assert!(decode(&[0xbb, 0xff, 0, 0, 0, 0, 0, 0, 0]).is_err());
 }
 
 #[test]
