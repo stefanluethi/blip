@@ -507,6 +507,11 @@ pub(super) fn check<S: Ingest + Store>(
             if let Some(reason) = failure {
                 return Some(Err(format!("Cannot connect to {url}: {reason}")));
             }
+            if !(session.sources()).any(|(source, ..)| source == id) {
+                return Some(Err(format!(
+                    "The connection to {url} was closed before it opened"
+                )));
+            }
             late.then(|| {
                 session.remove_source(id);
                 Err(format!("{url} did not answer within {CONNECT_WAIT} s"))
