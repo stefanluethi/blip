@@ -106,7 +106,8 @@ The blip-outpost library and command line.
 
    The outpost shall send the messages of a recording file to blip unchanged,
    except that recorded actions are disabled, at the pace of their timestamps
-   or faster.
+   or faster. Of a file that is cut off or damaged, it shall send the messages
+   up to the damage.
 
 .. req:: Hello of the outpost
    :id: REQ_OUTPOST_HELLO
