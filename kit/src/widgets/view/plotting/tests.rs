@@ -108,3 +108,13 @@ fn an_index_axis_labels_only_the_indices_of_the_array() {
         );
     }
 }
+
+#[test]
+fn an_integer_a_float_holds_rounded_is_not_written_as_if_exact() {
+    // verifies REQ_VIS_TOOLTIP
+    let written = |value: f64| {
+        number_of(Some(NumberKind::Integer), value).format(Some(4), Default::default())
+    };
+    assert_eq!(written(-1_234_567.0), "-1234567");
+    assert_eq!(written(1.7e18), "1.7e18");
+}
