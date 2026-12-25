@@ -254,6 +254,22 @@ def test_wait_returns_and_stops_the_outpost_when_another_thread_stops_it():
     assert not outpost.serving
 
 
+def test_wait_does_not_stop_an_outpost_that_another_thread_started_anew():
+    # verifies REQ_OUTPOST_EXIT
+    outpost = Outpost(port=free_port()).start()
+
+    def restart() -> None:
+        outpost.stop()
+        outpost.start()
+
+    threading.Timer(0.1, restart).start()
+    outpost.wait()
+    try:
+        assert outpost.serving
+    finally:
+        outpost.stop()
+
+
 SCRIPT = """
 import sys
 from blip_outpost import Outpost

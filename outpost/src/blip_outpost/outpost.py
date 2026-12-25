@@ -242,7 +242,9 @@ class Outpost:
         except KeyboardInterrupt:
             pass
         finally:
-            self.stop()
+            # another thread may have stopped it and started it anew
+            if self._thread is thread:
+                self.stop()
 
     def __enter__(self) -> "Outpost":
         return self.start()
