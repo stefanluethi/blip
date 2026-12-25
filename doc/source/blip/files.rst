@@ -26,7 +26,9 @@ File menu
    began late are written anew. A recording you opened and save again is written unchanged, as it
    was opened. In the browser, the file is downloaded, and the menu item has
    no ellipsis, as it asks for nothing. blip tells *Saved <name>* in a notice;
-   with nothing recorded, :kbd:`Ctrl+S` says *Nothing recorded to save*.
+   with nothing recorded, :kbd:`Ctrl+S` says *Nothing recorded to save*. A file
+   you save over is replaced only once the new one is written beside it, so it
+   stays as it was if the disk is full.
 
 **Clear recording**
    Removes all received data but the latest trace metadata and actions of the targets,
