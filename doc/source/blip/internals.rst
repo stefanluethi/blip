@@ -859,7 +859,10 @@ choices follow it, but never infers success from it.
   announces the action. Sources may share a name, e.g. two connections without
   one; a request to a name goes to the open source of that name that announced
   its actions last, the set the user sees, else to the first open one.
-* ``receive`` matches an ``ActionResult`` to its pending invocation;
+* ``receive`` matches an ``ActionResult`` to its pending invocation. Only the
+  answer to the latest one of an action shows; the arguments of an earlier one
+  that was accepted are kept too, as the target holds them when the latest is
+  rejected;
   ``update`` marks invocations unanswered after five seconds and knows which
   sources are connected.
 * For readbacks, the invoker remembers how many readback samples there were

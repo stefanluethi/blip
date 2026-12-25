@@ -226,6 +226,22 @@ fn rejections_are_taken_once_and_accepted_arguments_kept() {
 }
 
 #[test]
+fn a_rejected_input_goes_back_to_what_an_earlier_invocation_set() {
+    // verifies REQ_CTRL_FEEDBACK
+    let mut invoker = Invoker::default();
+    let speed = unnamed("speed");
+    invoker.assume_accepted(&speed, args(1));
+    // dragged faster than the target answers
+    invoker.invoke_dragging(&speed, None, args(20), 0.0);
+    invoker.invoke_dragging(&speed, None, args(30), 0.2);
+    invoker.receive("", &answer(0, Ok(())), 0.3, &model(0));
+    assert_eq!(invoker.outcome(&speed, 0.3), Some(&Outcome::Pending));
+    invoker.receive("", &answer(1, Err("too fast")), 0.4, &model(0));
+    assert!(invoker.take_rejected(&speed));
+    assert_eq!(invoker.accepted(&speed), Some(&args(20)));
+}
+
+#[test]
 fn dragging_sends_at_most_every_interval_and_the_last_value() {
     let mut invoker = Invoker::default();
     let speed = unnamed("speed");
