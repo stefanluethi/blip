@@ -35,7 +35,7 @@ the native application.
    warnings shall disappear on their own, errors shall stay until the user
    closes them, also when more notices come than are shown at once, unless all
    of them are errors, and a notice shall be able to offer a button of its own such as
-   Undo. A notice repeated while it is shown shall be counted and shown for
+   Undo. One with a button shall also show beside as many errors. A notice repeated while it is shown shall be counted and shown for
    longer instead of stacked, unless it has a button.
 
 .. req:: Controls say what they do
