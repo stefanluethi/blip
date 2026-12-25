@@ -343,7 +343,8 @@ Trace in an ISR, send by DMA over a UART:
    static sonde::Queue adc_traces{adc_storage, &uptime_ns};
 
    void ADC_IRQHandler() {                             // producer
-       adc_traces.value("adc/raw", ADC1->DR);
+       // a copy, the register is volatile
+       adc_traces.value("adc/raw", std::uint16_t(ADC1->DR));
    }
 
    void comm_task() {                                  // consumer
