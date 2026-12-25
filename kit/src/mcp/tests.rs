@@ -1231,12 +1231,15 @@ fn record_and_open_recording() {
         (default, default)
     );
 
+    // the limit an application set stays
+    session.store.set_memory_limit(1 << 20);
     read(
         &mut server,
         &mut session,
         "open_recording",
         json!({"path": path_arg}),
     );
+    assert_eq!(session.store.memory_limit(), 1 << 20);
     assert!(*source.closed.borrow());
     assert_eq!(session.sources().count(), 0);
 
