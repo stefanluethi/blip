@@ -1139,6 +1139,45 @@ fn saving_without_a_change_does_not_write_the_state_again() {
 }
 
 #[test]
+fn two_windows_keep_the_presets_of_each_other() {
+    // verifies REQ_PERSIST_WINDOWS
+    let file = std::env::temp_dir().join(format!("blip-windows-{}.ron", std::process::id()));
+    // each has a storage of its own, written whole to the file they share
+    let save = |(app, storage): &mut (App, Storage)| {
+        eframe::App::save(app, storage);
+        std::fs::write(&file, ron::to_string(&storage.kept).unwrap()).unwrap();
+    };
+    let load = || {
+        let kept = kept_in(&file).unwrap_or_default();
+        let mut app = App {
+            presets: presets::Presets::load(|key| kept.get(key).cloned()),
+            state_file: Some(file.clone()),
+            ..App::default()
+        };
+        app.show_preset();
+        (app, Storage { kept, dirty: false })
+    };
+    let heatmap = |(app, _): &mut (App, Storage)| app.layout.select_named("Heatmap 1");
+    let mut first = load();
+    first.0.layout = layout::Layout::with_plot_and_logs();
+    save(&mut first);
+
+    // the second shows the same preset and is left alone while the first changes it
+    let mut second = load();
+    first.0.layout.add_view(view::ViewType::Heatmap);
+    save(&mut first);
+    save(&mut second);
+    assert!(!heatmap(&mut second) && heatmap(&mut load()));
+    // each adds one
+    first.0.presets.add_new("First".to_owned(), None);
+    save(&mut first);
+    second.0.presets.add_new("Second".to_owned(), None);
+    save(&mut second);
+    assert_eq!(load().0.presets.names()[1..], ["Second", "First"]);
+    std::fs::remove_file(&file).unwrap();
+}
+
+#[test]
 fn a_damaged_state_file_is_put_aside_and_told() {
     // verifies REQ_PERSIST_UNREAD
     let folder = std::env::temp_dir().join(format!("blip-state-{}", std::process::id()));

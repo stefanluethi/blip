@@ -11,6 +11,11 @@ preset and does not lose them, see :doc:`/help/troubleshooting`. The first
 start has one preset, *Default*, with an empty layout and a connection to an
 outpost on this machine.
 
+Several windows of blip, or several tabs of the browser, share the presets: what
+you change in one is kept, and the menu of the others offers it within a minute.
+A window goes on showing its active preset as it is. When you change the same
+preset in two windows, the one saved last stays.
+
 Presets menu
 ------------
 
