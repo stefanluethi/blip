@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import enum
 import threading
+import time
 from typing import Annotated, Any, AsyncIterator, Dict, List, Literal, Optional
 
 import cbor2
@@ -334,6 +335,23 @@ async def test_an_action_that_ends_cancelled_is_rejected():
         async with websockets.connect("ws://127.0.0.1:3989/ws/test") as ws:
             await ws.send(invoke(1, "move", {}))
             assert await receive(ws, "ActionResult") == {"id": 1, "result": {"Err": "cancelled"}}
+
+
+def test_overlapping_invocations_are_carried_out_after_a_restart():
+    # verifies REQ_CTRL_FEEDBACK, REQ_OUTPOST_SERVE
+    outpost = Outpost(port=3989)
+    outpost.actions.add("slow", lambda: time.sleep(0.1))
+
+    async def invoke_twice() -> List[Any]:
+        async with websockets.connect("ws://127.0.0.1:3989/ws/outpost") as ws:
+            for id in (1, 2):
+                await ws.send(invoke(id, "slow", {}))
+            return [(await receive(ws, "ActionResult"))["result"] for _ in range(2)]
+
+    # each start has an event loop of its own
+    for _ in range(2):
+        with outpost:
+            assert asyncio.run(invoke_twice()) == [{"Ok": None}] * 2
 
 
 def test_messages_are_told_apart_by_their_prefix():

@@ -334,6 +334,12 @@ class Actions:
     def __len__(self) -> int:
         return len(self._actions)
 
+    def _renew_locks(self) -> None:
+        """Called as the outpost starts: a lock that was waited for belongs to its event loop."""
+        with self._lock:
+            for action in self._actions.values():
+                action.lock = asyncio.Lock()
+
     def descriptors(self) -> List[Dict[str, Any]]:
         """The actions as sent to blip in an Actions message."""
         with self._lock:
