@@ -420,6 +420,23 @@ def test_a_series_without_samples_sends_its_single_values(tmp_path):
     assert t.target_time_ns() >= 100
 
 
+def test_a_field_named_in_the_path_of_a_field_is_no_value_of_its_own(tmp_path):
+    # verifies REQ_OUTPOST_PROTOBUF
+    proto = tmp_path / "named.proto"
+    proto.write_text(
+        'syntax = "proto3"; package named; import "blip/options.proto";\n'
+        "message M { string name = 1; uint32 core = 2;\n"
+        '  uint32 load = 3 [(blip.field).path = "tasks/{name}"];\n'
+        '  Sub sub = 4 [(blip.field).path = "cores/{core}"]; }\n'
+        "message Sub { uint32 v = 1; }\n"
+    )
+    schema = Schema.load([proto])
+    outpost, sent = capture()
+    t = Translator(schema, "named.M", outpost, wall_clock=lambda: 5)
+    t.feed(schema.message_class("named.M")(name="idle", core=1, load=3, sub={"v": 4}).SerializeToString())
+    assert values(sent) == [("tasks/idle", 3, 5), ("cores/1/v", 4, 5)]
+
+
 def test_a_template_naming_a_missing_field_is_an_error(tmp_path):
     # verifies REQ_OUTPOST_PROTOBUF
     proto = tmp_path / "bad.proto"
