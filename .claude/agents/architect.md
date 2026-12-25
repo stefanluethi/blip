@@ -28,9 +28,8 @@ still open as questions for the lead.
    `blip/`, the example (`kit/examples`), the tests (`kit/tests`, the `tests.rs` files,
    by name only) and the docs. A boundary that moves has more users than the brief
    names; the list of them is part of your answer.
-4. If the brief names open points of an earlier change (e.g. `OPEN_POINTS.md`), read
-   the ones on this area: a change of the structure is the time to close them, or to
-   say that it does not.
+4. If the brief names open points of an earlier change, read the ones on this area: a
+   change of the structure is the time to close them, or to say that it does not.
 
 ## Designing
 

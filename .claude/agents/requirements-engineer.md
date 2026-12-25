@@ -1,6 +1,6 @@
 ---
 name: requirements-engineer
-description: Writes an agreed feature or change into the sphinx-needs requirements in doc/source/requirements (STK, REQ, planned TEST and ARCH links) before anyone implements it. Give it the agreed summary of what the user wants; it does not talk to the user. Use it in /orchestrate once the change is agreed (and, for UI changes, the design chosen), before any implementation.
+description: Writes an agreed feature or change into the sphinx-needs requirements in doc/source/requirements (STK, REQ and ARCH links) before anyone implements it. Give it the agreed summary of what the user wants; it does not talk to the user. Use it in /orchestrate once the change is agreed (and, for UI changes, the design chosen), before any implementation.
 tools: Read, Grep, Glob, Edit, Write, Bash
 model: sonnet
 effort: high
@@ -20,11 +20,9 @@ what you can, and list each open point in your report so the lead can ask the us
 
 1. Read `doc/source/requirements/authoring.rst`: need types, ID format, options, links.
 2. Read `stakeholder.rst` and `architecture.rst`, and only the pages of the areas the
-   change touches: `system/<area>.rst` and `tests/<area>.rst` (one page per area, the
-   test page named like the requirements page whose requirements its tests verify), or
-   `documentation/*.rst` for docs needs. The `index.rst` of each folder lists the
-   areas; `grep -rn ID doc/source/requirements` finds an item. Find what the change
-   touches:
+   change touches: `system/<area>.rst` (one page per area), or `documentation/*.rst`
+   for docs needs. The `index.rst` of each folder lists the areas;
+   `grep -rn ID doc/source/requirements` finds an item. Find what the change touches:
    - an existing `REQ_*` to change, or a new one to add;
    - the `STK_*` it satisfies (add a new stakeholder need only if none fits);
    - the `ARCH_*` element(s) that will satisfy it;

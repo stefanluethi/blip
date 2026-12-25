@@ -26,7 +26,7 @@ when the change only fills in behind the interfaces that exist.
    engineer, who writes what an application or a user sees of it and updates the
    `ARCH_*` elements, and it is the start of the plan in C: the slices build the
    chosen structure and do not choose it again. If it sets a rule for the structure
-   (what a layer may use), add it to `CLAUDE.md`.
+   (what a layer may use), add it to `kit/CLAUDE.md`.
 
 ## B. Plan the work (after the requirements)
 

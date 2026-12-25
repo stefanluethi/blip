@@ -21,7 +21,7 @@ checks pass, and someone other than the builder has reviewed the code.
 **Keep your own context small.** Every turn of yours rereads this whole conversation.
 
 - Leave reading code, diffs and images to the agents; for a question about the code,
-  spawn `Explore`. A short look of your own (a function, a `--stat`) is fine when it
+  spawn `Explore` on Sonnet. A short look of your own (a function, a `--stat`) is fine when it
   saves an agent.
 - Code goes to a specialist, who also builds and tests it. A small edit to a doc
   page, a requirement's wording, a status or a file in `.claude/specs` you may make

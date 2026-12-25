@@ -5,33 +5,12 @@ overview and `doc/source` for the documentation: how the parts fit together, a
 section per part (blip, outpost, sonde) with its guides and internals, the
 reference and the requirements.
 
-| Directory  | Contents |
-|------------|----------|
-| `blip/`    | GUI app (Rust, egui), web (WASM, Trunk) and native: `main.rs` and the `App` on `blip-kit` |
-| `kit/`   | `blip-kit`, the library blip is built from: `store`, `widgets`, `workbench` and `mcp` as features (Rust) |
-| `mcp/`     | `blip-mcp`, the headless MCP server (Rust), an application on `blip-kit` like `blip` |
-| `proto/`   | `blip-proto`, the wire protocol types shared between blip and the bridge (Rust) |
-| `outpost/` | `blip-outpost`, the Python library and examples (uv) |
-| `sonde/`   | Tracing library for targets and unit tests (C++17, CMake) |
-| `doc/`     | Documentation (Sphinx, sphinx-needs), diagrams in draw.io |
-
 ## Release builds only
 
 Build, check, test and run in release mode only, never in debug. A debug build of
 the workspace fills `target/debug` with tens of GB. This covers every cargo command
-that compiles (`build`, `run`, `check`, `clippy`, `test`, `doc`) and Trunk:
-
-```bash
-cargo build --release -p blip
-cargo run --release -p blip
-cargo run --release -p blip-kit --example dashboard
-cargo check --release --workspace --all-targets
-cargo clippy --release --workspace --all-targets --all-features -- -D warnings -W clippy::all
-cargo test --release --workspace --all-targets --all-features
-cargo test --release --workspace --doc
-(cd blip && trunk build --release)
-(cd blip && trunk serve --release)
-```
+that compiles (`build`, `run`, `check`, `clippy`, `test`, `doc`) and Trunk, which runs
+in `blip/`.
 
 sonde builds with CMake in `Release`: the commands are in `sonde/CLAUDE.md`.
 
@@ -54,14 +33,14 @@ changed parts of a workspace crate only. The web profile is not.
 Each tool and skill in a session costs context on every turn, used or not. So
 `.claude/settings.json` switches off what work on blip rarely needs: the built-in
 browser, Chrome, artifacts, inline widgets, easel and scheduled tasks (`permissions.deny`),
-the claude.ai connectors and plugins such as draw.io, the document skills and
-`frontend-design` (`disableClaudeAiConnectors`), and hides skills that run only when
-the user types them (`skillOverrides`). Design work with the `designer` or
-`design-reviewer` is a case for turning the claude.ai plugins on, for
-`frontend-design`.
+the claude.ai connectors (`disableClaudeAiConnectors`), and hides skills that run only
+when the user types them (`skillOverrides`). It does not switch off plugins:
+`frontend-design` stays on for the `designer` and the `design-reviewer`, and a user can
+switch off others, such as the document skills, in `.claude/settings.local.json`
+(`enabledPlugins`).
 
 When a task really needs one of them, say which and why, and ask the user. On their
-yes, remove its line from `.claude/settings.json` in this worktree only and do not
+yes, remove its line from the settings file that holds it in this worktree only and do not
 commit that edit: settings reload during the session, and the other sessions keep
 the default. A connector also needs `/reload-plugins` or a new session.
 
@@ -114,8 +93,8 @@ delivers all that one from `/orchestrate` does:
 
 `./check.sh` runs the CI-style checks (all in release): cargo check for native and
 WASM, the features of `blip-kit` and its example, rustfmt, clippy, the tests, the API
-docs, the packaging of the library crates and a Trunk build. Run it before committing Rust
-changes. `./check.sh --fast` stops after the tests: it leaves out the API docs, the
+docs, the packaging of the library crates and a Trunk build. Run it before a push.
+`./check.sh --fast` stops after the tests: it leaves out the API docs, the
 packaging and the Trunk build, and is the check to run when a change is complete.
 The full run also runs the snapshot suite of the UI (`shots()` in
 `blip/src/app/screenshots.rs`), which renders with lavapipe (`vulkan-swrast` on Arch,
@@ -204,20 +183,9 @@ For the specialist agents, which get their task from a lead:
   reported nothing otherwise. The lead rereads your answer on every later turn; the
   reviewers read the log.
 
-## Agents
+## Release and design
 
-`.claude/agents` holds the specialist agents: `designer`, `architect`, `requirements-engineer`,
-`blip-dev`, `sonde-dev`, `outpost-dev`, `docs-writer`, `reviewer` and
-`design-reviewer`. `/orchestrate <change>` (`.claude/skills/orchestrate`) leads a change
-through them: clarify with the user, pick a design for UI changes, write the
-requirements and check them against what was agreed, build, document, then review
-until every requirement in scope is implemented, tested, traced and documented, and
-the UI looks right. A large change (`LARGE.md` beside the skill) adds an architecture,
-a plan and its build in slices.
-
-`/release [version] [parts]` (`.claude/skills/release`) prepares a release of the crates,
-the outpost and sonde: it agrees the versions, closes the release notes, runs the checks
-and the packaging dry runs through the specialists and commits on a branch. Tagging,
-pushing and publishing stay with the user.
+`/release` prepares a release on a branch. Tagging, pushing and publishing stay with
+the user.
 
 `design/DESIGN.md` describes the look of blip and the UI rules; follow it for UI work.
