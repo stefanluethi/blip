@@ -1394,7 +1394,7 @@ pub fn show(
     let stale = unknown(picks.is_some_and(picks_traces), &|path| {
         known(path)
             || store.field_paths(path).next().is_some()
-            || parse_element_path(path).is_some_and(|(array, _)| known(array))
+            || parse_element_path(path).any(|(array, _)| known(array))
     });
     let key = RowsKey {
         paths: store.paths_version(),
