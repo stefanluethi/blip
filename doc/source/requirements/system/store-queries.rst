@@ -135,7 +135,7 @@ Buckets
    Each bucket shall give the first, the last, the smallest and the greatest
    sample, each with the time of the sample itself, the count of its samples with
    a finite value and the count of those without one (null, infinite), which a plot
-   draws as a gap.
+   draws as a gap. Values are compared as floats, also integers beyond 2^53.
 
 What ``blip-kit`` computes from the reads
 -----------------------------------------
