@@ -213,8 +213,8 @@ Recording and replay
 ``RecordingWriter`` writes the version 3 header, the cached units and actions,
 and then each broadcast message to a gzip file, flushing every second so the
 file is readable up to then also if the process is killed. ``read_frames``
-reads versions 1 to 3, compressed or not, several gzip members, and stops at a
-cut-off message. The replay sends the frames at the pace of their timestamps
+reads versions 1 to 3, compressed or not, several gzip members, and stops where
+the file is cut off or damaged. The replay sends the frames at the pace of their timestamps
 (scaled by ``speed``) and rewrites ``Actions`` messages to disabled ones.
 
 Tests

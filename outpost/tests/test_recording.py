@@ -2,6 +2,7 @@
 
 import asyncio
 import gzip
+import math
 from pathlib import Path
 
 import cbor2
@@ -53,6 +54,17 @@ def test_a_cut_off_recording_is_read_up_to_the_cut(tmp_path):
     read = list(read_frames(path))
     assert 0 < len(read) < len(many)
     assert read == many[: len(read)]
+
+
+def test_a_damaged_recording_is_read_up_to_the_damage(tmp_path):
+    # verifies REQ_OUTPOST_REPLAY
+    path = tmp_path / "test.blip"
+    many = [Message.create_value("speed", math.sin(i), timestamp_ns=i).encode_cbor() for i in range(5000)]
+    write(path, many)
+    data = path.read_bytes()
+    # zeros at the end, as a file system leaves them after a power cut
+    path.write_bytes(data[: len(data) * 9 // 10] + bytes(4096))
+    assert list(read_frames(path))[:4000] == many[:4000]
 
 
 def test_uncompressed_recordings_are_read(tmp_path):

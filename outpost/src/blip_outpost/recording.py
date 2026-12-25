@@ -64,20 +64,24 @@ class RecordingWriter:
 
 
 def _decompress(data: bytes, path: Union[str, Path]) -> bytes:
-    """The contents of the gzip members in `data`, up to where it is cut off."""
+    """The contents of the gzip members in `data`, up to where it is cut off or damaged."""
     chunks = []
-    while data:
-        # 31 for a gzip header
-        decompressor = zlib.decompressobj(wbits=31)
-        try:
-            chunks.append(decompressor.decompress(data))
-        except zlib.error as e:
-            logger.warning(f"{path} is damaged: {e}")
-            break
+    # 31 for a gzip header
+    decompressor = zlib.decompressobj(wbits=31)
+    try:
+        # in pieces: an error loses the output of its piece only, and the rest of the file
+        # is not copied for each member
+        for start in range(0, len(data), 4096):
+            piece = data[start : start + 4096]
+            while piece:
+                if decompressor.eof:
+                    decompressor = zlib.decompressobj(wbits=31)
+                chunks.append(decompressor.decompress(piece))
+                piece = decompressor.unused_data
         if not decompressor.eof:
             logger.warning(f"{path} is cut off")
-            break
-        data = decompressor.unused_data
+    except zlib.error as e:
+        logger.warning(f"{path} is damaged: {e}")
     return b"".join(chunks)
 
 
