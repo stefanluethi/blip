@@ -82,6 +82,7 @@ fn bin_of<'a>(counted: &'a Counted, index: usize, unit: Option<&'a str>) -> Bin<
     Bin {
         index,
         counted,
+        kind: None,
         unit,
         format: DisplayFormat::Default,
     }
@@ -377,6 +378,7 @@ fn samples_of_one_value_are_one_bar_centred_on_it() {
     let mut model = MemoryStore::default();
     append(&mut model, "t", (0.0, 1.0), &floats([23.4; 30]));
     append(&mut model, "n", (0.0, 1.0), &vec![Data::Int(5); 30]);
+    append(&mut model, "i", (0.0, 1.0), &vec![Data::Int(1_234_567); 30]);
     let time = live(&model);
     let counted = counted(&distribution_of(&["t"]), &model, &time);
     assert!(counted.single);
@@ -388,6 +390,13 @@ fn samples_of_one_value_are_one_bar_centred_on_it() {
     assert_eq!(bin.range_text(), "All 21 samples are 23.4 °C");
     let counted = self::counted(&distribution_of(&["n"]), &model, &time);
     assert_eq!((counted.bins.start, counted.bins.width), (4.5, 1.0));
+    // an integer in full
+    let counted = self::counted(&distribution_of(&["i"]), &model, &time);
+    let bin = Bin {
+        kind: Some(NumberKind::Integer),
+        ..bin_of(&counted, 0, None)
+    };
+    assert_eq!(bin.range_text(), "All 21 samples are 1234567");
 }
 
 #[test]

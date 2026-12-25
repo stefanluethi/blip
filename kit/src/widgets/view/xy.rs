@@ -5,8 +5,8 @@ use super::Selectable;
 use super::plot::{LegendPlacement, LineStyle, LineStyles, ShowPoints, line_width_row};
 use super::plotting::{
     POINT_RADIUS, TitleEntry, base_plot, corner_legend, fitted_range, hovered_point, index_spacer,
-    index_under, index_x_axis, is_point, nearest_point, plot_curve, plot_lines, plot_points,
-    sample_at_cursor, title_legend, to_screen,
+    index_under, index_x_axis, is_point, nearest_point, number_of, plot_curve, plot_lines,
+    plot_points, sample_at_cursor, title_legend, to_screen,
 };
 use super::tooltip::{Header, Label, Row, Tooltip, TraceName, Written};
 use super::trace_selection::MAX_LISTED_ELEMENTS;
@@ -272,7 +272,8 @@ fn point_tooltip(
     let header = TraceName::new(name, y, index);
     let names = short_names([x, y]);
     let row = |path: &str, name: &str, value: f64| {
-        let values = written(store, path).values(Some(Number::Float(value)));
+        let kind = super::numbers_of(store, path).map(|(kind, _)| kind);
+        let values = written(store, path).values(Some(number_of(kind, value)));
         Row::new(Label::Weak(name.to_owned()), values)
     };
     let rows = vec![row(x, names[0], point[0]), row(y, names[1], point[1])];
@@ -340,23 +341,24 @@ fn array_points(shape: &[usize], numbers: &[Number]) -> Vec<[f64; 2]> {
     }
 }
 
-/// `point` `index` of the array `name` at `path`, its `line` picking its colour: the
-/// array and the index as header, the x and the y of the point; only the y if the
-/// point is `indexed`, an element over its index.
+/// Point `index` of the array `name` at `path` with the elements `numbers`, its `line`
+/// picking its colour: the array and the index as header, the x and the y of the point;
+/// only the y if the array is plotted over its index.
 fn pair_tooltip(
     store: &dyn Store,
     (path, name, line): (&str, &str, usize),
     index: usize,
-    point: [f64; 2],
-    indexed: bool,
+    numbers: &[Number],
 ) -> Tooltip {
     let header = TraceName::new(&format!("{name} [{index}]"), path, line);
-    let row = |axis: &str, value: f64| {
-        let values = written(store, path).values(Some(Number::Float(value)));
+    let row = |axis: &str, element: usize| {
+        let values = written(store, path).values(Some(numbers[element]));
         Row::new(Label::Weak(axis.to_owned()), values)
     };
-    let x = (!indexed).then(|| row("x", point[0]));
-    let rows = x.into_iter().chain([row("y", point[1])]).collect();
+    let rows = match pairs(array_shape(store, path)) {
+        Some(pairs) => vec![row("x", pairs[index][0]), row("y", pairs[index][1])],
+        None => vec![row("y", index)],
+    };
     Tooltip::new(Header::Trace(header))
         .group(rows)
         .describe(name, store.description(path))
@@ -864,10 +866,8 @@ impl Xy {
         let tooltip = match response.inner {
             Some((None, index)) => element_tooltip(store, index, &arrays),
             Some((Some(line), index)) => {
-                let (path, name, _) = arrays[line];
-                let point = curves[line][index];
-                let indexed = pairs(array_shape(store, path)).is_none();
-                pair_tooltip(store, (path, name, line), index, point, indexed)
+                let (path, name, numbers) = &arrays[line];
+                pair_tooltip(store, (path, name, line), index, numbers)
             }
             None => return,
         };
