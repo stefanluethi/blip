@@ -167,6 +167,17 @@ fn a_cut_off_file_loads_up_to_the_cut() {
 }
 
 #[test]
+fn a_message_nested_too_deeply_ends_the_file() {
+    // verifies REQ_FILE_CONTAINER
+    let mut recording = Recorder::default();
+    recording.push("", &sample_frame(1));
+    recording.push("", &[0x81; 100_000]);
+    let (frames, loaded) = read(&recording.to_file());
+    assert_eq!(frames, [sample_frame(1)]);
+    assert!(loaded.unwrap().problem.unwrap().contains("too deeply"));
+}
+
+#[test]
 fn a_damaged_length_ends_the_file_without_reading_all_of_it() {
     // verifies REQ_FILE_CONTAINER
     let mut recording = Recorder::default();

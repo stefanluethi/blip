@@ -32,7 +32,7 @@ fn strings_are_borrowed() {
     // a length beyond the bytes, also beyond 32 bits
     let huge = [0x7b, 0, 0, 0, 1, 0, 0, 0, 5, b'a'];
     assert!(Reader::new(&huge).str().is_err());
-    assert!(Reader::new(&huge).skip().is_err());
+    assert!(Reader::new(&huge).skip(0).is_err());
 }
 
 #[test]

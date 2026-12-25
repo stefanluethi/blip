@@ -723,6 +723,47 @@ fn said_of_frame(bytes: &[u8]) -> (usize, Vec<Heard>) {
 }
 
 #[test]
+fn messages_nested_too_deeply_are_not_read() {
+    // verifies REQ_PROTO_SEQUENCE
+    // 100 000 arrays, tags and arrays without a length, also as the value of a sample
+    let first = frame(&sample(1, "a", Data::Uint(1)));
+    let mut value = value_frame(Data::Null);
+    value.pop();
+    for start in [&value[..], &[]] {
+        for head in [0x81, 0xc6, 0x9f] {
+            let bytes = [&first[..], start, &[head; 100_000]].concat();
+            let (items, said) = said_of_frame(&bytes);
+            assert_eq!((items, said.len()), (1, 1), "{head:#x}");
+        }
+    }
+    // the limit counts from the message, so that a message that is read is also split
+    // off again when its recording is opened
+    let nested = |levels: usize| [vec![0x81; levels], vec![0x01]].concat();
+    for levels in 120..130 {
+        let value = nested(levels);
+        let values = [&[0x82, 0x01][..], &value].concat();
+        let skipped = [&[0x82][..], &value, &[0x01]].concat();
+        let sample = [("timestamp", &[0x01][..]), ("path", &[0x61, b'a'])];
+        let block = [&sample[..], &[("period", &[0x01])]].concat();
+        let log = [&sample[..], &[("level", &[0x01]), ("message", &[0x60])]].concat();
+        for (name, fields, field, value, around) in [
+            ("Sample", &sample[..], "value", &value, 2),
+            ("Samples", &block, "values", &values, 3),
+            ("Samples", &block, "values", &skipped, 3),
+            ("Log", &log, "later", &value, 2),
+        ] {
+            let message = raw(name, &[fields, &[(field, value)]].concat());
+            let read = levels + around <= 128;
+            assert_eq!(cbor::items(&message).all(|item| item.is_ok()), read);
+            for full in [true, false] {
+                let unreadable = matches!(said_of(&message, full)[..], [Heard::Unreadable { .. }]);
+                assert_eq!(!unreadable, read, "{name} {field} {levels} {full}");
+            }
+        }
+    }
+}
+
+#[test]
 fn a_frame_gives_its_messages_in_order() {
     // verifies REQ_PROTO_SEQUENCE
     let log = frame(&record(3, "", 2, "hi"));
