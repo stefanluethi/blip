@@ -171,7 +171,9 @@ Connections to targets and the wire protocol.
    An edit of the name or address of a connection that blip refuses, because it
    is blank or another connection has it, shall keep the field open and tell
    why in the error colour: "Another connection has this name", "Enter the
-   address to connect to" or "Another connection has this address". An address
+   address to connect to" or "Another connection has this address". It shall stay
+   until the text is corrected or cancelled, also when the user clicks **+** or an
+   item in the menu of a connection. An address
    without a scheme shall get ``ws://``. Editing the address of an active
    connection shall note "A new address disconnects this connection". Delete on
    a connection shall ask in its row "Delete <name>?", or "Disconnect and delete
