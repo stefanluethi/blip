@@ -483,6 +483,9 @@ class Outpost:
             return
         loop = self._loop
         if loop is None or threading.get_ident() == self._loop_thread:
+            if loop is not None and self._pending:
+                # what other threads sent before goes first
+                self._flush()
             self._server.broadcast(frame)
             return
         # from another thread: passed on in the event loop, many at once
@@ -498,6 +501,8 @@ class Outpost:
             return
         loop = self._loop
         if loop is None or threading.get_ident() == self._loop_thread:
+            if loop is not None and self._pending:
+                self._flush()
             for frame in frames:
                 self._server.broadcast(frame)
             return
@@ -508,17 +513,24 @@ class Outpost:
         if not self._flush_scheduled:
             self._flush_scheduled = True
             try:
-                loop.call_soon_threadsafe(self._flush)
+                loop.call_soon_threadsafe(self._flush_some, loop)
             except RuntimeError:
                 # the outpost stopped just now: the next message schedules it again
                 self._flush_scheduled = False
 
-    def _flush(self) -> None:
+    def _flush_some(self, loop: asyncio.AbstractEventLoop) -> None:
+        # in portions, so the event loop gets to send to blip while threads send without a pause
+        self._flush(1000)
+        if self._pending:
+            self._schedule_flush(loop)
+
+    def _flush(self, limit: Optional[int] = None) -> None:
+        """Passes on what is pending now, at most `limit` items."""
         # cleared first, so a message added meanwhile schedules another flush
         self._flush_scheduled = False
         pending = self._pending
         broadcast = self._server.broadcast
-        while pending:
+        for _ in range(len(pending))[:limit]:
             item = pending.popleft()
             if isinstance(item, bytes):
                 broadcast(item)
@@ -622,10 +634,14 @@ class Outpost:
                 )
 
     async def _invoke(self, path: str, args: Any) -> None:
-        if self.on_invoke is not None:
-            await self.on_invoke(path, args)
-        else:
-            await self.actions.invoke(path, args)
+        try:
+            if self.on_invoke is not None:
+                await self.on_invoke(path, args)
+            else:
+                await self.actions.invoke(path, args)
+        finally:
+            # what the action sent from its thread goes before its result
+            self._flush()
 
     def _announce_actions(self) -> None:
         self._send_frame(Message.create_actions(self.actions.descriptors()).encode_cbor())
