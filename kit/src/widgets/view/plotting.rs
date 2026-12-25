@@ -20,7 +20,8 @@ pub(super) fn with_margin((low, high): (f64, f64)) -> (f64, f64) {
     let margin = if high > low {
         (high - low) * Y_MARGIN
     } else {
-        0.5
+        // more where the floats around the value, e.g. a time in ns, are further apart
+        0.5_f64.max(high.abs() * 1.0e-14)
     };
     (low - margin, high + margin)
 }

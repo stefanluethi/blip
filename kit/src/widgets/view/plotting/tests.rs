@@ -22,6 +22,9 @@ fn an_axis_fits_the_declared_ranges_grown_by_the_values() {
     let a = (Some((10.0, 120.0)), Some((0.0, 100.0)));
     let b = (Some((-5.0, 5.0)), None);
     let c = (Some((-5.0, 7.0)), Some((0.0, 100.0)));
+    // a single value, and one so large that the floats around it are 256 apart
+    let one = (Some((5.0, 5.0)), None);
+    let nanos = (Some((1.77e18, 1.77e18)), None);
     let cases = [
         // verifies REQ_META_FIT_PLOT
         (&[a, b][..], Fit::Expected, true, (-5.5, 120.0)),
@@ -35,6 +38,15 @@ fn an_axis_fits_the_declared_ranges_grown_by_the_values() {
         (&[b], Fit::Expected, true, (-5.5, 5.5)),
         // verifies REQ_META_FIT_PLOT
         (&[b], Fit::Values, true, (-5.5, 5.5)),
+        // verifies REQ_META_FIT_PLOT
+        (&[one], Fit::Values, true, (4.5, 5.5)),
+        // verifies REQ_META_FIT_PLOT
+        (
+            &[nanos],
+            Fit::Values,
+            true,
+            (1.77e18 - 17_700.0, 1.77e18 + 17_700.0),
+        ),
         // verifies REQ_META_HEATMAP
         (&[c], Fit::Expected, false, (-5.0, 100.0)),
         // verifies REQ_META_HEATMAP
