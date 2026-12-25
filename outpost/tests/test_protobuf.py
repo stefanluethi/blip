@@ -139,6 +139,14 @@ def test_a_repeated_field_is_shaped_and_values_below_the_limit_are_null(schema):
     assert units(sent) == {"tof/distance": "mm"}
 
 
+def test_a_scaled_time_since_the_epoch_is_exact(schema):
+    # verifies REQ_OUTPOST_PROTOBUF
+    t, sent = translator(schema)
+    image = schema.message_class("test.link.Image")(t_us=1_785_000_000_123_457, mm=[1] * 6)
+    t.feed(up(schema, image=image))
+    assert values(sent)[0][2] == 1_785_000_000_123_457_000
+
+
 def test_a_shape_that_does_not_fit_sends_the_values_flat(schema, caplog):
     # verifies REQ_OUTPOST_PROTOBUF
     t, sent = translator(schema)
