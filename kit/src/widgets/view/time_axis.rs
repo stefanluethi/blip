@@ -126,18 +126,18 @@ fn undo_double_click(
     let delay = ui
         .ctx()
         .options(|options| options.input_options.max_double_click_delay);
-    let (now, inside, clicked, double) = ui.input(|input| {
+    // not in a popup or a dialog over the plot
+    if !ui.rect_contains_pointer(rect) {
+        return false;
+    }
+    let (now, clicked, double) = ui.input(|input| {
         let pointer = &input.pointer;
         (
             input.time,
-            pointer.interact_pos().is_some_and(|pos| rect.contains(pos)),
             pointer.button_clicked(egui::PointerButton::Primary),
             pointer.button_double_clicked(egui::PointerButton::Primary),
         )
     });
-    if !inside {
-        return false;
-    }
     let memory: Option<BeforeClick> = ui.data(|data| data.get_temp(memory_id));
     if double {
         if let Some(memory) = memory {

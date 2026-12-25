@@ -97,6 +97,32 @@ fn a_double_click_leaves_the_time_as_it_was() {
 }
 
 #[test]
+fn a_double_click_on_what_lies_over_a_plot_is_none_on_the_plot() {
+    // verifies REQ_VIS_PLOT_AXES
+    let popup = egui::Rect::from_min_size(egui::pos2(100.0, 50.0), egui::vec2(80.0, 40.0));
+    // whether the plot was double clicked
+    let mut harness = harness_builder(egui::vec2(400.0, 200.0)).build_ui_state(
+        move |ui, clicked: &mut bool| {
+            let mut time = TimeRange::default();
+            let id = ui.scope_id().with("plot");
+            let plot = plot(id, &time, ui.visuals());
+            *clicked |= show(id, plot, ui, &mut time, false, |_, _| {}).double_clicked;
+            egui::Area::new(egui::Id::unique("popup"))
+                .fixed_pos(popup.min)
+                .show(ui.ctx(), |ui| ui.allocate_space(popup.size()));
+        },
+        false,
+    );
+    harness.run();
+    double_click(&mut harness, popup.center());
+    assert!(!harness.state());
+    // a while later, so that these are not the third and fourth click
+    harness.run_steps(30);
+    double_click(&mut harness, egui::pos2(300.0, 100.0));
+    assert!(harness.state());
+}
+
+#[test]
 fn a_vertical_drag_pans_no_time() {
     // verifies REQ_VIS_PLOT_AXES
     let mut harness = time_plot_harness();
