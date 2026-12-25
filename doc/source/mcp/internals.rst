@@ -80,8 +80,10 @@ The tools
   step that fits, so that an agent is not answered another question than it
   asked.
 * ``wait`` builds a ``Trigger`` from its condition at the newest time of the store
-  and calls ``check`` on each ``poll``. A trigger reads only what is newer than
-  what it scanned, kept per watched path.
+  and calls ``check`` on each ``poll``. A trigger reads only what arrived since
+  its last check: it keeps, per watched path, the newest time it scanned and how
+  many records or samples it saw at that time, as more of the same time may
+  follow.
 * The tools use ``Session::sources`` (name, address, open) for ``status``,
   ``disconnect`` and ``open_recording``.
 

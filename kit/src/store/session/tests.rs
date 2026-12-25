@@ -1497,7 +1497,7 @@ fn open_with(source: &Scripted, clock: proto::Clock) {
 
 #[test]
 fn the_clock_of_a_source_that_ended_drops_nothing_of_a_new_recording() {
-    // verifies REQ_CONN_TIMELINE, REQ_FILE_REENCODE
+    // verifies REQ_CONN_TIMELINE
     use proto::Clock::{Boot, Epoch};
     const UTC: u64 = 1_700_000_000_000_000_000;
     // the epoch source is removed, closes or breaks, also while it is recorded alone and

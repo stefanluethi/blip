@@ -364,8 +364,8 @@ server waits with it, see :doc:`mcp`.
    }
 
 ``Trigger::new(condition, from)`` watches what is at or after ``from``
-nanoseconds; ``check(&store)`` looks at what is newer than at the last call, per watched path, and
-gives the time of the first hit, or ``None``: call it again when more may have
+nanoseconds; ``check(&store)`` looks at what arrived since the last call, per
+watched path, also at the time of the newest data it saw, and gives the time of the first hit, or ``None``: call it again when more may have
 arrived. A trigger that hit is not meant to be checked again. A trace that
 already holds the state of an ``Equals`` at ``from`` hits at ``from``. The
 timeout belongs to whoever waits.
