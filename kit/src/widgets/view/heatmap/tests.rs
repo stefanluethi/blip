@@ -19,10 +19,12 @@ fn colors_follow_the_scale() {
 }
 
 #[test]
-fn value_range_skips_nulls() {
+fn value_range_skips_nulls_and_infinite_values() {
     // verifies REQ_META_HEATMAP
     assert_eq!(value_range(&[f64::NAN, 2.0, -1.0]), Some((-1.0, 2.0)));
     assert_eq!(value_range(&[f64::NAN]), None);
+    let infinite = [f64::NEG_INFINITY, 1.0, f64::INFINITY, 3.0];
+    assert_eq!(value_range(&infinite), Some((1.0, 3.0)));
 }
 
 fn frame_store() -> MemoryStore {

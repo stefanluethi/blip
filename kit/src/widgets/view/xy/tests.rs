@@ -722,6 +722,37 @@ fn an_array_of_pairs_is_plotted_and_hovered_as_points() {
 }
 
 #[test]
+fn an_infinite_value_is_a_gap_and_no_end_of_the_axes() {
+    // verifies REQ_LIB_QUERY_SELECTORS
+    let y = |i: u32| if i == 4 { f64::INFINITY } else { f64::from(i) };
+    let pair = |i: u32| Data::Array([f64::from(i), y(i)].map(Data::Float).to_vec());
+    for paths in [&["x", "y"][..], &["path"]] {
+        let mut model = MemoryStore::default();
+        for i in 0..10 {
+            let time = u64::from(i) * 1_000_000;
+            append(&mut model.traces, time, "x", Data::Float(f64::from(i)));
+            append(&mut model.traces, time, "y", Data::Float(y(i)));
+        }
+        let path = Data::Array((0..10).map(pair).collect());
+        append(&mut model.traces, 0, "path", path);
+        let xy = Xy {
+            fade: 0.0,
+            ..xy_of(paths)
+        };
+        let mut harness = view_harness(xy, model, egui::vec2(400.0, 300.0), false);
+        harness.run();
+        let painted = painted_curve(&harness, 0);
+        let [(before, plot), (after, _)] = painted.lines[..] else {
+            panic!("two lines in {painted:?}");
+        };
+        // from 0 to 9 on both axes
+        let line = before.union(after);
+        assert!(line.width() > 0.8 * plot.width(), "{painted:?}");
+        assert!(line.height() > 0.8 * plot.height(), "{painted:?}");
+    }
+}
+
+#[test]
 fn the_axes_fit_the_declared_ranges_with_expected() {
     // verifies REQ_META_FIT_XY
     let mut model = MemoryStore::default();

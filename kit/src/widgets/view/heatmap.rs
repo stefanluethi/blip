@@ -132,10 +132,10 @@ fn color_of(value: f64, (min, max): (f64, f64)) -> Color32 {
     )
 }
 
-/// The smallest and the largest of `values` that are not NaN.
+/// The smallest and the largest of the finite `values`.
 fn value_range(values: &[f64]) -> Option<(f64, f64)> {
     (values.iter())
-        .filter(|value| !value.is_nan())
+        .filter(|value| value.is_finite())
         .map(|&value| Some((value, value)))
         .fold(None, |range, value| super::union(value, range))
 }
