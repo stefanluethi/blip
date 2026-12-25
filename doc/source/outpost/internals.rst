@@ -222,8 +222,7 @@ Recording and replay
 
 ``RecordingWriter`` writes the version 3 header, the cached units and actions,
 and then each broadcast message to a gzip file. The event loop only collects
-the messages. A task of the server has a worker thread write and flush them
-every second, so the file is readable up to then also if the process is killed.
+the messages. A thread of the recorder writes and flushes them every second, so the file is readable up to then also if the process is killed.
 Compressing in the event loop would make blip fall behind a script that sends
 without a pause: Python lets the other thread run with each piece compressed.
 An error while writing, e.g. of a full disk, is logged and ends the recording;

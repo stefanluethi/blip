@@ -7,7 +7,6 @@ after it were received from. The outpost writes version 3, without connection na
 may have the old names Value and ValueMetadata (protocol versions before 3, kept as
 received), which blip reads as Sample and TraceMetadata."""
 
-import asyncio
 import collections
 import contextlib
 import gzip
@@ -16,7 +15,7 @@ import logging
 import threading
 import zlib
 from pathlib import Path
-from typing import Deque, Iterator, List, Union
+from typing import Deque, Iterator, Union
 
 import cbor2
 
@@ -42,60 +41,56 @@ class RecordingWriter:
     """Writes the messages sent to blip to a recording file. An error while writing, e.g.
     of a full disk, is logged and ends the recording, not what goes to blip.
 
-    The event loop only collects the messages: compressing them there would hold up what
-    goes to blip while a thread sends without a pause, as each piece compressed lets that
-    thread run."""
+    A thread of its own writes: compressing in the event loop would hold up what goes to
+    blip while a script sends without a pause, as each piece compressed lets that thread
+    run."""
 
     def __init__(self, path: Union[str, Path]) -> None:
         self.path = Path(path)
         self._file = gzip.open(self.path, "wb", compresslevel=2)
         self._file.write(header())
-        # the messages since the last flush, and those a flush has yet to write
-        self._collected: List[bytes] = []
-        self._pieces: Deque[List[bytes]] = collections.deque()
-        self._writing = threading.Lock()
+        # the messages yet to write
+        self._waiting: Deque[bytes] = collections.deque()
         self.messages = 0
+        self._closing = threading.Event()
+        # goes on after the main thread of a script ended, until the outpost stops
+        self._thread = threading.Thread(target=self._write_regularly, name="blip-recording", daemon=True)
+        self._thread.start()
         logger.info(f"Recording to {self.path}")
 
     def write(self, frame: bytes) -> None:
         """Appends the message of a binary WebSocket frame."""
         if not self._file.closed:
-            self._collected.append(frame)
+            self._waiting.append(frame)
             self.messages += 1
-
-    async def flush_regularly(self) -> None:
-        """Flushes the file until cancelled or finished, also when no more is written."""
-        while not self._file.closed:
-            self._hand_over()
-            await asyncio.to_thread(self._flush)
-            await asyncio.sleep(FLUSH_INTERVAL_SEC)
 
     def close(self) -> None:
         """Finishes the file, does nothing if it is finished."""
-        self._hand_over()
-        # waits for a flush under way
-        self._flush()
+        self._closing.set()
+        self._thread.join()
         if self._file.closed:
             return
         try:
+            self._write_waiting()
             self._file.close()
             logger.info(f"Recorded {self.messages} messages to {self.path}")
         except OSError as e:
             self._give_up(e)
 
-    def _hand_over(self) -> None:
-        collected, self._collected = self._collected, []
-        self._pieces.append(collected)
+    def _write_regularly(self) -> None:
+        """Writes and flushes until closed, also when no more is written."""
+        try:
+            while True:
+                self._write_waiting()
+                if self._closing.wait(FLUSH_INTERVAL_SEC):
+                    return
+        except OSError as e:
+            self._give_up(e)
 
-    def _flush(self) -> None:
-        """Writes the pieces handed over, in any thread."""
-        with self._writing:
-            try:
-                while self._pieces and not self._file.closed:
-                    self._file.write(b"".join(self._pieces.popleft()))
-                    self._file.flush()
-            except OSError as e:
-                self._give_up(e)
+    def _write_waiting(self) -> None:
+        waiting = self._waiting
+        self._file.write(b"".join([waiting.popleft() for _ in range(len(waiting))]))
+        self._file.flush()
 
     def _give_up(self, error: OSError) -> None:
         logger.error(f"Recording to {self.path} stopped: {error}")
