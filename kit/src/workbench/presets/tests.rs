@@ -220,6 +220,11 @@ fn kept_presets_that_cannot_be_read_are_not_lost() {
     storage.save(&mut presets);
     assert_eq!(storage.0.get(PRESETS_KEY), Some(&newer));
 
+    // also when it kept them while this one runs
+    let mut presets = Presets::default();
+    storage.save(&mut presets);
+    assert_eq!(storage.0.get(PRESETS_KEY), Some(&newer));
+
     // damaged ones are kept aside
     let mut storage = Memory::default();
     storage.0.insert(PRESETS_KEY.to_owned(), "{".to_owned());
@@ -296,6 +301,30 @@ fn two_windows_keep_the_presets_of_each_other() {
     store(&mut second, 1);
     storage.save(&mut second);
     assert_eq!(shown(&storage.load(), "B"), 1);
+}
+
+#[test]
+fn what_one_window_keeps_is_not_taken_for_a_change_of_another() {
+    // verifies REQ_PERSIST_WINDOWS
+    let mut storage = Memory::default();
+    let mut presets = Presets::default();
+    presets.add_new("A".to_owned(), None);
+    // a save while a dialog is open, then the preset is deleted
+    presets.dialog = Some(Dialog::Delete { shown: true });
+    storage.save(&mut presets);
+    presets.dialog = None;
+    presets.delete();
+    storage.save(&mut presets);
+    assert_eq!(storage.load().names(), [DEFAULT_NAME]);
+
+    // what is kept does not arrive, e.g. as the storage is full
+    let mut full = storage.load();
+    full.add_new("B".to_owned(), None);
+    full.switch(0);
+    for _ in 0..2 {
+        full.save(|key| storage.0.get(key).cloned());
+        assert_eq!(full.names(), [DEFAULT_NAME, "B"]);
+    }
 }
 
 #[test]
