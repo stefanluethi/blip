@@ -305,12 +305,19 @@ fn curves(harness: &egui_kittest::Harness<'_, ViewState<Plot>>) -> usize {
 #[test]
 fn nulls_leave_a_gap_or_are_connected_over() {
     // verifies REQ_VIS_PLOT_PROPS
-    for (connect_nulls, lines) in [(false, 2), (true, 1)] {
+    use proto::Data::{Float, Null};
+    // an infinite value is a gap too
+    for (connect_nulls, missing, lines) in [
+        (false, Null, 2),
+        (true, Null, 1),
+        (false, Float(f64::INFINITY), 2), // verifies REQ_LIB_QUERY_SELECTORS
+        (true, Float(f64::INFINITY), 1),
+    ] {
         let mut model = MemoryStore::default();
         for second in 0..=40 {
             let value = match second {
-                30 => proto::Data::Null,
-                _ => proto::Data::Float(1.0),
+                30 => missing.clone(),
+                _ => Float(1.0),
             };
             append(&mut model.traces, second * 1_000_000_000, "a", value);
         }
@@ -321,7 +328,7 @@ fn nulls_leave_a_gap_or_are_connected_over() {
         };
         let mut harness = view_harness(plot, model, egui::vec2(400.0, 300.0), false);
         harness.run();
-        assert_eq!(curves(&harness), lines, "connect {connect_nulls}");
+        assert_eq!(curves(&harness), lines, "{connect_nulls} {missing:?}");
     }
 }
 

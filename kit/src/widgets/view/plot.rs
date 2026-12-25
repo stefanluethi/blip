@@ -517,6 +517,8 @@ fn curve(
     let m4 = checked::m4(store, path, (a, b), Every::Count(count), 1)?;
     let point = |sample: &Sample| {
         let value = sample.value.number().as_f64();
+        // an infinite value has no place in the plot: a gap as a null
+        let value = if value.is_finite() { value } else { f64::NAN };
         [seconds_since(origin, sample.time), value]
     };
     // M4 may leave out one of four samples (the lowest may be the first): few are drawn
