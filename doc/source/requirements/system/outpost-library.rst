@@ -57,7 +57,8 @@ towards blip and the actions of a script.
    The outpost shall keep a limited number of messages waiting for each blip,
    10 000 unless the script sets another limit. For a blip that does not keep
    up, it shall drop the messages beyond the limit, with one warning, without
-   delaying the script or the other blips.
+   delaying the script or the other blips, but keep the metadata, the actions
+   and the results of actions.
 
 .. req:: Messages together in a frame
    :id: REQ_OUTPOST_FRAMES

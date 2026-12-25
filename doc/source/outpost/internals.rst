@@ -125,9 +125,10 @@ Message flow
   ``Hello`` for blips connecting later, writes the
   message to the recording, and queues it for each client. While the outpost
   does not serve, only the cache is updated.
-* Each client has its own bounded queue (10 000 messages) and a sender task, so
-  a slow blip neither holds up the script nor the other blips; when its queue
-  is full, messages for it are dropped and counted in the log. The sender sends
+* Each client has its own queue and a sender task, so a slow blip neither holds
+  up the script nor the other blips; when 10 000 messages wait in it, further ones
+  are dropped and counted in the log, but not metadata, ``Actions`` and
+  ``ActionResult``, which are sent once and would be missing for good. The sender sends
   what is queued together, as a CBOR sequence in frames of up to 64 KiB, so a
   busy target does not cost a frame per message; a client connecting with
   ``?batch=0`` after the path gets one message per frame.

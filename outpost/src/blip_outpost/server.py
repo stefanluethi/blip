@@ -30,6 +30,10 @@ logger = logging.getLogger(__name__)
 # for that with `?batch=0` after the path.
 MAX_BATCH_BYTES = 64 * 1024
 
+# The messages queued beyond the limit too: they are sent once, and blip would show an old
+# state until it connects again
+_NEVER_DROPPED = (ACTIONS_PREFIX, METADATA_PREFIX, OLD_METADATA_PREFIX, ACTION_RESULT_PREFIX)
+
 
 def describe(path: str, args: Any) -> str:
     """An invocation as shown in the console log, e.g. ``motor/speed(rpm=1500)``."""
@@ -48,7 +52,8 @@ class _Client:
 
     def __init__(self, websocket: ServerConnection, max_queued: int, batched: bool = True) -> None:
         self.websocket = websocket
-        self.queue: asyncio.Queue[bytes] = asyncio.Queue(maxsize=max_queued)
+        self.queue: asyncio.Queue[bytes] = asyncio.Queue()
+        self.max_queued = max_queued
         # the bytes of messages sent together in a frame at most, 0 for one per frame
         self.max_batch_bytes = MAX_BATCH_BYTES if batched else 0
         # the messages dropped since the last one sent
@@ -59,7 +64,7 @@ class _Client:
         self.closed = False
 
     def _has_room(self) -> bool:
-        return self.closed or self.queue.maxsize <= 0 or self.queue.qsize() <= self.queue.maxsize // 2
+        return self.closed or self.max_queued <= 0 or self.queue.qsize() <= self.max_queued // 2
 
     async def drain(self) -> None:
         """Waits until the queue is at most half full, or the client is gone."""
@@ -73,13 +78,14 @@ class _Client:
         self.room.set()
 
     def enqueue(self, message: bytes) -> None:
-        """Queues `message`, or drops it if the client does not keep up."""
-        try:
-            self.queue.put_nowait(message)
-        except asyncio.QueueFull:
+        """Queues `message`, or drops it if the client does not keep up, unless blip would
+        go without it for good, see `_NEVER_DROPPED`."""
+        if 0 < self.max_queued <= self.queue.qsize() and not message.startswith(_NEVER_DROPPED):
             if self.dropped == 0:
                 logger.warning(f"Client {self.websocket.remote_address} does not keep up, dropping messages")
             self.dropped += 1
+            return
+        self.queue.put_nowait(message)
 
     async def send_queued(self) -> None:
         """Sends the queued messages until the connection is closed, as many in a frame
@@ -131,7 +137,7 @@ class OutpostServer:
         self.recorder: Optional[RecordingWriter] = None
         self._flusher: Optional[asyncio.Task] = None
         self.path = ""
-        # the messages queued for a client at most, more are dropped
+        # the messages queued for a client at most, more are dropped, see `_NEVER_DROPPED`
         self.max_queued = max_queued
 
         self.connected_clients: Set[_Client] = set()
