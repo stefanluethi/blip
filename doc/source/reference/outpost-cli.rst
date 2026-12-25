@@ -211,7 +211,9 @@ The rules:
   restart of the target, as is one at least 10 ms behind and less than half
   of it (a run shorter than a second), one more than 100 ms behind after a new
   connection, and any earlier one after a sequence number that started over;
-  what counts of a series is its last sample.
+  what counts of a series is its last sample. After a new connection, a series
+  that starts more than 100 ms before the end of the last one of its trace is a
+  restart too.
   The outpost shifts the timestamps of
   the new run to follow the ones before, by the time that passed in between,
   and sends a warning (a log record without a path).
