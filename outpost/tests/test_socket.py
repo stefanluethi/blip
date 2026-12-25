@@ -8,7 +8,7 @@ import pytest
 import websockets
 
 import blip_outpost.passthrough as socket_protocol
-from blip_outpost import Outpost
+from blip_outpost import ActionError, Outpost
 from blip_outpost.passthrough import SocketPassthrough
 from blip_outpost.proto import Message
 from blip_outpost.recording import RecordingWriter, read_frames
@@ -106,6 +106,39 @@ async def test_several_messages_of_one_datagram_are_sent_one_by_one():
                 break
             await asyncio.sleep(0.01)
         assert frames == messages()
+    finally:
+        task.cancel()
+
+
+async def eventually(condition) -> None:
+    """Waits until `condition` holds, for a second at most."""
+    for _ in range(100):
+        if condition():
+            return
+        await asyncio.sleep(0.01)
+    raise AssertionError("timed out")
+
+
+async def test_an_invocation_reaches_the_udp_target_that_sent_last():
+    # verifies REQ_OUTPOST_SOCKET, REQ_OUTPOST_SOCKET_LISTEN
+    port = free_port()
+    protocol, frames = passthrough(mode="udp", port=port, listen=True)
+    task = asyncio.create_task(protocol.run())
+    try:
+        await eventually(lambda: protocol._udp_transport is not None)
+        with pytest.raises(ActionError, match="not connected"):
+            await protocol.invoke("motor/stop", {})
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as target:
+            target.settimeout(1)
+            target.sendto(messages()[0], ("127.0.0.1", port))
+            await eventually(lambda: len(frames) == 1)
+            await protocol.invoke("motor/stop", {"now": True})
+            request = await asyncio.to_thread(target.recv, 1000)
+            invoke = cbor2.loads(request)["Invoke"]
+            assert (invoke["path"], invoke["args"]) == ("motor/stop", {"now": True})
+            # the socket goes on receiving
+            target.sendto(messages()[1], ("127.0.0.1", port))
+            await eventually(lambda: len(frames) == 2)
     finally:
         task.cancel()
 
