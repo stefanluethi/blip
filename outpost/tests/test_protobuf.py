@@ -253,6 +253,28 @@ def test_messages_without_a_timestamp_get_the_estimated_time_of_the_target(schem
     assert t.target_time_ns() == 50_700
 
 
+@pytest.mark.parametrize("label", ["", "optional "])
+def test_a_timestamp_that_is_not_set_is_no_restart(tmp_path, label):
+    # verifies REQ_CONN_TIMELINE
+    proto = tmp_path / "untimed.proto"
+    proto.write_text(
+        'syntax = "proto3"; package untimed; import "blip/options.proto";\n'
+        f"message M {{ {label}uint64 t = 1 [(blip.field).role = ROLE_TIMESTAMP]; uint32 v = 2; }}\n"
+    )
+    schema = Schema.load([proto])
+    outpost, sent = capture()
+    clock = Clock()
+    t = Translator(schema, "untimed.M", outpost, clock=clock)
+    second = 1_000_000_000
+    # the first: the boot, or none known yet
+    for i, set_time in enumerate([{}, {"t": 100 * second}, {}, {"t": 102 * second}]):
+        t.feed(schema.message_class("untimed.M")(v=i, **set_time).SerializeToString())
+        clock.now += second
+    boot = [] if label else [("v", 0, 0)]
+    assert values(sent) == boot + [("v", 1, 100 * second), ("v", 2, 101 * second), ("v", 3, 102 * second)]
+    assert t.target_clock.restarts == 0
+
+
 def test_sequence_gaps_and_restarts_are_counted(schema):
     # verifies REQ_OUTPOST_PROTOBUF_STATS
     t, _ = translator(schema)

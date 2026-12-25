@@ -203,7 +203,7 @@ The rules:
   record value at its path, ``{name: value, ...}``.
 * **Time.** The field with ``ROLE_TIMESTAMP`` (ns, times ``scale``) is the
   time of the values of its message and of the messages in it. Without one,
-  values get the outpost's estimate of the time of the target: its newest
+  or when it is not set (``0`` for a field that is not ``optional``), values get the outpost's estimate of the time of the target: its newest
   timestamp plus the time since it arrived; before the first they are dropped,
   as the time of the PC would be far from that of the target. A schema without
   any timestamp has the time of the PC.
