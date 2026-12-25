@@ -364,7 +364,11 @@ What happens to a message on its way into the store:
   samples and log records already received (``MemoryStore::drop_samples``, keeping
   metadata, actions and the latest values) and sets the base to UTC;
   later boot samples are dropped. The warning that connections send different
-  clocks is given once per store.
+  clocks is given once per store. When the last open source of a name ends, the
+  session takes its clock back (``Input::Clock(None)``) and drops its ``Hello``
+  from the descriptions a new recording starts with, so that it no longer
+  decides the base of the next recording. The base of the data held stays until
+  it is cleared.
 * **Metadata** comes from ``TraceMetadata`` and is kept by path in ``Traces``,
   also before the first sample, and through ``drop_samples``. A newer message
   of a path replaces all of the earlier one. Lookups of the unit, the

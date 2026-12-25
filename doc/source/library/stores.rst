@@ -192,7 +192,8 @@ of:
    * - ``Actions``
      - All actions of a source, replacing those it announced before.
    * - ``Clock``
-     - The clock of the timestamps of a source, or none.
+     - The clock of the timestamps of a source, or none, also once the source
+       ended: its clock no longer decides the time base of new data.
 
 ``Times`` tells when the values of a block were taken: ``Times::Period {
 timestamp, period }`` (value ``i`` at ``timestamp + i * period``) or
