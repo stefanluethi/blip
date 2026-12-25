@@ -368,6 +368,19 @@ fn arrays_hold_numbers_or_bools_only() {
 }
 
 #[test]
+fn an_array_that_is_dropped_does_not_set_the_shape() {
+    // verifies REQ_PROTO_TRACE_TYPE
+    let traces = traces(&[
+        ("a", Data::Null),
+        ("a", Data::Array(vec![Data::Bool(true), Data::Uint(1)])),
+        ("a", array(&[1.0, 2.0, 3.0])),
+    ]);
+    let kind = traces.get("a").unwrap().descriptor().kind.label();
+    assert_eq!(kind, "float[3]");
+    assert_values(values(&traces, "a[1]"), &[f64::NAN, 2.0]);
+}
+
+#[test]
 fn elements_are_found_at_a_path_with_brackets_of_its_own() {
     // verifies REQ_PROTO_METADATA
     let record = Data::Record(vec![("phase".to_owned(), array(&[3.0, 4.0]))]);
