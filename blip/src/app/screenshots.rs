@@ -321,10 +321,9 @@ fn window_shots(shots: &mut Shots) {
         app.state.session.recorder.messages() >= total
     });
     // the live window runs on past the newest data from the frame it arrived in, which
-    // varies from run to run: pause and go live again to run on from a known frame
-    harness.state_mut().state.time.toggle_play();
+    // varies from run to run: a new time range runs on from a known frame
+    harness.state_mut().state.time = time::TimeRange::default();
     harness.step();
-    harness.state_mut().state.time.go_live();
 
     let app = harness.state_mut();
     app.layout.select_named("Motor speed");
@@ -1020,12 +1019,6 @@ fn panel_shots(shots: &mut Shots) {
 
     // the timeline zoomed in on the newest 12 s, so that the live window of 20 s goes
     // on beyond its left edge
-    let latest = harness
-        .state()
-        .time
-        .latest()
-        .expect("the recording has data");
-    harness.state_mut().time.pan_zoom(latest - 20.0, latest);
     harness.hover_at(egui::pos2(1188.0, 62.0));
     // steps, as the live window asks for the next frame without end
     harness.run_steps(4);
