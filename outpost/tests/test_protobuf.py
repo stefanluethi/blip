@@ -403,6 +403,23 @@ def test_a_series_leaves_out_fields_without_a_path(tmp_path):
     assert values(sent) == [("w", 4, 100), ("w", 5, 110)]
 
 
+def test_a_series_without_samples_sends_its_single_values(tmp_path):
+    # verifies REQ_OUTPOST_PROTOBUF
+    proto = tmp_path / "series.proto"
+    proto.write_text(
+        'syntax = "proto3"; package series; import "blip/options.proto";\n'
+        "message M { uint64 t = 1 [(blip.field).role = ROLE_TIMESTAMP];\n"
+        "  uint32 p = 2 [(blip.field).role = ROLE_PERIOD];\n"
+        "  repeated int32 v = 3; uint32 lost = 4; }\n"
+    )
+    schema = Schema.load([proto])
+    outpost, sent = capture()
+    t = Translator(schema, "series.M", outpost)
+    t.feed(schema.message_class("series.M")(t=100, p=10, lost=7).SerializeToString())
+    assert values(sent) == [("lost", 7, 100)]
+    assert t.target_time_ns() >= 100
+
+
 def test_a_template_naming_a_missing_field_is_an_error(tmp_path):
     # verifies REQ_OUTPOST_PROTOBUF
     proto = tmp_path / "bad.proto"
