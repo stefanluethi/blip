@@ -915,7 +915,7 @@ impl super::ViewInfo for Xy {
     }
 
     /// A 1D array is plotted as a whole over the indices of its elements, one of two
-    /// columns or two rows as pairs of x and y, see [`pairs`].
+    /// columns or two rows as pairs of x and y.
     fn shows_apart(trace: Trace<'_>) -> bool {
         matches!(trace.kind, TraceKind::Arrays { shape, .. }
             if shape.len() == 1 || pairs(shape).is_some())
