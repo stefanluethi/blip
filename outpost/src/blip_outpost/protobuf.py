@@ -203,8 +203,10 @@ class Translator:
 
     def _timestamp(self, message: Any, f: FieldPlan, span: int) -> int:
         raw = getattr(message, f.name)
-        t = int(round(raw * f.scale)) if f.scale is not None else int(raw)
-        return self.target_clock.map(t, span)
+        scale = 1 if f.scale is None else f.scale
+        # a time since the epoch in ns is beyond the integers a float holds exactly
+        t = raw * int(scale) if scale == int(scale) else raw * scale
+        return self.target_clock.map(int(round(t)), span)
 
     def _period(self, message: Any, f: FieldPlan) -> float:
         raw = getattr(message, f.name)
