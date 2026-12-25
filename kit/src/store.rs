@@ -10,6 +10,11 @@
 pub mod actions;
 mod blocks;
 mod cbor;
+#[cfg(all(
+    any(feature = "workbench", feature = "mcp"),
+    not(target_arch = "wasm32")
+))]
+pub(crate) mod file;
 mod flatten;
 pub mod ingest;
 pub mod logs;

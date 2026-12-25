@@ -1244,6 +1244,15 @@ fn record_and_open_recording() {
         (&json!(false), &json!(path_arg))
     );
     assert!(path.exists() && !session.is_unsaved());
+    // saved over on a full disk, the old file stays
+    #[cfg(target_os = "linux")]
+    {
+        let beside = path.with_added_extension("saving");
+        std::os::unix::fs::symlink("/dev/full", &beside).unwrap();
+        let args = json!({"on": false, "path": path_arg});
+        let refused = error(&mut server, &mut session, "record", args);
+        assert!(refused.contains("Cannot write"), "{refused}");
+    }
 
     let mut fresh: Session = Session::default();
     let opened = read(
