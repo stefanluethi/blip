@@ -68,7 +68,7 @@ fn branches_and_wildcards_below_others_are_known() {
         apart: &BTreeSet::new(),
         wildcards: &mut wildcards,
         picks: ViewType::Plot.into(),
-        searching: false,
+        narrowed: false,
         colored: &[],
         editable: true,
         browsing: false,
@@ -606,6 +606,18 @@ fn checking_a_branch_also_picks_what_is_added_to_it_later() {
     click(&mut harness, "motor");
     assert_eq!(harness.state().1, set(&["motor/b"]));
     assert!(harness.state().2.is_empty());
+
+    // the same under Checked, where the branch does not show the others
+    harness.state_mut().1 = set(&["motor/a", "motor/b"]);
+    harness.state_mut().3.clear();
+    harness.state_mut().4 = Scope::Checked;
+    harness.run();
+    click(&mut harness, "a");
+    assert_eq!(harness.state().1, set(&["motor/b"]));
+    click(&mut harness, "motor");
+    add_trace(&mut harness.state_mut().0, "motor/d");
+    harness.run();
+    assert_eq!(harness.state().1, set(&["motor/a", "motor/b"]));
 }
 
 /// Adds a log record at `path` to `model`.

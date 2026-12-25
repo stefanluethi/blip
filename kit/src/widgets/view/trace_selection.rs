@@ -262,8 +262,8 @@ struct Selection<'a> {
     apart: &'a BTreeSet<String>,
     wildcards: &'a mut BTreeSet<String>,
     picks: Picks,
-    /// Whether only the traces matching a search are shown.
-    searching: bool,
+    /// Whether a search or the scope Checked leaves out traces the view could pick.
+    narrowed: bool,
     /// The paths of the traces the view draws in the colours of the traces, in their
     /// order, see [`theme::trace_color`].
     colored: &'a [String],
@@ -302,8 +302,8 @@ fn branch_path(key: &str) -> String {
 /// a faint `icon` at the right end of the row: indeterminate if only some are picked,
 /// and disabled if there are none. A checked trace the view draws in a colour fills its
 /// box with the colour, so that the tree also shows which line is which. Checking a
-/// `branch` also picks what is added below it later, unless only the traces matching a
-/// search are shown; such a wildcard is marked at the end of the row. In views that show
+/// `branch` also picks what is added below it later, unless a search or the scope
+/// Checked hides some; such a wildcard is marked at the end of the row. In views that show
 /// one trace, a radio button picks one in place of the others. While browsing, the label
 /// stands alone. A long label is cut off before the icon.
 fn show_checkbox(
@@ -343,7 +343,7 @@ fn show_checkbox(
         }
         response
     });
-    let wildcard = branch && !selection.searching;
+    let wildcard = branch && !selection.narrowed;
     if branch {
         let state = if marked {
             Some("Also shows traces added here later")
@@ -1448,7 +1448,7 @@ pub fn show(
         paths: view.paths,
         wildcards: view.wildcards,
         picks: view.picks,
-        searching: !search.trim().is_empty(),
+        narrowed: !search.trim().is_empty() || filter.scope == Scope::Checked,
         colored,
         editable: editable && !browsing,
         browsing,
