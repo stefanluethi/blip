@@ -3,6 +3,13 @@
 
 use super::source::{Inbox, Source};
 
+#[cfg(target_arch = "wasm32")]
+mod web;
+#[cfg(not(target_arch = "wasm32"))]
+use ewebsock::WsSender as Sender;
+#[cfg(target_arch = "wasm32")]
+use web::Sender;
+
 /// The name of a connection to `address`: the last part of its path, or its host.
 pub fn name_of(address: &str) -> &str {
     let rest = address.split_once("://").map_or(address, |(_, rest)| rest);
@@ -15,7 +22,7 @@ pub fn name_of(address: &str) -> &str {
 /// A WebSocket connection as a [`Source`]. It is being opened until it tells
 /// [`Inbox::opened`].
 pub struct WebSocket {
-    sender: ewebsock::WsSender,
+    sender: Sender,
     receiver: ewebsock::WsReceiver,
 }
 
@@ -26,8 +33,11 @@ impl WebSocket {
         address: &str,
         wake_up: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self, String> {
-        let options = ewebsock::Options::default();
-        let (sender, receiver) = ewebsock::connect_with_wakeup(address, options, wake_up)?;
+        #[cfg(not(target_arch = "wasm32"))]
+        let (sender, receiver) =
+            ewebsock::connect_with_wakeup(address, ewebsock::Options::default(), wake_up)?;
+        #[cfg(target_arch = "wasm32")]
+        let (sender, receiver) = web::connect(address, wake_up)?;
         Ok(Self { sender, receiver })
     }
 }
