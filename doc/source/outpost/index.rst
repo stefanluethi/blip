@@ -171,7 +171,7 @@ connected at the time; before ``start`` and after ``stop`` they are dropped.
 
 A slow blip does not hold up the script: each blip has its own queue of
 messages, and messages are dropped (with a warning) when it holds more than
-10 000. A script that sends faster than blip takes them, e.g. data of the past,
+10 000, but never metadata, actions and their results. A script that sends faster than blip takes them, e.g. data of the past,
 calls ``drain()`` every thousand messages or so: it blocks until every blip's
 queue is at most half full, so the script slows down to the slowest blip
 instead of losing messages. ``wait_for_client(timeout=None)`` blocks until a

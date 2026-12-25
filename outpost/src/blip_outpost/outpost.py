@@ -62,7 +62,8 @@ class Outpost:
     messages are passed on while the outpost serves, and dropped otherwise.
 
     Messages for a blip that does not keep up are dropped, with a warning, once more
-    than `max_queued` are waiting for it; see `drain` to wait for it instead.
+    than `max_queued` are waiting for it, but never metadata, actions and their results;
+    see `drain` to wait for it instead.
     """
 
     def __init__(
