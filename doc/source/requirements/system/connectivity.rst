@@ -38,7 +38,8 @@ Connections to targets and the wire protocol.
    shared axis, which shows the time of day, and the data of the time since
    boot shall go: when a connection with the UTC clock appears, blip shall
    remove the data of that base already received, and drop the later samples
-   of it. The outpost shall keep the timestamps of a target going
+   of it. The clock of a connection that has ended shall not decide the base of
+   a recording started after it. The outpost shall keep the timestamps of a target going
    forward when the target restarts and its clock starts over, shifting those
    of the new run to follow the ones before, also those of ``Samples`` blocks,
    log the restart, and not time what it forwards with the time of its

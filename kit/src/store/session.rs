@@ -8,7 +8,7 @@ use super::query::Store;
 use super::recording::Recorder;
 use super::said::{self, Said};
 use super::source::{Inbox, Source};
-use super::{Ingest, Level, MemoryStore};
+use super::{Ingest, Input, Level, MemoryStore};
 use std::collections::HashSet;
 
 /// A source of a session with the name its messages are kept under.
@@ -259,7 +259,19 @@ impl<S: Ingest + Store> Session<S> {
     /// no event, no notice.
     pub fn remove_source(&mut self, id: SourceId) {
         if let Some(index) = self.sources.iter().position(|attached| attached.id == id) {
-            self.sources.remove(index).source.close();
+            let mut attached = self.sources.remove(index);
+            attached.source.close();
+            self.forget_clock(&attached.name);
+        }
+    }
+
+    /// Takes back the clock of the sources named `name` once none of them is open, so that
+    /// it does not decide the time base of the next recording, nor of its file. One that
+    /// connects again tells its clock again.
+    fn forget_clock(&mut self, name: &str) {
+        if !(self.sources.iter()).any(|attached| attached.open && attached.name == name) {
+            self.store.ingest(name, Input::Clock(None));
+            self.recorder.forget_hello(name);
         }
     }
 
@@ -356,6 +368,7 @@ impl<S: Ingest + Store> Session<S> {
         let mut update = Update::default();
         let mut sources = std::mem::take(&mut self.sources);
         let mut open = sources.iter().filter(|attached| attached.open).count();
+        let mut ended = Vec::new();
         sources.retain_mut(|attached| {
             let polled = self.poll_source(&attached.name, &mut *attached.source, now, open == 0);
             update.messages += polled.messages;
@@ -393,6 +406,7 @@ impl<S: Ingest + Store> Session<S> {
                 }
                 self.events.push((attached.id, event));
                 if !keep {
+                    ended.push(attached.name.clone());
                     break;
                 }
             }
@@ -401,6 +415,9 @@ impl<S: Ingest + Store> Session<S> {
         // sources added while receiving, by none of the calls above, would be lost
         sources.append(&mut self.sources);
         self.sources = sources;
+        for name in ended {
+            self.forget_clock(&name);
+        }
         update
     }
 

@@ -221,6 +221,13 @@ impl Recorder {
         self.descriptions = descriptions;
     }
 
+    /// Leaves the Hello of `source` out of the recordings to come, with its clock.
+    pub(crate) fn forget_hello(&mut self, source: &str) {
+        (self.descriptions.0).retain(|(name, described)| {
+            name != source || !matches!(described, Described::Hello(_))
+        });
+    }
+
     /// The recording of the file `file` as it was opened, with the `messages` read from
     /// it and the `descriptions` in it.
     pub(crate) fn opened(file: Vec<u8>, messages: usize, descriptions: Descriptions) -> Self {
