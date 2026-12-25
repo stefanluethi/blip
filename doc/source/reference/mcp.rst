@@ -204,7 +204,8 @@ the time, with a ``null`` point where a gap is, as the plot draws.
 Open ends of the range are those of the data. For a **bool, a trace with labels
 or a text**: ``changes`` (``[t, value]`` where the value differs from the one
 before, a label for a labelled number), at most ``max_points``, ``more`` and,
-when true, ``next_from``, the time to read on from. With ``at``: ``path``, ``t``
+when true, ``next_from``, the time to read on from; of more than ``max_points``
+changes at one time the rest is left out. With ``at``: ``path``, ``t``
 of the sample and its ``value``; refused if the trace starts later. A trace
 without values, e.g. a declared one, answers with no samples, not with an
 error.
