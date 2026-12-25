@@ -67,6 +67,7 @@ fn a_record_with_a_repeated_field_is_invalid() {
     let mut value = Value::default();
     value.set(record(|r| {
         r.field("x", 1u64);
+        r.field("y", 1u64);
         r.field("x", 2u64);
     }));
     let mut flat = Flat::default();

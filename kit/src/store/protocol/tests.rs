@@ -254,6 +254,8 @@ fn broken_values_are_refused() {
         &[0x41, 0x00][..],
         &[0xa1, 0x01, 0x01],
         &[0xa2, 0x61, b'x', 0x01, 0x61, b'x', 0x02],
+        // not next to its first
+        &[0xa3, 0x61, b'x', 0x01, 0x61, b'y', 0x01, 0x61, b'x', 0x02],
     ] {
         let mut bytes = value_frame(Data::Null);
         bytes.truncate(bytes.len() - 1);
