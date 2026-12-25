@@ -213,6 +213,14 @@ impl<'a> Held<'a> {
     /// keeps its value, so that short pulses stay visible.
     pub(crate) fn runs(&self, (start, stop): (u64, u64), min_width: u64, limit: usize) -> Runs {
         let (mut row, end) = (self.times.lower_bound(start), self.times.upper_bound(stop));
+        if row > 0 && row < end {
+            // a value from before the range that changes at its first time was listed there
+            let same_time = row..self.times.upper_bound(self.times[row]);
+            let (rows_end, next) = (same_time.end, self.change(row - 1, same_time));
+            if next < rows_end {
+                row = next;
+            }
+        }
         let (mut runs, mut more_from) = (Vec::<Run>::new(), None);
         // whether the last run is narrow or made of narrow runs
         let mut last_narrow = false;

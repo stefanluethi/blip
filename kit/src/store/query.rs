@@ -152,7 +152,8 @@ pub trait Store {
 
     /// The runs of equal values in `range`, at most `limit`, see [`Runs`]. Neighbouring
     /// runs narrower than `min_width` nanoseconds merge into one without a value; a run
-    /// of nulls is a gap and merges with none. `None` for a path the store does not hold.
+    /// of nulls is a gap and merges with none. A value from before the range that changes
+    /// at its first time is left out. `None` for a path the store does not hold.
     fn runs(&self, path: &str, range: (u64, u64), min_width: u64, limit: usize) -> Option<Runs>;
 
     /// Every bucket of `range` cut as `every` says, also an empty one, see [`M4`];
