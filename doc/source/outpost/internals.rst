@@ -110,7 +110,7 @@ Message flow
 * ``series`` sends a block of samples of one trace as one ``Samples`` message,
   with a first timestamp and a period (an integral ``period_ns``) or a list of
   timestamps; nothing for no values. ``send`` encodes a ``Message`` (or splits bytes of complete messages, a CBOR
-  sequence, dropping what is no CBOR) and hands one message at a time to the
+  sequence, dropping what is no CBOR and going on with the next message) and hands one message at a time to the
   server's ``broadcast``.
 * ``broadcast`` drops ``ActionResult`` messages sent by the script (their ids
   are not those of any blip), keeps the latest ``Actions`` message and the
@@ -168,7 +168,10 @@ Socket passthrough
 ``SocketPassthrough`` connects to the target or listens for it. Over TCP it
 reads the stream in chunks, keeps the start of an incomplete message until the
 rest arrives (at most 16 MiB) and forwards each complete message; data that is
-no CBOR is dropped and reading starts afresh with the next chunk. TCP keepalive
+no CBOR is dropped up to the next message. That one is found by its first bytes,
+the name of a known message, and must have the fields of it, as a part of the
+damaged message may look like one. A message whose length is damaged does not end; it
+is given up once two known messages follow one another in it. TCP keepalive
 ends a connection whose target vanished without closing it. Over UDP each
 datagram is a CBOR sequence of complete messages; an invocation goes to where the
 last one came from.
