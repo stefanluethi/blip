@@ -294,7 +294,9 @@ What a frame costs follows what is shown, not how much data there is:
   before others of its path, it filters that path again; it filters all of them
   again only when its filter changes or a path is no longer shown.
 * The timeline counts what arrived at most ten times a second, a heatmap
-  uploads its image only when it changes.
+  uploads its image only when it changes. Over time it asks for the values of
+  its image again only when samples arrive or the shown window changes
+  (``view::cached``): for 512 elements that takes longer than a frame.
 * A distribution asks for the counts of its bins of the shown range again in
   each frame; the store reads the samples of the range. The box statistics
   (``distribution/boxes.rs``) are kept by ``view::cached``: they are asked

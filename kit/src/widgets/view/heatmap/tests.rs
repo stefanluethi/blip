@@ -1,8 +1,10 @@
 use super::*;
 use crate::store::MemoryStore;
 use crate::store::numbers::DisplayFormat;
-use crate::store::testing::append;
-use crate::widgets::testing::{ViewState, double_click, drag, hover_tooltip, view_harness};
+use crate::store::testing::{Asked, Recorded, append};
+use crate::widgets::testing::{
+    ViewState, double_click, drag, harness_builder, hover_tooltip, view_harness,
+};
 use crate::widgets::view::tooltip::Value;
 use egui_kittest::kittest::Queryable;
 use proto::Data;
@@ -148,6 +150,42 @@ fn over_time_holds_each_sample_until_the_next() {
     let shown = grid(&store);
     assert_eq!(bits(&shown[..6]), bits(&[nan, nan, nan, 4.0, nan, nan]));
     assert_eq!(bits(&shown[6..]), bits(&[nan, 5.0, 5.0, 3.0, nan, nan]));
+}
+
+#[test]
+fn the_bands_are_asked_for_again_only_when_they_change() {
+    // verifies REQ_VIS_HEATMAP
+    let store = Recorded {
+        memory: frame_store(),
+        ..Recorded::default()
+    };
+    let heatmap = Heatmap {
+        traces: ["a".to_owned()].into(),
+        ..Heatmap::default()
+    };
+    let mut harness = harness_builder(egui::vec2(400.0, 300.0)).build_ui_state(
+        |ui, (heatmap, store, time): &mut (Heatmap, Recorded, TimeRange)| {
+            time.update(store, 0.0);
+            let mut invoker = Default::default();
+            heatmap.view(ui, &mut ViewContext::new(store, time, &mut invoker));
+        },
+        (heatmap, store, TimeRange::default()),
+    );
+    let asked = |harness: &egui_kittest::Harness<'_, (Heatmap, Recorded, TimeRange)>| {
+        let asked = harness.state().1.asked.borrow();
+        let bands = asked.iter().filter(|asked| matches!(asked, Asked::M4(..)));
+        bands.count()
+    };
+    harness.run_steps(5);
+    assert_eq!(asked(&harness), 1);
+    // the sample at the end of the window, 3 and 4 at 3 s, is in no column yet
+    assert_eq!(harness.state().0.fitted_range, Some((1.0, 2.0)));
+    let traces = &mut harness.state_mut().1.memory.traces;
+    let elements = Data::Array(vec![Data::Null; 2]);
+    append(traces, 4_000_000_000, "a", elements);
+    harness.run_steps(5);
+    assert_eq!(asked(&harness), 2);
+    assert_eq!(harness.state().0.fitted_range, Some((1.0, 4.0)));
 }
 
 #[test]
