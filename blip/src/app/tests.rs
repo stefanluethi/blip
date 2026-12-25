@@ -1103,6 +1103,32 @@ fn saving_without_a_change_does_not_write_the_state_again() {
 }
 
 #[test]
+fn a_damaged_state_file_is_put_aside_and_told() {
+    // verifies REQ_PERSIST_UNREAD
+    let folder = std::env::temp_dir().join(format!("blip-state-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("app.ron");
+    let mut storage = Storage::default();
+    // the first start
+    assert_eq!(put_unread_aside(&storage, &file), None);
+
+    // cut off, so eframe read nothing of it
+    std::fs::write(&file, "{\"presets\": \"{").unwrap();
+    let problem = put_unread_aside(&storage, &file).unwrap();
+    assert!(problem.contains("keeps the unread presets aside"));
+    let aside = std::fs::read(folder.join("app.ron.unread")).unwrap();
+    assert_eq!(aside, b"{\"presets\": \"{");
+    assert!(!file.exists());
+
+    // read
+    eframe::App::save(&mut App::default(), &mut storage);
+    std::fs::write(&file, "{}").unwrap();
+    assert_eq!(put_unread_aside(&storage, &file), None);
+    assert!(file.exists());
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
+#[test]
 fn a_lower_limit_drops_at_once_without_asking() {
     // verifies REQ_MEM_SIZES
     #[cfg(not(target_arch = "wasm32"))]

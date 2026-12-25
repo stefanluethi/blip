@@ -874,6 +874,9 @@ string of a key, and ``blip/src/app.rs`` passes eframe's ``get_string`` and
 ``set_string``. An application that keeps its presets elsewhere passes its own
 closures. Kept presets of a newer version are not
 overwritten, damaged ones are kept under ``unread presets``. eframe saves every 30 seconds and on exit, on the web when the page is left.
+Natively it writes its file ``app.ron`` in place, and starts without a word with
+an empty storage when the file was cut off: ``put_unread_aside`` in ``app.rs``
+then renames the file before the next save overwrites it.
 egui keeps its memory, e.g. the zoom and the
 theme.
 
