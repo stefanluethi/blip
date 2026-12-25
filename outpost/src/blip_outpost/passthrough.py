@@ -55,6 +55,8 @@ class SocketPassthrough:
 
         self.writer: Optional[asyncio.StreamWriter] = None
         self._udp_transport: Optional[asyncio.DatagramTransport] = None
+        # while listening over UDP, where the last datagram came from
+        self._udp_peer: Optional[tuple] = None
         self._next_id = 0
         # the time of each host the target sends from, and of the one that sent last
         self._clocks: Dict[str, TargetClock] = {}
@@ -157,6 +159,8 @@ class SocketPassthrough:
 
         class UDPProtocol(asyncio.DatagramProtocol):
             def datagram_received(self, data: bytes, addr: tuple[str, int]) -> None:
+                if passthrough.listen:
+                    passthrough._udp_peer = addr
                 passthrough._datagram(data, str(addr[0]))
 
         loop = asyncio.get_running_loop()
@@ -190,7 +194,7 @@ class SocketPassthrough:
         if self.mode == "tcp" and self.writer:
             self.writer.write(request)
             await self.writer.drain()
-        elif self.mode == "udp" and self._udp_transport:
-            self._udp_transport.sendto(request)
+        elif self.mode == "udp" and self._udp_transport and (self._udp_peer or not self.listen):
+            self._udp_transport.sendto(request, self._udp_peer)
         else:
             raise ActionError("not connected to the target")
