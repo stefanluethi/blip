@@ -151,7 +151,8 @@ class SocketPassthrough:
         clock.restart()
         pending = b""
         while True:
-            data = await reader.read(4096)
+            # all that arrived: an incomplete message is decoded again with each read
+            data = await reader.read(1 << 20)
             if not data:
                 if pending:
                     logger.warning(f"Dropping {len(pending)} bytes of an incomplete message at the end of the stream")
