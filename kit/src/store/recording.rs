@@ -446,7 +446,7 @@ impl FileReader {
             let mut read = 0;
             let mut out_of_time = false;
             while !reader.is_empty() {
-                if let Err(error) = reader.skip() {
+                if let Err(error) = reader.skip(0) {
                     // the item may go on in the bytes not decompressed yet
                     let partial = self.buffer.len() - consumed;
                     if !error.is_end() || self.ended || partial > MAX_MESSAGE {
