@@ -897,7 +897,9 @@ struct Behavior<'a, 'b> {
     /// tab holds lies inside, on the canvas, so that a group of tabs in it is a frame or
     /// card of its own, see [`inset`].
     insets: Vec<egui::Rect>,
-    /// The changes chosen in the menus of the views and tabs.
+    /// The changes chosen in the menus and on the titles of the views and tabs. A title
+    /// clicked is renamed by one too, as the click may end another renaming, whose name
+    /// is kept first.
     actions: Vec<Action>,
 }
 
@@ -1047,10 +1049,7 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
                                     "Click to rename, drag to move, right-click for more",
                                 );
                             if title.clicked() {
-                                *self.renaming = Some(Renaming {
-                                    tile_id,
-                                    name: view.name.clone(),
-                                });
+                                self.actions.push(Action::Rename(tile_id));
                             }
                             title
                         });
@@ -1195,14 +1194,13 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
 
     fn on_tab_button(
         &mut self,
-        tiles: &mut egui_tiles::Tiles<View>,
+        _tiles: &mut egui_tiles::Tiles<View>,
         tile_id: TileId,
         response: egui::Response,
     ) -> egui::Response {
         // a double click renames the tab, a click on the open tab selects it in `tab_ui`
         if response.double_clicked() {
-            let name = self.tab_title_for_tile(tiles, tile_id).text().to_owned();
-            *self.renaming = Some(Renaming { tile_id, name });
+            self.actions.push(Action::Rename(tile_id));
             *self.selected = Some(tile_id);
         }
         let response =
