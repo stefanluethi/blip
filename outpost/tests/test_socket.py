@@ -2,6 +2,7 @@
 
 import asyncio
 import socket
+import struct
 
 import cbor2
 import pytest
@@ -264,11 +265,35 @@ async def test_a_tcp_connection_is_probed_so_that_a_target_that_vanished_is_noti
         if hasattr(socket, "TCP_KEEPIDLE"):
             # the default is two hours
             assert sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE) <= 10
+        if hasattr(socket, "TCP_USER_TIMEOUT"):
+            # the system does not probe while an action is not acknowledged
+            assert 0 < sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_USER_TIMEOUT) <= 10_000
     finally:
         task.cancel()
         for opened in (writer, target):
             if opened is not None:
                 opened.close()
+
+
+async def test_a_tcp_connection_that_breaks_is_logged_once(caplog):
+    # verifies REQ_OUTPOST_SOCKET_RETRY
+    port = free_port()
+    protocol, _ = passthrough(port=port, listen=True)
+    task = asyncio.create_task(protocol.run())
+    try:
+        await asyncio.sleep(0.1)
+        _, writer = await asyncio.open_connection("127.0.0.1", port)
+        await eventually(lambda: protocol.writer is not None)
+        # no lingering: closing resets the connection
+        linger = struct.pack("ii", 1, 0)
+        writer.get_extra_info("socket").setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, linger)
+        writer.close()
+        await eventually(lambda: protocol.writer is None)
+        await asyncio.sleep(0.05)
+        errors = [record.getMessage() for record in caplog.records if record.levelname == "ERROR"]
+        assert len(errors) == 1 and errors[0].startswith("Error handling TCP client")
+    finally:
+        task.cancel()
 
 
 async def test_actions_and_action_results_within_a_batch_are_told_apart(tmp_path):
