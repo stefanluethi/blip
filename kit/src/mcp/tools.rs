@@ -461,6 +461,10 @@ fn wait<S: Ingest + Store>(session: &Session<S>, now: f64, args: Wait) -> Result
     let (path, log) = match &condition {
         Condition::Log { path, .. } => (path.clone(), true),
         Condition::Crosses { path, .. } | Condition::Equals { path, .. } => {
+            // a whole array meets no condition; a path that is not held yet may
+            if session.store.trace(path).is_some() {
+                read::plain(&session.store, path)?;
+            }
             (Some(path.clone()), false)
         }
     };

@@ -338,7 +338,7 @@ fn labels_of<'a>(store: &'a dyn Store, path: &str) -> Option<&'a Labels> {
 
 /// Whether the trace at `path` holds numbers to be plotted: no bools, no labels. An
 /// error for an array, which is read by element, and for a path not held.
-fn plain(store: &dyn Store, path: &str) -> Result<bool, String> {
+pub(super) fn plain(store: &dyn Store, path: &str) -> Result<bool, String> {
     let trace = store
         .trace(path)
         .ok_or_else(|| format!("No trace {path}: call `list` to see the paths that exist."))?;
