@@ -453,6 +453,19 @@ def test_a_schema_without_annotations_works(tmp_path):
     assert values(sent) == [("a", 1, 5), ("sub/f", [0.5], 5)]
 
 
+def test_a_nested_message_type_can_be_the_uplink(tmp_path):
+    # verifies REQ_OUTPOST_PROTOBUF
+    proto = tmp_path / "nested.proto"
+    proto.write_text('syntax = "proto3"; package nested; message Link { message Up { uint32 a = 1; } }')
+    schema = Schema.load([proto])
+    outpost, sent = capture()
+    t = Translator(schema, "nested.Link.Up", outpost, wall_clock=lambda: 5)
+    t.feed(schema.message_class("nested.Link.Up")(a=1).SerializeToString())
+    assert values(sent) == [("a", 1, 5)]
+    with pytest.raises(SchemaError, match="no message type 'nested.Up'"):
+        schema.message_class("nested.Up")
+
+
 # Actions
 
 

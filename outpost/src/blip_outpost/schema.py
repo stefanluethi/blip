@@ -210,15 +210,14 @@ class Schema:
                 continue
             self.pool.Add(file)
             names.append(file.name)
-        self._classes = message_factory.GetMessageClassesForFiles(names, self.pool)
 
-        def extension(name: str) -> Any:
-            return self.pool.FindExtensionByName(name)
+        def extension(options: str, name: str) -> Tuple[Any, Any]:
+            return self.message_class(options), self.pool.FindExtensionByName(name)
 
         self._options = {
-            "message": (self._classes["google.protobuf.MessageOptions"], extension("blip.message")),
-            "field": (self._classes["google.protobuf.FieldOptions"], extension("blip.field")),
-            "value": (self._classes["google.protobuf.EnumValueOptions"], extension("blip.value")),
+            "message": extension("google.protobuf.MessageOptions", "blip.message"),
+            "field": extension("google.protobuf.FieldOptions", "blip.field"),
+            "value": extension("google.protobuf.EnumValueOptions", "blip.value"),
         }
         # the serialized options of each message, field and enum value, as protoc wrote them
         self._raw: Dict[Tuple[str, ...], bytes] = {}
@@ -263,10 +262,7 @@ class Schema:
 
     def message_class(self, full_name: str) -> Any:
         """The class of the message type `full_name`, e.g. `robby.link.Uplink`."""
-        try:
-            return self._classes[full_name]
-        except KeyError:
-            raise SchemaError(f"no message type '{full_name}' in the schema") from None
+        return message_factory.GetMessageClass(self.find(full_name))
 
     def find(self, full_name: str) -> descriptor.Descriptor:
         try:
