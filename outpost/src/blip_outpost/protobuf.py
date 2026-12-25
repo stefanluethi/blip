@@ -164,7 +164,7 @@ class Translator:
             # 0 is a time not set or that of the boot: only before any other it is a time
             else t is None or getattr(message, plan.timestamp.name) != 0
         ):
-            t = self._timestamp(message, plan.timestamp, self._span(message, plan))
+            t = self._timestamp(message, plan, path)
 
         if plan.kind == KIND_ACTION_RESULT:
             self._action_result(message, plan)
@@ -201,23 +201,25 @@ class Translator:
             for item in items:
                 self._walk(item, child_plan, child_path, t)
 
-    def _timestamp(self, message: Any, f: FieldPlan, span: int) -> int:
+    def _timestamp(self, message: Any, plan: MessagePlan, path: str) -> int:
+        f = plan.timestamp
         raw = getattr(message, f.name)
         scale = 1 if f.scale is None else f.scale
         # a time since the epoch in ns is beyond the integers a float holds exactly
         t = raw * int(scale) if scale == int(scale) else raw * scale
-        return self.target_clock.map(int(round(t)), span)
+        t = int(round(t))
+        if plan.period is None:
+            return self.target_clock.map(t)
+        # a series of one sample per value: from `t` on, one each period
+        counts = {
+            f.name: len(getattr(message, f.name)) for f in plan.values if f.repeated and not f.is_map
+        }
+        span = int(round(max(max(counts.values(), default=0) - 1, 0) * self._period(message, plan.period)))
+        return self.target_clock.map(t, span, [(path, name) for name, count in counts.items() if count])
 
     def _period(self, message: Any, f: FieldPlan) -> float:
         raw = getattr(message, f.name)
         return raw * f.scale if f.scale is not None else raw
-
-    def _span(self, message: Any, plan: MessagePlan) -> int:
-        """How long after the timestamp of `message` the last sample of its series is."""
-        if plan.period is None:
-            return 0
-        n = max((len(getattr(message, f.name)) for f in plan.values if f.repeated and not f.is_map), default=0)
-        return int(round(max(n - 1, 0) * self._period(message, plan.period)))
 
     def _render(self, template: List[Tuple[str, Optional[str]]], message: Any) -> str:
         parts = []

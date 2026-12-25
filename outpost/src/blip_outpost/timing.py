@@ -3,7 +3,7 @@
 import asyncio
 import logging
 import time
-from typing import Any, Callable, Optional, Tuple
+from typing import Any, Callable, Dict, Hashable, Iterable, Optional, Tuple
 
 from blip_outpost.proto import LogLevel
 
@@ -42,7 +42,9 @@ class TargetClock:
       connection, or any amount behind after `restart(sure=True)`, e.g. after a
       sequence number that started over.
     A block is judged by its last sample: it is sent once that was taken, so its first
-    may be seconds behind what other traces sent meanwhile.
+    may be seconds behind what other traces sent meanwhile. After `restart()` it is also
+    a restart if it starts more than `RECONNECT_JUMP_NS` before the end of the last block
+    of the same trace.
 
     The new run then continues at the newest time sent plus the time since it arrived,
     measured with `clock`, and `on_restart(time_ns)` is called with the time it
@@ -63,6 +65,8 @@ class TargetClock:
         self._newest: Optional[Tuple[int, int, int]] = None
         # how far behind the newest the next timestamp may be without a restart
         self._next_jump_ns = RESTART_JUMP_NS
+        # the timestamp of the last sample of each trace sent in blocks
+        self._ends: Dict[Hashable, int] = {}
 
     @classmethod
     def reporting_to(cls, outpost: Any, clock: Callable[[], int] = time.monotonic_ns) -> "TargetClock":
@@ -84,9 +88,9 @@ class TargetClock:
         jump = 0 if sure else RECONNECT_JUMP_NS
         self._next_jump_ns = min(self._next_jump_ns, jump)
 
-    def map(self, t: int, span: int = 0) -> int:
+    def map(self, t: int, span: int = 0, traces: Iterable[Hashable] = ()) -> int:
         """The timestamp to send for the timestamp `t` of the target, in ns: of a sample,
-        or of the first of a block whose last is `span` later."""
+        or of the first of a block of `traces` whose last is `span` later."""
         newest = self._newest
         restarted = False
         if newest is not None:
@@ -98,12 +102,19 @@ class TargetClock:
                 or (back >= SHORT_RUN_JUMP_NS and last < target // 2)
                 # a sure restart, though the block reaches past the newest
                 or (self._next_jump_ns == 0 and t < target)
+                or (
+                    self._next_jump_ns <= RECONNECT_JUMP_NS
+                    and any(self._ends.get(trace, t) - t > RECONNECT_JUMP_NS for trace in traces)
+                )
             ):
                 # at least 1 ns after the newest, should the clock not have moved
                 self.offset = sent + max(self._clock() - at, 1) - t
                 self.restarts += 1
+                self._ends.clear()
                 restarted = True
         self._next_jump_ns = RESTART_JUMP_NS
+        for trace in traces:
+            self._ends[trace] = t + span
         mapped = t + self.offset
         self.seen(mapped + span)
         if restarted and self.on_restart is not None:
