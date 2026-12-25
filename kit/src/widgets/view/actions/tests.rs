@@ -1035,6 +1035,10 @@ fn a_number_shows_in_full_and_enter_alone_changes_nothing() {
         (ratio(), 0.0004, "0.0004"),
         (ratio(), 2.5e-7, "2.5e-7"),
         (ratio(), 12.0, "12.0"),
+        // whole numbers a 32 bit float holds, of which it needs fewer digits, and larger
+        (ratio(), 134_217_728.0, "134217728.0"),
+        (ratio(), -2_147_483_648.0, "-2147483648.0"),
+        (ratio(), 9_007_199_254_740_991.0, "9007199254740991.0"),
         (ratio(), 1.23456789, "1.23456789"),
         // a 32 bit float of the target, and the noise of adding floats
         (ratio(), f64::from(1.2f32), "1.2"),
