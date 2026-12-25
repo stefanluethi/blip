@@ -176,6 +176,15 @@ fn arrays_keep_their_shape() {
     );
     let null_first = Data::Array(vec![Data::Null, row(&[1.0])]);
     assert!(leaves(null_first)[0].1.starts_with("Invalid"));
+    // an empty array has no numbers, but it tells how deep the numbers are
+    let empty = Data::Array(vec![]);
+    let empty_first = Data::Array(vec![empty.clone(), Data::Uint(5)]);
+    assert_eq!(
+        leaves(empty_first)[0].1,
+        "Invalid(\"expected an array, got int\")"
+    );
+    let no_numbers = Data::Array(vec![empty, Data::Null]);
+    assert_eq!(leaves(no_numbers)[0].1, "[2, 0] []");
     // an invalid array leaves the rest of the record readable
     let value = fields(&[
         ("a", Data::Array(vec![Data::from("a")])),

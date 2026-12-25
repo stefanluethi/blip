@@ -157,6 +157,10 @@ impl Flat {
                 self.shapes[level]
             ));
         }
+        if len == 0 {
+            // the numbers would be in this array: that is how deep they are
+            dimensions.get_or_insert(depth + 1);
+        }
         let mut index = head + 1;
         for _ in 0..len {
             // after a problem the rest of the array is skipped by its size
