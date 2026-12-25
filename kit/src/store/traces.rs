@@ -194,24 +194,24 @@ impl Samples {
                 Leaf::Null => Self::Empty(count),
                 Leaf::Number(_) => Self::Numbers(Numbers::default()),
                 Leaf::Text(_) => Self::Strings(Strings::default()),
-                Leaf::Array { shape, .. } => {
+                Leaf::Array { shape, elements } => {
                     let shape = flat.shapes[shape.clone()].to_vec();
-                    Self::Arrays {
-                        elements: Numbers::new(shape.iter().product()),
+                    let mut numbers = Numbers::new(shape.iter().product());
+                    numbers.push_nulls(count);
+                    // before the shape is set, which an array that is refused must not
+                    numbers.push_row(&flat.numbers[elements.clone()])?;
+                    *self = Self::Arrays {
                         shape,
-                    }
+                        elements: numbers,
+                    };
+                    return Ok(());
                 }
                 Leaf::Invalid(problem) => return Err(problem.clone()),
             };
             match self {
-                Self::Empty(_) => {}
-                Self::Numbers(numbers)
-                | Self::Arrays {
-                    elements: numbers, ..
-                } => {
-                    numbers.push_nulls(count);
-                }
+                Self::Numbers(numbers) => numbers.push_nulls(count),
                 Self::Strings(strings) => *strings = Strings::with_nulls(count),
+                Self::Empty(_) | Self::Arrays { .. } => {}
             }
         }
         match (self, leaf) {
