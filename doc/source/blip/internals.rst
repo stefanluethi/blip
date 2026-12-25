@@ -304,6 +304,8 @@ What a frame costs follows what is shown, not how much data there is:
   traces change, not on every frame, and the quantiles are exact: one ``scan``
   collects the values of the range and ``query::reduce::Ranked`` selects each
   rank from them and sorts nothing.
+* States ask for the runs of the shown range again in each frame; the store
+  compares its samples one by one with the value of the run.
 
 Receiving
 ---------

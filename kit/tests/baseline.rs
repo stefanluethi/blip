@@ -13,6 +13,7 @@ use blip_kit::store::session::Session;
 use blip_kit::widgets::time::TimeRange;
 use blip_kit::widgets::view::distribution::Distribution;
 use blip_kit::widgets::view::plot::Plot;
+use blip_kit::widgets::view::states::States;
 use blip_kit::widgets::view::xy::Xy;
 use blip_kit::widgets::view::{ViewContext, Viewable};
 use std::time::{Duration, Instant};
@@ -322,6 +323,25 @@ fn distribution_frame_time() {
             100,
         );
     }
+}
+
+/// The frame of the sample `i` of the trace `a`, a state that changes every 100 s, the
+/// samples 1 ms apart.
+fn state_frame(i: u64) -> Vec<u8> {
+    let sample = proto::Message::Sample(proto::Sample {
+        timestamp: i * 1_000_000,
+        path: "a".to_owned(),
+        value: proto::Data::Uint(i / 100_000),
+    });
+    serde_cbor_2::to_vec(&sample).expect("a frame")
+}
+
+/// The frame time of the states of a trace of 1 million samples while samples arrive.
+#[test]
+#[ignore = "a measurement, run on its own"]
+fn states_frame_time() {
+    let states: States = view_of(serde_json::json!({ "traces": ["a"] }));
+    frame_time("states", states, state_frame, 1_000_000, 100);
 }
 
 /// The frame time of an XY plot of 1 million samples of `x` and `y`, of which it joins

@@ -9,6 +9,7 @@ use super::numbers::Number;
 use super::numbers::{Labels, NumberKind, Numbers};
 use super::query::{Trace, TraceKind};
 use std::collections::{BTreeMap, HashMap};
+use std::ops::Range;
 
 /// A value older than this many values of its path is dropped: putting it in its place
 /// moves all newer ones, which takes about 1 ms for this many, but a minute for a
@@ -118,9 +119,11 @@ impl Strings {
         self.texts.get(self.ids[index] as usize).map(|text| &**text)
     }
 
-    /// Whether the `a`th and the `b`th sample are the same text or both null.
-    pub(crate) fn same(&self, a: usize, b: usize) -> bool {
-        self.ids[a] == self.ids[b]
+    /// The first of the samples `rows` whose text differs from the one of the sample
+    /// `row`, else their end. A null is the same as a null.
+    pub(crate) fn change(&self, row: usize, rows: Range<usize>) -> usize {
+        let id = self.ids[row];
+        self.ids.find(rows, 0, |&other| other != id)
     }
 }
 
