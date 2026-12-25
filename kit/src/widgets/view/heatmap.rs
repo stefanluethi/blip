@@ -428,9 +428,17 @@ impl Heatmap {
             plot_ui.image(egui_plot::PlotImage::new("", texture, center, size).allow_hover(false));
 
             if plot_ui.transform().dpos_dvalue()[0].abs() >= MIN_LABELLED_CELL_WIDTH {
+                let bounds = plot_ui.plot_bounds();
+                let in_sight = |axis: usize, centre: f64| {
+                    (bounds.min()[axis] - 0.5..=bounds.max()[axis] + 0.5).contains(&centre)
+                };
                 for (index, &number) in numbers.iter().enumerate() {
                     let (row, column) = (index / columns, index % columns);
                     let position = egui_plot::PlotPoint::new(column as f64, -(row as f64));
+                    // the plot lays out each text, also those out of sight
+                    if !(in_sight(0, position.x) && in_sight(1, position.y)) {
+                        continue;
+                    }
                     let color = text_color_on(color_of(number.as_f64(), range));
                     // a cell writes the number, also where the format is Labels
                     let text = number.format(Some(SHOWN_DIGITS), written.format);

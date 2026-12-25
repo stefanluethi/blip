@@ -74,6 +74,37 @@ fn an_array_longer_than_a_texture_says_so_and_makes_none() {
     }
 }
 
+#[test]
+fn a_grid_lays_out_the_values_of_the_cells_in_sight_only() {
+    // verifies REQ_VIS_HEATMAP_ZOOM
+    let mut harness = uniform_harness(Some(100), 100, ArrayMode::OverTime);
+    let (_, frame) = grid_rect(&harness);
+    let cell = |harness: &_| grid_rect(harness).0.width() / 100.0;
+    while f64::from(cell(&harness)) < MIN_LABELLED_CELL_WIDTH {
+        super::super::scroll_wheel(&mut harness, frame.center(), 100.0);
+    }
+    let (grid, _) = grid_rect(&harness);
+    let in_sight = |low: f32, frame: egui::Rangef| {
+        let centre = |index: u8| low + (f32::from(index) + 0.5) * cell(&harness);
+        (0..100)
+            .filter(|&index| frame.contains(centre(index)))
+            .count()
+    };
+    let (columns, rows) = (
+        in_sight(grid.left(), frame.x_range()),
+        in_sight(grid.top(), frame.y_range()),
+    );
+    assert!(columns > 1 && rows > 1, "{columns} {rows}");
+    let values = (painted_texts(&harness).iter())
+        .filter(|(text, pos, _)| text == "7.25" && pos.x < 400.0 - COLOR_BAR_WIDTH)
+        .count();
+    // those cut off at the edges too
+    assert!(
+        (columns * rows..=(columns + 2) * (rows + 2)).contains(&values),
+        "{values} for {columns} × {rows}"
+    );
+}
+
 fn frame_store() -> MemoryStore {
     let mut store = MemoryStore::default();
     for (second, elements) in [(1, [1.0, 2.0]), (3, [3.0, 4.0])] {
