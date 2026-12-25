@@ -34,8 +34,9 @@ translation of protobuf targets.
    :component: outpost
    :satisfies: STK_DEVICE_IF
 
-   After an error, the outpost shall connect to a TCP target, or set up the
-   UDP endpoint, again every three seconds, and go on serving blip meanwhile.
+   After an error, or when a TCP target does not answer for about 10 seconds, e.g.
+   as it lost its power, the outpost shall connect to the TCP target, or set
+   up the UDP endpoint, again every three seconds, and go on serving blip meanwhile.
 
 .. req:: Samples without a time of the target
    :id: REQ_OUTPOST_UNTIMED

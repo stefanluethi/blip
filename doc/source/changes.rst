@@ -328,7 +328,7 @@ outpost
      which was cut off without its last second or empty.
    * Fixed: a script that sends without a pause no longer keeps blip from getting
      data, connecting and invoking actions. Recording costs much less time per
-     message, and the files are about 1 % larger.
+     message, and the files are up to about 10 % larger.
    * Fixed: when the disk is full, the recording ends with an error in the log and
      blip still gets the messages. Before, blip got nothing more and the outpost
      could not be stopped.
@@ -363,8 +363,8 @@ outpost
      message type works for ``--uplink`` and ``--downlink``, the single values of a
      series without samples are sent, a field named in the ``path`` of another is
      no trace of its own, and timestamps in µs since the epoch are exact.
-   * cbor2 5.8.0 is excluded, as messages were lost with it, and the log says when
-     a blip disconnects.
+   * cbor2 5.8.0 and 6.0.0 are excluded, as messages were lost with the one and
+     actions rejected with the other, and the log says when a blip disconnects.
 
 sonde
    * Fixed: a ``FileSink`` ends its recording at a failed write, e.g. on a full
