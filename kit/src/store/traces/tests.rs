@@ -368,12 +368,45 @@ fn arrays_hold_numbers_or_bools_only() {
 }
 
 #[test]
+fn elements_are_found_at_a_path_with_brackets_of_its_own() {
+    // verifies REQ_PROTO_METADATA
+    let record = Data::Record(vec![("phase".to_owned(), array(&[3.0, 4.0]))]);
+    let mut traces = traces(&[
+        ("m", array(&[9.0])),
+        ("m[0]", array(&[1.0, 2.0])),
+        ("m[1]", record),
+        ("temp [C]", array(&[5.0, 6.0])),
+    ]);
+    for path in ["m[0]", "m[1].phase", "temp [C]"] {
+        traces.set_metadata(&proto::TraceMetadata {
+            path: path.into(),
+            unit: path.into(),
+            ..Default::default()
+        });
+    }
+    for (array, value) in [("m[0]", 2.0), ("m[1].phase", 4.0), ("temp [C]", 6.0)] {
+        let element = element_path(array, &[1]);
+        assert_eq!(
+            traces.numbers_of(&element),
+            Some(vec![Number::Float(value)]),
+            "{element}"
+        );
+        assert_eq!(traces.unit(&element), Some(array));
+    }
+}
+
+#[test]
 fn element_paths_round_trip() {
     assert_eq!(element_path("a/b", &[1, 20]), "a/b[1][20]");
-    assert_eq!(parse_element_path("a/b[1][20]"), Some(("a/b", vec![1, 20])));
-    assert_eq!(parse_element_path("a[1]/b"), None);
-    assert_eq!(parse_element_path("a[x]"), None);
-    assert_eq!(parse_element_path("a"), None);
+    let parsed = |path| parse_element_path(path).collect::<Vec<_>>();
+    // a trace may have an index in its own path
+    assert_eq!(
+        parsed("a/b[1][20]"),
+        [("a/b[1]", vec![20]), ("a/b", vec![1, 20])]
+    );
+    for path in ["a[1]/b", "a[x]", "a"] {
+        assert_eq!(parsed(path), [], "{path}");
+    }
 }
 
 #[test]
