@@ -305,10 +305,13 @@ class Schema:
             record=options.record,
             template=template,
         )
-        in_template = {name for _, name in template or [] if name is not None}
+        field_plans = [self._field_plan(desc, f) for f in sorted(desc.fields, key=lambda f: f.number)]
+        # the fields a path names are no values of their own
+        templates = [template] + [p.path for p in field_plans if not p.skip]
+        in_template = {name for t in templates for _, name in t or [] if name is not None}
 
-        for f in sorted(desc.fields, key=lambda f: f.number):
-            field_plan = self._field_plan(desc, f)
+        for field_plan in field_plans:
+            f = field_plan.desc
             if field_plan.role != ROLE_VALUE:
                 role = ROLES.get(field_plan.role)
                 if role is None:
