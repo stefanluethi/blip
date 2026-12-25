@@ -175,6 +175,38 @@ async def test_an_old_connection_that_ends_leaves_the_actions_to_the_new_one():
             writer.close()
 
 
+@pytest.mark.parametrize("listen", [True, False])
+async def test_a_tcp_connection_is_probed_so_that_a_target_that_vanished_is_noticed(listen):
+    # verifies REQ_OUTPOST_SOCKET_RETRY
+    connected = asyncio.Event()
+
+    async def accept(reader, writer) -> None:
+        connected.set()
+        await reader.read()
+        writer.close()
+
+    port = free_port()
+    protocol, _ = passthrough(port=port, listen=listen)
+    target = None if listen else await asyncio.start_server(accept, "127.0.0.1", port)
+    task = asyncio.create_task(protocol.run())
+    writer = None
+    try:
+        await asyncio.sleep(0.1)
+        if listen:
+            _, writer = await asyncio.open_connection("127.0.0.1", port)
+        await eventually(lambda: protocol.writer is not None)
+        sock = protocol.writer.get_extra_info("socket")
+        assert sock.getsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE)
+        if hasattr(socket, "TCP_KEEPIDLE"):
+            # the default is two hours
+            assert sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE) <= 10
+    finally:
+        task.cancel()
+        for opened in (writer, target):
+            if opened is not None:
+                opened.close()
+
+
 async def test_actions_and_action_results_within_a_batch_are_told_apart(tmp_path):
     # verifies REQ_CTRL_ANNOUNCE, REQ_OUTPOST_SOCKET
     path = tmp_path / "batch.blip"

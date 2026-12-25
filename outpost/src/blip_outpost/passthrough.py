@@ -3,6 +3,7 @@ TCP or UDP, e.g. firmware using sonde."""
 
 import asyncio
 import logging
+import socket
 from typing import Dict, Optional
 
 import cbor2
@@ -19,6 +20,17 @@ RETRY_DELAY_SEC = 3.0
 # Bytes of an incomplete message kept at most, so a damaged length does not make the
 # outpost wait for data forever
 MAX_PENDING_BYTES = 16 * 1024 * 1024
+
+
+def _probe(writer: asyncio.StreamWriter) -> None:
+    """Has the system probe the idle connection of `writer` and end it after some 8 s
+    without an answer: a target that lost its power or network does not close it."""
+    sock = writer.get_extra_info("socket")
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+    # macOS calls the first TCP_KEEPALIVE; the default is two hours
+    for name, value in (("TCP_KEEPIDLE", 5), ("TCP_KEEPALIVE", 5), ("TCP_KEEPINTVL", 1), ("TCP_KEEPCNT", 3)):
+        if hasattr(socket, name):
+            sock.setsockopt(socket.IPPROTO_TCP, getattr(socket, name), value)
 
 
 class SocketPassthrough:
@@ -90,6 +102,7 @@ class SocketPassthrough:
             try:
                 logger.info(f"Connecting to TCP server {self.host}:{self.port}...")
                 reader, self.writer = await asyncio.open_connection(self.host, self.port)
+                _probe(self.writer)
                 logger.info(f"Connected to TCP server {self.host}:{self.port}")
                 await self._forward(reader, self.host)
                 logger.warning("TCP server closed connection.")
@@ -102,6 +115,7 @@ class SocketPassthrough:
     async def _handle_tcp_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         """Handle incoming TCP client connection when running in listen mode."""
         self.writer = writer
+        _probe(writer)
         peer = writer.get_extra_info('peername')
         logger.info(f"Accepted TCP connection from {peer}")
         try:
