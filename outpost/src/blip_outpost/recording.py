@@ -96,7 +96,10 @@ def read_frames(path: Union[str, Path]) -> Iterator[bytes]:
 
     stream = io.BytesIO(data)
     decoder = cbor2.CBORDecoder(stream)
-    first = decoder.decode()
+    try:
+        first = decoder.decode()
+    except (cbor2.CBORDecodeError, EOFError):
+        first = None  # e.g. an empty file, of a script killed right after its start
     if not isinstance(first, dict) or first.get("format") != FORMAT:
         raise ValueError(f"{path} is not a blip recording")
     if first.get("version", 0) > READ_VERSION:
