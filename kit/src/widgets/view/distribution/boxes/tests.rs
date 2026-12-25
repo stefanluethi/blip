@@ -89,6 +89,12 @@ fn whiskers_end_at_the_fences_the_percentiles_or_the_extremes() {
     let stats = box_with(&values, Whiskers::Iqr, 0.5).expect("a box");
     assert_eq!(stats.outliers, [-50.0, -49.0, 100.0]);
     assert_eq!(stats.beyond, 5);
+    // the furthest sample within the fence is inside the box, as Q1 or Q3 lies between
+    // it and an outlier: the whisker ends at the box
+    let stats = box_of(&[0.0, 100.0, 100.0, 100.0], Whiskers::Iqr);
+    assert_eq!((stats.low, stats.q1, stats.beyond), (75.0, 75.0, 1));
+    let stats = box_of(&[0.0, 0.0, 0.0, 100.0], Whiskers::Iqr);
+    assert_eq!((stats.high, stats.q3, stats.beyond), (25.0, 25.0, 1));
 }
 
 #[test]
