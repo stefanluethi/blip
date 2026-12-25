@@ -384,7 +384,10 @@ With a **sink**, producer and consumer are one context: each ready batch goes
 to the sink right away. ``sonde/file_sink.hpp`` (hosted builds) has two:
 
 * ``FileSink`` writes a recording file that blip opens and the outpost
-  replays. Missing directories of its path are created.
+  replays. Missing directories of its path are created. A failed write, e.g. on
+  a full disk, ends the recording, as nothing could be read behind half a
+  message: ``is_open()`` is then false, and later batches are dropped with
+  ``SinkError`` and counted in ``dropped()``.
 * ``MemorySink`` keeps the bytes in memory, to check them in a test.
 
 .. code-block:: cpp

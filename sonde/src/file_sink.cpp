@@ -25,10 +25,7 @@ FileSink::FileSink(const char* path) {
         std::filesystem::create_directories(file.parent_path(), error);
     }
     file_ = std::fopen(path, "wb");
-    if (file_ != nullptr && !write(recording_header, sizeof recording_header)) {
-        std::fclose(file_);
-        file_ = nullptr;
-    }
+    write(recording_header, sizeof recording_header);
 }
 
 FileSink::~FileSink() {
@@ -43,8 +40,13 @@ bool FileSink::is_open() const {
 
 bool FileSink::write(const std::uint8_t* data, std::size_t size) {
     // flushed, so that the file holds the batches written if the program ends abruptly
-    return file_ != nullptr && std::fwrite(data, 1, size, file_) == size &&
-           std::fflush(file_) == 0;
+    if (file_ != nullptr &&
+        (std::fwrite(data, 1, size, file_) != size || std::fflush(file_) != 0)) {
+        // the file may end in half a message, behind which nothing could be read
+        std::fclose(file_);
+        file_ = nullptr;
+    }
+    return file_ != nullptr;
 }
 
 bool MemorySink::write(const std::uint8_t* data, std::size_t size) {

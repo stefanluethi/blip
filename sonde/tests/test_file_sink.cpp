@@ -19,6 +19,11 @@
 #include <optional>
 #include <string>
 
+#ifndef _WIN32
+#include <csignal>
+#include <sys/resource.h>
+#endif
+
 using test::Bytes;
 using test::hex;
 
@@ -156,6 +161,37 @@ TEST_CASE("a file sink that cannot open its file fails") {
     CHECK(queue.commit() == sonde::Status::SinkError);
     CHECK(queue.dropped() == 2);  // the Hello and the value
 }
+
+#ifndef _WIN32
+TEST_CASE("a file sink ends the recording at a failed write") {
+    // verifies REQ_SONDE_DROP, REQ_SONDE_SINKS
+    const std::filesystem::path path{"traces/full_disk.blip"};
+    sonde::FileSink file{path.string().c_str()};
+    sonde::Storage<128, 1> storage;
+    sonde::Queue queue{storage, file, nullptr};
+    CHECK(queue.value("a", 1u) == sonde::Status::Ok);
+    REQUIRE(queue.commit() == sonde::Status::Ok);
+    const Bytes whole = read(path);
+
+    // a limit of the file size stands for a disk that is full in the middle of a batch
+    rlimit limit;
+    REQUIRE(getrlimit(RLIMIT_FSIZE, &limit) == 0);
+    const rlimit full{whole.size() + 5, limit.rlim_max};
+    const auto handler = std::signal(SIGXFSZ, SIG_IGN);
+    REQUIRE(setrlimit(RLIMIT_FSIZE, &full) == 0);
+    CHECK(queue.value("a", 2u) == sonde::Status::Ok);
+    CHECK(queue.commit() == sonde::Status::SinkError);
+    REQUIRE(setrlimit(RLIMIT_FSIZE, &limit) == 0);
+    std::signal(SIGXFSZ, handler);
+
+    // there is space again, but behind half a message nothing could be read
+    CHECK(!file.is_open());
+    CHECK(queue.value("a", 3u) == sonde::Status::Ok);
+    CHECK(queue.commit() == sonde::Status::SinkError);
+    CHECK(queue.dropped() == 2);
+    CHECK(read(path).size() == whole.size() + 5);
+}
+#endif
 
 TEST_CASE("a memory sink clears") {
     // verifies REQ_SONDE_SINKS
