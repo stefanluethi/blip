@@ -236,7 +236,7 @@ fn fit(param: &Param, data: &Data) -> Option<Data> {
             Some(integer(clamp_integer(as_integer(data)?, *min, *max)))
         }
         (ParamKind::Float { min, max, .. }, data) => {
-            let value = as_f64(data)?;
+            let value = as_f64(data).filter(|value| !value.is_nan())?;
             let value = value.max(min.unwrap_or(f64::MIN));
             Some(Data::Float(value.min(max.unwrap_or(f64::MAX))))
         }
