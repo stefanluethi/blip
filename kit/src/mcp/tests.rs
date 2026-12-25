@@ -1120,6 +1120,22 @@ fn wait_answers_hits_and_timeouts() {
         wait(json!({"log": {"pattern": "("}}), 1.0),
     );
     assert!(refused.contains("pattern"), "{refused}");
+
+    // a whole array never crosses nor equals; its elements may, also before they arrive
+    (session.inbox("sim", 0.0)).sample(20 * S, "acc", [1.0, 2.0]);
+    for condition in [
+        json!({"crosses": {"path": "acc", "level": 5, "edge": "rising"}}),
+        json!({"equals": {"path": "acc", "state": 5}}),
+    ] {
+        // verifies REQ_LIB_MCP_ERRORS
+        let refused = error(&mut server, &mut session, "wait", wait(condition, 1.0));
+        assert!(refused.contains("acc[0]"), "{refused}");
+    }
+    for path in ["acc[0]", "later"] {
+        let args = wait(json!({"equals": {"path": path, "state": 5}}), 1.0);
+        let mut receiver = start(&mut server, &mut session, 0.0, "wait", args);
+        assert!(pending(&mut receiver), "{path}");
+    }
 }
 
 #[test]

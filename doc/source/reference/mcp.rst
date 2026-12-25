@@ -355,7 +355,8 @@ whatever they say.
 Conditions
 ~~~~~~~~~~
 
-Written as an object with one key:
+Written as an object with one key. A ``path`` that is a whole array is refused:
+name an element, e.g. ``imu.acc[0]``.
 
 ``{"crosses": {"path": ..., "level": ..., "edge": "rising" | "falling"}}``
    The numeric trace goes from below the level to the level or above (``rising``)
