@@ -260,6 +260,7 @@ class Outpost:
         await self._close()
 
     async def _open(self) -> None:
+        self.actions._renew_locks()
         recorder = RecordingWriter(self.record) if self.record else None
         try:
             await self._server.start(self.host, self.port, self.path, recorder)
