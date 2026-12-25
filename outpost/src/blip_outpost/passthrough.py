@@ -125,10 +125,10 @@ class SocketPassthrough:
     async def _handle_tcp_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         """Handle incoming TCP client connection when running in listen mode."""
         self.writer = writer
-        _probe(writer)
         peer = writer.get_extra_info('peername')
         logger.info(f"Accepted TCP connection from {peer}")
         try:
+            _probe(writer)
             await self._forward(reader, str(peer[0]) if peer else "")
         except Exception as e:
             logger.error(f"Error handling TCP client {peer}: {e}")
