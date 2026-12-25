@@ -33,7 +33,8 @@ the native application.
    blip shall tell what happened in notices of three levels: neutral ones that
    confirm, such as "Saved a.blip", warnings and errors. Neutral notices and
    warnings shall disappear on their own, errors shall stay until the user
-   closes them, and a notice shall be able to offer a button of its own such as
+   closes them, also when more notices come than are shown at once, unless all
+   of them are errors, and a notice shall be able to offer a button of its own such as
    Undo. A notice repeated while it is shown shall be counted and shown for
    longer instead of stacked, unless it has a button.
 

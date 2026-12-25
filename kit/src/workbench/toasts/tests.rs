@@ -26,6 +26,19 @@ fn errors_stay_until_they_are_closed() {
     toasts.expire(0.0);
     toasts.expire(10.0 * DURATION);
     assert_eq!(toasts.shown(), [(Level::Error, "refused")]);
+
+    // also when more notices come than are shown at once
+    for n in 0..MAX_TOASTS {
+        toasts.info(n.to_string());
+    }
+    let texts: Vec<&str> = toasts.shown().into_iter().map(|(_, text)| text).collect();
+    assert_eq!(texts, ["refused", "1", "2", "3", "4"]);
+    for n in 0..MAX_TOASTS - 1 {
+        toasts.error(n.to_string());
+    }
+    toasts.warning("cut off");
+    assert!(toasts.shown().contains(&(Level::Error, "refused")));
+    assert!(!toasts.shown().contains(&(Level::Warning, "cut off")));
 }
 
 #[test]
