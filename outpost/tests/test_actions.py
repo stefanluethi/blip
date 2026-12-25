@@ -397,7 +397,7 @@ async def test_results_go_to_the_invoking_client_only():
             await first.send(invoke(1, "motor/enable", {}))
             assert (await receive(first, "ActionResult"))["id"] == 1
             # the other client sees neither the result nor a log record of it
-            with pytest.raises(TimeoutError):
+            with pytest.raises(asyncio.TimeoutError):
                 while True:
                     message = cbor2.loads(await receive_message(second, 0.3))
                     assert "ActionResult" not in message and "Log" not in message
