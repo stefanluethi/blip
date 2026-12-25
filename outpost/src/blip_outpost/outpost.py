@@ -22,6 +22,7 @@ import collections
 import contextlib
 import dataclasses
 import logging
+import math
 import socket
 import threading
 import time
@@ -39,6 +40,11 @@ logger = logging.getLogger(__name__)
 
 # Carries out an invocation of blip in place of the actions: the path and the arguments
 InvokeHandler = Callable[[str, Any], Awaitable[None]]
+
+# How long what other threads sent is passed on at once: not longer, so the event loop
+# gets to send to blip while they send without a pause, but long enough to fill the queue
+# of a blip that does not keep up
+FLUSH_SEC = 0.1
 
 # The types of values that are no dataclass, for a quick check
 _PLAIN_TYPES = frozenset((int, float, bool, str, type(None), list, dict))
@@ -523,24 +529,26 @@ class Outpost:
                 self._flush_scheduled = False
 
     def _flush_some(self, loop: asyncio.AbstractEventLoop) -> None:
-        # in portions, so the event loop gets to send to blip while threads send without a pause
-        self._flush(1000)
+        self._flush(FLUSH_SEC)
         if self._pending:
             self._schedule_flush(loop)
 
-    def _flush(self, limit: Optional[int] = None) -> None:
-        """Passes on what is pending now, at most `limit` items."""
+    def _flush(self, seconds: float = math.inf) -> None:
+        """Passes on what is pending now, for at most `seconds`."""
         # cleared first, so a message added meanwhile schedules another flush
         self._flush_scheduled = False
         pending = self._pending
         broadcast = self._server.broadcast
-        for _ in range(len(pending))[:limit]:
+        end = time.monotonic() + seconds
+        for _ in range(len(pending)):
             item = pending.popleft()
             if isinstance(item, bytes):
                 broadcast(item)
             else:
                 for frame in item:
                     broadcast(frame)
+            if time.monotonic() > end:
+                break
 
     def drain(self) -> None:
         """Blocks until every blip has room for more messages. A script sending faster

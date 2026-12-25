@@ -99,9 +99,11 @@ server's ``broadcast``. From another thread it is appended to a queue
 (``collections.deque``), and a flush is scheduled in the event loop with
 ``call_soon_threadsafe`` -- once for all messages queued until it runs, so a
 script sending in a tight loop does not wake the loop per message. A flush
-passes on at most 1000 items and schedules the next, so the loop gets to send
-to blip while threads send without a pause; what they send faster than the loop
-passes it on waits in the queue, which has no limit. The messages keep the order
+passes on for 0.1 s at most and schedules the next, so the loop gets to send to
+blip while threads send without a pause, and the queue of a blip that does not
+keep up fills, so that it loses messages and does not fall behind. What threads
+send faster than the loop passes it on, e.g. while recording, waits in the queue
+between them, which has no limit. The messages keep the order
 in which they were sent: one sent in the event loop, and the result of an
 action, go after a flush of all that waits.
 
