@@ -160,4 +160,8 @@ fn a_toast_with_an_action_shows_beside_errors_only() {
         assert_eq!(toasts.toasts.len(), MAX_TOASTS + 1);
         assert_eq!(toasts.shown().last(), Some(&(Level::Info, text)));
     }
+    // the next error takes its place
+    toasts.error("lost");
+    assert_eq!(toasts.toasts.len(), MAX_TOASTS);
+    assert_eq!(toasts.shown().last(), Some(&(Level::Error, "lost")));
 }
