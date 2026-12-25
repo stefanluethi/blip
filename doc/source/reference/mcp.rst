@@ -310,7 +310,10 @@ Carries out an action of a target and waits for its answer. Needs a recording.
      - How long to wait for the answer, see the caps.
 
 Result: ``{"outcome": "accepted"}``, ``{"outcome": "rejected", "reason": ...}``
-or ``{"outcome": "unanswered"}`` after ``timeout_s``; ``notes``. It is refused if
+or ``{"outcome": "unanswered"}`` after ``timeout_s``; ``notes``. If the action is
+invoked again before its answer arrived, by another call or by the user of the
+application, the earlier call is answered with an error: its outcome is not
+known. Invoke an action again once the call before is answered. It is refused if
 the action is unknown, disabled (with the reason the target gave), asks for
 confirmation, or is announced by several connections without ``source``, if
 a value is missing, unknown or does not fit, and if its connection is not open.

@@ -986,6 +986,34 @@ fn invoke_sends_and_tells_the_outcome() {
 }
 
 #[test]
+fn an_invoke_is_not_answered_with_the_outcome_of_a_later_one() {
+    // verifies REQ_LIB_MCP_INVOKE
+    let mut server = server();
+    let (mut session, sim) = connected("sim", true);
+    (session.inbox("sim", 0.0)).actions(&[proto::ActionDescriptor {
+        params: vec![param("speed")],
+        ..action("set_speed", vec![])
+    }]);
+    let [first, second] = [100, 1].map(|speed| {
+        let args = json!({"action": "set_speed", "args": {"speed": speed}});
+        send(&server, "invoke", args)
+    });
+    server.poll(&mut session, 0.0);
+    let sent = sim.sent.borrow().clone();
+    assert_eq!(sent.len(), 2);
+    for (request, result) in sent.iter().zip([Err("too fast".to_owned()), Ok(())]) {
+        let proto::Request::Invoke(proto::Invocation { id, .. }) = *request;
+        let result = proto::ActionResult { id, result };
+        sim.tell(Told::Message(proto::Message::ActionResult(result)));
+    }
+    session.update(0.1);
+    server.poll(&mut session, 0.1);
+    let replaced = answer(first).unwrap_err();
+    assert!(replaced.contains("not known"), "{replaced}");
+    assert_eq!(answer(second).unwrap(), json!({"outcome": "accepted"}));
+}
+
+#[test]
 fn invoke_and_wait_need_a_recording() {
     // verifies REQ_LIB_MCP_NEEDS_RECORDING
     let mut server = server();
