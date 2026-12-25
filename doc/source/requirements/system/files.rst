@@ -167,7 +167,8 @@ Recordings and presets as files.
    blip shall tell "Saved <name>" once a recording is saved, and "Nothing
    recorded to save" when saving with nothing recorded. On the web the items
    Save and Export shall have no ellipsis, as they download at once; natively
-   they shall have one, as a dialog asks where to save.
+   they shall have one, as a dialog asks where to save. A native save over a file
+   that fails, e.g. on a full disk, shall leave the file as it was.
 
    The name a native or web save returns is checked by hand.
 
