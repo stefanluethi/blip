@@ -140,7 +140,9 @@ impl Toasts {
         });
         self.next_id += 1;
         if self.toasts.len() > MAX_TOASTS {
-            self.toasts.remove(0);
+            // errors stay until they are closed, unless there are only errors
+            let expiring = (self.toasts.iter()).position(|toast| toast.level != Level::Error);
+            self.toasts.remove(expiring.unwrap_or(0));
         }
     }
 
