@@ -1067,6 +1067,41 @@ fn the_memory_limit_is_saved_with_the_state_and_not_in_presets() {
     assert_eq!(app.memory_limit, MemoryLimit(8 << 30));
 }
 
+/// The storage of eframe, which writes its file anew once it is `dirty`.
+#[derive(Default)]
+struct Storage {
+    kept: std::collections::HashMap<String, String>,
+    dirty: bool,
+}
+
+impl eframe::Storage for Storage {
+    fn get_string(&self, key: &str) -> Option<String> {
+        self.kept.get(key).cloned()
+    }
+
+    fn set_string(&mut self, key: &str, value: String) {
+        self.dirty |= self.kept.insert(key.to_owned(), value.clone()) != Some(value);
+    }
+
+    fn remove_string(&mut self, key: &str) {
+        self.kept.remove(key);
+        self.dirty = true;
+    }
+
+    fn flush(&mut self) {}
+}
+
+#[test]
+fn saving_without_a_change_does_not_write_the_state_again() {
+    // verifies REQ_PERSIST_STATE
+    let mut storage = Storage::default();
+    let mut app = App::default();
+    eframe::App::save(&mut app, &mut storage);
+    assert!(std::mem::take(&mut storage.dirty));
+    eframe::App::save(&mut app, &mut storage);
+    assert!(!storage.dirty);
+}
+
 #[test]
 fn a_lower_limit_drops_at_once_without_asking() {
     // verifies REQ_MEM_SIZES

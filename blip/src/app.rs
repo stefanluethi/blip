@@ -1102,8 +1102,6 @@ impl eframe::App for App {
         self.store_preset();
         self.presets
             .save(|key, value| storage.set_string(key, value));
-        // the layout kept apart before presets
-        storage.remove_string("layout");
     }
 }
 
