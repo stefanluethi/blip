@@ -210,7 +210,7 @@ def test_a_map_of_values_is_a_record_and_a_map_of_messages_a_level_per_key(schem
         ("maps/wheels/1/rpm", 10, 4),
         ("maps/wheels/2/rpm", 20, 4),
     ]
-    assert units(sent) == {"maps/temps": "C"}
+    assert units(sent) == {"maps/temps.board": "C", "maps/temps.motor": "C"}
     assert t.counters["decode_errors"] == 0
 
 

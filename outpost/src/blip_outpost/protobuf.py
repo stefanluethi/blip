@@ -236,10 +236,14 @@ class Translator:
             return self._render(f.path, message)
         return join(path, f.key)
 
-    def _unit(self, path: str, unit: str) -> None:
-        if unit and path not in self._units:
-            self._units.add(path)
-            self.outpost.unit(path, unit)
+    def _unit(self, path: str, f: FieldPlan, message: Any) -> None:
+        """Sends the unit of the field `f` at `path`, once; of a map, of each key."""
+        if not f.unit:
+            return
+        for p in [f"{path}.{key}" for key in getattr(message, f.name)] if f.is_map else [path]:
+            if p not in self._units:
+                self._units.add(p)
+                self.outpost.unit(p, f.unit)
 
     def _convert(self, f: FieldPlan, raw: Any) -> Any:
         if not f.repeated:
@@ -282,14 +286,14 @@ class Translator:
                 self._warn_once(("record", plan.full_name), f"{plan.full_name}: a record needs a path")
                 return
             for f in fields:
-                self._unit(f"{path}.{f.key}", f.unit)
+                self._unit(f"{path}.{f.key}", f, message)
             self.outpost.value(path, {f.key: self._convert(f, getattr(message, f.name)) for f in fields}, t)
             return
         for f in fields:
             field_path = self._field_path(f, message, path)
             if not field_path:
                 continue
-            self._unit(field_path, f.unit)
+            self._unit(field_path, f, message)
             self.outpost.value(field_path, self._convert(f, getattr(message, f.name)), t)
 
     def _series(self, message: Any, plan: MessagePlan, path: str, t: int) -> None:
@@ -311,7 +315,7 @@ class Translator:
                 self._warn_once(("record", plan.full_name), f"{plan.full_name}: a record needs a path")
                 return
             for f in fields:
-                self._unit(f"{path}.{f.key}", f.unit)
+                self._unit(f"{path}.{f.key}", f, message)
             for i in range(n):
                 record = {f.key: values[i] if i < len(values) else None for f, values in columns}
                 for f, value in constants:
@@ -322,13 +326,13 @@ class Translator:
                 field_path = self._field_path(f, message, path)
                 if not field_path:
                     continue
-                self._unit(field_path, f.unit)
+                self._unit(field_path, f, message)
                 send(field_path, value, t)
             for f, values in columns:
                 field_path = self._field_path(f, message, path)
                 if not field_path:
                     continue
-                self._unit(field_path, f.unit)
+                self._unit(field_path, f, message)
                 for i, value in enumerate(values):
                     send(field_path, value, t + int(round(i * period)))
 
