@@ -751,6 +751,7 @@ impl Layout {
             renaming: &mut self.renaming,
             rename_ended: None,
             dropped: false,
+            resized: false,
             dragged,
             filled,
             tabbed,
@@ -761,12 +762,14 @@ impl Layout {
         };
         self.tree.ui(&mut behavior, ui);
         let rename_ended = behavior.rename_ended;
-        let dropped = behavior.dropped;
+        let (dropped, resized) = (behavior.dropped, behavior.resized);
         let insets = std::mem::take(&mut behavior.insets);
         let mut actions = std::mem::take(&mut behavior.actions);
-        if dropped && let Some(dragged) = dragged {
-            // undoing a delete would lose the drop
+        if dropped || resized {
+            // undoing a delete would lose the drop or the new sizes
             self.forget_undo();
+        }
+        if dropped && let Some(dragged) = dragged {
             if let Some((empty, parent)) = empty {
                 self.fill(empty, parent, dragged);
             }
@@ -883,6 +886,8 @@ struct Behavior<'a, 'b> {
     rename_ended: Option<bool>,
     /// Set when egui_tiles dropped the dragged view or tab.
     dropped: bool,
+    /// Set when the line between two views or groups was moved.
+    resized: bool,
     /// The view or tab dragged, veiled in its place.
     dragged: Option<TileId>,
     /// The empty group the dragged one is over, which a drop fills, see [`Layout::fill`].
@@ -1382,6 +1387,7 @@ impl egui_tiles::Behavior<View> for Behavior<'_, '_> {
 
     fn on_edit(&mut self, edit_action: egui_tiles::EditAction) {
         self.dropped |= edit_action == egui_tiles::EditAction::TileDropped;
+        self.resized |= edit_action == egui_tiles::EditAction::TileResized;
     }
 
     fn paint_drag_preview(

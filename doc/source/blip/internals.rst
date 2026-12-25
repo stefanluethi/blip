@@ -782,7 +782,7 @@ Deleting a view, tab or group (``Layout::delete_selected`` or the menus) and
 views*, which the app shows with an *Undo* button tagged with
 ``Layout::undo_number``. ``undo_delete`` brings the layout back and keeps the
 edits made to the views that were not deleted, e.g. their traces. Any other
-change of the layout, e.g. a move, forgets the kept layout, as undoing it would
+change of the layout, e.g. a move or a new size, forgets the kept layout, as undoing it would
 lose that change; ``can_undo_delete`` tells whether it is still there, and the
 app closes the toast of a delete that no longer can be undone.
 
