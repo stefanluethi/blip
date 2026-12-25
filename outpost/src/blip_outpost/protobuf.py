@@ -158,7 +158,12 @@ class Translator:
 
     def _walk(self, message: Any, plan: MessagePlan, parent_path: str, t: Optional[int]) -> None:
         path = self._render(plan.template, message) if plan.template is not None else parent_path
-        if plan.timestamp is not None:
+        if plan.timestamp is not None and (
+            message.HasField(plan.timestamp.name)
+            if plan.timestamp.has_presence
+            # 0 is a time not set or that of the boot: only before any other it is a time
+            else t is None or getattr(message, plan.timestamp.name) != 0
+        ):
             t = self._timestamp(message, plan.timestamp, self._span(message, plan))
 
         if plan.kind == KIND_ACTION_RESULT:
