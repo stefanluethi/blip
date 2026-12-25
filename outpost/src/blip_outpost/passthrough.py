@@ -109,7 +109,9 @@ class SocketPassthrough:
         except Exception as e:
             logger.error(f"Error handling TCP client {peer}: {e}")
         finally:
-            self.writer = None
+            # the target may have connected again before this connection ended
+            if self.writer is writer:
+                self.writer = None
             writer.close()
             await writer.wait_closed()
 
