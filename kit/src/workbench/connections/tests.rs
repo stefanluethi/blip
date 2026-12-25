@@ -912,6 +912,48 @@ fn a_refused_address_is_shown_in_the_list() {
 }
 
 #[test]
+fn a_click_that_ends_an_edit_also_does_what_it_is_for() {
+    // verifies REQ_CONN_LIST, REQ_CONN_EDIT
+    let mut harness = listing(&["ws://a", "ws://b"]);
+    let edit = |harness: &mut Harness<'_, (Connections, Session)>, text: &str| {
+        let ctx = harness.ctx.clone();
+        let (connections, session) = harness.state_mut();
+        let edit = Action::StartEdit(Edited::Connection(1), Field::Address);
+        connections.apply(edit, &ctx, session);
+        connections.editing.as_mut().unwrap().text = text.to_owned();
+        harness.run();
+    };
+    edit(&mut harness, "ws://c");
+    harness.get_by_label(regular::PLUS).click();
+    harness.run();
+    assert_eq!(addresses(&harness.state().0), ["ws://a", "ws://c"]);
+    let editing = harness.state().0.editing.as_ref().unwrap();
+    assert!(editing.edited == Edited::New && editing.text.is_empty());
+
+    // but a refused edit stays open and tells why
+    let ctx = harness.ctx.clone();
+    let (connections, session) = harness.state_mut();
+    connections.apply(Action::CancelEdit, &ctx, session);
+    edit(&mut harness, "ws://a");
+    for item in ["Rename", "Edit address", "Delete…", regular::PLUS] {
+        if item != regular::PLUS {
+            harness
+                .get_by_role_and_label(egui::accesskit::Role::Button, "a\nws://a")
+                .click_secondary();
+            harness.run();
+        }
+        harness.get_by_label_contains(item).click();
+        harness.run();
+        let connections = &harness.state().0;
+        let editing = connections.editing.as_ref().expect(item);
+        assert_eq!(editing.edited, Edited::Connection(1), "{item}");
+        assert_eq!(editing.text, "ws://a", "{item}");
+        assert_eq!(connections.deleting, None, "{item}");
+        harness.get_by_label("Another connection has this address");
+    }
+}
+
+#[test]
 fn editing_the_address_of_a_connection_tells_it_disconnects() {
     // verifies REQ_CONN_EDIT
     let mut harness = harness_builder(egui::vec2(300.0, 300.0)).build_ui_state(
