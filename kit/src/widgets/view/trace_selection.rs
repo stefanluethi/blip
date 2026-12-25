@@ -1145,9 +1145,9 @@ struct RowsKey {
     picks: Picks,
     /// The checked paths and the kept ones, if only they are shown, see [`Kept`].
     checked: Option<Vec<String>>,
-    unannounced: Vec<String>,
+    unannounced: BTreeSet<String>,
     /// The shown logs of paths without records, see [`show`].
-    unreceived_logs: Vec<String>,
+    unreceived_logs: BTreeSet<String>,
     /// The checked traces that are neither received nor declared, see [`show`].
     stale: BTreeSet<String>,
     toggles: u64,
@@ -1170,6 +1170,11 @@ impl<'a> TraceTree<'a> {
     /// The tree of all traces, actions and logs of `store` that match `search`, as a
     /// view picking `picks` picks them, with the actions and logs `key` adds.
     fn of_store(store: &'a dyn Store, search: &str, key: &'a RowsKey) -> Self {
+        let matching = |paths: &'a BTreeSet<String>| {
+            (paths.iter())
+                .map(String::as_str)
+                .filter(|path| matches(path, search))
+        };
         let mut tree = TraceTree::build(
             store
                 .all_traces()
@@ -1181,19 +1186,15 @@ impl<'a> TraceTree<'a> {
                 .paths()
                 .filter(|path| matches(path, search)),
         );
-        tree.add_unannounced_actions(key.unannounced.iter().map(String::as_str));
+        tree.add_unannounced_actions(matching(&key.unannounced));
         tree.add_logs(
             store
                 .logs(None)
                 .paths()
                 .filter(|path| matches(path, search)),
         );
-        tree.add_logs(key.unreceived_logs.iter().map(String::as_str));
-        tree.add_stale_traces(
-            (key.stale.iter())
-                .map(String::as_str)
-                .filter(|path| matches(path, search)),
-        );
+        tree.add_logs(matching(&key.unreceived_logs));
+        tree.add_stale_traces(matching(&key.stale));
         if key.picks.records {
             tree.fold_records();
         }
@@ -1352,29 +1353,6 @@ pub fn show(
 ) {
     let search = filter.search;
     let picks = selection.as_ref().map(|selection| selection.picks);
-    // shown actions no outpost announces, copied apart from the selection edited below
-    let unannounced: Vec<String> = match &selection {
-        Some(selection) if selection.picks.view_type.shows_actions() => selection
-            .paths
-            .iter()
-            .filter(|path| store.announced_actions().announcers(path).next().is_none())
-            .filter(|path| matches(path, search))
-            .cloned()
-            .collect(),
-        _ => vec![],
-    };
-    // the same for the shown logs of paths without records, e.g. of a layout opened
-    // before they arrive, so that they can be unchecked
-    let unreceived_logs: Vec<String> = match &selection {
-        Some(selection) if selection.picks.view_type.shows_logs() => selection
-            .paths
-            .iter()
-            .filter(|path| !store.logs(None).has_path(path))
-            .filter(|path| matches(path, search))
-            .cloned()
-            .collect(),
-        _ => vec![],
-    };
     let checked = match &selection {
         Some(selection) if filter.scope == Scope::Checked => {
             let view = std::ptr::from_ref::<BTreeSet<String>>(selection.paths).addr();
@@ -1395,22 +1373,29 @@ pub fn show(
             None
         }
     };
-    // the same for the checked traces that are neither received nor declared, also
-    // those kept under Checked; a received record and an element of a known array
-    // are no such traces
-    let known = |path: &str| store.trace(path).is_some();
-    let stale = match &selection {
-        Some(selection) if picks_traces(selection.picks) => (selection.paths.iter())
-            .chain(checked.iter().flatten())
-            .filter(|path| {
-                !(known(path)
-                    || store.field_paths(path).next().is_some()
-                    || parse_element_path(path).is_some_and(|(array, _)| known(array)))
-            })
+    // what the view checks that the store does not know, so that it can be unchecked,
+    // also the paths kept under Checked
+    let unknown = |shown: bool, known: &dyn Fn(&str) -> bool| -> BTreeSet<String> {
+        let paths = selection.iter().flat_map(|selection| &*selection.paths);
+        (paths.chain(checked.iter().flatten()))
+            .filter(|path| shown && !known(path))
             .cloned()
-            .collect(),
-        _ => BTreeSet::new(),
+            .collect()
     };
+    let shows = |shows: fn(ViewType) -> bool| picks.is_some_and(|picks| shows(picks.view_type));
+    let unannounced = unknown(shows(ViewType::shows_actions), &|path| {
+        store.announced_actions().announcers(path).next().is_some()
+    });
+    let unreceived_logs = unknown(shows(ViewType::shows_logs), &|path| {
+        store.logs(None).has_path(path)
+    });
+    // a received record and an element of a known array are no such traces
+    let known = |path: &str| store.trace(path).is_some();
+    let stale = unknown(picks.is_some_and(picks_traces), &|path| {
+        known(path)
+            || store.field_paths(path).next().is_some()
+            || parse_element_path(path).is_some_and(|(array, _)| known(array))
+    });
     let key = RowsKey {
         paths: store.paths_version(),
         kinds: store.kinds(),
