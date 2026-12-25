@@ -22,8 +22,10 @@ impl Memory {
     fn load(&self) -> Presets {
         Presets::load(|key| self.0.get(key).cloned())
     }
-    fn save(&mut self, presets: &Presets) {
-        presets.save(|key, value| _ = self.0.insert(key.to_owned(), value));
+    fn save(&mut self, presets: &mut Presets) {
+        for (key, value) in presets.save(|key| self.0.get(key).cloned()) {
+            self.0.insert(key.to_owned(), value);
+        }
     }
 }
 
@@ -179,7 +181,7 @@ fn presets_are_kept_with_the_active_one() {
     add_empty(&mut presets);
     add_empty(&mut presets);
     presets.switch(1);
-    storage.save(&presets);
+    storage.save(&mut presets);
     let loaded = storage.load();
     assert_eq!(loaded.names(), [DEFAULT_NAME, "Preset 1", "Preset 2"]);
     assert_eq!(loaded.active().name, "Preset 1");
@@ -196,10 +198,10 @@ fn presets_kept_before_load_and_are_kept_alike() {
             .map(|(key, value)| (key.to_owned(), value.to_owned()))
             .into(),
     );
-    let presets = storage.load();
+    let mut presets = storage.load();
     assert_eq!(presets.active().name, "B");
     let mut again = Memory::default();
-    again.save(&presets);
+    again.save(&mut presets);
     assert_eq!(again.0, storage.0);
 }
 
@@ -215,7 +217,12 @@ fn kept_presets_that_cannot_be_read_are_not_lost() {
     assert!(presets.take_problem().unwrap().contains("newer version"));
     assert!(presets.take_problem().is_none());
     add_empty(&mut presets);
-    storage.save(&presets);
+    storage.save(&mut presets);
+    assert_eq!(storage.0.get(PRESETS_KEY), Some(&newer));
+
+    // also when it kept them while this one runs
+    let mut presets = Presets::default();
+    storage.save(&mut presets);
     assert_eq!(storage.0.get(PRESETS_KEY), Some(&newer));
 
     // damaged ones are kept aside
@@ -228,9 +235,121 @@ fn kept_presets_that_cannot_be_read_are_not_lost() {
             .unwrap()
             .contains("unread presets aside")
     );
-    storage.save(&presets);
+    storage.save(&mut presets);
     assert_eq!(storage.0.get(UNREAD_KEY).map(String::as_str), Some("{"));
     assert_eq!(storage.load().names(), [DEFAULT_NAME]);
+}
+
+#[test]
+fn two_windows_keep_the_presets_of_each_other() {
+    // verifies REQ_PERSIST_WINDOWS
+    let mut storage = Memory::default();
+    let mut presets = Presets::default();
+    presets.import(["A", "B", "C", "D"].map(preset).into());
+    presets.switch(1);
+    storage.save(&mut presets);
+    let shown = |presets: &Presets, name: &str| {
+        let index = presets.index_of(name).unwrap();
+        presets.list[index].connections.len()
+    };
+    let store = |presets: &mut Presets, count: usize| {
+        let connection = |index| Connection {
+            name: format!("c{index}"),
+            address: format!("ws://c{index}"),
+        };
+        presets.store(None, (0..count).map(connection).collect());
+    };
+
+    // both show A; the first changes it, deletes D and adds one
+    let (mut first, mut second) = (storage.load(), storage.load());
+    store(&mut first, 2);
+    first.switch(4);
+    first.delete();
+    first.add_new("New".to_owned(), None);
+    storage.save(&mut first);
+    // the second, left alone, keeps all of that but shows A as it did
+    storage.save(&mut second);
+    let kept = storage.load();
+    assert_eq!(kept.names(), [DEFAULT_NAME, "A", "B", "C", "New"]);
+    assert_eq!((shown(&kept, "A"), shown(&second, "A")), (2, 1));
+    assert_eq!(second.active().name, "A");
+
+    // it takes the A of the first once it shows another
+    second.switch(second.index_of("B").unwrap());
+    storage.save(&mut second);
+    assert_eq!(shown(&second, "A"), 2);
+    // each changes one: both are kept; of one that both change, the last stays
+    store(&mut second, 3);
+    storage.save(&mut second);
+    store(&mut first, 4);
+    storage.save(&mut first);
+    let kept = storage.load();
+    assert_eq!((shown(&kept, "B"), shown(&kept, "New")), (3, 4));
+    first.switch(first.index_of("B").unwrap());
+    store(&mut first, 5);
+    storage.save(&mut first);
+    storage.save(&mut second);
+    assert_eq!(shown(&storage.load(), "B"), 5);
+
+    // the preset one shows is deleted in the other: it stays in sight, but is not kept
+    first.delete();
+    storage.save(&mut first);
+    storage.save(&mut second);
+    assert_eq!(second.active().name, "B");
+    assert!(storage.load().index_of("B").is_none());
+    // unless it changes
+    store(&mut second, 1);
+    storage.save(&mut second);
+    assert_eq!(shown(&storage.load(), "B"), 1);
+}
+
+#[test]
+fn what_one_window_keeps_is_not_taken_for_a_change_of_another() {
+    // verifies REQ_PERSIST_WINDOWS
+    let mut storage = Memory::default();
+    let mut presets = Presets::default();
+    presets.add_new("A".to_owned(), None);
+    // a save while a dialog is open, then the preset is deleted
+    presets.dialog = Some(Dialog::Delete { shown: true });
+    storage.save(&mut presets);
+    presets.dialog = None;
+    presets.delete();
+    storage.save(&mut presets);
+    assert_eq!(storage.load().names(), [DEFAULT_NAME]);
+
+    // what is kept does not arrive, e.g. as the storage is full
+    let mut full = storage.load();
+    full.add_new("B".to_owned(), None);
+    full.switch(0);
+    for _ in 0..2 {
+        full.save(|key| storage.0.get(key).cloned());
+        assert_eq!(full.names(), [DEFAULT_NAME, "B"]);
+    }
+}
+
+#[test]
+fn what_a_view_picks_by_itself_is_no_change_over_the_one_of_another_window() {
+    // verifies REQ_PERSIST_WINDOWS
+    let logs = |path: &str| {
+        let mut layout = Layout::default();
+        layout.add_view(ViewType::Logs);
+        let view = layout.selected_view_mut().unwrap();
+        view.selection_mut().unwrap().paths.insert(path.to_owned());
+        layout.to_saved()
+    };
+    let mut storage = Memory::default();
+    let mut first = Presets::default();
+    first.store(logs("a"), vec![]);
+    storage.save(&mut first);
+    let mut second = storage.load();
+    // a log arrives in the second: kept, until the first changes the preset
+    second.store(logs("b"), vec![]);
+    storage.save(&mut second);
+    assert_eq!(storage.load().active().json(), second.active().json());
+    first.store(None, vec![]);
+    storage.save(&mut first);
+    storage.save(&mut second);
+    assert!(storage.load().active().layout.is_none());
 }
 
 /// Adds an empty preset with the name the dialog offers.
@@ -356,7 +475,7 @@ fn a_layout_is_kept_in_a_preset_as_it_is() {
         let mut presets = Presets::default();
         presets.store(Layout::from_saved(saved.clone()).to_saved(), vec![]);
         let mut storage = Memory::default();
-        storage.save(&presets);
+        storage.save(&mut presets);
         let kept = storage.load().active().layout.clone();
         let loaded = Layout::from_saved(kept).to_saved();
         assert_eq!(

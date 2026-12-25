@@ -102,8 +102,8 @@ script sending in a tight loop does not wake the loop per message. A flush
 passes on for 0.1 s at most and schedules the next, so the loop gets to send to
 blip while threads send without a pause, and the queue of a blip that does not
 keep up fills, so that it loses messages and does not fall behind. What threads
-send faster than the loop passes it on, e.g. while recording, waits in the queue
-between them, which has no limit. The messages keep the order
+send faster than the loop passes it on waits in the queue between them, which
+has no limit. The messages keep the order
 in which they were sent: one sent in the event loop, and the result of an
 action, go after a flush of all that waits.
 
@@ -203,6 +203,9 @@ otherwise) or ``Log`` in place (``retime``), wherever it is in the map; of a
 entry of ``timestamps``, all by the shift of the first. Whether a block, or a
 series of a protobuf message, is of a new run is judged by its last sample, as it
 is sent once that was taken: its first may be seconds behind the newest timestamp.
+After a new connection, a series that starts more than 100 ms before the end of
+the last one of the same trace is of a new run too, e.g. of a target in a crash
+loop that sends one series a run.
 A timestamp 0
 stays 0, and a block with an entry that is no unsigned integer stays as it is. It
 forwards a frame unchanged until the first restart. It keeps a clock per host,
@@ -218,8 +221,10 @@ Recording and replay
 --------------------
 
 ``RecordingWriter`` writes the version 3 header, the cached units and actions,
-and then each broadcast message to a gzip file. A task of the server flushes it
-every second, so the file is readable up to then also if the process is killed.
+and then each broadcast message to a gzip file. The event loop only collects
+the messages. A thread of the recorder writes and flushes them every second, so the file is readable up to then also if the process is killed.
+Compressing in the event loop would make blip fall behind a script that sends
+without a pause: Python lets the other thread run with each piece compressed.
 An error while writing, e.g. of a full disk, is logged and ends the recording;
 blip still gets the messages. ``read_frames``
 reads versions 1 to 3, compressed or not, several gzip members, and stops where

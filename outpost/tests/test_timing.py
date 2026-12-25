@@ -115,6 +115,25 @@ def test_a_block_is_judged_by_its_last_sample():
     assert target.restarts == 1
 
 
+def test_after_a_new_connection_a_block_before_the_last_of_its_trace_is_a_restart():
+    # verifies REQ_CONN_TIMELINE
+    clock = Clock()
+    target = TargetClock(clock)
+    target.map(0, span=2 * SECOND, traces=["imu"])
+    target.map(4 * SECOND)
+    # a block that began before what another trace sent, and one that goes on
+    target.restart()
+    assert target.map(1 * SECOND, span=3 * SECOND, traces=["mag"]) == 1 * SECOND
+    target.restart()
+    assert target.map(2 * SECOND, span=2 * SECOND, traces=["imu"]) == 2 * SECOND
+    # the first block again, of a target in a crash loop
+    for run in (1, 2):
+        target.restart()
+        clock.now += SECOND
+        assert target.map(0, span=4 * SECOND, traces=["imu"]) == run * 5 * SECOND
+        assert target.restarts == run
+
+
 def test_another_clock_is_shifted_like_the_target():
     # verifies REQ_CONN_TIMELINE
     clock = Clock()

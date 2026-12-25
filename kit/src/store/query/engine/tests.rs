@@ -419,7 +419,8 @@ fn runs_hold_a_value_until_it_changes_narrow_ones_merge_and_a_limit_stops_them()
 fn pages_of_runs_split_no_time_unless_it_fills_one() {
     // verifies REQ_LIB_QUERY_RUNS, REQ_LIB_QUERY_RANGE
     let mut store = MemoryStore::default();
-    for (time, text) in [(1, "a"), (2, "b"), (3, "c"), (5, "d"), (5, "e"), (6, "f")] {
+    let samples = [(1, "a"), (2, "b"), (3, "c"), (5, "d"), (5, "e"), (6, "f")];
+    for (time, text) in samples.into_iter().chain([(7, "f"), (7, "g")]) {
         append(&mut store.traces, time, "s", Data::from(text));
     }
     let page = |start, limit| {
@@ -434,9 +435,12 @@ fn pages_of_runs_split_no_time_unless_it_fills_one() {
     };
     // the changes at 5 go whole to the next page, each run comes once
     assert_eq!(page(0, 4), ("abc".to_owned(), Some(5)));
-    assert_eq!(page(5, 4), ("def".to_owned(), None));
+    assert_eq!(page(5, 4), ("defg".to_owned(), None));
     // a limit that one time fills leaves out the rest of it, so that a reader gets on
     assert_eq!(page(5, 1), ("d".to_owned(), Some(6)));
+    // a value that goes on into the time a page starts at was in the page before
+    assert_eq!(page(0, 6), ("abcdef".to_owned(), Some(7)));
+    assert_eq!(page(7, 1), ("g".to_owned(), None));
 }
 
 /// The `k`th sample of a trace of floats, integers beyond 2^53, texts or arrays of

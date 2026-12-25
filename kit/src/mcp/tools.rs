@@ -587,7 +587,7 @@ fn record<S: Ingest + Store>(session: &mut Session<S>, args: Record) -> Result<V
     session.set_recording(false, true);
     let mut answer = json!({"recording": false, "messages": session.recorder.messages()});
     if let Some(path) = args.path {
-        std::fs::write(&path, session.recorder.to_file())
+        crate::store::file::write(path.as_ref(), &session.recorder.to_file())
             .map_err(|error| format!("Cannot write {path}: {error}"))?;
         session.mark_saved();
         answer["path"] = json!(path);

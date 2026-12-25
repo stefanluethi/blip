@@ -50,7 +50,8 @@ own application is in :doc:`/library/index`; this page is about how it is built.
        dependencies. ``check.sh`` builds it alone, natively and for the web,
        and fails if ``egui`` or ``eframe`` shows up in its dependencies.
    * - ``websocket`` (default)
-     - ``store::websocket``: the WebSocket ``Source``. Needs ``ewebsock``.
+     - ``store::websocket``: the WebSocket ``Source``. Needs ``ewebsock``,
+       and ``web-sys`` on the web.
    * - ``widgets`` (default)
      - ``widgets``: the theme, the time range with its controls and timeline,
        and the views. Needs egui.
@@ -143,8 +144,9 @@ Structure
        See :doc:`/library/stores`.
    * - ``store/source.rs``, ``store/websocket.rs``
      - The ``Source`` trait and the ``Inbox`` a source hands its messages to,
-       and the ``WebSocket`` source on ``ewebsock``. See
-       :doc:`/library/sources`.
+       and the ``WebSocket`` source on ``ewebsock``. On the web it opens the
+       socket itself (``websocket/web.rs``), as ``ewebsock`` 0.8 switches it to
+       blobs with the first message sent. See :doc:`/library/sources`.
    * - ``store/session.rs``
      - The ``Session``: the store (any ``Ingest + Store``, the
        ``MemoryStore`` by default), the ``Recorder``, the ``Invoker``, whether
@@ -878,10 +880,21 @@ eframe's storage keeps the serialised ``App`` (window length, panel state;
 the data, the layout and the connections are skipped) under its app key, the
 JSON of the ``PresetsFile`` under ``presets`` and the name of the active
 preset under ``active preset``. The workbench does not depend on eframe: the
-``Presets::load`` and ``Presets::save`` take a closure that gets or sets the
-string of a key, and ``blip/src/app.rs`` passes eframe's ``get_string`` and
-``set_string``. An application that keeps its presets elsewhere passes its own
-closures. Kept presets of a newer version are not
+``Presets::load`` takes a closure that gets the string of a key, and
+``Presets::save`` one too and returns the strings to set; ``blip/src/app.rs``
+uses eframe's ``get_string`` and ``set_string``. An application that keeps its
+presets elsewhere passes its own closure.
+
+Several windows of blip keep their presets in the same place. So ``save`` first
+reads what is kept there: a preset that did not change in this window since its
+last save is taken from there, changed or deleted, and one it does not know is
+added. The paths a view with wildcards adds by itself are no such change. Only the
+active preset stays in the window as it is shown. eframe reads
+its file natively only at the start, so ``App::save`` reads ``app.ron`` itself.
+Two native windows that save in the same moment can still lose a change, as the
+file is not locked between reading and writing it.
+
+Kept presets of a newer version are not
 overwritten, damaged ones are kept under ``unread presets``. eframe saves every 30 seconds and on exit, on the web when the page is left.
 Natively it writes its file ``app.ron`` in place, and starts without a word with
 an empty storage when the file was cut off: ``put_unread_aside`` in ``app.rs``
