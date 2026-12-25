@@ -214,8 +214,9 @@ Recording and replay
 and then each broadcast message to a gzip file, flushing every second so the
 file is readable up to then also if the process is killed. ``read_frames``
 reads versions 1 to 3, compressed or not, several gzip members, and stops where
-the file is cut off or damaged. The replay sends the frames at the pace of their timestamps
-(scaled by ``speed``) and rewrites ``Actions`` messages to disabled ones.
+the file is cut off or damaged. The replay sends the frames at the pace of their
+timestamps (scaled by ``speed``), with ``drain_async`` after each, as many may be
+due at once, and rewrites ``Actions`` messages to disabled ones.
 
 Tests
 -----

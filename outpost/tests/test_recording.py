@@ -14,7 +14,7 @@ from blip_outpost.proto import Message, split_items
 from blip_outpost.recording import FORMAT, VERSION, RecordingWriter, read_frames
 from blip_outpost.replay import Replay, timestamp
 
-from blip_client import receive
+from blip_client import connect, free_port, receive
 
 
 def frames() -> list[bytes]:
@@ -190,6 +190,27 @@ async def test_replay_sends_and_records_the_frames_unchanged(tmp_path):
 
     assert received == frames()
     assert list(read_frames(copy)) == frames()
+
+
+@pytest.mark.parametrize("messages", [
+    # due at once, twice what is queued for a blip
+    [Message.create_value("speed", i, timestamp_ns=1) for i in range(20_000)],
+    # a timestamp of 0 is none, e.g. of a target whose clock is not set yet
+    [Message.create_log(2, "boot", timestamp_ns=0), Message.create_value("speed", 1, timestamp_ns=1_700_000_000 * 10**9)],
+], ids=["at once", "timestamp 0"])
+async def test_a_replay_sends_every_message(tmp_path, messages):
+    # verifies REQ_OUTPOST_REPLAY
+    path = tmp_path / "test.blip"
+    expected = [message.encode_cbor() for message in messages]
+    write(path, expected)
+    port = free_port()
+    async with Outpost(port=port) as outpost:
+        task = asyncio.create_task(Replay(outpost, path).run())
+        try:
+            async with connect(port) as ws:
+                assert [await receive(ws, 2.0) for _ in expected] == expected
+        finally:
+            task.cancel()
 
 
 # a recording written by sonde, the C++ tracing library, uncompressed
