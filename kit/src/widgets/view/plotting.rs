@@ -3,7 +3,7 @@
 
 use super::plot::{LineStyle, ShowPoints};
 use super::{Fit, union};
-use crate::store::numbers::Number;
+use crate::store::numbers::{Number, NumberKind};
 use crate::store::{Datum, Pick, Store};
 use crate::widgets::theme;
 use crate::widgets::time::TimeRange;
@@ -63,6 +63,17 @@ pub(super) fn base_plot<'a>(id: egui::Id, visuals: &egui::Visuals) -> egui_plot:
 /// value are gaps.
 pub(super) fn is_point(point: &[f64; 2]) -> bool {
     point[0].is_finite() && point[1].is_finite()
+}
+
+/// The number a trace of `kind` held as `value` in a curve or a bin, so that it is
+/// written as elsewhere: an integer in full, a bool as `true` or `false`.
+pub(super) fn number_of(kind: Option<NumberKind>, value: f64) -> Number {
+    match kind {
+        Some(NumberKind::Integer) if value >= 2f64.powi(63) => Number::Uint(value as u64),
+        Some(NumberKind::Integer) => Number::Int(value as i64),
+        Some(NumberKind::Bool) => Number::Bool(value != 0.0),
+        _ => Number::Float(value),
+    }
 }
 
 /// The position of `point` on the screen of a plot with `transform`.
