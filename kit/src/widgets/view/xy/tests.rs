@@ -753,6 +753,28 @@ fn an_infinite_value_is_a_gap_and_no_end_of_the_axes() {
 }
 
 #[test]
+fn the_x_axis_of_pairs_leaves_out_the_range_of_an_array_over_its_index() {
+    // verifies REQ_META_FIT_XY, REQ_VIS_XY_ARRAYS
+    let floats = |values: [f64; 2]| Data::Array(values.map(Data::Float).to_vec());
+    let mut model = MemoryStore::default();
+    let path = Data::Array(vec![floats([-1.0, 5.0]), floats([1.0, 9.0])]);
+    append(&mut model.traces, 1, "path", path);
+    append(&mut model.traces, 1, "adc", floats([7.0, 8.0]));
+    for (path, min, max) in [("adc", 0.0, 4095.0), ("path", -2.0, 2.0)] {
+        model.traces.set_metadata(&proto::TraceMetadata {
+            path: path.into(),
+            range: Some(proto::ExpectedRange { min, max }),
+            ..Default::default()
+        });
+    }
+    let curves = [vec![[0.0, 7.0], [1.0, 8.0]], vec![[-1.0, 5.0], [1.0, 9.0]]];
+    assert_eq!(
+        Xy::default().axis_ranges(&model, &["adc", "path"], &curves),
+        [Some((-2.0, 2.0)), Some((-2.0, 4095.0))]
+    );
+}
+
+#[test]
 fn the_axes_fit_the_declared_ranges_with_expected() {
     // verifies REQ_META_FIT_XY
     let mut model = MemoryStore::default();

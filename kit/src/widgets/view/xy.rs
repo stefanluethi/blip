@@ -697,9 +697,11 @@ impl Xy {
                         super::union(all, Some((point[side], point[side])))
                     })
             };
-            let declared = arrays.iter().map(|&path| (None, store.expected(path)));
-            let mut x: Vec<_> = declared.clone().collect();
-            let mut y: Vec<_> = declared.collect();
+            let declared = |path: &&str| (None, store.expected(path));
+            // a 1D array shown with them is over its index on the x axis
+            let of_pairs = (arrays.iter()).filter(|path| pairs(array_shape(store, path)).is_some());
+            let mut x: Vec<_> = of_pairs.map(declared).collect();
+            let mut y: Vec<_> = arrays.iter().map(declared).collect();
             x.push((side(0), None));
             y.push((side(1), None));
             [fitted(x), fitted(y)]
