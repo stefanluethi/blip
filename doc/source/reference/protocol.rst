@@ -198,7 +198,9 @@ decides the kind of the value:
    * - array
      - array
      - Elements of any kind. An array keeps the same shape in every sample of
-       a trace.
+       a trace. A ``null`` for an inner array stands for nulls in all of its
+       elements; an array that comes to more than 2\ :sup:`22` elements this way
+       is dropped with a warning.
    * - record
      - map with text string keys
      - Fields of any kind, field names are unique.

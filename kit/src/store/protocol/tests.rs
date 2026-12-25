@@ -185,6 +185,13 @@ fn arrays_keep_their_shape() {
     );
     let no_numbers = Data::Array(vec![empty, Data::Null]);
     assert_eq!(leaves(no_numbers)[0].1, "[2, 0] []");
+    // few bytes that stand for 9 million numbers
+    let mut huge = vec![Data::Null; 3000];
+    huge[0] = row(&[0.0; 3000]);
+    assert_eq!(
+        leaves(Data::Array(huge))[0].1,
+        "Invalid(\"an array too large\")"
+    );
     // an invalid array leaves the rest of the record readable
     let value = fields(&[
         ("a", Data::Array(vec![Data::from("a")])),

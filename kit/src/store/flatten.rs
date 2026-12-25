@@ -7,6 +7,11 @@ use super::numbers::Number;
 use super::value::{Item, ValueRef, repeated_name};
 use std::ops::Range;
 
+/// How many numbers the nulls for whole rows may bring a value to, e.g. those of an image
+/// of 2048 x 2048. Without a limit a few KB could fill the memory: each such null is one
+/// byte.
+const MAX_NUMBERS: usize = 1 << 22;
+
 /// The value of a leaf of a value.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Leaf {
@@ -182,9 +187,13 @@ impl Flat {
                             1
                         }
                     };
-                    self.numbers
-                        .extend(std::iter::repeat_n(Number::Null, count));
-                    None
+                    if count > 1 && self.numbers.len() + count > MAX_NUMBERS {
+                        Some("an array too large".to_owned())
+                    } else {
+                        self.numbers
+                            .extend(std::iter::repeat_n(Number::Null, count));
+                        None
+                    }
                 }
                 item => match number(item) {
                     Some(number) if dimensions.is_none_or(|count| count == depth + 1) => {
