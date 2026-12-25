@@ -106,6 +106,79 @@ fn dragging_the_end_of_the_thumb_pauses_the_window_there() {
     assert_near(end, 90.0);
 }
 
+/// Like [`harness`], recording with a connection open, `quiet` seconds after the newest
+/// value.
+fn quiet_harness(quiet: f64) -> Harness<'static, State> {
+    let mut harness = harness();
+    let time = &mut harness.state_mut().0;
+    (time.recording, time.connected) = (true, true);
+    // the frames are at 0 seconds
+    time.run_from = Some((100.0, -quiet));
+    harness.run();
+    assert_eq!(time_of(&harness), (true, 80.0 + quiet, 100.0 + quiet));
+    harness
+}
+
+/// Whether the range is live, its start and its end.
+fn time_of(harness: &Harness<'_, State>) -> (bool, f64, f64) {
+    let time = &harness.state().0;
+    let (start, end) = time.range().unwrap();
+    (time.is_live(), start, end)
+}
+
+#[test]
+fn holding_the_end_of_a_live_thumb_past_the_newest_data_keeps_the_window() {
+    // verifies REQ_VIS_TIMELINE_THUMB
+    // on both sides of the newest data
+    for beside in [-1.0, 1.0] {
+        let mut harness = quiet_harness(2.0);
+        let (x, _, y, _) = at(&harness, 100.0);
+        let edge = egui::pos2(x + beside, y);
+        harness.hover_at(edge);
+        harness.run();
+        harness.drag_at(edge);
+        harness.run();
+        for up in [8.0, 0.0, 8.0, 0.0] {
+            harness.hover_at(edge - egui::vec2(0.0, up));
+            harness.run();
+            assert_eq!(time_of(&harness), (true, 82.0, 102.0), "{beside}");
+        }
+        // it follows the pointer from there, into the gap too, and is live at its end
+        for (t, live, expected) in [
+            (90.0, false, 90.0),
+            (101.0, false, 101.0),
+            (110.0, true, 102.0),
+        ] {
+            harness.hover_at(egui::pos2(at(&harness, t).0, y));
+            harness.run();
+            let (is_live, start, end) = time_of(&harness);
+            assert_eq!(is_live, live, "{t}");
+            assert_near(start, 82.0);
+            assert_near(end, expected);
+        }
+    }
+
+    // a range past the end of the timeline has no edge there to drag
+    let mut harness = quiet_harness(30.0);
+    let (from, _, y, _) = at(&harness, 100.0);
+    let (to, ..) = at(&harness, 95.0);
+    drag(&mut harness, egui::pos2(from + 1.0, y), egui::pos2(to, y));
+    assert_eq!(time_of(&harness), (true, 110.0, 130.0));
+}
+
+#[test]
+fn dragging_a_live_thumb_past_the_newest_data_moves_the_window() {
+    // verifies REQ_VIS_TIMELINE_THUMB
+    let mut harness = quiet_harness(10.0);
+    let (from, _, y, _) = at(&harness, 95.0);
+    let (to, ..) = at(&harness, 90.0);
+    drag(&mut harness, egui::pos2(from, y), egui::pos2(to, y));
+    let (live, start, end) = time_of(&harness);
+    assert!(!live);
+    assert_near(start, 85.0);
+    assert_near(end, 105.0);
+}
+
 #[test]
 fn dragging_the_thumb_moves_the_window() {
     // verifies REQ_VIS_TIMELINE_THUMB
@@ -154,6 +227,15 @@ fn pressing_the_track_beside_the_thumb_centres_the_window_there() {
     let (start, end) = harness.state().0.range().unwrap();
     assert_near(start, 40.0);
     assert_near(end, 60.0);
+
+    // also while the live range has run on past the newest data
+    let mut harness = quiet_harness(30.0);
+    let (near, ..) = at(&harness, 95.0);
+    click_at(&mut harness, egui::pos2(near, y));
+    let (live, start, end) = time_of(&harness);
+    assert!(!live);
+    assert_near(start, 85.0);
+    assert_near(end, 105.0);
 
     // dragging on from there goes on moving it
     let mut harness = self::harness();
