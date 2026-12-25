@@ -19,6 +19,7 @@ use crate::widgets::time::timestamp_at;
 use crate::widgets::time::{TimeBase, TimeRange};
 use egui::Color32;
 use std::collections::BTreeSet;
+use std::sync::Arc;
 
 /// Width of the colour bar next to the heatmap, with its labels.
 const COLOR_BAR_WIDTH: f32 = 70.0;
@@ -338,16 +339,23 @@ impl Heatmap {
         size: egui::Vec2,
     ) {
         let columns = (size.x.max(1.0) as usize).min(MAX_COLUMNS);
+        let id = ui.scope_id().with("heatmap");
         let values = match (time.range(), time.latest()) {
             (Some(range), Some(latest)) => {
-                over_time(store, path, len, range, latest, columns, time.origin())
+                let origin = time.origin();
+                let shown = (path.to_owned(), range, latest, origin, [columns, len]);
+                let key = (store.samples_version(), shown);
+                // kept while the samples and the window stay the same, e.g. while paused,
+                // as a long array takes longer than a frame
+                super::cached(ui, id.with("bands"), key, || {
+                    Arc::new(over_time(store, path, len, range, latest, columns, origin))
+                })
             }
-            _ => vec![],
+            _ => Arc::default(),
         };
         self.fitted_range = value_range(&values);
         let texture = (!values.is_empty()).then(|| self.texture(ui.ctx(), [columns, len], &values));
 
-        let id = ui.scope_id().with("heatmap");
         let plot = time_axis::plot(id, time, ui.visuals())
             .width(size.x)
             .height(size.y)
@@ -664,7 +672,6 @@ impl Heatmap {
             self.line_ui(ui, shown, written, time);
             return;
         }
-
         // the graphics card takes no larger picture: uploading one panics
         let limit = ui.input(|input| input.max_texture_side);
         if shape.iter().any(|&len| len > limit) {
