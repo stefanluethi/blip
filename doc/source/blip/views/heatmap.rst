@@ -17,6 +17,10 @@ bar of the scale.
   its cells are square while that leaves them more than half of it, and else
   stretched, at most three times as long as wide.
 
+The graphics card limits how many rows and columns of colours fit in a
+picture, often to 16384. For a larger array the view says so instead; a 1D
+array can still be shown at the cursor.
+
 .. figure:: /screenshots/view-heatmap-grid-tooltip.png
    :target: ../../_images/view-heatmap-grid-tooltip.png
    :class: screenshot
