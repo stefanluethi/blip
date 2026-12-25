@@ -14,9 +14,10 @@ pub struct M4 {
     pub lanes: usize,
     /// The first sample with a finite value, with its own time, `None` without one.
     pub first: Vec<Option<(u64, Number)>>,
-    /// The sample with the lowest finite value, the first of equal ones.
+    /// The sample with the lowest finite value, the first of equal ones. Integers beyond
+    /// 2^53 are compared as floats: of two that share a float the first is taken.
     pub min: Vec<Option<(u64, Number)>>,
-    /// The sample with the highest finite value, the first of equal ones.
+    /// The sample with the highest finite value, compared as for `min`.
     pub max: Vec<Option<(u64, Number)>>,
     /// The last sample with a finite value.
     pub last: Vec<Option<(u64, Number)>>,

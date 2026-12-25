@@ -226,7 +226,8 @@ its start in seconds, and one entry per aggregate and quantile:
      - How many samples with a value there are.
    * - ``first``, ``last``, ``min``, ``max``
      - ``[t, value]`` of that sample, with its own time. Of equal values the
-       first is ``min`` and ``max``.
+       first is ``min`` and ``max``; integers beyond 2\ :sup:`53` are compared
+       as floats, so two that differ by little can count as equal.
    * - ``mean``, ``rms``, ``stddev``
      - Each sample counts once, as in InfluxDB.
    * - ``mean_time``, ``rms_time``, ``stddev_time``

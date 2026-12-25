@@ -83,7 +83,8 @@ of an array trace (1 for any other). Each of the other lists holds one entry for
 each bucket and lane, by bucket and then by lane: the ``first``, ``min``, ``max``
 and ``last`` sample, each with its own time so that a spike stays where it was
 (``None`` for a bucket without a value, first of equal values for ``min`` and
-``max``), the ``count`` of the samples with a finite value and the ``gaps``,
+``max``, where integers beyond 2\ :sup:`53` are compared as floats, so that two
+of the same float count as equal), the ``count`` of the samples with a finite value and the ``gaps``,
 those without (null, infinite), which a plot draws as a gap. The buckets of a
 trace of texts hold their count only.
 
