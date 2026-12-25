@@ -93,6 +93,10 @@ TEST_CASE("bools") {
     // verifies REQ_SONDE_TYPES
     CHECK(encoded(true) == hex("f5"));
     CHECK(encoded(false) == hex("f4"));
+    volatile bool flag = true;  // as an ISR sets it
+    CHECK(encoded(sonde::record(1, [&](sonde::Record& record) {
+              record.field("x", flag);
+          })) == hex("a16178f5"));
 }
 
 TEST_CASE("floats take the shortest width that keeps the value") {

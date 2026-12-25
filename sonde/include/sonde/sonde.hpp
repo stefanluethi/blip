@@ -373,7 +373,7 @@ template <typename T>
 void Encoder::encode(const T& value) {
     if constexpr (std::is_same_v<T, std::nullptr_t>) {
         null();
-    } else if constexpr (std::is_same_v<T, bool>) {
+    } else if constexpr (std::is_same_v<std::remove_cv_t<T>, bool>) {
         boolean(value);
     } else if constexpr (std::is_integral_v<T>) {
         static_assert(!detail::is_char<T>,
