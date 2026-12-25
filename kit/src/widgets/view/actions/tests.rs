@@ -1255,6 +1255,37 @@ fn a_slider_disabled_while_dragged_is_let_go() {
 }
 
 #[test]
+fn a_draft_stays_while_the_action_is_disabled() {
+    // verifies REQ_CTRL_TYPED
+    use egui::accesskit::Role::{CheckBox, Label, SpinButton};
+    // also after another input was sent, which keeps no input held
+    for click_first in [false, true] {
+        let mut harness = slider_harness(ratio(), Data::Float(1.0), "on change");
+        if click_first {
+            harness.get_by_role(CheckBox).click();
+            harness.run_steps(8);
+            assert_eq!(sent(&mut harness).len(), 1);
+        }
+        harness.get_by_role(SpinButton).click();
+        harness.run_steps(2);
+        harness.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        harness.get_by_role(SpinButton).type_text("5");
+        harness.run_steps(2);
+        harness
+            .get_by(|node| node.role() == Label && node.value().as_deref() == Some("level"))
+            .click();
+        harness.run_steps(8);
+        for recording in [false, true] {
+            harness.state_mut().invoker.recording = recording;
+            harness.run_steps(3);
+            let case = format!("clicked first: {click_first}, recording: {recording}");
+            assert_eq!(level(&harness), Data::Float(5.0), "{case}");
+        }
+        assert_eq!(sent(&mut harness), []);
+    }
+}
+
+#[test]
 fn an_array_readback_is_written_in_the_shape_of_its_trace() {
     // verifies REQ_CTRL_VIEW
     use crate::store::testing::{receive, receive_unrecorded};
