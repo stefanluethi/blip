@@ -341,9 +341,9 @@ fn runs_hold_a_value_until_it_changes_narrow_ones_merge_and_a_limit_stops_them()
     // verifies REQ_LIB_QUERY_RUNS, REQ_VIS_STATES_NARROW
     let times = [0, 10, 20, 30, 33, 90, 91, 92, 100, 102];
     let keys = [0, 0, 1, 2, 1, 0, 1, 0, 1, 0].map(|key| (key < 2).then_some(key));
-    // a text, a bool and an integer, alike
+    // a text, a bool, an integer and two integers that share a float, alike
     type Kind = (&'static str, fn(u8) -> Data, fn(u8) -> Datum);
-    let kinds: [Kind; 3] = [
+    let kinds: [Kind; 4] = [
         (
             "s",
             |k| Data::from(format!("s{k}").as_str()),
@@ -358,6 +358,11 @@ fn runs_hold_a_value_until_it_changes_narrow_ones_merge_and_a_limit_stops_them()
             "n",
             |k| Data::Int(k.into()),
             |k| Datum::Number(Number::Int(k.into())),
+        ),
+        (
+            "big",
+            |k| Data::Int((1 << 53) + i64::from(k)),
+            |k| Datum::Number(Number::Int((1 << 53) + i64::from(k))),
         ),
     ];
     let mut store = MemoryStore::default();

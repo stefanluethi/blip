@@ -529,6 +529,28 @@ impl Numbers {
         }
     }
 
+    /// The first row of `rows` whose number in `lane` differs from the one of `row`, else
+    /// their end. A null is the same as a null, a NaN of arithmetic the same as none.
+    pub(crate) fn change(&self, lane: usize, row: usize, rows: Range<usize>) -> usize {
+        let (value, start) = (self.value(row, lane), rows.start);
+        let end = match value.to_bits() {
+            NULL_BITS => (self.values).find(rows, lane, |other| other.to_bits() != NULL_BITS),
+            _ => self.values.find(rows, lane, |&other| other != value),
+        };
+        // integers beyond 2^53 may share a float
+        match &self.exact {
+            Exact::None => end,
+            Exact::Int(exact) => {
+                let value = *exact.at(row, lane);
+                exact.find(start..end, lane, |&other| other != value)
+            }
+            Exact::Uint(exact) => {
+                let value = *exact.at(row, lane);
+                exact.find(start..end, lane, |&other| other != value)
+            }
+        }
+    }
+
     /// The lowest and highest finite value of all rows in `lane`, `None` if there is
     /// none.
     pub fn range(&self, lane: usize) -> Option<(f64, f64)> {
