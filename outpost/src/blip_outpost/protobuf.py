@@ -305,9 +305,6 @@ class Translator:
                    for f in fields if f.repeated and not f.is_map]
         constants = [(f, self._convert(f, getattr(message, f.name)))
                      for f in fields if not f.repeated or f.is_map]
-        n = max((len(values) for _, values in columns), default=0)
-        if n == 0:
-            return
         send = self.outpost.value
 
         if plan.record:
@@ -316,7 +313,7 @@ class Translator:
                 return
             for f in fields:
                 self._unit(f"{path}.{f.key}", f, message)
-            for i in range(n):
+            for i in range(max((len(values) for _, values in columns), default=0)):
                 record = {f.key: values[i] if i < len(values) else None for f, values in columns}
                 for f, value in constants:
                     record[f.key] = value
