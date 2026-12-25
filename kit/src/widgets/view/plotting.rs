@@ -59,9 +59,10 @@ pub(super) fn base_plot<'a>(id: egui::Id, visuals: &egui::Visuals) -> egui_plot:
         .show_y(false)
 }
 
-/// Whether neither coordinate of `point` is NaN, which marks a gap.
+/// Whether both coordinates of `point` are finite: a null, held as NaN, and an infinite
+/// value are gaps.
 pub(super) fn is_point(point: &[f64; 2]) -> bool {
-    !point[0].is_nan() && !point[1].is_nan()
+    point[0].is_finite() && point[1].is_finite()
 }
 
 /// The position of `point` on the screen of a plot with `transform`.
