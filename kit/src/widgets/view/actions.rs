@@ -957,7 +957,10 @@ impl Actions {
         } = shown;
         let invoker = &mut *context.invoker;
         let disabled = disabled_reason(invoker, id, action);
-        if disabled.is_some() {
+        // whether an input sending while dragged was held in the frame before
+        let held_id = ui.scope_id().with(("held", &id.source, &id.path));
+        let held_before = ui.data(|data| data.get_temp::<bool>(held_id)) == Some(true);
+        if disabled.is_some() && held_before {
             // a disabled input does not report that it is let go
             invoker.cancel_dragging(id);
         }
@@ -1146,8 +1149,6 @@ impl Actions {
         // whether an input sending while dragged is held, as of the frame before for
         // inputs listed below this row
         let sends_dragged = !listed || on_change;
-        let held_id = ui.scope_id().with(("held", &id.source, &id.path));
-        let held_before = ui.data(|data| data.get_temp::<bool>(held_id)) == Some(true);
         let held_now = sends_dragged && matches!(change, Change::Held | Change::Dragging);
         outcome_ui(ui, invoker, id, held_before || held_now, now);
         ui.end_row();
