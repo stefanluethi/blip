@@ -35,8 +35,9 @@ Build the Rust workspace in release mode only (`--release` on every cargo comman
 - Rust unit tests live in their own file, `src/x/foo/tests.rs`.
 - Keep the change small: no options or helpers for later, and remove what it makes
   obsolete.
-- Commit messages: a short imperative subject, then a body that says what changed and
-  why.
+- Commit messages follow [Conventional Commits](https://www.conventionalcommits.org):
+  `<type>(<scope>): <subject>`, e.g. `fix(outpost): keep metadata for a slow blip`. The
+  subject is short and imperative, a body says what changed and why.
 
 [`CLAUDE.md`](CLAUDE.md) holds the same rules in more detail, for people and for
 coding agents.

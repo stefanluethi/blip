@@ -14,8 +14,24 @@ The outpost (`blip-outpost`), a small Python library, lets a script that talks t
 target (or a simulator) send its data to blip over a WebSocket, using CBOR-encoded messages.
 sonde, a C++ library, encodes those messages on the target or in unit tests.
 
-Try the web app at <https://blip.embedded-systems.io/> and read the
-documentation at <https://blip.embedded-systems.io/docs/>:
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="doc/source/screenshots/window-dark.png">
+  <img alt="blip with plots of an acceleration and a motor speed, the states of the motor, a log, the tree of traces and the timeline" src="doc/source/screenshots/window.png">
+</picture>
+
+## Try it
+
+Nothing to install: download the recording [`demo.blip`](blip/tests/data/demo.blip) and the
+presets [`demo-presets.json`](blip/tests/data/demo-presets.json), open the web app at
+<https://blip.embedded-systems.io/> and drop both files onto it. Import the *Demo* preset
+and switch to it in the **Presets** menu.
+
+To send data of your own, `pip install blip-outpost` and follow the
+[quick start](https://blip.embedded-systems.io/docs/start/quickstart.html).
+
+## Documentation
+
+The documentation is at <https://blip.embedded-systems.io/docs/>:
 
 - [How it fits together](https://blip.embedded-systems.io/docs/overview/index.html) — the parts, which setup you need, and the concepts they share
 - [Quick start](https://blip.embedded-systems.io/docs/start/quickstart.html) — a simulated target in blip in a few minutes
@@ -33,7 +49,7 @@ embedded target  <-- any link -->  your script + outpost (Python)  <-- WebSocket
 | Directory  | Contents |
 |------------|----------|
 | `blip/`    | GUI app (Rust, egui), web and native |
-| `kit/`   | `blip-kit`, the library the app is built from: store, widgets, workbench and the MCP server |
+| `kit/`     | `blip-kit`, the library the app is built from: store, widgets, workbench and the MCP server |
 | `proto/`   | `blip-proto`, the wire protocol types shared between blip and embedded targets |
 | `mcp/`     | `blip-mcp`, a headless MCP server for agents: connect, record, invoke, wait, read small windows |
 | `outpost/` | `blip-outpost`, the Python library your script uses to send to blip, and examples |
